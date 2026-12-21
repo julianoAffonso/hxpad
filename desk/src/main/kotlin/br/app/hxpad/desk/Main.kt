@@ -94,7 +94,21 @@ fun main(args: Array<String>) {
                 Thread.sleep(400)
                 println(s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == args[1].toInt() }.let { "cell ${args[1]} is ${if (it.on) "on" else "off"}" })
             }
-            else -> println("usage: status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL")
+            "extras" -> repeat(args.getOrNull(1)?.toInt() ?: 1) { println(s.extras()); Thread.sleep(200) }
+            "global" -> println("global ${args[1]} = ${s.global(args[1].toInt())}")
+            "setglobal" -> {        // setglobal ID VALUE: in the type the unit holds for it
+                val id = args[1].toInt()
+                val now = s.global(id)
+                val v = when (now) {
+                    is br.app.hxpad.core.Mp.Bool -> br.app.hxpad.core.Mp.Bool(args[2] == "true" || args[2] == "1")
+                    is br.app.hxpad.core.Mp.F32 -> br.app.hxpad.core.Mp.F32(args[2].toFloat())
+                    else -> br.app.hxpad.core.Mp.Int(args[2].toLong())
+                }
+                println("global $id was $now")
+                println(runCatching { s.setGlobal(id, v); "written" }.getOrElse { it.message })
+                println("global $id = ${s.global(id)}")
+            }
+            else -> println("usage: status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE")
         }
     } finally {
         s.close()

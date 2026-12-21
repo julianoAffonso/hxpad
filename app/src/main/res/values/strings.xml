@@ -54,4 +54,5 @@
     <string name="fs_general">General</string>
     <string name="on_unit_only">Set on the unit itself</string>
     <string name="on_unit_only_note">Functions shown without a list are set on the unit itself: it does not take them over USB.</string>
+    <string name="measured">measured %1$d%%</string>
 </resources>

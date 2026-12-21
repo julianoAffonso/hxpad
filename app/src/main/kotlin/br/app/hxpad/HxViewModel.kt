@@ -51,6 +51,10 @@ data class UiState(
     val volume: Float = -1f,
     /** what the VOLUME knob controls: 0 the phones, 1 the main outputs and the phones, 2 nothing (a customised firmware's), -1 unknown */
     val volumeControls: Int = -1,
+    /** the DSP's measured load in per cent, from a customised firmware; -1 without one */
+    val load: Int = -1,
+    /** the unit takes writes of its customised firmware's own settings */
+    val writesOwnSettings: Boolean = false,
 )
 
 /**
@@ -102,6 +106,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun start(device: UsbDevice) {
         running = true
+        extras = true
         jobs.clear()
         _state.update { it.copy(link = Link.Connecting, error = "") }
         worker = thread(name = "hx") {
@@ -121,6 +126,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                         runCatching { refresh(s) }
                     }
                     else if (s.notifications(150).isNotEmpty() && jobs.isEmpty()) refresh(s)      // something changed on the unit
+                    else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)
                     else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
                 }
             } catch (e: Exception) {
@@ -139,6 +145,17 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     @Volatile private var volumeRead = 0L
+    @Volatile private var extrasRead = 0L
+    /** false once the unit said it has no such command: a stock firmware is asked once */
+    @Volatile private var extras = true
+
+    private fun extras(s: Session) {
+        extrasRead = System.currentTimeMillis()
+        val e = s.extras() ?: run { extras = false; return }
+        if (e.input != null || e.output != null) meter.feed(e.input, e.output)
+        val load = e.load ?: -1
+        if (_state.value.load != load || _state.value.writesOwnSettings != e.writesOwnSettings) _state.update { it.copy(load = load, writesOwnSettings = e.writesOwnSettings) }
+    }
 
     /** The VOLUME knob's level and what it controls: Global Settings the unit keeps outside its menu's store. */
     private fun volume(s: Session) {

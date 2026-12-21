@@ -87,8 +87,13 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         }
         if (wide) LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.width(420.dp).padding(horizontal = 12.dp))
-        Text("${stringResource(R.string.dsp)} ${st.dsp / 100}%", style = MaterialTheme.typography.titleMedium,
-            color = if (st.dsp > 9000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        Column(horizontalAlignment = Alignment.End) {
+            Text("${stringResource(R.string.dsp)} ${st.dsp / 100}%", style = MaterialTheme.typography.titleMedium,
+                color = if (st.dsp > 9000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            // what the DSP measures as it runs, beside what the unit counts for the preset
+            if (st.load >= 0) Text(stringResource(R.string.measured, st.load), style = MaterialTheme.typography.labelSmall,
+                color = if (st.load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+        }
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = { saving = true }) { Text(stringResource(R.string.save)) }
         Box {

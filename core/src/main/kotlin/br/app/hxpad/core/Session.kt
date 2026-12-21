@@ -186,6 +186,21 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
     fun copySnapshot() { editor.request(0x5a, Mp.map(), maxOf(timeoutMs, 5000)) }
     fun pasteSnapshot() { editor.request(0x5b, Mp.map(), maxOf(timeoutMs, 5000)); settle(400) }
 
+    /**
+     * What a customised firmware (HXtra's editor extras, command 0x36) tells beyond HX Edit's protocol: the DSP's measured load in
+     * per cent, the input and Main output peaks (linear, 1.0 = 0 dBFS) of the 25 ms windows since the last call, and whether
+     * its own settings may be written over USB. Null on a firmware without the command.
+     */
+    data class Extras(val version: Int, val load: Int?, val input: Float?, val output: Float?, val windows: Long, val writesOwnSettings: Boolean)
+
+    fun extras(): Extras? {
+        val r = try { editor.request(0x36)?.map } catch (e: RefusedException) { null } ?: return null
+        val flags = r[1]?.long?.toInt() ?: 0
+        val peaks = flags and 2 != 0
+        return Extras(r[0]?.long?.toInt() ?: 0, r[2]?.long?.toInt()?.takeIf { flags and 1 != 0 },
+            (r[3] as? Mp.F32)?.value?.takeIf { peaks }, (r[4] as? Mp.F32)?.value?.takeIf { peaks }, r[5]?.long ?: 0, flags and 4 != 0)
+    }
+
     /** One Global Setting by its ID, or null when the unit has none there. */
     fun global(id: Int): Mp? = try {
         editor.request(0x18, Mp.map(0x76L to Mp.Int(id.toLong())))?.map?.get(0x77)

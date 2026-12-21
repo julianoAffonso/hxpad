@@ -53,4 +53,5 @@
     <string name="fs_general">Geral</string>
     <string name="on_unit_only">Ajuste no próprio aparelho</string>
     <string name="on_unit_only_note">As funções mostradas sem lista se ajustam no próprio aparelho: ele não as aceita por USB.</string>
+    <string name="measured">medido %1$d%%</string>
 </resources>

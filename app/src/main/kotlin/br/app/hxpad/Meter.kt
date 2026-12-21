@@ -30,8 +30,21 @@ class Meter(private val context: Context) {
 
     val allowed get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    /** the unit itself tells its levels (a customised firmware's): nothing is recorded */
+    @Volatile var fed = false
+        private set
+
+    /** Peaks as the unit's firmware gives them, linear; null when a reading is missing. */
+    fun feed(input: Float?, output: Float?) {
+        if (!fed) { fed = true; stop() }
+        if (output == null) { levels.value = null; return }
+        val was = levels.value
+        fun bar(peak: Float?, before: Float?) = peak?.let { max(if (it <= 0f) FLOOR else max(FLOOR, 20f * log10(it)), (before ?: FLOOR) - 4f) }
+        levels.value = Levels(bar(input, was?.input), bar(output, was?.output) ?: FLOOR)
+    }
+
     fun start() {
-        if (running || !allowed) return
+        if (running || !allowed || fed) return
         running = true
         thread(name = "hx-meter") { try { record() } catch (e: Exception) { android.util.Log.w("hxpad", "meter: $e") } finally { running = false; levels.value = null } }
     }
