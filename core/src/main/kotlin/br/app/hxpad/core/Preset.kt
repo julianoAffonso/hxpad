@@ -48,6 +48,25 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = newCell }))))
     }
 
+    /** This preset with the grid cell emptied: written back, the unit drops the block. */
+    fun withoutBlock(cell: Int): Preset {
+        if (cell !in ROW_A && cell !in ROW_B) throw ProtocolException("cell $cell holds no block")
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        val empty = (g.items[cell].map ?: throw ProtocolException("no cell $cell")).with(19, Mp.Int(EMPTY)).with(20, Mp.Nil)
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = empty }))))
+    }
+
+    data class Snapshot(val name: String, val valid: Boolean)
+
+    /** The preset's snapshots, in order. */
+    val snapshots: List<Snapshot>
+        get() = sections[10]?.map?.get(10)?.list?.map { r ->
+            Snapshot((r.map?.get(4) as? Mp.Str)?.text?.substringBefore('\u0000') ?: "", (r.map?.get(0) as? Mp.Bool)?.value ?: false)
+        } ?: emptyList()
+
+    val snapshot: Int get() = sections[10]?.map?.get(6)?.long?.toInt() ?: 0
+
     fun encode(): ByteArray {
         val head = Mp.encode(magic)
         val mapOff = head.size + 3 + TABLE

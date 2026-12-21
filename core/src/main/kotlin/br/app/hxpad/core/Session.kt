@@ -157,6 +157,45 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         settle(1000)
     }
 
+    /**
+     * Puts a model in a grid cell (HX Edit's setBlockModel): changes the block's model, or makes a block in an empty cell. With a
+     * cab it makes an amp+cab block. The unit fills in the model's default values.
+     */
+    fun setModel(cell: Int, model: Int, cab: Int = -1) {
+        editor.request(0x28, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x64L to Mp.map(23L to Mp.Bool(cab >= 0), 25L to Mp.Int(model.toLong()),
+            26L to Mp.Int(cab.toLong()))), maxOf(timeoutMs, 8000))
+        settle(600)
+    }
+
+    /** Saves the edit buffer to a slot under a name (HX Edit's saveToDevice). */
+    fun save(preset: Int, name: String, setlist: Int = current().setlist) {
+        editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
+            maxOf(timeoutMs, 10000), 4000)
+        settle(1500)
+    }
+
+    fun recallSnapshot(index: Int) {
+        editor.request(0x58, Mp.map(0x5cL to Mp.Int(index.toLong())), maxOf(timeoutMs, 5000))
+        settle(400)
+    }
+
+    fun renameSnapshot(index: Int, name: String) {
+        editor.request(0x59, Mp.map(0x5cL to Mp.Int(index.toLong()), NAME to Mp.Str(name.take(10) + "\u0000")), maxOf(timeoutMs, 5000))
+    }
+
+    fun copySnapshot() { editor.request(0x5a, Mp.map(), maxOf(timeoutMs, 5000)) }
+    fun pasteSnapshot() { editor.request(0x5b, Mp.map(), maxOf(timeoutMs, 5000)); settle(400) }
+
+    /** One Global Setting by its ID, or null when the unit has none there. */
+    fun global(id: Int): Mp? = try {
+        editor.request(0x18, Mp.map(0x76L to Mp.Int(id.toLong())))?.map?.get(0x77)
+    } catch (e: RefusedException) { null }
+
+    /** Writes a Global Setting: it holds at once and stays in the unit. The value keeps the type the unit holds. */
+    fun setGlobal(id: Int, value: Mp) {
+        editor.request(0x19, Mp.map(0x76L to Mp.Int(id.toLong()), 0x77L to value), maxOf(timeoutMs, 5000))
+    }
+
     fun close() {
         runCatching { notify.drain(200) }
         if (librarianOpen) runCatching { librarian.close() }

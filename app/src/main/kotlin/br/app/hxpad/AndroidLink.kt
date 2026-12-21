@@ -6,8 +6,13 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
+import android.hardware.usb.UsbRequest
 import br.app.hxpad.core.Link
 import br.app.hxpad.core.ProtocolException
+import java.nio.ByteBuffer
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** The unit's vendor interface (interface 0: one bulk OUT and one bulk IN endpoint) through Android's USB host. */
 class AndroidLink(manager: UsbManager, device: UsbDevice) : Link {
@@ -16,6 +21,10 @@ class AndroidLink(manager: UsbManager, device: UsbDevice) : Link {
     private val input: UsbEndpoint
     private val output: UsbEndpoint
     override val mtu: Int
+    private val inbound = LinkedBlockingQueue<ByteArray>()
+    @Volatile private var closed = false
+    @Volatile private var failed = false
+    private val reader: Thread
 
     init {
         iface = (0 until device.interfaceCount).map { device.getInterface(it) }.firstOrNull { i ->
@@ -31,8 +40,33 @@ class AndroidLink(manager: UsbManager, device: UsbDevice) : Link {
             connection.close()
             throw ProtocolException("the HX message interface is taken")
         }
+        reader = thread(name = "hx-usb-in") { receive() }
         val end = System.currentTimeMillis() + 500      // stale inbound data, as Line 6 Updater discards it
         while (System.currentTimeMillis() < end) read(100)
+    }
+
+    /**
+     * Every IN transfer, in order. A bulkTransfer with a timeout throws away what arrives as the timeout runs out (seen as a
+     * sequence gap after a preset change), so one request is always queued and waited on without a timeout, on its own thread.
+     */
+    private fun receive() {
+        val request = UsbRequest()
+        if (!request.initialize(connection, input)) { failed = true; return }
+        try {
+            val buf = ByteBuffer.allocate(mtu)
+            while (!closed) {
+                buf.clear()
+                if (!request.queue(buf)) break
+                if (connection.requestWait() !== request) break       // null: the connection is gone
+                val n = buf.position()
+                if (n > 0) inbound += ByteArray(n).also { buf.flip(); buf.get(it) }
+            }
+        } catch (e: Exception) {
+            // the unit went away, or the connection was closed under the wait
+        } finally {
+            if (!closed) failed = true
+            runCatching { request.close() }
+        }
     }
 
     override fun write(data: ByteArray) {
@@ -41,12 +75,12 @@ class AndroidLink(manager: UsbManager, device: UsbDevice) : Link {
     }
 
     override fun read(timeoutMs: Int): ByteArray {
-        val buf = ByteArray(mtu)
-        val n = connection.bulkTransfer(input, buf, buf.size, maxOf(timeoutMs, 1))       // 0 would wait for ever
-        return if (n > 0) buf.copyOf(n) else ByteArray(0)
+        if (failed && inbound.isEmpty()) throw ProtocolException("the unit stopped answering on USB")
+        return inbound.poll(maxOf(timeoutMs, 1).toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
     }
 
     override fun close() {
+        closed = true
         runCatching { connection.releaseInterface(iface) }
         runCatching { connection.close() }
     }

@@ -1,0 +1,45 @@
+package br.app.hxpad
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+
+private const val DONATE = "https://buymeacoffee.com/julianoaffonso"
+
+@Composable
+fun About(onClose: () -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
+            Text("‹  " + stringResource(R.string.about), style = MaterialTheme.typography.headlineSmall)
+        }
+        HorizontalDivider()
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), Modifier.alpha(0.7f))
+            Text(stringResource(R.string.about_what))
+            Text(stringResource(R.string.about_free))
+            Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DONATE))) } }) { Text(stringResource(R.string.donate)) }
+            Text(stringResource(R.string.about_privacy))
+            Text(stringResource(R.string.about_disclaimer), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}

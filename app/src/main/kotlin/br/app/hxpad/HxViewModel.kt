@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
+import br.app.hxpad.core.RefusedException
 import br.app.hxpad.core.Session
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,15 @@ data class UiState(
     val blocks: List<Preset.Block> = emptyList(),
     /** the grid cell of the block whose knobs show: 1..8 row A, 11..18 row B; 0 none */
     val selected: Int = 0,
+    val snapshots: List<Preset.Snapshot> = emptyList(),
+    val snapshot: Int = 0,
+    /** the cell of the block waiting for a free cell to move to; 0 none */
+    val moving: Int = 0,
+    /** what the unit refused, to tell the user once */
+    val message: String = "",
+    /** Global Settings read so far, by ID */
+    val settings: Map<Int, Mp> = emptyMap(),
+    val settingsLoading: Boolean = false,
 )
 
 /**
@@ -43,6 +53,7 @@ data class UiState(
 class HxViewModel(app: Application) : AndroidViewModel(app) {
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
     val catalog = Catalog.load(app)
+    val settingDefs = Settings.load(app)
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
@@ -93,7 +104,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(link = Link.Connected, names = names) }
                 while (running) {
                     val job = jobs.poll()
-                    if (job != null) job(s)
+                    if (job != null) try { job(s) } catch (e: RefusedException) {
+                        // the unit said no (a full DSP, a wrong value): the session goes on, the screen shows what the unit holds
+                        _state.update { it.copy(message = e.message ?: e.toString(), moving = 0) }
+                        runCatching { refresh(s) }
+                    }
                     else if (s.notifications(150).isNotEmpty() && jobs.isEmpty()) refresh(s)      // something changed on the unit
                 }
             } catch (e: Exception) {
@@ -121,12 +136,86 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 modified = (raw[117] as? Mp.Bool)?.value ?: false,
                 dsp = raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0,
                 blocks = blocks,
+                snapshots = preset.snapshots,
+                snapshot = raw[92]?.long?.toInt() ?: preset.snapshot,
                 selected = st.selected.takeIf { c -> blocks.any { cell(it) == c } } ?: 0,
             )
         }
     }
 
-    fun select(cell: Int) = _state.update { it.copy(selected = if (it.selected == cell) 0 else cell) }
+    fun select(cell: Int) = _state.update { it.copy(selected = if (it.selected == cell) 0 else cell, moving = 0) }
+
+    fun clearMessage() = _state.update { it.copy(message = "") }
+
+    /** A model into a cell: a new block in an empty one, another model in a taken one. */
+    fun setModel(cell: Int, model: Int) {
+        _state.update { it.copy(selected = cell, moving = 0) }
+        jobs += { s -> s.setModel(cell, model); refresh(s) }
+    }
+
+    /** Takes the block out: the edit buffer goes back with its cell empty (and every other value as the unit gave it). */
+    fun remove(cell: Int) {
+        _state.update { it.copy(selected = 0, moving = 0) }
+        jobs += { s -> s.write(s.preset().withoutBlock(cell)); refresh(s) }
+    }
+
+    fun startMove(cell: Int) = _state.update { it.copy(moving = if (it.moving == cell) 0 else cell) }
+
+    /** Only to a free cell: a move onto a taken one has left a unit's live state broken until a power cycle. */
+    fun moveTo(to: Int) {
+        val st = _state.value
+        val from = st.moving
+        if (from == 0 || st.blocks.any { cell(it) == to }) return _state.update { it.copy(moving = 0) }
+        _state.update { it.copy(moving = 0, selected = to) }
+        jobs += { s -> s.move(from, to); refresh(s) }
+    }
+
+    fun save(slot: Int, name: String) {
+        jobs += { s ->
+            s.save(slot, name)
+            val names = s.presetNames()
+            _state.update { it.copy(names = names) }
+            refresh(s)
+        }
+    }
+
+    fun recallSnapshot(index: Int) {
+        _state.update { it.copy(snapshot = index) }
+        jobs += { s -> s.recallSnapshot(index); refresh(s) }
+    }
+
+    fun renameSnapshot(index: Int, name: String) {
+        jobs += { s -> s.renameSnapshot(index, name); refresh(s) }
+    }
+
+    /** Reads every Global Setting the catalog names, one command at a time; the screen fills as they come. */
+    fun loadSettings() {
+        if (_state.value.settingsLoading) return
+        _state.update { it.copy(settingsLoading = true) }
+        jobs += { s ->
+            try {
+                for (d in settingDefs) {
+                    val v = s.global(d.id) ?: continue
+                    _state.update { it.copy(settings = it.settings + (d.id to v)) }
+                }
+            } finally { _state.update { it.copy(settingsLoading = false) } }
+        }
+    }
+
+    fun setSetting(id: Int, value: Mp) {
+        val before = _state.value.settings[id]
+        _state.update { it.copy(settings = it.settings + (id to value)) }
+        val key = -1 to id
+        latest[key] = value
+        jobs += { s ->
+            latest.remove(key)?.let { v ->
+                try { s.setGlobal(id, v) } catch (e: RefusedException) {
+                    _state.update { it.copy(settings = if (before != null) it.settings + (id to before) else it.settings - id) }
+                    throw e
+                }
+            }
+        }
+    }
 
     fun selectPreset(n: Int) {
         _state.update { it.copy(selected = 0) }

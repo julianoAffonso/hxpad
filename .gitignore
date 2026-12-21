@@ -13,5 +13,3 @@ local.properties
 .claude/
 # reference material studied for the protocol (other projects' checkouts): never in git
 apoio/
-# made from the unit's firmware (tools/catalog.py): Line 6's data, never in git
-app/src/main/assets/

@@ -3,7 +3,7 @@
 firmware image the unit runs (so the knobs a build adds are there too): for each model a block may hold, its preset ID, names,
 category and its knobs in the order a preset keeps their values, with type, range and default.
 
-The output is made from Line 6's firmware: it stays on the developer's machine (app/src/main/assets is not in git)."""
+The app ships the output (the owner decided on 2026-12-21 to embed it)."""
 import json
 import struct
 import sys
