@@ -131,6 +131,26 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         settle(1000)
     }
 
+    /** The answer of the "current preset" command as it comes: the unit puts more in it than the name (HX Edit reads its DSP load there). */
+    fun currentRaw(): Mp.Map = editor.request(0x17)?.map ?: throw ProtocolException("no current preset")
+
+    /**
+     * One value of a block, live (HX Edit's setObjectParam): cell is the block's grid cell, part 0 its model and 1 an amp's cab.
+     * The value must be of the type the unit keeps for it (a float as a float32), or the unit refuses it with -3.
+     */
+    fun setValue(cell: Int, index: Int, value: Mp, part: Int = 0) {
+        editor.request(0x1e, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1dL to Mp.Bool(true), 0x1aL to Mp.Int(part.toLong()),
+            0x1cL to Mp.Int(index.toLong()), 0x77L to value))
+    }
+
+    /** A block on or off, live (HX Edit's enableObject). */
+    fun setOn(cell: Int, on: Boolean) {
+        editor.request(0x29, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x3bL to Mp.Bool(on)))
+    }
+
+    /** What the unit reported on its notify stream within the time, e.g. a knob turned on the unit itself. */
+    fun notifications(ms: Long): List<Mp> = notify.drain(ms)
+
     /** Moves a block between grid cells, as a drag to a free cell does in HX Edit. */
     fun move(from: Int, to: Int) {
         editor.request(0x2b, Mp.map(0x4bL to Mp.Int(from.toLong()), 0x4cL to Mp.Int(to.toLong())), maxOf(timeoutMs, 10000))

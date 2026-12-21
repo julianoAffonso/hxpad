@@ -81,7 +81,20 @@ fun main(args: Array<String>) {
                     println("blocks the same: ${was.blocks == after.blocks}")
                 }
             }
-            else -> println("usage: status | presets | select N | roundtrip")
+            "raw17" -> println(s.currentRaw().entries.joinToString("\n") { (k, v) -> "  $k = $v" })
+            "knob" -> {         // knob CELL INDEX VALUE: a float value, live
+                val (cell, index) = args[1].toInt() to args[2].toInt()
+                s.setValue(cell, index, br.app.hxpad.core.Mp.F32(args[3].toFloat()))
+                Thread.sleep(400)
+                val b = s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == cell }
+                println("cell $cell value $index is now ${b.values[index]}")
+            }
+            "on", "off" -> {
+                s.setOn(args[1].toInt(), args[0] == "on")
+                Thread.sleep(400)
+                println(s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == args[1].toInt() }.let { "cell ${args[1]} is ${if (it.on) "on" else "off"}" })
+            }
+            else -> println("usage: status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL")
         }
     } finally {
         s.close()

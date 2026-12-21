@@ -11,3 +11,5 @@ local.properties
 *.jks
 *.keystore
 .claude/
+# reference material studied for the protocol (other projects' checkouts): never in git
+apoio/
