@@ -56,9 +56,12 @@ fun volumeDb(level: Float): Float {
 fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, onControls: (Int) -> Unit, onMeters: () -> Unit, modifier: Modifier = Modifier) {
     var choosing by remember { mutableStateOf(false) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MeterBar("IN", levels?.input, levels != null, onMeters)
         VolumeBar(st.volume, st.volumeControls, onVolume, onHold = { choosing = true }, Modifier.weight(1f))
-        MeterBar("OUT", levels?.output, levels != null, onMeters)
+        // the two meters to the right of the knob, the input over the output
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MeterBar("IN", levels?.input, levels != null, onMeters)
+            MeterBar("OUT", levels?.output, levels != null, onMeters)
+        }
     }
     if (choosing) AlertDialog(onDismissRequest = { choosing = false },
         title = { Text(stringResource(R.string.volume_knob)) },
@@ -109,9 +112,10 @@ private fun VolumeBar(level: Float, controls: Int, onVolume: (Float) -> Unit, on
 /** A peak meter from -60 to 0 dBFS: green, yellow from -18, red from -3. Dim, and a tap away from being on, while nothing is heard. */
 @Composable
 private fun MeterBar(label: String, db: Float?, running: Boolean, onEnable: () -> Unit) {
-    Column(Modifier.width(84.dp).clickable(enabled = !running, onClick = onEnable).alpha(if (running && db != null) 1f else 0.4f)) {
-        Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp)
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+    Row(Modifier.width(132.dp).clickable(enabled = !running, onClick = onEnable).alpha(if (running && db != null) 1f else 0.4f),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(30.dp), fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp)
+        Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             val v = db ?: Meter.FLOOR
             val f = ((v - Meter.FLOOR) / -Meter.FLOOR).coerceIn(0f, 1f)
             Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(when { v >= -3f -> Color(0xFFFF3B30); v >= -18f -> Color(0xFFF0C000); else -> Color(0xFF2EBD59) }))
