@@ -63,6 +63,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     val catalog = Catalog.load(app)
     val settingDefs = Settings.load(app)
     val meter = Meter(app)
+    val labels = Labels.load(app)
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 

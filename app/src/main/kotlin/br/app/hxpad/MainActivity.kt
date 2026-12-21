@@ -64,7 +64,7 @@ private fun App(model: HxViewModel, onMeters: () -> Unit) {
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {
             Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.selectPreset(it) }, onClose = { screen = Screen.Editor })
-            Screen.Browser -> Browser(model.catalog, current = st.blocks.firstOrNull { HxViewModel.cell(it) == browserCell }?.model,
+            Screen.Browser -> Browser(model.catalog, model.labels, current = st.blocks.firstOrNull { HxViewModel.cell(it) == browserCell }?.model,
                 onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor })
             Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor })
             else -> Editor(st, model, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; screen = Screen.Browser },

@@ -33,18 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
-private fun label(category: String) = when (category) {
-    "cab_ir_interp" -> "Cab"
-    "cab" -> "Cab (Legacy)"
-    "ir" -> "IR"
-    "eq" -> "EQ"
-    "fxloop" -> "FX Loop"
-    else -> category.replaceFirstChar { it.uppercase() }
-}
-
 /** The models a cell may take, by category; each with the DSP it costs as the unit counts it. */
 @Composable
-fun Browser(catalog: Catalog, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit) {
+fun Browser(catalog: Catalog, labels: Labels, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit) {
     val groups = catalog.browser
     var category by rememberSaveable { mutableStateOf(current?.let { catalog[it]?.category } ?: groups.firstOrNull()?.first ?: "") }
     Column(Modifier.fillMaxSize()) {
@@ -60,7 +51,7 @@ fun Browser(catalog: Catalog, current: Int?, onPick: (Int) -> Unit, onClose: () 
                         .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(12.dp).clip(CircleShape).background(colour(c)))
                         Spacer(Modifier.width(10.dp))
-                        Text(label(c))
+                        Text(labels(c))
                     }
                 }
             }

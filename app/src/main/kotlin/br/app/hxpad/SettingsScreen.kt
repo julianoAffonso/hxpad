@@ -57,13 +57,13 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
         if (st.settingsLoading) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         if (defs.isEmpty()) { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_settings)) }; return@Column }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pages.forEach { p -> FilterChip(selected = p == page, onClick = { page = p }, label = { Text(p) }) }
+            pages.forEach { p -> FilterChip(selected = p == page, onClick = { page = p }, label = { Text(model.labels(p)) }) }
         }
         if (st.message.isNotEmpty()) Text(stringResource(R.string.refused, st.message), Modifier.fillMaxWidth().clickable { model.clearMessage() }.padding(12.dp),
             color = MaterialTheme.colorScheme.error)
-        if (page == "Footswitches") { Footswitches(defs.filter { it.page == page }, st.settings) { id, v -> model.setSetting(id, v) }; return@Column }
+        if (page == "Footswitches") { Footswitches(defs.filter { it.page == page }.map { it.shown(model.labels) }, st.settings) { id, v -> model.setSetting(id, v) }; return@Column }
         LazyColumn(Modifier.fillMaxSize()) {
-            items(defs.filter { it.page == page }, key = { it.id }) { d ->
+            items(defs.filter { it.page == page }.map { it.shown(model.labels) }, key = { it.id }) { d ->
                 val v = st.settings[d.id]
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).alpha(if (d.readonly) 0.6f else 1f)) {
                     Setting(d, v) { model.setSetting(d.id, it) }
@@ -193,3 +193,6 @@ private fun Footswitches(defs: List<Settings.Def>, values: Map<Int, Mp>, onChang
         }
     }
 }
+
+/** The setting with its name and its values' texts in full, in the reader's language. */
+private fun Settings.Def.shown(labels: Labels) = copy(name = labels(name), options = options.map { (v, t) -> v to labels(t) })
