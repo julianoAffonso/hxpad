@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">hxpad</string>
+    <string name="no_unit">Plug the HX Stomp into this device\'s USB port.</string>
+    <string name="needs_permission">Allow the app to use the HX Stomp.</string>
+    <string name="connecting">Connecting…</string>
+    <string name="retry">Try again</string>
+    <string name="presets">Presets</string>
+    <string name="empty_cell">Empty</string>
+    <string name="modified">edited</string>
+    <string name="dsp">DSP</string>
+    <string name="no_block">Tap a block to see its knobs.</string>
+    <string name="extra_value">Value %1$d</string>
+</resources>

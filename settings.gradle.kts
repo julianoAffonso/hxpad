@@ -16,6 +16,16 @@ dependencyResolutionManagement {
     }
 }
 
+// Android SDK: without local.properties (kept out of git) or ANDROID_HOME, Gradle fails with "SDK location not found".
+run {
+    val local = file("local.properties")
+    val sdk = File(System.getProperty("user.home"), "Library/Android/sdk")
+    if (!local.exists() && System.getenv("ANDROID_HOME").isNullOrEmpty() && System.getenv("ANDROID_SDK_ROOT").isNullOrEmpty() && sdk.isDirectory) {
+        local.writeText("sdk.dir=${sdk.path}\n")
+    }
+}
+
 rootProject.name = "hxpad"
 include(":core")    // the HX Stomp's USB protocol and preset format: plain Kotlin, no Android
 include(":desk")    // a command-line tool that runs :core against a unit from a computer (libusb)
+include(":app")     // the Android app: the unit over the phone's or tablet's USB port

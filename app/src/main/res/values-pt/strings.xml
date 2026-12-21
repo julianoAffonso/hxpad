@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="no_unit">Ligue o HX Stomp na porta USB deste aparelho.</string>
+    <string name="needs_permission">Permita que o app use o HX Stomp.</string>
+    <string name="connecting">Conectando…</string>
+    <string name="retry">Tentar de novo</string>
+    <string name="presets">Presets</string>
+    <string name="empty_cell">Vazio</string>
+    <string name="modified">editado</string>
+    <string name="dsp">DSP</string>
+    <string name="no_block">Toque num bloco para ver os botões dele.</string>
+    <string name="extra_value">Valor %1$d</string>
+</resources>
