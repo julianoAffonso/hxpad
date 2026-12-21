@@ -1,0 +1,155 @@
+package br.app.hxpad.core
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** One stream to a service of the unit, its select-service handshake done: requests as MessagePack maps, answers likewise. */
+class Channel(private val streams: Streams, local: Int, remote: Int, private val service: Int, private val timeoutMs: Long = 3000) {
+    private val stream = streams.stream(local, remote, timeoutMs)
+    private var seq = 0
+
+    init {
+        write(header(1, service, 1) + byteArrayOf(service.toByte()))
+        val (_, _, body) = readMessage(timeoutMs)
+        if (!body.contentEquals(byteArrayOf(service.toByte()))) throw ProtocolException("service $service was not selected")
+    }
+
+    private fun header(a: Int, s: Int, length: Int) =
+        ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putShort(a.toShort()).putShort(s.toShort()).putInt(length).array()
+
+    private fun write(data: ByteArray) {
+        val max = (stream.peerMtu.takeIf { it > 0 } ?: 512) - 16
+        var at = 0
+        while (at < data.size) {
+            val n = minOf(max, data.size - at)
+            stream.write(data.copyOfRange(at, at + n), timeoutMs)
+            at += n
+        }
+    }
+
+    private fun readMessage(timeout: Long): Triple<Int, Int, ByteArray> {
+        val h = ByteBuffer.wrap(stream.read(8, timeout)).order(ByteOrder.LITTLE_ENDIAN)
+        val a = h.short.toInt() and 0xffff
+        val s = h.short.toInt() and 0xffff
+        val length = h.int
+        var body = ByteArray(0)
+        while (body.size < length) {
+            body += stream.read(minOf(length - body.size, 0x400), timeout)
+            stream.windowUpdate()
+        }
+        if (length == 0) stream.windowUpdate()
+        return Triple(a, s, body)
+    }
+
+    /** The result (key 0x68) of a command, or null when the unit accepted it and reports its end on the notify stream. */
+    fun request(command: Int, params: Mp = Mp.Nil, timeout: Long = timeoutMs, pendingWaitMs: Long = 1500): Mp? {
+        seq = (seq + 1) and 0xffff
+        val req = Mp.encode(Mp.map(SEQ to Mp.Int(seq.toLong()), CMD to Mp.Int(command.toLong()), PARAMS to params))
+        write(header(1, service, req.size) + req)
+        var rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
+        if (rep[STATUS]?.long == 1L) {
+            val end = System.nanoTime() / 1_000_000 + pendingWaitMs
+            while (System.nanoTime() / 1_000_000 < end && stream.buffered < 8) streams.poll(50)
+            if (stream.buffered < 8) return null
+            rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
+        }
+        if (rep[STATUS]?.long != 0L) throw RefusedException(command, rep[STATUS]?.long, rep[RESULT]?.map?.get(ERROR)?.long)
+        return rep[RESULT] ?: Mp.Nil
+    }
+
+    /** Every message that arrives within the time: the notify stream's. */
+    fun drain(ms: Long): List<Mp> {
+        val got = ArrayList<Mp>()
+        val end = System.nanoTime() / 1_000_000 + ms
+        while (System.nanoTime() / 1_000_000 < end) {
+            if (stream.buffered < 8) { streams.poll(50); continue }
+            got += runCatching { Mp.decode(readMessage(timeoutMs).third) }.getOrDefault(Mp.Nil)
+        }
+        return got
+    }
+
+    fun close() = stream.close()
+
+    companion object {
+        const val SEQ = 0x66L
+        const val CMD = 0x64L
+        const val PARAMS = 0x65L
+        const val STATUS = 0x67L
+        const val RESULT = 0x68L
+        const val ERROR = 0x6fL
+    }
+}
+
+class RefusedException(val command: Int, val status: Long?, val error: Long?) :
+    Exception("command 0x%02x refused: status %s, error %s".format(command, status, error))
+
+/**
+ * A session with a running HX Stomp, as HX Edit holds one: the editor service, the notify service (the unit hangs after some
+ * thirty preset writes when nobody reads its notifications) and, when asked for, the librarian.
+ */
+class Session(link: Link, private val timeoutMs: Long = 3000) {
+    private val streams = Streams(link)
+    private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
+    private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
+    private val librarian by lazy { Channel(streams, 0x1001, 0x03EF, 2, timeoutMs) }
+    private var librarianOpen = false
+
+    data class Current(val setlist: Int, val preset: Int, val name: String)
+
+    private fun settle(ms: Long) { notify.drain(maxOf(ms, 1000)) }
+
+    fun current(): Current {
+        val r = editor.request(0x17)?.map ?: throw ProtocolException("no current preset")
+        return Current(r[SETLIST]?.long?.toInt() ?: 0, r[PRESET]?.long?.toInt() ?: 0, (r[NAME] as? Mp.Str)?.text?.substringBefore('\u0000') ?: "")
+    }
+
+    /** The preset names of a setlist, in order. */
+    fun presetNames(setlist: Int = current().setlist): List<String> {
+        librarianOpen = true
+        val r = librarian.request(0x01, Mp.map(SETLIST to Mp.Int(setlist.toLong())), maxOf(timeoutMs, 5000))?.list ?: emptyList()
+        return r.flatMap { e -> e.map?.entries?.map { (_, info) -> (info.map?.get(NAME) as? Mp.Str)?.text?.substringBefore('\u0000') ?: "" } ?: emptyList() }
+    }
+
+    fun select(preset: Int, setlist: Int = current().setlist): Current {
+        editor.request(0x14, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000))
+        settle(1000)
+        return current()
+    }
+
+    /** The edit buffer. */
+    fun preset(): Preset {
+        val r = editor.request(0x16, timeout = maxOf(timeoutMs, 5000))
+        val bytes = (r as? Mp.Str)?.bytes ?: (r as? Mp.Bin)?.bytes ?: throw ProtocolException("the edit buffer did not come")
+        return Preset.decode(bytes)
+    }
+
+    /** Writes the whole edit buffer; nothing is saved to the unit's storage. */
+    fun write(preset: Preset) {
+        val blob = preset.encode()
+        // HX Edit sends the blob as a MessagePack string, not a bin
+        editor.request(0x15, Mp.map(BLOB to Mp.Str(blob, if (blob.size <= 0xffff) 0xda else 0xdb)), maxOf(timeoutMs, 10000))
+        settle(1000)
+    }
+
+    /** Moves a block between grid cells, as a drag to a free cell does in HX Edit. */
+    fun move(from: Int, to: Int) {
+        editor.request(0x2b, Mp.map(0x4bL to Mp.Int(from.toLong()), 0x4cL to Mp.Int(to.toLong())), maxOf(timeoutMs, 10000))
+        settle(1000)
+    }
+
+    fun close() {
+        runCatching { notify.drain(200) }
+        if (librarianOpen) runCatching { librarian.close() }
+        runCatching { editor.close() }
+        runCatching { notify.close() }
+        streams.poll(200)
+        streams.closeAll()
+    }
+
+    private companion object {
+        const val SETLIST = 0x6bL
+        const val PRESET = 0x6cL
+        const val NAME = 0x6dL
+        const val BLOB = 0x6eL
+    }
+}

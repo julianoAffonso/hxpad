@@ -1,0 +1,13 @@
+build/
+.gradle/
+.kotlin/
+local.properties
+*.iml
+.idea/
+# presets read from a unit are their owner's: never in git
+*.hlx
+*.bin
+# signing keys never go into git
+*.jks
+*.keystore
+.claude/
