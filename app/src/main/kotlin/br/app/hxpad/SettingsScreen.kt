@@ -1,5 +1,13 @@
 package br.app.hxpad
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +61,7 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
         }
         if (st.message.isNotEmpty()) Text(stringResource(R.string.refused, st.message), Modifier.fillMaxWidth().clickable { model.clearMessage() }.padding(12.dp),
             color = MaterialTheme.colorScheme.error)
+        if (page == "Footswitches") { Footswitches(defs.filter { it.page == page }, st.settings) { id, v -> model.setSetting(id, v) }; return@Column }
         LazyColumn(Modifier.fillMaxSize()) {
             items(defs.filter { it.page == page }, key = { it.id }) { d ->
                 val v = st.settings[d.id]
@@ -76,20 +85,10 @@ private fun Setting(d: Settings.Def, v: Mp?, onChange: (Mp) -> Unit) {
         d.options.isNotEmpty() && (v is Mp.Int || v is Mp.Bool) -> {
             // the value goes back in the type the unit gave it: some two-choice settings are a bool, others an integer
             val now = if (v is Mp.Bool) (if (v.value) 1 else 0) else (v as Mp.Int).value.toInt()
-            var open by remember { mutableStateOf(false) }
+            fun typed(value: Int): Mp = if (v is Mp.Bool) Mp.Bool(value != 0) else Mp.Int(value.toLong(), (v as Mp.Int).format)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(d.name, Modifier.weight(1f))
-                Box {
-                    OutlinedButton(enabled = enabled, onClick = { open = true }) { Text(d.options.firstOrNull { it.first == now }?.second ?: now.toString()) }
-                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                        d.options.forEach { (value, text) ->
-                            DropdownMenuItem(text = { Text(text) }, onClick = {
-                                open = false
-                                onChange(if (v is Mp.Bool) Mp.Bool(value != 0) else Mp.Int(value.toLong(), (v as Mp.Int).format))
-                            })
-                        }
-                    }
-                }
+                Choice(d.options, now, enabled) { onChange(typed(it)) }
             }
         }
         v is Mp.Int -> {
@@ -106,5 +105,91 @@ private fun Setting(d: Settings.Def, v: Mp?, onChange: (Mp) -> Unit) {
             Slider(value = v.value.coerceIn(lo, hi), enabled = enabled && d.min != null && d.max != null, onValueChange = { onChange(Mp.F32(it)) }, valueRange = lo..hi)
         }
         else -> Row { Text(d.name, Modifier.weight(1f)); Text(v.toString(), Modifier.alpha(0.6f)) }
+    }
+}
+
+/** One of a setting's values: up to four sit side by side, one tap away; more open a list. */
+@Composable
+private fun Choice(options: List<Pair<Int, String>>, now: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+    if (options.size <= 4) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { (value, text) -> FilterChip(selected = value == now, enabled = enabled || value == now, onClick = { if (enabled && value != now) onPick(value) }, label = { Text(text) }) }
+    } else {
+        var open by remember { mutableStateOf(false) }
+        Box {
+            OutlinedButton(enabled = enabled, onClick = { open = true }) { Text(options.firstOrNull { it.first == now }?.second ?: now.toString()) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (value, text) -> DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onPick(value) }) }
+            }
+        }
+    }
+}
+
+private fun number(v: Mp?) = when (v) { is Mp.Bool -> if (v.value) 1 else 0; is Mp.Int -> v.value.toInt(); else -> null }
+
+/**
+ * The footswitches as they sit: the three on the unit, the two of the EXP/FS jack, the five more a customised firmware reads,
+ * each with what a press and what a hold does. A function the unit only takes from its own menu shows what it is set to.
+ */
+@Composable
+private fun Footswitches(defs: List<Settings.Def>, values: Map<Int, Mp>, onChange: (Int, Mp) -> Unit) {
+    val byId = defs.associateBy { it.id }
+    @Composable
+    fun Function(label: String, id: Int?) {
+        val d = id?.let { byId[it] }
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f).alpha(0.7f), style = MaterialTheme.typography.labelLarge)
+            if (d == null) { Text(stringResource(R.string.fs_by_mode), Modifier.alpha(0.6f)); return@Row }
+            val v = values[d.id]
+            val now = number(v)
+            if (now == null) { Text("…"); return@Row }
+            if (d.readonly) Text(d.options.firstOrNull { it.first == now }?.second ?: now.toString(), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            else {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { open = true }) { Text(d.options.firstOrNull { it.first == now }?.second ?: now.toString()) }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        d.options.forEach { (value, text) -> DropdownMenuItem(text = { Text(text) }, onClick = {
+                            open = false
+                            onChange(d.id, if (v is Mp.Bool) Mp.Bool(value != 0) else Mp.Int(value.toLong(), (v as Mp.Int).format))
+                        }) }
+                    }
+                }
+            }
+        }
+    }
+    @Composable
+    fun Switch(n: Int, press: Int?, hold: Int?, modifier: Modifier) = Column(modifier.clip(RoundedCornerShape(14.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(CircleShape).border(3.dp, MaterialTheme.colorScheme.outline, CircleShape), contentAlignment = Alignment.Center) {
+                Text("$n", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+            Text("  FS$n", style = MaterialTheme.typography.titleMedium)
+        }
+        Function(stringResource(R.string.fs_press), press)
+        if (hold != null && byId[hold] != null) Function(stringResource(R.string.fs_hold), hold)
+    }
+    @Composable
+    fun Group(title: String, switches: List<Triple<Int, Int?, Int?>>) {
+        if (switches.none { (_, p, h) -> byId[p] != null || byId[h] != null }) return
+        Text(title, Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        val perRow = if (LocalConfiguration.current.screenWidthDp >= 840) switches.size.coerceAtMost(5) else 1
+        switches.chunked(perRow).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (n, p, h) -> Switch(n, p, h, Modifier.weight(1f)) }
+                repeat(perRow - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
+    }
+    val used = setOf(97, 98, 99, 210, 211, 212, 213, 214, 218, 219, 220, 221, 222)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Group(stringResource(R.string.fs_unit), listOf(Triple(1, null, 210), Triple(2, null, 211), Triple(3, 97, 212)))
+        Group(stringResource(R.string.fs_jack), listOf(Triple(4, 98, 213), Triple(5, 99, 214)))
+        Group(stringResource(R.string.fs_more), (6..10).map { Triple(it, 212 + it, null) })
+        if (defs.any { it.readonly }) Text(stringResource(R.string.on_unit_only_note), Modifier.padding(vertical = 4.dp).alpha(0.6f), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.fs_general), Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        defs.filter { it.id !in used }.forEach { d ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).alpha(if (d.readonly) 0.6f else 1f)) { Setting(d, values[d.id]) { onChange(d.id, it) } }
+        }
     }
 }

@@ -57,6 +57,9 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = empty }))))
     }
 
+    /** The values of the input (cell 0: gate on, threshold, decay) or of the output (cell 9: pan, level). */
+    fun endValues(cell: Int): List<Mp> = grid.getOrNull(cell)?.map?.get(20)?.map?.get(7)?.map?.get(4)?.list ?: emptyList()
+
     data class Snapshot(val name: String, val valid: Boolean)
 
     /** The preset's snapshots, in order. */

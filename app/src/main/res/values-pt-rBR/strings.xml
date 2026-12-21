@@ -35,4 +35,22 @@
     <string name="donate">Me pague um café</string>
     <string name="about_privacy">Sem conta, sem propaganda, sem rastreio. O app só fala com o aparelho na porta USB; nada sai deste dispositivo.</string>
     <string name="about_disclaimer">O hxpad é um projeto independente. Não é afiliado, endossado nem suportado pela Line 6 ou pela Yamaha Guitar Group. HX Stomp, HX Edit, Helix e Line 6 são marcas de seus donos, citadas aqui só para dizer com o que o app funciona.</string>
+    <string name="input">Entrada</string>
+    <string name="output">Saída</string>
+    <string name="volume_knob">Botão VOLUME</string>
+    <string name="volume_knob_what">O que o botão físico do aparelho controla.</string>
+    <string name="volume_phones">Só o fone</string>
+    <string name="volume_main">Saídas principais e fone</string>
+    <string name="volume_off">Nada (saídas em nível cheio)</string>
+    <string name="volume_off_note">Escolha no aparelho: Global Settings &gt; Ins/Outs &gt; Volume Controls.</string>
+    <string name="volume_off_short">botão desligado</string>
+    <string name="fs_unit">No aparelho</string>
+    <string name="fs_jack">Entrada EXP/FS</string>
+    <string name="fs_more">Mais footswitches</string>
+    <string name="fs_press">Pisar</string>
+    <string name="fs_hold">Segurar</string>
+    <string name="fs_by_mode">Conforme o modo</string>
+    <string name="fs_general">Geral</string>
+    <string name="on_unit_only">Ajuste no próprio aparelho</string>
+    <string name="on_unit_only_note">As funções mostradas sem lista se ajustam no próprio aparelho: ele não as aceita por USB.</string>
 </resources>

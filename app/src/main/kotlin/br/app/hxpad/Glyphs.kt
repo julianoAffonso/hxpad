@@ -1,0 +1,93 @@
+package br.app.hxpad
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+
+/**
+ * One line drawing a category, the app's own: what the block does, told at a glance, in the category's colour. Each is drawn in
+ * a square of side 1 and scaled to the space it gets.
+ */
+@Composable
+fun Glyph(category: String, colour: Color, modifier: Modifier = Modifier) = Canvas(modifier) {
+    val u = size.minDimension
+    val ox = (size.width - u) / 2
+    val oy = (size.height - u) / 2
+    fun p(x: Float, y: Float) = Offset(ox + x * u, oy + y * u)
+    val w = u * 0.075f
+    val line = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    /** x, y, x, y… */
+    fun path(vararg c: Float, close: Boolean = false) = Path().apply {
+        for (i in 0 until c.size / 2) p(c[2 * i], c[2 * i + 1]).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
+        if (close) close()
+    }
+    fun stroke(path: Path, alpha: Float = 1f) = drawPath(path, colour.copy(alpha = alpha), style = line)
+    fun box(x: Float, y: Float, bw: Float, bh: Float, r: Float = 0.08f) =
+        drawRoundRect(colour, p(x, y), Size(bw * u, bh * u), CornerRadius(r * u), style = line)
+    fun dot(x: Float, y: Float, r: Float) = drawCircle(colour, r * u, p(x, y))
+    fun ring(x: Float, y: Float, r: Float, alpha: Float = 1f) = drawCircle(colour.copy(alpha = alpha), r * u, p(x, y), style = line)
+    fun wave(y: Float, amp: Float, cycles: Float, from: Float = 0.1f, to: Float = 0.9f, alpha: Float = 1f) = stroke(Path().apply {
+        for (i in 0..40) {
+            val x = from + (to - from) * i / 40f
+            val o = p(x, y - amp * kotlin.math.sin(2 * Math.PI * cycles * i / 40.0).toFloat())
+            if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y)
+        }
+    }, alpha)
+
+    when (category) {
+        "amp", "preamp" -> {                                   // an amp head: its panel of knobs over the grille
+            box(0.1f, 0.2f, 0.8f, 0.6f)
+            drawLine(colour, p(0.1f, 0.45f), p(0.9f, 0.45f), w)
+            for (x in listOf(0.27f, 0.5f, 0.73f)) dot(x, 0.325f, 0.05f)
+            if (category == "amp") for (x in listOf(0.3f, 0.5f, 0.7f)) drawLine(colour.copy(alpha = 0.6f), p(x, 0.56f), p(x, 0.7f), w, StrokeCap.Round)
+        }
+        "cab", "cab_ir_interp" -> { box(0.14f, 0.1f, 0.72f, 0.8f); ring(0.5f, 0.5f, 0.24f); dot(0.5f, 0.5f, 0.07f) }      // a speaker in its box
+        "ir", "impulse" -> {                                   // an impulse and its ringing tail
+            stroke(path(0.1f, 0.62f, 0.26f, 0.62f, 0.32f, 0.14f, 0.4f, 0.86f, 0.48f, 0.42f, 0.56f, 0.74f, 0.64f, 0.54f, 0.72f, 0.66f, 0.9f, 0.62f))
+        }
+        "distortion" -> stroke(path(0.08f, 0.5f, 0.2f, 0.5f, 0.28f, 0.22f, 0.44f, 0.22f, 0.56f, 0.78f, 0.72f, 0.78f, 0.8f, 0.5f, 0.92f, 0.5f))   // a clipped wave
+        "dynamics" -> {                                        // a compressor's curve: the knee
+            stroke(path(0.14f, 0.86f, 0.52f, 0.46f, 0.88f, 0.3f))
+            stroke(path(0.52f, 0.46f, 0.86f, 0.1f), 0.35f)
+            stroke(path(0.14f, 0.14f, 0.14f, 0.86f, 0.88f, 0.86f), 0.5f)
+        }
+        "eq" -> for ((x, y) in listOf(0.24f to 0.36f, 0.5f to 0.62f, 0.76f to 0.3f)) {      // three faders
+            drawLine(colour.copy(alpha = 0.5f), p(x, 0.14f), p(x, 0.86f), w, StrokeCap.Round)
+            drawRoundRect(colour, p(x - 0.1f, y - 0.06f), Size(0.2f * u, 0.12f * u), CornerRadius(0.04f * u))
+        }
+        "modulation" -> { wave(0.4f, 0.2f, 1.5f); wave(0.62f, 0.2f, 1.5f, alpha = 0.45f) }      // two waves out of step
+        "delay" -> for ((i, x) in listOf(0.2f, 0.4f, 0.6f, 0.8f).withIndex())                    // echoes dying away
+            drawLine(colour.copy(alpha = 1f - i * 0.24f), p(x, 0.5f - (0.34f - i * 0.085f)), p(x, 0.5f + (0.34f - i * 0.085f)), w * 1.5f, StrokeCap.Round)
+        "reverb" -> { dot(0.2f, 0.5f, 0.07f); for ((i, r) in listOf(0.26f, 0.46f, 0.66f).withIndex())      // a sound spreading in a room
+            drawArc(colour.copy(alpha = 1f - i * 0.28f), -50f, 100f, false, p(0.2f - r, 0.5f - r), Size(2 * r * u, 2 * r * u), style = line) }
+        "pitch" -> {                                           // a note going up
+            stroke(path(0.16f, 0.8f, 0.4f, 0.56f, 0.56f, 0.68f, 0.84f, 0.26f))
+            stroke(path(0.62f, 0.22f, 0.86f, 0.22f, 0.86f, 0.46f))
+        }
+        "synth" -> stroke(path(0.08f, 0.7f, 0.08f, 0.3f, 0.36f, 0.3f, 0.36f, 0.7f, 0.64f, 0.7f, 0.64f, 0.3f, 0.92f, 0.3f, 0.92f, 0.7f))    // a square wave
+        "filter" -> stroke(path(0.08f, 0.74f, 0.3f, 0.74f, 0.5f, 0.2f, 0.7f, 0.74f, 0.92f, 0.74f))      // a resonant peak
+        "wah" -> {                                             // a rocker pedal seen from the side
+            stroke(path(0.12f, 0.8f, 0.88f, 0.8f))
+            stroke(path(0.16f, 0.72f, 0.84f, 0.34f))
+            dot(0.44f, 0.72f, 0.06f)
+        }
+        "volume" -> drawPath(path(0.1f, 0.78f, 0.9f, 0.78f, 0.9f, 0.22f, close = true), colour.copy(alpha = 0.9f))      // a level wedge
+        "send" -> { box(0.1f, 0.3f, 0.36f, 0.4f); stroke(path(0.54f, 0.5f, 0.9f, 0.5f)); stroke(path(0.76f, 0.36f, 0.9f, 0.5f, 0.76f, 0.64f)) }
+        "return" -> { box(0.54f, 0.3f, 0.36f, 0.4f); stroke(path(0.1f, 0.5f, 0.46f, 0.5f)); stroke(path(0.32f, 0.36f, 0.46f, 0.5f, 0.32f, 0.64f)) }
+        "fxloop" -> {                                          // out and back
+            stroke(path(0.14f, 0.36f, 0.86f, 0.36f)); stroke(path(0.72f, 0.22f, 0.86f, 0.36f, 0.72f, 0.5f))
+            stroke(path(0.86f, 0.68f, 0.14f, 0.68f)); stroke(path(0.28f, 0.54f, 0.14f, 0.68f, 0.28f, 0.82f))
+        }
+        "looper" -> { drawArc(colour, 30f, 300f, false, p(0.2f, 0.2f), Size(0.6f * u, 0.6f * u), style = line); stroke(path(0.66f, 0.2f, 0.78f, 0.36f, 0.6f, 0.4f)) }
+        else -> ring(0.5f, 0.5f, 0.3f)
+    }
+}

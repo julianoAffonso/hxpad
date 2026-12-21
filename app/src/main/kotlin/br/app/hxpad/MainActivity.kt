@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : ComponentActivity() {
     private val model: HxViewModel by viewModels()
+    private val askMicrophone = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) model.meter.start() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { App(model) }
+                Surface(Modifier.fillMaxSize()) { App(model) { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) } }
             }
         }
     }
@@ -53,7 +54,7 @@ class MainActivity : ComponentActivity() {
 private enum class Screen { Editor, Presets, Browser, Settings, About }
 
 @Composable
-private fun App(model: HxViewModel) {
+private fun App(model: HxViewModel, onMeters: () -> Unit) {
     val st by model.state.collectAsStateWithLifecycle()
     var screen by remember { mutableStateOf(Screen.Editor) }
     var browserCell by remember { mutableIntStateOf(0) }
@@ -67,7 +68,7 @@ private fun App(model: HxViewModel) {
                 onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor })
             Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor })
             else -> Editor(st, model, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; screen = Screen.Browser },
-                onSettings = { model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About })
+                onSettings = { model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters)
         }
     }
 }

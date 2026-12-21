@@ -43,6 +43,14 @@ data class UiState(
     /** Global Settings read so far, by ID */
     val settings: Map<Int, Mp> = emptyMap(),
     val settingsLoading: Boolean = false,
+    /** which end of the chain shows its values: 0 none, IN the input, OUT the output */
+    val end: Int = 0,
+    val input: List<Mp> = emptyList(),
+    val output: List<Mp> = emptyList(),
+    /** the VOLUME knob's level, 0..1, or -1 while unknown */
+    val volume: Float = -1f,
+    /** what the VOLUME knob controls: 0 the phones, 1 the main outputs and the phones, 2 nothing (a customised firmware's), -1 unknown */
+    val volumeControls: Int = -1,
 )
 
 /**
@@ -54,6 +62,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
     val catalog = Catalog.load(app)
     val settingDefs = Settings.load(app)
+    val meter = Meter(app)
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
@@ -102,6 +111,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 refresh(s)
                 val names = s.presetNames()
                 _state.update { it.copy(link = Link.Connected, names = names) }
+                meter.start()
                 while (running) {
                     val job = jobs.poll()
                     if (job != null) try { job(s) } catch (e: RefusedException) {
@@ -110,11 +120,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                         runCatching { refresh(s) }
                     }
                     else if (s.notifications(150).isNotEmpty() && jobs.isEmpty()) refresh(s)      // something changed on the unit
+                    else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
                 }
             } catch (e: Exception) {
                 if (running) _state.update { it.copy(link = Link.Failed, error = e.message ?: e.toString()) }
             } finally {
                 running = false
+                meter.stop()
                 runCatching { session?.close() }
             }
         }
@@ -123,6 +135,46 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private fun disconnect(to: Link) {
         running = false
         _state.update { UiState(link = to) }
+    }
+
+    @Volatile private var volumeRead = 0L
+
+    /** The VOLUME knob's level and what it controls: Global Settings the unit keeps outside its menu's store. */
+    private fun volume(s: Session) {
+        volumeRead = System.currentTimeMillis()
+        if (latest.containsKey(-1 to VOLUME)) return
+        val level = (s.global(VOLUME) as? Mp.F32)?.value ?: return
+        // a customised firmware has a third choice, Off, in a setting of its own; the stock one then reads Phones
+        val custom = s.global(VOLUME_CONTROLS_CUSTOM)?.long?.toInt()
+        val controls = custom ?: when (s.global(VOLUME_CONTROLS)?.long?.toInt()) { 1 -> 0; 2 -> 1; else -> -1 }
+        _state.update { it.copy(volume = level, volumeControls = controls) }
+    }
+
+    fun setVolume(level: Float) {
+        val v = level.coerceIn(0f, 1f)
+        _state.update { it.copy(volume = v) }
+        val key = -1 to VOLUME
+        latest[key] = Mp.F32(v)
+        jobs += { s -> latest.remove(key)?.let { s.setGlobal(VOLUME, it) } }
+    }
+
+    /** Phones only (0) or main outputs and phones (1): the two choices the unit takes over USB. */
+    fun setVolumeControls(choice: Int) {
+        jobs += { s -> s.setGlobal(VOLUME_CONTROLS, Mp.Int(if (choice == 0) 1 else 2)); volume(s) }
+    }
+
+    fun selectEnd(end: Int) = _state.update { it.copy(end = if (it.end == end) 0 else end, selected = 0, moving = 0) }
+
+    /** A value of the input (grid cell 0) or of the output (cell 9), live. */
+    fun setEndValue(end: Int, index: Int, value: Mp) {
+        val cell = if (end == IN) 0 else 9
+        _state.update { st ->
+            val list = (if (end == IN) st.input else st.output).toMutableList().also { it[index] = value }
+            if (end == IN) st.copy(modified = true, input = list) else st.copy(modified = true, output = list)
+        }
+        val key = (100 + cell) to index
+        latest[key] = value
+        jobs += { s -> latest.remove(key)?.let { s.setValue(cell, index, it) } }
     }
 
     private fun refresh(s: Session) {
@@ -137,13 +189,15 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 dsp = raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0,
                 blocks = blocks,
                 snapshots = preset.snapshots,
+                input = preset.endValues(0),
+                output = preset.endValues(9),
                 snapshot = raw[92]?.long?.toInt() ?: preset.snapshot,
                 selected = st.selected.takeIf { c -> blocks.any { cell(it) == c } } ?: 0,
             )
         }
     }
 
-    fun select(cell: Int) = _state.update { it.copy(selected = if (it.selected == cell) 0 else cell, moving = 0) }
+    fun select(cell: Int) = _state.update { it.copy(selected = if (it.selected == cell) 0 else cell, moving = 0, end = 0) }
 
     fun clearMessage() = _state.update { it.copy(message = "") }
 
@@ -247,6 +301,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        const val IN = 1
+        const val OUT = 2
+        private const val VOLUME = 157
+        private const val VOLUME_CONTROLS = 156
+        private const val VOLUME_CONTROLS_CUSTOM = 244
         const val PERMISSION = "br.app.hxpad.USB_PERMISSION"
         fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
     }

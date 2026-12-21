@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,7 +56,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +69,9 @@ import br.app.hxpad.core.Preset
 import java.util.Locale
 
 @Composable
-fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit) {
+fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit) {
+    val levels by model.meter.levels.collectAsStateWithLifecycle()
+    val wide = LocalConfiguration.current.screenWidthDp >= 840
     var saving by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(0) }
@@ -81,6 +86,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 if (st.modified) Text(stringResource(R.string.modified), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
             }
         }
+        if (wide) LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.width(420.dp).padding(horizontal = 12.dp))
         Text("${stringResource(R.string.dsp)} ${st.dsp / 100}%", style = MaterialTheme.typography.titleMedium,
             color = if (st.dsp > 9000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.width(8.dp))
@@ -93,6 +99,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         }
     }
+    if (!wide) LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
     if (st.snapshots.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         st.snapshots.forEachIndexed { i, snap ->
@@ -101,7 +108,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     HorizontalDivider()
-    Chain(st, model.catalog) { cell, block ->
+    Chain(st, model.catalog, onEnd = model::selectEnd) { cell, block ->
         when {
             st.moving != 0 -> if (block == null) model.moveTo(cell) else model.startMove(st.moving)
             block != null -> model.select(cell)
@@ -115,9 +122,17 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val block = st.blocks.firstOrNull { HxViewModel.cell(it) == st.selected }
     when {
         st.moving != 0 -> Hint(stringResource(R.string.move_hint))
+        st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
+            { i, v -> model.setEndValue(HxViewModel.IN, i, v) }) {}
+        st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
+            { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }) {}
         block == null -> Hint(stringResource(R.string.no_block))
-        else -> Knobs(block, model.catalog[block.model], onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) },
-            onModel = { onBrowse(st.selected) }, onMove = { model.startMove(st.selected) }, onRemove = { removing = st.selected })
+        else -> Knobs(model.catalog[block.model]?.name ?: "#${block.model}", block.on, block.values, model.catalog[block.model]?.knobs ?: emptyList(),
+            onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) }, key = st.selected) {
+            OutlinedButton(onClick = { onBrowse(st.selected) }) { Text(stringResource(R.string.model)) }
+            OutlinedButton(onClick = { model.startMove(st.selected) }) { Text(stringResource(R.string.move)) }
+            OutlinedButton(onClick = { removing = st.selected }) { Text(stringResource(R.string.remove)) }
+        }
     }
 
     if (saving) SaveDialog(st, onDismiss = { saving = false }, onSave = { slot, name -> saving = false; model.save(slot, name) })
@@ -159,21 +174,19 @@ private fun SaveDialog(st: UiState, onDismiss: () -> Unit, onSave: (Int, String)
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }
 
+/** The categories' colours as the HX Stomp lights its footswitches for them. */
 fun colour(category: String) = when (category) {
-    "amp", "preamp" -> Color(0xFFD32F2F)
-    "cab", "impulse", "ir", "cab_ir_interp" -> Color(0xFF8D6E63)
-    "distortion" -> Color(0xFFF57C00)
-    "dynamics" -> Color(0xFFFBC02D)
-    "eq" -> Color(0xFFFDD835)
-    "modulation" -> Color(0xFF1E88E5)
-    "delay" -> Color(0xFF43A047)
-    "reverb" -> Color(0xFFE64A19)
-    "pitch", "synth" -> Color(0xFF8E24AA)
+    "amp", "preamp", "cab", "cab_ir_interp", "ir", "impulse" -> Color(0xFFE53935)
+    "distortion" -> Color(0xFFFF8F00)
+    "dynamics", "eq" -> Color(0xFFFDD835)
+    "modulation" -> Color(0xFF2979FF)
+    "delay" -> Color(0xFF2EBD59)
+    "reverb" -> Color(0xFFFF6D3A)
+    "pitch", "synth" -> Color(0xFFAB47BC)
     "filter", "wah" -> Color(0xFF7E57C2)
-    "volume" -> Color(0xFF00ACC1)
-    "fxloop", "send", "return" -> Color(0xFF26A69A)
-    "looper" -> Color(0xFF9E9E9E)
-    else -> Color(0xFF607D8B)
+    "volume", "fxloop", "send", "return" -> Color(0xFF26C6DA)
+    "looper" -> Color(0xFFE0E0E0)
+    else -> Color(0xFF90A4AE)
 }
 
 /**
@@ -181,7 +194,7 @@ fun colour(category: String) = when (category) {
  * it the second row, which leaves the first at the split and comes back at the merge when it holds a block.
  */
 @Composable
-private fun Chain(st: UiState, catalog: Catalog, onCell: (Int, Preset.Block?) -> Unit) {
+private fun Chain(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
     val rail = MaterialTheme.colorScheme.outline
     val usesB = st.blocks.any { it.row == 1 }
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 8.dp, vertical = 12.dp)
@@ -190,7 +203,7 @@ private fun Chain(st: UiState, catalog: Catalog, onCell: (Int, Preset.Block?) ->
             val ya = size.height * 0.25f
             val yb = size.height * 0.75f
             val w = 3.dp.toPx()
-            val end = 30.dp.toPx()
+            val end = 40.dp.toPx()
             drawLine(rail, Offset(end / 2, ya), Offset(size.width - end / 2, ya), w, StrokeCap.Round)
             val dim = rail.copy(alpha = if (usesB) 1f else 0.3f)
             val path = Path().apply {
@@ -203,7 +216,7 @@ private fun Chain(st: UiState, catalog: Catalog, onCell: (Int, Preset.Block?) ->
         },
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for ((row, cells) in listOf(Preset.ROW_A, Preset.ROW_B).withIndex()) Row(verticalAlignment = Alignment.CenterVertically) {
-            End(if (row == 0) "IN" else "", rail)
+            End(if (row == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
             Row(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (cell in cells) {
                     val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
@@ -211,16 +224,18 @@ private fun Chain(st: UiState, catalog: Catalog, onCell: (Int, Preset.Block?) ->
                         modifier = Modifier.weight(1f)) { onCell(cell, block) }
                 }
             }
-            End(if (row == 0) "OUT" else "", rail)
+            End(if (row == 0) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
         }
     }
 }
 
-/** The input and the output: the two ends of the rail. */
+/** The input and the output: the two ends of the rail, each opening its own values. */
 @Composable
-private fun End(label: String, colour: Color) = Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-    if (label.isNotEmpty()) Box(Modifier.size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).border(2.dp, colour, CircleShape),
-        contentAlignment = Alignment.Center) { Text(label, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+private fun End(label: String, colour: Color, selected: Boolean, onClick: () -> Unit) = Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+    if (label.isNotEmpty()) Box(Modifier.size(40.dp).clip(CircleShape)
+        .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+        .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else colour, CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center) { Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
 
 @Composable
@@ -249,30 +264,33 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
     ) {
         // the category's colour as a lit strip, dark when the block is off: on and off read at a glance
         Box(Modifier.fillMaxWidth().height(7.dp).background(if (lit) tint else tint.copy(alpha = 0.18f)))
-        Box(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-            Text(m?.name ?: "#${block.model}", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Glyph(m?.category ?: "", tint.copy(alpha = if (lit) 1f else 0.4f), Modifier.weight(1f).aspectRatio(1f))
+            Text(m?.name ?: "#${block.model}", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (lit) 1f else 0.45f), fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
+private const val INPUT_MODEL = 516
+private const val OUTPUT_MODEL = 517
+
+/** The values of a block, or of an end of the chain: a name, a switch when it can be bypassed, its actions, and one control a value. */
 @Composable
-private fun Knobs(block: Preset.Block, m: Catalog.Model?, onOn: (Boolean) -> Unit, onValue: (Int, Mp) -> Unit,
-                  onModel: () -> Unit, onMove: () -> Unit, onRemove: () -> Unit) {
+private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Catalog.Knob>, onOn: (Boolean) -> Unit, onValue: (Int, Mp) -> Unit,
+                  key: Int = 0, actions: @Composable RowScope.() -> Unit) {
     val list = rememberLazyListState()
-    LaunchedEffect(block.row, block.column) { list.scrollToItem(0) }
+    LaunchedEffect(key, title) { list.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(m?.name ?: "#${block.model}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            OutlinedButton(onClick = onModel) { Text(stringResource(R.string.model)) }
-            OutlinedButton(onClick = onMove) { Text(stringResource(R.string.move)) }
-            OutlinedButton(onClick = onRemove) { Text(stringResource(R.string.remove)) }
-            Switch(checked = block.on, onCheckedChange = onOn)
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            actions()
+            if (on != null) Switch(checked = on, onCheckedChange = onOn)
         }
         LazyColumn(Modifier.fillMaxSize(), state = list) {
-            itemsIndexed(block.values) { i, v ->
-                val knob = m?.knobs?.getOrNull(i)
+            itemsIndexed(values) { i, v ->
+                val knob = knobs.getOrNull(i)
                 val name = knob?.name ?: stringResource(R.string.extra_value, i + 1)
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                     when (v) {
@@ -303,7 +321,7 @@ private fun Knobs(block: Preset.Block, m: Catalog.Model?, onOn: (Boolean) -> Uni
 
 /** A float as the unit's screen would round it: 0..1 knobs as 0.0..10.0, the others as they are. */
 fun shown(v: Float, lo: Float, hi: Float): String =
-    if (lo == 0f && hi == 1f) String.format(Locale.ROOT, "%.1f", v * 10) else String.format(Locale.ROOT, if (hi - lo >= 100) "%.0f" else "%.2f", v)
+    if (lo == 0f && hi == 1f) String.format(Locale.ROOT, "%.1f", v * 10) else String.format(Locale.ROOT, if (hi - lo >= 1000) "%.0f" else if (hi - lo >= 20) "%.1f" else "%.2f", v)
 
 @Composable
 fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit) {
