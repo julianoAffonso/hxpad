@@ -201,6 +201,25 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
             (r[3] as? Mp.F32)?.value?.takeIf { peaks }, (r[4] as? Mp.F32)?.value?.takeIf { peaks }, r[5]?.long ?: 0, flags and 4 != 0)
     }
 
+    /**
+     * A preset as it is stored in a slot, without loading it (the librarian's getPreset), or null for a slot with no document
+     * (a deleted one). The bytes are the same document the edit buffer travels as.
+     */
+    fun stored(preset: Int, setlist: Int = 0): ByteArray? {
+        librarianOpen = true
+        val r = librarian.request(0x04, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000)) ?: return null
+        return document(r)
+    }
+
+    /** The document in an answer: the answer itself, or the value of one of its keys. */
+    private fun document(v: Mp): ByteArray? = when (v) {
+        is Mp.Str -> v.bytes.takeIf { it.size > 64 }
+        is Mp.Bin -> v.bytes.takeIf { it.size > 64 }
+        is Mp.Map -> v.entries.firstNotNullOfOrNull { document(it.second) }
+        is Mp.Arr -> v.items.firstNotNullOfOrNull { document(it) }
+        else -> null
+    }
+
     /** One Global Setting by its ID, or null when the unit has none there. */
     fun global(id: Int): Mp? = try {
         editor.request(0x18, Mp.map(0x76L to Mp.Int(id.toLong())))?.map?.get(0x77)

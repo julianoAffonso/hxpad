@@ -69,7 +69,7 @@ import br.app.hxpad.core.Preset
 import java.util.Locale
 
 @Composable
-fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit) {
+fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit) {
     val levels by model.meter.levels.collectAsStateWithLifecycle()
     val wide = LocalConfiguration.current.screenWidthDp >= 840
     var saving by remember { mutableStateOf(false) }
@@ -100,6 +100,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             TextButton(onClick = { menu = true }) { Text("⋮", fontSize = 22.sp) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
             }
         }
@@ -140,6 +141,15 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
 
+    st.backup?.let { (done, of) ->
+        AlertDialog(onDismissRequest = {}, confirmButton = {},
+            title = { Text(stringResource(R.string.backup_running)) },
+            text = { Column { Text(stringResource(R.string.backup_progress, done, of)); androidx.compose.material3.LinearProgressIndicator(progress = { if (of == 0) 0f else done / of.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) } })
+    }
+    if (st.backupResult.isNotEmpty()) AlertDialog(onDismissRequest = { model.clearBackupResult() },
+        title = { Text(stringResource(R.string.backup)) },
+        text = { Text(if (st.backupResult == "ok") stringResource(R.string.backup_done) else stringResource(R.string.backup_failed, st.backupResult)) },
+        confirmButton = { TextButton(onClick = { model.clearBackupResult() }) { Text(stringResource(R.string.ok)) } })
     if (saving) SaveDialog(st, onDismiss = { saving = false }, onSave = { slot, name -> saving = false; model.save(slot, name) })
     if (removing != 0) AlertDialog(onDismissRequest = { removing = 0 },
         title = { Text(stringResource(R.string.remove_title)) },

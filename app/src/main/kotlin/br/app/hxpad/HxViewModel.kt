@@ -55,6 +55,10 @@ data class UiState(
     val load: Int = -1,
     /** the unit takes writes of its customised firmware's own settings */
     val writesOwnSettings: Boolean = false,
+    /** a backup being written: presets read so far of how many; null when none runs */
+    val backup: Pair<Int, Int>? = null,
+    /** how the last backup ended: "ok", an error's text, or empty */
+    val backupResult: String = "",
 )
 
 /**
@@ -180,6 +184,22 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setVolumeControls(choice: Int) {
         jobs += { s -> s.setGlobal(VOLUME_CONTROLS, Mp.Int(if (choice == 0) 1 else 2)); volume(s) }
     }
+
+    /** Reads everything from the unit into a zip at the place the user picked (the tablet's storage, Google Drive…). */
+    fun backup(uri: android.net.Uri) {
+        _state.update { it.copy(backup = 0 to it.names.size, backupResult = "") }
+        jobs += { s ->
+            val app = getApplication<Application>()
+            val result = try {
+                val out = app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("the file could not be opened")
+                out.use { Backup.write(s, _state.value.names, BuildConfig.VERSION_NAME, it) { done, of -> _state.update { st -> st.copy(backup = done to of) } } }
+                "ok"
+            } catch (e: java.io.IOException) { e.message ?: e.toString() }
+            _state.update { it.copy(backup = null, backupResult = result) }
+        }
+    }
+
+    fun clearBackupResult() = _state.update { it.copy(backupResult = "") }
 
     fun selectEnd(end: Int) = _state.update { it.copy(end = if (it.end == end) 0 else end, selected = 0, moving = 0) }
 

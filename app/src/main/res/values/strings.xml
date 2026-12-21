@@ -55,4 +55,9 @@
     <string name="on_unit_only">Set on the unit itself</string>
     <string name="on_unit_only_note">Functions shown without a list are set on the unit itself: it does not take them over USB.</string>
     <string name="measured">measured %1$d%%</string>
+    <string name="backup">Back up the unit</string>
+    <string name="backup_running">Backing up</string>
+    <string name="backup_progress">Preset %1$d of %2$d. Keep the cable plugged in.</string>
+    <string name="backup_done">The backup is saved: every preset and the Global Settings.</string>
+    <string name="backup_failed">The backup was not finished: %1$s</string>
 </resources>
