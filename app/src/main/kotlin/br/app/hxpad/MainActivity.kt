@@ -3,6 +3,7 @@ package br.app.hxpad
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
@@ -206,6 +207,7 @@ private fun shown(v: Float, lo: Float, hi: Float): String =
 
 @Composable
 private fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
