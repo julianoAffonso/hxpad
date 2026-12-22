@@ -17,6 +17,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -175,8 +178,8 @@ class Pictures {
     @Test fun pasteFullTablet() = pasteHere("paste-full-tablet", true)
 
     private fun switches(name: String) = window(name) {
-        val st = preset(chain, selected = 3).copy(writesOwnSettings = true)
-        EditorOf(st); SwitchDialog(st, model.settingDefs, model.labels, 3, { _, _ -> }, {}, {}, {}, {})
+        val st = withCommands().copy(selected = 3)
+        EditorOf(st); SwitchDialog(st, model.settingDefs, model.labels, 4, blockRefs(st, model.catalog), { _, _ -> }, {}, { _, _ -> }, {}, {}, {})
     }
     @Config(qualifiers = PHONE) @Test fun switchesPhone() = switches("footswitch-phone-standing")
     @Config(qualifiers = PHONE_LYING) @Test fun switchesPhoneLying() = switches("footswitch-phone-lying")
@@ -246,23 +249,132 @@ class Pictures {
         captureScreenRoboImage("$dir/settings-list-phone-standing.png")
     }
 
-    private fun commands(name: String) = screen(name) {
-        CommandCenter(preset(chain), model.labels, { _, _, _ -> }, {}, holds = mapOf(1 to "FS6", 2 to "FS4", 3 to "FS8"), virtuals = mapOf(6 to "Preset Down", 8 to "Preset Up"))
-    }
-    @Config(qualifiers = PHONE) @Test fun commandsPhone() = commands("command-center-phone-standing")
-    @Config(qualifiers = PHONE_LYING) @Test fun commandsPhoneLying() = commands("command-center-phone-lying")
-    @Test fun commandsTablet() = commands("command-center-tablet")
+    private fun pick(id: Int, text: String) = id to Mp.Int(model.settingDefs.first { it.id == id }.options.first { it.second == text }.first.toLong())
 
-    /** A command's window, opened by a tap on its line. */
-    private fun command(name: String) {
-        compose.setContent { Themed { CommandCenter(preset(chain), model.labels, { _, _, _ -> }, {}) } }
-        compose.onAllNodesWithText("MIDI CC")[0].performClick()
+    /**
+     * A preset with commands of several kinds on a unit with a customised firmware: Instants, the three footswitches pressed,
+     * a pedal, and holds of every sort (FS1 a function of the unit, FS2 a block of this preset through FS6, FS3 a command
+     * through FS4), with MIDI over USB on.
+     */
+    private fun withCommands(): UiState = preset(chain).let { st ->
+        st.copy(writesOwnSettings = true,
+            settings = st.settings + mapOf(pick(210, "PresetDn"), pick(211, "FS6"), pick(212, "FS4"), pick(213, "Off"), pick(214, "FS7"), pick(218, "Stomp 6"), pick(219, "Bank Up"), pick(220, "Stomp 8"),
+                pick(221, "Stomp 9"), pick(222, "Stomp 10"), pick(97, "TAP/Tunr"), pick(98, "Stomp 4"), pick(99, "Stomp 5"), pick(95, "FS4"), pick(96, "EXP 2"), pick(252, "0.7 s"), 11 to Mp.Bool(true)),
+            controllers = st.controllers + Preset.Controller(8, 0, 4, 0, Mp.Bool(false), Mp.Bool(true), bypass = true, number = 20),
+            commands = st.commands.map { when (it.slot) { 2 -> it.copy(type = 17, values = listOf(1, 0)); 9 -> it.copy(type = 14, values = listOf(5)); 12 -> it.copy(type = 3, values = listOf(2, 7, 0, 100)); else -> it } })
+    }
+    /** The same unit with a preset that has no command, no footswitch and no hold in use. */
+    private fun withoutCommands(): UiState = withCommands().let { st ->
+        st.copy(commands = List(13) { Preset.Command(it, 0, emptyList()) }, controllers = emptyList(), switches = emptyList(), settings = st.settings + (210..214).map { pick(it, "Off") })
+    }
+    /** A stock unit: no hold functions, no footswitches beyond FS5. */
+    private fun stock(): UiState = preset(chain).let { st -> st.copy(settings = st.settings - ((210..222) + 252).toSet()) }
+    /** FS1 and FS2, held, both act as FS6, which turns the Chorus on and off in this preset. */
+    private fun shared(): UiState = withCommands().let { st -> st.copy(settings = st.settings + pick(210, "FS6")) }
+
+    private val nowhere = FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> })
+    @Composable
+    private fun CommandsOf(st: UiState, start: Int = -1, held: Boolean = false, list: Boolean = false, actions: FsActions = nowhere) =
+        CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), actions, {}, start, held, list)
+
+    /**
+     * The Command Center at the window the test is given, a picture each: the drawing with commands and with none, the list,
+     * a command open for four kinds (an Instant's MIDI CC, a footswitch's CC Toggle, a pedal's MIDI CC, an Instant's Bank/Prog),
+     * and a footswitch at its hold for each thing a hold does, and on a stock unit.
+     */
+    private fun commandCenter(size: String) {
+        var shot by androidx.compose.runtime.mutableStateOf(0)
+        val st = withCommands()
+        val shots: List<Pair<String, @Composable () -> Unit>> = listOf(
+            "command-center" to { CommandsOf(st) },
+            "command-center-empty" to { CommandsOf(withoutCommands()) },
+            "command-center-list" to { CommandsOf(st, list = true) },
+            "command-center-stock" to { CommandsOf(stock()) },
+            "command-editor-midi-cc" to { CommandsOf(st, start = 0) },
+            "command-editor-bank-prog" to { CommandsOf(st, start = 1) },
+            "command-editor-cc-toggle" to { CommandsOf(st, start = 7) },
+            "command-editor-pedal" to { CommandsOf(st, start = 11) },
+            "footswitch-hold-function" to { CommandsOf(st, start = 6, held = true) },
+            "footswitch-hold-block" to { CommandsOf(st, start = 7, held = true) },
+            "footswitch-hold-command" to { CommandsOf(st, start = 8, held = true) },
+            "footswitch-hold-stock" to { CommandsOf(stock(), start = 6, held = true) },
+        )
+        compose.setContent { Themed { androidx.compose.runtime.key(shot) { shots[shot].second() } } }
+        for (i in shots.indices) {
+            shot = i
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage("$dir/${shots[i].first}-$size.png")
+        }
+    }
+    @Test fun commandsTablet() = commandCenter("tablet")
+    @Config(qualifiers = TABLET_STANDING) @Test fun commandsTabletStanding() = commandCenter("tablet-standing")
+    @Config(qualifiers = PHONE) @Test fun commandsPhone() = commandCenter("phone-standing")
+    @Config(qualifiers = PHONE_SMALL) @Test fun commandsPhoneSmall() = commandCenter("phone-small-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun commandsPhoneLying() = commandCenter("phone-lying")
+    @Config(qualifiers = "pt-rBR-$TABLET") @Test fun commandsTabletPt() = commandCenter("tablet-pt")
+    @Config(qualifiers = "pt-rBR-$PHONE") @Test fun commandsPhonePt() = commandCenter("phone-standing-pt")
+
+    /**
+     * A hold given a function none of the footswitches behind a hold has yet, where the one this footswitch acts as is shared:
+     * the app asks first, says who else the change reaches, and offers a footswitch that reaches nobody.
+     */
+    private fun holdAsks(name: String, choice: String, function: String, other: String) {
+        compose.setContent { Themed { CommandsOf(shared(), start = 6, held = true) } }
+        compose.onNodeWithText(choice).performScrollTo().performClick()
+        compose.onNodeWithText(function).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(other).assertExists()
+        captureScreenRoboImage("$dir/$name.png")
+    }
+    @Test fun holdAsksTablet() = holdAsks("footswitch-hold-asks-tablet", "Do a function of the unit", "All bypass", "Use FS8 instead")
+    @Config(qualifiers = PHONE) @Test fun holdAsksPhone() = holdAsks("footswitch-hold-asks-phone-standing", "Do a function of the unit", "All bypass", "Use FS8 instead")
+    @Config(qualifiers = "pt-rBR-$TABLET") @Test fun holdAsksTabletPt() = holdAsks("footswitch-hold-asks-tablet-pt", "Fazer uma função do aparelho", "Bypass geral", "Usar FS8")
+    @Config(qualifiers = "pt-rBR-$PHONE") @Test fun holdAsksPhonePt() = holdAsks("footswitch-hold-asks-phone-standing-pt", "Fazer uma função do aparelho", "Bypass geral", "Usar FS8")
+
+    /** What a hold's choice writes is settings the Footswitches page already wrote, and only once the question is answered. */
+    @Test fun holdWritesWhatTheSettingsPageWrote() {
+        val settings = mutableListOf<Pair<Int, Mp>>()
+        val others = mutableListOf<String>()
+        val actions = FsActions({ slot, _, _ -> others += "command $slot" }, { id, v -> settings += id to v }, { cell, cc -> others += "cc $cell $cc" })
+        compose.setContent { Themed { CommandsOf(withCommands(), start = 6, held = true, actions = actions) } }
+        // FS1's hold is Preset down; Snapshot up is another function the hold setting has itself: one setting
+        compose.onNodeWithText("Snapshot up").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue("nothing is written before the answer", settings.isEmpty())
+        compose.onNodeWithText("Change").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(pick(210, "SnpshtUp")), settings)
+        // Bank up is a function only another footswitch has: FS1 is made to act as a free one, which is given the function
+        settings.clear()
+        compose.onNodeWithText("Bank up").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Change").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(pick(210, "FS8"), pick(220, "Bank Up")), settings)
+        assertTrue("and nothing else: $others", others.isEmpty())
+    }
+
+    /** A footswitch of the Footswitches page opens whole, by a tap on it. */
+    private fun footswitchOpens(name: String, said: String) {
+        compose.setContent { Themed { SettingsScreen(withCommands(), model, {}, "Footswitches") } }
+        compose.onNode(hasContentDescription(said, substring = true)).performScrollTo().performClick()
         compose.waitForIdle()
         captureScreenRoboImage("$dir/$name.png")
     }
-    @Config(qualifiers = PHONE) @Test fun commandPhone() = command("command-phone-standing")
-    @Config(qualifiers = PHONE_LYING) @Test fun commandPhoneLying() = command("command-phone-lying")
-    @Test fun commandTablet() = command("command-tablet")
+    @Test fun footswitchOpensTablet() = footswitchOpens("footswitch-panel-tablet", "FS2. Pressed")
+    @Config(qualifiers = PHONE) @Test fun footswitchOpensPhone() = footswitchOpens("footswitch-panel-phone-standing", "FS2. Pressed")
+    @Config(qualifiers = "pt-rBR-$TABLET") @Test fun footswitchOpensTabletPt() = footswitchOpens("footswitch-panel-tablet-pt", "FS2. Ao pisar")
+    @Config(qualifiers = "pt-rBR-$PHONE") @Test fun footswitchOpensPhonePt() = footswitchOpens("footswitch-panel-phone-standing-pt", "FS2. Ao pisar")
+
+    /** Every place that fires a command is a named thing to act on, on the drawing and in the list alike. */
+    @Test fun commandSourcesAreNamed() {
+        compose.setContent { Themed { CommandsOf(withCommands()) } }
+        for (said in listOf("Instant 1: CC 64 = 127 · ch 1", "Instant 4: no command", "EXP 1: CC 11: 0–127 · ch Base")) compose.onNodeWithContentDescription(said).assertHasClickAction()
+        compose.onNode(hasContentDescription("FS1. Pressed: CC 20 = 127 · ch 1 + Scream 808. Held: Preset down", substring = true)).assertHasClickAction()
+        compose.onNodeWithText("List").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("FS2 · Held").assertExists()
+    }
 
     private fun browser(name: String) = screen(name) {
         val amp = model.catalog.browser.flatMap { it.second }.first { it.second.name == "Cali 400 Ch1" }

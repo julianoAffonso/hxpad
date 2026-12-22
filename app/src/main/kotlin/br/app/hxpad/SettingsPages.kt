@@ -4,7 +4,19 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -138,40 +150,38 @@ private fun Rest(defs: List<Settings.Def>, placed: Set<Int>, look: SettingsLook,
     if (rest.isNotEmpty()) SettingsCard(title, look.tint) { SettingsList(rest, look) }
 }
 
-/** An end of the signal's way, as the chain draws IN and OUT: a round node with the jack's name or its drawing. */
+/** An end of the signal's way: the jacks themselves, as the unit has them printed, lit in the page's colour. */
 @Composable
-private fun Node(label: String, glyph: String?, tint: Color) = Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-    .border(2.dp, tint, CircleShape).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-    if (glyph != null) Glyph(glyph, MaterialTheme.colorScheme.onSurface, Modifier.size(22.dp))
-    else Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-}
+private fun Node(jacks: List<Jack>, tint: Color) = JackStrip(listOf(jacks), Modifier.width(maxOf(84.dp, 62.dp * jacks.size)), lit = jacks.associateWith { tint })
 
 /**
  * Ins/Outs as the signal goes: in at the input, out and back by Send/Return, out at the main outputs, with the USB audio beside
- * the input and the phones beside the outputs. Each jack is a node on the rail, and under it the card of the settings that are
- * that jack's: its level, its kind, what it listens to. [across]: the three jacks side by side, where the window has the room.
+ * the input and the phones beside the outputs. Each station on the rail is the unit's own jacks, drawn as they are printed on
+ * its back and sides, and under them the card of the settings that are those jacks': their level, their kind, what they listen
+ * to. [across]: the three stations side by side, where the window has the room.
  */
 @Composable
 internal fun InsOutsPage(defs: List<Settings.Def>, look: SettingsLook, across: Boolean) {
     val by = defs.associateBy { it.id }
     val rail = MaterialTheme.colorScheme.outline
     val gap = 12.dp
+    val node = JackStrip.BARE
     val placed = setOf(31, 153, 2, 3, 154, 94, 158, 244)
 
     /** [first]: nothing above it in its column; [tap]: it hangs from the rail (USB, the phones) and is not on the signal's way. */
     @Composable
-    fun Station(label: String, glyph: String?, title: String, ids: List<Int>, first: Boolean, tap: Boolean = false) {
+    fun Station(jacks: List<Jack>, title: String, ids: List<Int>, first: Boolean, tap: Boolean = false) {
         val mine = ids.mapNotNull { by[it] }
         if (mine.isEmpty()) return
         Column(Modifier.fillMaxWidth().drawBehind {
             val x = size.width / 2
             val w = 3.dp.toPx()
             val dashes = if (tap) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())) else null
-            // from what is above to this jack, and from the jack down to its settings
+            // from what is above to these jacks, and from the jacks down to their settings
             if (!first) drawLine(rail.copy(alpha = if (tap) 0.5f else 1f), Offset(x, -gap.toPx()), Offset(x, 2.dp.toPx()), w, StrokeCap.Round, dashes)
-            drawLine(rail, Offset(x, 38.dp.toPx()), Offset(x, 50.dp.toPx()), w)
+            drawLine(rail, Offset(x, node.toPx() - 2.dp.toPx()), Offset(x, node.toPx() + 10.dp.toPx()), w)
         }, horizontalAlignment = Alignment.CenterHorizontally) {
-            Node(label, glyph, look.tint)
+            Node(jacks, look.tint)
             SettingsCard(title, look.tint, Modifier.padding(top = 8.dp)) {
                 for (d in mine) {
                     if (isKnob(d, look.values[d.id])) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,17 +192,17 @@ internal fun InsOutsPage(defs: List<Settings.Def>, look: SettingsLook, across: B
             }
         }
     }
-    @Composable fun Input(first: Boolean = true) = Station("IN", null, stringResource(R.string.set_io_input), listOf(31), first)
-    @Composable fun Loop(first: Boolean) = Station("S/R", null, "Send/Return", listOf(2, 3, 154), first)
-    @Composable fun Output(first: Boolean) = Station("OUT", null, stringResource(R.string.set_io_output), listOf(94), first)
-    @Composable fun Usb() = Station("USB", null, stringResource(R.string.set_io_usb), listOf(153), first = false, tap = true)
-    @Composable fun Phones() = Station("", "phones", stringResource(R.string.set_io_phones), listOf(158, 244), first = false, tap = true)
+    @Composable fun Input(first: Boolean = true) = Station(listOf(Jack.INPUT_L, Jack.INPUT_R), stringResource(R.string.set_io_input), listOf(31), first)
+    @Composable fun Loop(first: Boolean) = Station(listOf(Jack.SEND, Jack.RETURN_L, Jack.RETURN_R), "Send/Return", listOf(2, 3, 154), first)
+    @Composable fun Output(first: Boolean) = Station(listOf(Jack.OUTPUT_L, Jack.OUTPUT_R), stringResource(R.string.set_io_output), listOf(94), first)
+    @Composable fun Usb() = Station(listOf(Jack.USB), stringResource(R.string.set_io_usb), listOf(153), first = false, tap = true)
+    @Composable fun Phones() = Station(listOf(Jack.PHONES), stringResource(R.string.set_io_phones), listOf(158, 244), first = false, tap = true)
 
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         if (across) Row(Modifier.fillMaxWidth().drawBehind {
-            // the rail from the input's node to the output's, through Send/Return's, with the way it goes
+            // the rail from the input's jacks to the output's, through Send/Return's, with the way it goes
             val column = (size.width - 2 * gap.toPx()) / 3
-            val y = 20.dp.toPx()
+            val y = node.toPx() / 2
             drawLine(rail, Offset(column / 2, y), Offset(size.width - column / 2, y), 3.dp.toPx(), StrokeCap.Round)
             val a = 5.dp.toPx()
             for (x in listOf(size.width / 3, size.width * 2 / 3)) drawPath(Path().apply { moveTo(x - a, y - a); lineTo(x, y); lineTo(x - a, y + a) }, rail,
@@ -206,17 +216,24 @@ internal fun InsOutsPage(defs: List<Settings.Def>, look: SettingsLook, across: B
     }
 }
 
+/** What the Footswitches page needs beyond its settings to open a footswitch whole: the preset's state and where a change goes. */
+internal class FsContext(val st: UiState, val raw: List<Settings.Def>, val labels: Labels, val blocks: List<BlockRef>, val actions: FsActions)
+
 /**
- * The footswitches as one picture of the pedal: the three on the unit under its screen and knobs, the two of the EXP/FS jack
- * at the tip and the ring of its plug, and the five more a customised firmware reads, each with what a press and what a hold
- * does. A function the unit only takes from its own menu shows what it is set to.
+ * The footswitches on a drawing of the unit: the three on its bar, the two of the EXP 1/2 · FS 4/5 jack at the tip and the ring
+ * of its plug, and the five more a customised firmware has, which exist only for a held footswitch to act as. Under each, what
+ * a press does (its function on the unit, where it has one) and what a hold does, in plain words: a tap on the footswitch or
+ * on its hold opens it whole ([FootswitchDialog]), where a hold is chosen by its result.
  */
 @Composable
-internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, width: Dp, short: Boolean = false) {
+internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, width: Dp, short: Boolean = false, context: FsContext) {
     val by = defs.associateBy { it.id }
     val edge = MaterialTheme.colorScheme.outline
     val used = setOf(97, 98, 99, 210, 211, 212, 213, 214, 218, 219, 220, 221, 222)
     val byMode = stringResource(R.string.fs_by_mode)
+    val res = LocalResources.current
+    val holds = remember(context.raw, context.st.settings, context.st.controllers, context.st.switches, context.st.commands, context.st.writesOwnSettings) { Holds(context.raw, context.st) }
+    var open by remember { mutableStateOf(0 to false) }      // the footswitch that is open, and whether at its hold
 
     @Composable
     fun Function(n: Int, label: String, id: Int?) = Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -236,21 +253,46 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         }
     }
 
-    /** A footswitch seen from above: its cap in its ring of light. One the pedal does not have ([extra]) has a broken ring. */
+    /** What a hold of the footswitch does, in plain words, on a key that opens the footswitch at its hold. */
     @Composable
-    fun Switch(n: Int, press: Int?, hold: Int?, modifier: Modifier, caption: String? = null, extra: Boolean = false) = Column(modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    fun Hold(n: Int) = Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val label = stringResource(R.string.fs_hold)
+        Caps(label, Modifier.padding(bottom = 3.dp))
+        val name = stringResource(R.string.fs_function, "FS$n", label)
+        val text = holdShort(res, context.labels, holds, n, context.blocks)?.ifEmpty { "—" } ?: "…"
+        val shape = RoundedCornerShape(12.dp)
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).border(1.dp, look.tint.copy(alpha = 0.6f), shape).clickable(role = Role.Button) { open = n to true }
+            .semantics(mergeDescendants = true) { contentDescription = name; stateDescription = text }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f).clearAndSetSemantics {}, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+            Text("›", Modifier.alpha(0.7f).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+
+    /**
+     * A footswitch: its name on a key that opens it, and what a press and a hold of it do. One of the jack ([caption]) or one
+     * the unit does not have ([extra], in a broken ring, with the footswitch that presses it when held) is drawn here; the three
+     * of the unit are on its drawing.
+     */
+    @Composable
+    fun Switch(n: Int, press: Int?, hold: Int?, modifier: Modifier, caption: String? = null, extra: Boolean = false, drawn: Boolean = true) = Column(modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (caption != null) Caps(caption, Modifier.padding(bottom = 4.dp))
         val cap = MaterialTheme.colorScheme.surfaceContainerHighest
         val ink = MaterialTheme.colorScheme.onSurface
-        Box(Modifier.size(if (extra) 44.dp else 54.dp).drawBehind {
-            val r = size.minDimension / 2
-            drawCircle(look.tint, r - 2.dp.toPx(), style = Stroke(3.dp.toPx(), pathEffect = if (extra) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null))
-            drawCircle(Brush.verticalGradient(listOf(ink.copy(alpha = 0.22f), cap)), r * 0.66f)
-            drawCircle(edge, r * 0.66f, style = Stroke(1.5.dp.toPx()))
-        }.clearAndSetSemantics {}, contentAlignment = Alignment.Center) { Text("$n", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall) }
-        Text("FS$n", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        val said = if (extra) "FS$n" else stringResource(R.string.fs_said, "FS$n", pressShort(res, context.labels, holds, n, context.blocks).ifEmpty { "—" }, holdShort(res, context.labels, holds, n, context.blocks)?.ifEmpty { "—" } ?: "…")
+        Column((if (extra) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { open = n to false }).widthIn(min = 56.dp).heightIn(min = 44.dp)
+            .semantics(mergeDescendants = true) { contentDescription = said }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            if (drawn) Box(Modifier.size(if (extra) 44.dp else 54.dp).drawBehind {
+                val r = size.minDimension / 2
+                drawCircle(look.tint, r - 2.dp.toPx(), style = Stroke(3.dp.toPx(), pathEffect = if (extra) PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())) else null))
+                drawCircle(Brush.verticalGradient(listOf(ink.copy(alpha = 0.22f), cap)), r * 0.66f)
+                drawCircle(edge, r * 0.66f, style = Stroke(1.5.dp.toPx()))
+            }.clearAndSetSemantics {}, contentAlignment = Alignment.Center) { Text("$n", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall) }
+            Text("FS$n" + if (extra) "" else "  ›", Modifier.padding(top = 2.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        }
+        // one the unit does not have: who presses it
+        if (extra) holds.holders(n).let { by -> Caps(if (by.isEmpty()) res.getString(R.string.hold_virtual_free) else by.joinToString(" · ") { res.getString(R.string.hold_virtual_by, "FS$it") }, colour = if (by.isEmpty()) ink.copy(alpha = 0.5f) else look.tint) }
         Function(n, stringResource(R.string.fs_press), press)
-        if (hold != null && by[hold] != null) Function(n, stringResource(R.string.fs_hold), hold)
+        if (hold != null && by[hold] != null) Hold(n)
     }
     fun has(switches: List<Triple<Int, Int?, Int?>>) = switches.any { (_, p, h) -> by[p] != null || by[h] != null }
 
@@ -259,42 +301,31 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
     val more = (6..10).map { Triple(it, 212 + it, null as Int?) }
     val body = Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer))
 
-    /** The pedal from above: its screen and knobs, and its three footswitches along the front. */
+    /** The unit from above, and under each of its three footswitches what it does. */
     @Composable
-    fun Pedal(modifier: Modifier) = Column(modifier.clip(RoundedCornerShape(22.dp)).background(body).border(2.dp, edge, RoundedCornerShape(22.dp)).padding(horizontal = 10.dp, vertical = 14.dp)) {
-        Canvas(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(if (short) 30.dp else 46.dp).clearAndSetSemantics {}) {
-            val line = Stroke(2.dp.toPx())
-            // the screen, with a preset's name on it
-            drawRoundRect(edge, Offset.Zero, Size(size.width * 0.46f, size.height), CornerRadius(6.dp.toPx()), style = line)
-            drawLine(look.tint, Offset(size.width * 0.05f, size.height * 0.36f), Offset(size.width * 0.3f, size.height * 0.36f), 3.dp.toPx(), StrokeCap.Round)
-            drawLine(edge, Offset(size.width * 0.05f, size.height * 0.68f), Offset(size.width * 0.4f, size.height * 0.68f), 2.dp.toPx(), StrokeCap.Round)
-            // its knobs
-            val r = minOf(size.height * 0.36f, size.width * 0.055f)
-            for (x in listOf(0.6f, 0.76f, 0.92f)) {
-                val c = Offset(size.width * x, size.height / 2)
-                drawCircle(edge, r, c, style = line)
-                drawLine(edge, c, Offset(c.x + r * 0.5f, c.y - r * 0.7f), 2.dp.toPx(), StrokeCap.Round)
+    fun Pedal(modifier: Modifier) = Column(modifier.clip(RoundedCornerShape(22.dp)).background(body).border(1.dp, look.tint.copy(alpha = 0.3f), RoundedCornerShape(22.dp)).padding(horizontal = 10.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxWidth(if (short) 0.6f else 0.78f).widthIn(max = 460.dp)) {
+            val w = maxWidth
+            UnitTop(rings = List(3) { look.tint }, short = short, chosen = open.first - 1)
+            for (i in 0..2) {
+                val at = UnitShape.footswitch(i, 1f, short)
+                val reach = maxOf(48.dp, w * UnitShape.FS_R * 2)
+                Box(Modifier.offset(w * at.x - reach / 2, w * at.y - reach / 2).size(reach).clip(CircleShape).clickable { open = (i + 1) to false }.clearAndSetSemantics {})
             }
         }
-        Caps(stringResource(R.string.fs_unit), Modifier.padding(start = 8.dp, top = 12.dp, bottom = 6.dp))
-        Row(Modifier.fillMaxWidth()) { for ((n, p, h) in unit) Switch(n, p, h, Modifier.weight(1f)) }
+        Text(stringResource(R.string.fs_page_hint), Modifier.padding(top = 8.dp).alpha(0.7f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) { for ((n, p, h) in unit) Switch(n, p, h, Modifier.weight(1f), drawn = false) }
     }
 
-    /** The EXP/FS jack: one plug, its tip one footswitch and its ring the other. */
+    /** The EXP 1/2 · FS 4/5 jack as the unit has it, and its plug: the tip one footswitch and the ring the other. */
     @Composable
     fun Jack(modifier: Modifier) = Column(modifier.clip(RoundedCornerShape(22.dp)).background(body).border(1.dp, look.tint.copy(alpha = 0.3f), RoundedCornerShape(22.dp)).padding(horizontal = 10.dp, vertical = 14.dp)) {
-        Box(Modifier.fillMaxWidth().height(60.dp).drawBehind {
-            val w = 3.dp.toPx()
-            val y = 44.dp.toPx()
-            drawLine(edge, Offset(size.width / 2, 36.dp.toPx()), Offset(size.width / 2, y), w)
-            drawLine(edge, Offset(size.width / 4, y), Offset(size.width * 3 / 4, y), w, StrokeCap.Round)
-            for (x in listOf(size.width / 4, size.width * 3 / 4)) drawLine(edge, Offset(x, y), Offset(x, size.height), w, StrokeCap.Round)
-        }.clearAndSetSemantics {}, contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.height(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).border(2.dp, look.tint, CircleShape).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                Text("EXP/FS", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            JackStrip(listOf(listOf(br.app.hxpad.Jack.EXP)), Modifier.width(88.dp), lit = mapOf(br.app.hxpad.Jack.EXP to look.tint))
+            TrsPlug(look.tint, look.tint.copy(alpha = 0.55f), Modifier.padding(start = 12.dp).size(108.dp, 26.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
             Switch(4, jack[0].second, jack[0].third, Modifier.weight(1f), stringResource(R.string.fs_tip))
             Switch(5, jack[1].second, jack[1].third, Modifier.weight(1f), stringResource(R.string.fs_ring))
         }
@@ -304,7 +335,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         val side = width >= 700.dp && has(unit) && has(jack)
         if (side) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Pedal(Modifier.weight(3f)); Jack(Modifier.weight(2f)) }
         else { if (has(unit)) Pedal(Modifier.fillMaxWidth()); if (has(jack)) Jack(Modifier.fillMaxWidth()) }
-        if (has(more)) SettingsCard(stringResource(R.string.fs_more), look.tint, intro = stringResource(R.string.fs_more_note)) {
+        if (has(more)) SettingsCard(stringResource(R.string.fs_more), look.tint, intro = stringResource(R.string.hold_virtual_note)) {
             val perRow = ((width - 28.dp) / 104.dp).toInt().coerceIn(2, 5)
             for (row in more.chunked(perRow)) Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 for ((n, p, h) in row) Switch(n, p, h, Modifier.weight(1f), extra = true)
@@ -314,6 +345,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         if (defs.any { it.readonly && it.id in used }) Text(stringResource(R.string.on_unit_only_note), Modifier.alpha(0.6f), style = MaterialTheme.typography.bodySmall)
         Box(Modifier.widthIn(max = 680.dp)) { Rest(defs, used, look, stringResource(R.string.fs_general)) }
     }
+    if (open.first > 0) FootswitchDialog(open.first, context.st, context.raw, context.labels, context.blocks, context.actions, startHeld = open.second) { open = 0 to false }
 }
 
 private const val EQ_LOW = 20f
