@@ -102,4 +102,12 @@
     <string name="preset_paste_text">%1$03d “%2$s” is replaced by a copy of %3$03d “%4$s”. This cannot be undone.</string>
     <string name="preset_paste_edits">The edits not saved in “%1$s” are lost.</string>
     <string name="preset_paste_go">Replace</string>
+    <string name="fs_none_short">FS –</string>
+    <string name="fs_none">No footswitch</string>
+    <string name="fs_title">Footswitch for this block</string>
+    <string name="fs_external">(external)</string>
+    <string name="fs_momentary">Momentary: on only while held</string>
+    <string name="fs_held">held: %1$s</string>
+    <string name="fs_holds">Change what holding does (for every preset)</string>
+    <string name="preset_rename">Rename</string>
 </resources>

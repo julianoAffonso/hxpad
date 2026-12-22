@@ -46,10 +46,10 @@ import java.util.Locale
 
 /** The unit's Global Settings, page by page as its own menu has them. A change holds at once and stays in the unit. */
 @Composable
-fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
+fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: String = "") {
     val defs = model.settingDefs
     val pages = remember(defs) { defs.map { it.page }.distinct() }
-    var page by rememberSaveable { mutableStateOf(pages.firstOrNull() ?: "") }
+    var page by rememberSaveable { mutableStateOf(start.takeIf { it in pages } ?: pages.firstOrNull() ?: "") }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
             Text("‹  " + stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall)

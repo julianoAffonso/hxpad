@@ -88,7 +88,7 @@ import br.app.hxpad.core.Preset
 import java.util.Locale
 
 @Composable
-fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit) {
+fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit) {
     val levels by model.meter.levels.collectAsStateWithLifecycle()
     val narrow = LocalConfiguration.current.screenWidthDp < 600      // the chain wraps, four cells a line
     // a phone lying down is short: a block's values take the chain's place while they show
@@ -104,6 +104,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
+    var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
@@ -189,6 +190,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) }, key = st.selected, locked = locked, onLock = { locked = it },
             slots = slotValues(block.model, model.catalog[block.model]), irs = st.irs,
             onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) }) {
+            // the footswitch that turns this block on and off in this preset
+            val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
+            OutlinedButton(onClick = { switching = st.selected; model.loadSettings() }) { Text(if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") }
             OutlinedButton(onClick = { onBrowse(st.selected) }) { Text(stringResource(R.string.model)) }
             OutlinedButton(onClick = { model.startMove(st.selected) }) { Text(stringResource(R.string.move)) }
             OutlinedButton(onClick = { removing = st.selected }) { Text(stringResource(R.string.remove)) }
@@ -297,6 +301,40 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 }
             },
             confirmButton = { TextButton(onClick = { picking = null; model.clearMessage(); model.clearTone() }) { Text(stringResource(R.string.ok)) } })
+    }
+    if (switching != 0) {
+        val cell = switching
+        val now = st.switches.firstOrNull { it.kind == 1 && it.cell == cell }
+        var momentary by remember(cell) { mutableStateOf(now?.momentary ?: false) }
+        AlertDialog(onDismissRequest = { switching = 0 },
+            title = { Text(stringResource(R.string.fs_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (i in -1..4) {
+                        // what else the footswitch already does here, so the choice is made knowing it
+                        val others = st.switches.filter { it.switch == i && !(it.kind == 1 && it.cell == cell) }.joinToString(", ") { it.custom.ifEmpty { it.label } }
+                        Row(Modifier.fillMaxWidth().clickable { model.setBypassSwitch(cell, i, momentary && i >= 0); switching = 0 }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(selected = (now?.switch ?: -1) == i, onClick = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                            Text(if (i < 0) stringResource(R.string.fs_none) else "FS${i + 1}", fontWeight = FontWeight.Bold)
+                            if (others.isNotEmpty()) Text("  ·  $others", Modifier.alpha(0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (i >= 3) Text("  " + stringResource(R.string.fs_external), Modifier.alpha(0.6f), style = MaterialTheme.typography.bodySmall)
+                            // what the firmware does when this footswitch is held: one choice for the whole unit, shown here to be seen together
+                            if (i >= 0) model.settingDefs.firstOrNull { it.id == 210 + i }?.let { d ->
+                                val v = st.settings[d.id]?.long?.toInt()
+                                val label = d.options.firstOrNull { it.first == v }?.second
+                                if (label != null) { Spacer(Modifier.weight(1f)); Text(stringResource(R.string.fs_held, model.labels(label)), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall) }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { momentary = !momentary }, verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(checked = momentary, onCheckedChange = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                        Text(stringResource(R.string.fs_momentary))
+                    }
+                    if (st.writesOwnSettings) TextButton(onClick = { switching = 0; onHolds() }) { Text(stringResource(R.string.fs_holds)) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { switching = 0 }) { Text(stringResource(R.string.cancel)) } })
     }
     irNaming?.let { ir ->
         var name by remember(ir) { mutableStateOf(ir.name) }
@@ -595,10 +633,11 @@ fun shown(v: Float, lo: Float, hi: Float): String =
     if (lo == 0f && hi == 1f) String.format(Locale.ROOT, "%.1f", v * 10) else String.format(Locale.ROOT, if (hi - lo >= 1000) "%.0f" else if (hi - lo >= 20) "%.1f" else "%.2f", v)
 
 @Composable
-fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}) {
+fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
     var held by remember { mutableStateOf(-1) }           // the row whose small menu is open
     var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed
+    var renaming by remember { mutableStateOf(-1) }       // the row whose name is being written
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
             Text("‹  " + stringResource(R.string.presets), style = MaterialTheme.typography.headlineSmall)
@@ -628,12 +667,22 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
             text = {
                 Column {
                     TextButton(onClick = { onCopy(i); held = -1 }) { Text(stringResource(R.string.preset_copy)) }
+                    TextButton(onClick = { renaming = i; held = -1 }) { Text(stringResource(R.string.preset_rename)) }
                     if (st.copied >= 0 && st.copied != i) TextButton(onClick = { pasting = i; held = -1 }) {
                         Text(stringResource(R.string.preset_paste, st.copied, st.names.getOrNull(st.copied).orEmpty()))
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { held = -1 }) { Text(stringResource(R.string.cancel)) } })
+    }
+    if (renaming >= 0) {
+        val i = renaming
+        var name by remember(i) { mutableStateOf(st.names.getOrNull(i).orEmpty()) }
+        AlertDialog(onDismissRequest = { renaming = -1 },
+            title = { Text(stringResource(R.string.rename_preset)) },
+            text = { SelectedField(name, { name = it.take(NAME_MAX) }, supportingText = { Text("${name.length}/$NAME_MAX") }) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onRename(i, name.trim()); renaming = -1 }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { renaming = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
     if (pasting >= 0) {
         val i = pasting

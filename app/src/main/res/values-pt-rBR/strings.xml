@@ -101,4 +101,12 @@
     <string name="preset_paste_text">%1$03d “%2$s” é substituído por uma cópia de %3$03d “%4$s”. Não dá para desfazer.</string>
     <string name="preset_paste_edits">As alterações não salvas em “%1$s” se perdem.</string>
     <string name="preset_paste_go">Substituir</string>
+    <string name="fs_none_short">FS –</string>
+    <string name="fs_none">Nenhum footswitch</string>
+    <string name="fs_title">Footswitch deste bloco</string>
+    <string name="fs_external">(externo)</string>
+    <string name="fs_momentary">Momentâneo: ligado só enquanto pisado</string>
+    <string name="fs_held">segurar: %1$s</string>
+    <string name="fs_holds">Mudar o que segurar faz (vale para todos os presets)</string>
+    <string name="preset_rename">Renomear</string>
 </resources>

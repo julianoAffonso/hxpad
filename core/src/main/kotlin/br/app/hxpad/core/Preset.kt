@@ -60,6 +60,53 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     /** The values of the input (cell 0: gate on, threshold, decay) or of the output (cell 9: pan, level). */
     fun endValues(cell: Int): List<Mp> = grid.getOrNull(cell)?.map?.get(20)?.map?.get(7)?.map?.get(4)?.list ?: emptyList()
 
+    /**
+     * What a footswitch does in this preset: a node of section 3's key 8, which holds one list a footswitch (FS1..FS5; an
+     * empty one is nil). kind 1 turns the block at `cell` on and off, kind 2 steps a value of it between two ends.
+     */
+    data class Switch(val switch: Int, val place: Int, val kind: Int, val cell: Int, val label: String, val custom: String, val momentary: Boolean)
+
+    val switches: List<Switch>
+        get() = sections[3]?.map?.get(8)?.list.orEmpty().flatMapIndexed { fs, l ->
+            l.list.orEmpty().mapNotNull { n ->
+                val node = n.map ?: return@mapNotNull null
+                val look = node[11]?.map ?: return@mapNotNull null
+                Switch(fs, node[10]?.long?.toInt() ?: 0, look[0]?.long?.toInt() ?: 0, look[8]?.long?.toInt() ?: 0, text(look[5]),
+                    if ((node[13] as? Mp.Bool)?.value == true) text(node[14]) else "", (node[12] as? Mp.Bool)?.value ?: false)
+            }
+        }
+
+    /** The footswitch that turns the block at `cell` on and off, or -1. */
+    fun bypassSwitch(cell: Int): Int = switches.firstOrNull { it.kind == 1 && it.cell == cell }?.switch ?: -1
+
+    /**
+     * This preset with the on/off of the block at `cell` given to footswitch `switch` (0..4), or to none (-1). The node is
+     * written as the unit writes it: the model's name, its category's colour (bright while the block is on) and lit as the
+     * block is. A footswitch's nodes keep distinct places: two with the same place have frozen a unit as the preset loaded.
+     */
+    fun withBypass(cell: Int, switch: Int, label: String, colour: Pair<Int, Int>, momentary: Boolean = false): Preset {
+        val s3 = sections[3]?.map ?: throw ProtocolException("the preset has no footswitch section")
+        val lists = s3[8] as? Mp.Arr ?: throw ProtocolException("the preset has no footswitch lists")
+        if (switch >= lists.items.size) throw ProtocolException("no footswitch ${switch + 1}")
+        val on = blocks.firstOrNull { (if (it.row == 0) ROW_A else ROW_B)[it.column] == cell }?.on ?: throw ProtocolException("no block at cell $cell")
+        val out = lists.items.mapIndexed { fs, l ->
+            val kept = l.list.orEmpty().filterNot { n -> n.map?.get(11)?.map?.let { it[0]?.long == 1L && it[8]?.long == cell.toLong() } == true }
+            val nodes = if (fs != switch) kept else {
+                if (kept.size >= NODES) throw ProtocolException("footswitch ${fs + 1} already holds $NODES assignments")
+                val place = (0 until NODES).first { p -> kept.none { it.map?.get(10)?.long == p.toLong() } }
+                kept + Mp.map(
+                    10L to Mp.Int(place.toLong()),
+                    11L to Mp.map(0L to Mp.Int(1), 5L to Mp.Str(label.take(16) + "\u0000"), 6L to Mp.Int((if (on) colour.first else colour.second).toLong()),
+                        7L to Mp.Bool(on), 8L to Mp.Int(cell.toLong()), 2L to Mp.Int(0)),
+                    12L to Mp.Bool(momentary), 14L to Mp.Str("\u0000"), 13L to Mp.Bool(false), 16L to Mp.Int(0), 15L to Mp.Bool(false))
+            }
+            if (nodes.isEmpty()) Mp.Nil else if (l is Mp.Arr) l.copy(items = nodes) else Mp.Arr(nodes)
+        }
+        return Preset(magic, sections.with(3, s3.with(8, lists.copy(items = out))))
+    }
+
+    private fun text(v: Mp?) = (v as? Mp.Str)?.text?.substringBefore('\u0000') ?: ""
+
     data class Snapshot(val name: String, val valid: Boolean)
 
     /** The preset's snapshots, in order. */
@@ -94,6 +141,22 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val ROW_A = (1..8).toList()
         val ROW_B = (11..18).toList()
         const val EMPTY = 8L
+        /**
+         * A footswitch's colour for a block of a category, lit and unlit, as the unit's own presets carry them (read from
+         * the 404 on/off assignments of a unit's 125 presets; the unlit ones of the last two rows were not among them).
+         */
+        fun switchColour(category: String): Pair<Int, Int> = when (category) {
+            "distortion" -> 0xd0af00 to 0x080600
+            "dynamics", "eq" -> 0x84ff00 to 0x080c00
+            "modulation" -> 0x0032ff to 0x00040d
+            "delay" -> 0x06ff00 to 0x010900
+            "reverb" -> 0xff2d00 to 0x100400
+            "pitch", "synth", "filter", "wah" -> 0x3200ff to 0x03000b
+            "amp", "preamp", "cab", "cab_ir_interp", "ir" -> 0xff0003 to 0x0c0002
+            else -> 0x00ff80 to 0x000c06          // volume, sends, returns, loops, the looper
+        }
+        /** a footswitch holds at most this many assignments */
+        const val NODES = 8
         private const val TABLE = 48
         private val ORDER = listOf(0L, 1L, 3L, 4L, 2L, 5L, 6L, 7L, 10L)      // the offset table's order after the map's own offset
 

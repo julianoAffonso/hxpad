@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
+import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
 import br.app.hxpad.core.Session
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,6 +70,8 @@ data class UiState(
     /** the code to type at tone3000.com/activate while a pairing waits; empty otherwise */
     /** the preset picked to be copied (its number), or -1 */
     val copied: Int = -1,
+    /** what the footswitches do in this preset */
+    val switches: List<Preset.Switch> = emptyList(),
     val toneCode: String = "",
     val toneSigned: Boolean = false,
     val toneSearching: Boolean = false,
@@ -256,6 +259,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 dsp = raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0,
                 blocks = blocks,
                 snapshots = preset.snapshots,
+                switches = preset.switches,
                 input = preset.endValues(0),
                 output = preset.endValues(9),
                 snapshot = raw[92]?.long?.toInt() ?: preset.snapshot,
@@ -278,6 +282,17 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun remove(cell: Int) {
         _state.update { it.copy(selected = 0, moving = 0) }
         jobs += { s -> s.write(s.preset().withoutBlock(cell)); refresh(s) }
+    }
+
+    /** The block's on and off given to a footswitch (0..4), or to none (-1). The whole preset is written back. */
+    fun setBypassSwitch(cell: Int, switch: Int, momentary: Boolean = false) {
+        val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
+        val m = catalog[b.model]
+        jobs += { s ->
+            try { s.write(s.preset().withBypass(cell, switch, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), momentary)) }
+            catch (e: ProtocolException) { _state.update { it.copy(message = e.message ?: e.toString()) } }
+            refresh(s)
+        }
     }
 
     fun startMove(cell: Int) = _state.update { it.copy(moving = if (it.moving == cell) 0 else cell) }
@@ -305,6 +320,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(names = names) }
             refresh(s)
         }
+    }
+
+    /** Another name for any preset of the list, loaded or not. */
+    fun renamePresetAt(slot: Int, name: String) {
+        if (slot == _state.value.preset) return renamePreset(name)
+        jobs += { s -> s.rename(slot, name); val names = s.presetNames(); _state.update { it.copy(names = names) } }
     }
 
     fun copyPreset(n: Int) = _state.update { it.copy(copied = n) }

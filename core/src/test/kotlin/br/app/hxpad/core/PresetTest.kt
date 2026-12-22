@@ -47,4 +47,48 @@ class PresetTest {
         assertArrayEquals(byteArrayOf(0xcd.toByte(), 1, 0), Mp.encode(Mp.Int(256)))
         assertArrayEquals(byteArrayOf(0xcc.toByte(), 0xc8.toByte()), Mp.encode(Mp.Int(200, 0)))      // no longer a fixint
     }
+
+    /** The owner's own preset, as the unit stores it: two rows, a footswitch on a value, one on a block, a third on a value. */
+    private fun ltd12() = Preset.decode(javaClass.getResourceAsStream("/ltd12.hxp")!!.readBytes())
+
+    @Test fun `a stored preset comes out byte for byte`() {
+        val blob = javaClass.getResourceAsStream("/ltd12.hxp")!!.readBytes()
+        assertArrayEquals(blob, Preset.decode(blob).encode())
+    }
+
+    @Test fun `a preset's footswitches are read`() {
+        val s = ltd12().switches
+        assertEquals(listOf(0, 1, 2), s.map { it.switch })
+        assertEquals(listOf(2, 1, 2), s.map { it.kind })
+        assertEquals(listOf(19, 7, 5), s.map { it.cell })
+        assertEquals("Analog Chorus", s[1].label)
+        assertEquals(listOf("Baixo", "Chorus", "Boost"), s.map { it.custom })
+        assertEquals(1, ltd12().bypassSwitch(7))
+        assertEquals(-1, ltd12().bypassSwitch(6))
+    }
+
+    @Test fun `a block's on and off moves to another footswitch, keeps what else is there, and leaves`() {
+        val p = ltd12()
+        val colour = Preset.switchColour("modulation")
+        val moved = Preset.decode(p.withBypass(7, 0, "Analog Chorus", colour).encode())
+        assertEquals(0, moved.bypassSwitch(7))
+        assertEquals(listOf(0, 0, 2), moved.switches.map { it.switch })           // FS2 is empty now, FS1 holds two
+        assertEquals(setOf(0, 1), moved.switches.filter { it.switch == 0 }.map { it.place }.toSet())
+        assertEquals(Mp.Nil, moved.sections[3]!!.map!![8]!!.list!![1])
+        val node = moved.sections[3]!!.map!![8]!!.list!![0].list!![1].map!![11]!!.map!!
+        assertEquals(0x00040dL, node[6]!!.long)                                   // the chorus is off: the unlit colour
+        assertEquals(Mp.Bool(false), node[7])
+        val gone = Preset.decode(moved.withBypass(7, -1, "", colour).encode())
+        assertEquals(-1, gone.bypassSwitch(7))
+        assertEquals(listOf(0, 2), gone.switches.map { it.switch })
+        assertEquals(p.blocks, gone.blocks)
+    }
+
+    @Test fun `a ninth assignment on one footswitch is refused`() {
+        var p = ltd12()
+        val cells = p.blocks.map { (if (it.row == 0) Preset.ROW_A else Preset.ROW_B)[it.column] }
+        for (c in cells.filter { it != 19 }.take(7)) p = p.withBypass(c, 0, "x", Preset.switchColour("eq"))
+        assertEquals(8, p.switches.count { it.switch == 0 })
+        assertTrue(runCatching { p.withBypass(cells.last(), 0, "x", Preset.switchColour("eq")) }.isFailure)
+    }
 }
