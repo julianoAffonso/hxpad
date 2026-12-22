@@ -38,27 +38,34 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import br.app.hxpad.core.Preset
 
+/** One value of a command: what the unit calls it, the range it takes and what it starts at; `max` < 0 where the firmware's table gives none. */
+private data class Field(val name: String, val min: Int = 0, val max: Int = -1, val start: Int = 0, val zero: String = "")
+
+private val CHANNEL = Field("MIDI Channel", 0, 16, 0, "Base")
+private fun bank(name: String) = Field(name, 0, 128, 0, "Off")
+private val WAIT = Field("Wait Time")
+
 /**
- * The unit's command types, by their number: the name its screen gives and the names of its values, in order (from the
- * firmware's own tables, docs/research/m4/command-center.md of hxtra). The numbers are shown as the unit keeps them.
+ * The unit's command types, by their number: the name its screen gives and its values in order, with the ranges and the
+ * starting values of the stock firmware's own tables (labels at 0x28e3c76c, kinds at 0x28e3d10c, ranges at 0x28e3c6f0).
  */
-private val TYPES: Map<Int, Pair<String, List<String>>> = mapOf(
+private val TYPES: Map<Int, Pair<String, List<Field>>> = mapOf(
     0 to ("None" to emptyList()),
-    1 to ("MIDI CC" to listOf("Channel", "CC #", "Value")),
-    2 to ("CC Toggle" to listOf("Channel", "CC #", "Dim Value", "Lit Value", "Type")),
-    3 to ("MIDI CC" to listOf("Channel", "CC #", "Min Value", "Max Value")),
-    4 to ("Bank/Prog" to listOf("Channel", "Bank CC00", "Bank CC32", "Program")),
-    5 to ("Note On" to listOf("Channel", "Note", "Velocity", "Off Note")),
-    6 to ("MMC" to listOf("Message")),
-    12 to ("Hotkey" to listOf("Modifier 1", "Modifier 2", "Modifier 3", "Key-stroke", "Type")),
-    13 to ("Hotkey" to listOf("Modifier 1", "Modifier 2", "Modifier 3", "Key-stroke", "Wait Time")),
-    14 to ("Preset" to listOf("Preset")),
-    15 to ("Snapshot" to listOf("Behavior", "Press", "Release")),
-    16 to ("Looper" to listOf("Behavior", "Press", "Release")),
-    17 to ("Looper" to listOf("Function", "Wait Time")),
-    18 to ("MIDI CC" to listOf("Channel", "CC #", "Value")),
-    19 to ("Bank/Prog" to listOf("Channel", "Bank CC00", "Bank CC32", "Program")),
-    20 to ("MMC" to listOf("Message")),
+    1 to ("MIDI CC" to listOf(CHANNEL, Field("CC #", 0, 127), Field("Value", 0, 127))),
+    2 to ("CC Toggle" to listOf(CHANNEL, Field("CC #", 0, 127), Field("Dim Value", 0, 127), Field("Lit Value", 0, 127, 127), Field("Type", 0, 1))),
+    3 to ("MIDI CC" to listOf(CHANNEL, Field("CC #", 0, 127), Field("Min Value", 0, 127), Field("Max Value", 0, 127))),
+    4 to ("Bank/Prog" to listOf(CHANNEL, bank("Bank CC00"), bank("Bank CC32"), bank("Program"))),
+    5 to ("Note On" to listOf(CHANNEL, Field("Note", 0, 127, 48), Field("Velocity", 0, 127, 100), Field("Note Off", 0, 1, 1))),
+    6 to ("MMC" to listOf(Field("Message", 0, 7))),
+    12 to ("Hotkey" to listOf(Field("Modifier 1", 0, 4), Field("Modifier 2", 0, 4), Field("Modifier 3", 0, 4), Field("Key-stroke", 0, 99), Field("Type", 0, 1, 1))),
+    13 to ("Hotkey" to listOf(Field("Modifier 1", 0, 4), Field("Modifier 2", 0, 4), Field("Modifier 3", 0, 4), Field("Key-stroke", 0, 99), WAIT)),
+    14 to ("Preset" to listOf(Field("Preset"))),
+    15 to ("Snapshot" to listOf(Field("Behavior"), Field("Press"), Field("Release"))),
+    16 to ("Looper" to listOf(Field("Behavior"), Field("Press"), Field("Release"))),
+    17 to ("Looper" to listOf(Field("Function"), WAIT)),
+    18 to ("MIDI CC" to listOf(CHANNEL, Field("CC #", 0, 127), Field("Value", 0, 127), WAIT)),
+    19 to ("Bank/Prog" to listOf(CHANNEL, bank("Bank CC00"), bank("Bank CC32"), bank("Program"), WAIT)),
+    20 to ("MMC" to listOf(Field("Message", 0, 7), WAIT)),
 )
 
 /** What each kind of slot may hold, in the order of the unit's Command knob. */
@@ -90,7 +97,7 @@ fun CommandCenter(st: UiState, labels: Labels, onSet: (Int, Int, List<Int>) -> U
         else {
             val (name, names) = TYPES[c.type] ?: ("#${c.type}" to emptyList())
             Text(labels(name), Modifier.width(120.dp).alpha(if (c.type == 0) 0.45f else 1f))
-            Text(names.mapIndexed { i, n -> "$n ${c.values.getOrElse(i) { 0 }}" }.joinToString("  ·  "), Modifier.alpha(0.75f), maxLines = 1)
+            Text(names.mapIndexed { i, f -> val v = c.values.getOrElse(i) { 0 }; f.name + " " + if (v == 0 && f.zero.isNotEmpty()) f.zero else v.toString() }.joinToString("  ·  "), Modifier.alpha(0.75f), maxLines = 1)
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -131,13 +138,16 @@ fun CommandCenter(st: UiState, labels: Labels, onSet: (Int, Int, List<Int>) -> U
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (t in offered(c.slot)) FilterChip(selected = type == t, onClick = { type = t }, label = { Text(labels(TYPES[t]?.first ?: "#$t")) })
+                        // another type starts at the unit's own values for it
+                        for (t in offered(c.slot)) FilterChip(selected = type == t, onClick = { type = t; TYPES[t]?.second?.forEachIndexed { i, f -> values[i] = f.start.toString() } },
+                            label = { Text(labels(TYPES[t]?.first ?: "#$t")) })
                     }
                     for ((i, n) in names.withIndex()) OutlinedTextField(values[i], { values[i] = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 6.dp),
-                        label = { Text(n) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        label = { Text(n.name) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        supportingText = if (n.max >= 0) ({ Text("${n.min} – ${n.max}" + if (n.zero.isNotEmpty()) "  ·  0 = ${n.zero}" else "") }) else null)
                 }
             },
-            confirmButton = { TextButton(onClick = { onSet(c.slot, type, names.indices.map { (values[it].toIntOrNull() ?: 0).coerceIn(0, 255) }); editing = -1 }) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { TextButton(onClick = { onSet(c.slot, type, names.indices.map { i -> (values[i].toIntOrNull() ?: 0).coerceIn(names[i].min, if (names[i].max >= 0) names[i].max else 255) }); editing = -1 }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { editing = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
 }

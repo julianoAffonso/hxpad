@@ -277,7 +277,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             st.copy(
                 preset = raw[108]?.long?.toInt() ?: 0,
                 name = (raw[109] as? Mp.Str)?.text?.substringBefore('\u0000') ?: "",
-                modified = (raw[117] as? Mp.Bool)?.value ?: false,
+                modified = ((raw[117] as? Mp.Bool)?.value ?: false) || touched,
                 dsp = raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0,
                 blocks = blocks,
                 snapshots = preset.snapshots,
@@ -359,11 +359,18 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A Command Center slot's command, by the unit's own command for it: the unit checks it and makes a footswitch's node itself. */
     /** A value moved by a MIDI CC, by the unit's own command for it. */
-    fun setMidiController(cell: Int, index: Int, cc: Int) { jobs += { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); refresh(s) } }
+    fun setMidiController(cell: Int, index: Int, cc: Int) { jobs += { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); touched = true; refresh(s) } }
 
-    fun setBypassCc(cell: Int, cc: Int) { jobs += { s -> s.setBypassCc(cell, cc); refresh(s) } }
+    /**
+     * The unit does not mark a preset as edited after a command, a held footswitch's block or a MIDI controller is set by its
+     * own commands: remembered here, so the save and undo icons know there is something to save, until the preset is saved
+     * or loaded again.
+     */
+    @Volatile private var touched = false
 
-    fun setCommand(slot: Int, type: Int, values: List<Int>) { jobs += { s -> s.setCommand(slot, type, values); refresh(s) } }
+    fun setBypassCc(cell: Int, cc: Int) { jobs += { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
+
+    fun setCommand(slot: Int, type: Int, values: List<Int>) { jobs += { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
 
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */
@@ -404,7 +411,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     fun save(slot: Int, name: String) {
         jobs += { s ->
-            s.save(slot, name)
+            touched = false; s.save(slot, name)
             val names = s.presetNames()
             _state.update { it.copy(names = names) }
             refresh(s)
@@ -594,8 +601,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (from == to) return
         _state.update { it.copy(copied = -1, selected = 0, end = 0) }
         jobs += { s ->
-            s.select(from)
-            s.save(to, name)
+            touched = false; s.select(from)
+            touched = false; s.save(to, name)
             val names = s.presetNames()
             _state.update { it.copy(names = names) }
             refresh(s)
@@ -822,8 +829,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (!save) return selectPreset(n)
         _state.update { it.copy(selected = 0, end = 0) }
         jobs += { s ->
-            s.save(st.preset, st.name)
-            s.select(n)
+            touched = false; s.save(st.preset, st.name)
+            touched = false; s.select(n)
             val names = s.presetNames()
             _state.update { it.copy(names = names) }
             refresh(s)
@@ -832,7 +839,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectPreset(n: Int) {
         _state.update { it.copy(selected = 0, snapCopied = -1) }
-        jobs += { s -> s.select(n); refresh(s) }
+        jobs += { s -> touched = false; s.select(n); refresh(s) }
     }
 
     fun setOn(cell: Int, on: Boolean) {
