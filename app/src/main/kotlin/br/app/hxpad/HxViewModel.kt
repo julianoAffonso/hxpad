@@ -224,6 +224,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                         // the unit said no (a full DSP, a wrong value): the session goes on, the screen shows what the unit holds
                         _state.update { it.copy(message = e.message ?: e.toString(), moving = 0) }
                         runCatching { refresh(s) }
+                    } catch (e: br.app.hxpad.core.NotTakenException) {
+                        // the unit dropped a whole preset it had said yes to, twice: the session goes on, and the user is told
+                        _state.update { it.copy(message = getApplication<Application>().getString(R.string.not_taken), moving = 0) }
+                        runCatching { refresh(s) }
                     }
                     else if (s.notifications(150).isNotEmpty() && jobs.isEmpty()) refresh(s)      // something changed on the unit
                     else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns

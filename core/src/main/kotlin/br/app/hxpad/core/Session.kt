@@ -88,6 +88,12 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
     }
 }
 
+/** The unit said "accepted" to a whole preset and holds an empty one: see [Session.write]. */
+class NotTakenException(val blocks: Int) : Exception("the unit did not keep the preset: it holds none of its $blocks blocks")
+
+/** A preset with blocks was sent and the edit buffer has none: the one thing a dropped preset looks like. */
+fun emptied(sent: Preset, held: Preset): Boolean = sent.blocks.isNotEmpty() && held.blocks.isEmpty()
+
 class RefusedException(val command: Int, val status: Long?, val error: Long?) :
     Exception("command 0x%02x refused: status %s, error %s".format(command, status, error))
 
@@ -131,12 +137,24 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         return Preset.decode(bytes)
     }
 
-    /** Writes the whole edit buffer; nothing is saved to the unit's storage. */
+    /**
+     * Writes the whole edit buffer; nothing is saved to the unit's storage. The unit's answer does not tell whether it kept the
+     * preset: a customised firmware's Edit Keep, before its fix of 2026-12-22, could hand the loader a record it drops, and the
+     * unit then answers "accepted" and holds an empty preset under the old name. So the edit buffer is read back. An emptied one
+     * holds no block for Edit Keep to note, so the same write a second time is kept; if it is not, [NotTakenException], and
+     * nobody goes on to save an empty preset over a slot.
+     */
     fun write(preset: Preset) {
         val blob = preset.encode()
-        // HX Edit sends the blob as a MessagePack string, not a bin
-        editor.request(0x15, Mp.map(BLOB to Mp.Str(blob, if (blob.size <= 0xffff) 0xda else 0xdb)), maxOf(timeoutMs, 10000))
-        settle(1000)
+        fun send() {
+            // HX Edit sends the blob as a MessagePack string, not a bin
+            editor.request(0x15, Mp.map(BLOB to Mp.Str(blob, if (blob.size <= 0xffff) 0xda else 0xdb)), maxOf(timeoutMs, 10000))
+            settle(1000)
+        }
+        send()
+        if (!emptied(preset, preset())) return
+        send()
+        if (emptied(preset, preset())) throw NotTakenException(preset.blocks.size)
     }
 
     /** The answer of the "current preset" command as it comes: the unit puts more in it than the name (HX Edit reads its DSP load there). */

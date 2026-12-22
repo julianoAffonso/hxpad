@@ -284,4 +284,15 @@ class PresetTest {
         assertEquals(true, q.withSnapshotCommand(1, 7, listOf(1, 20, 0)).snapshotCommandLit(1, 7))
         assertEquals(false, q.snapshotCommandLit(1, 3))
     }
+
+    @Test fun `a preset with blocks that comes back with none was dropped, and nothing else counts as dropped`() {
+        val full = Preset.decode(javaClass.getResourceAsStream("/ltd12.hxp")!!.readBytes())
+        var none = full
+        for (b in full.blocks) none = none.withoutBlock((if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column])
+        assertEquals(0, none.blocks.size)
+        assertTrue(emptied(full, none))
+        assertTrue(!emptied(full, full))
+        assertTrue(!emptied(none, none))                       // an empty preset written is an empty preset held
+        assertTrue(!emptied(full, full.withoutBlock((if (full.blocks[0].row == 0) Preset.ROW_A else Preset.ROW_B)[full.blocks[0].column])))
+    }
 }
