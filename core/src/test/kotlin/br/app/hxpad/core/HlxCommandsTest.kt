@@ -72,6 +72,16 @@ class HlxCommandsTest {
         assertEquals(setOf(Hlx.Left(Hlx.What.COMMAND, "FS7"), Hlx.Left(Hlx.What.COMMAND, "Inst3")), file.left.toSet())
     }
 
+    @Test fun `a block turned on and off by a MIDI CC is said, not passed over`() {
+        // HX Edit keeps such a CC with the block's footswitch; with or without a footswitch beside it, it is told
+        val alone = Hlx.read(text.replace("\"controller\": {", "\"footswitch\": {\"dsp0\": {\"block0\": {\"@cc\": 21}}}, \"controller\": {"))
+        assertTrue(alone.switches.isEmpty())
+        assertTrue(Hlx.Left(Hlx.What.SWITCH, "HD2_DistHorizonDrive", "MIDI CC 21") in alone.left)
+        val both = Hlx.read(text.replace("\"controller\": {", "\"footswitch\": {\"dsp0\": {\"block0\": {\"@cc\": 21, \"@fs_index\": 2, \"@fs_label\": \"Horizon Drive\"}}}, \"controller\": {"))
+        assertEquals(listOf(2), both.switches.map { it.index })
+        assertTrue(Hlx.Left(Hlx.What.SWITCH, "HD2_DistHorizonDrive", "MIDI CC 21") in both.left)
+    }
+
     private fun made(file: Hlx.Preset) = Hlx.dress(HlxFixtures.made(Hlx.plan(file, models)), file, models)
 
     @Test fun `the written preset takes the Instant command, and leaves to the unit what only the unit makes`() {

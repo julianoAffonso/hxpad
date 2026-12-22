@@ -135,6 +135,8 @@ object Hlx {
         val switches = tone["footswitch"].obj()?.get("dsp0").obj()?.mapNotNull { (key, v) ->
             val o = v.obj() ?: return@mapNotNull null
             val (path, position) = place(key) ?: return@mapNotNull null
+            // a block turned on and off by a MIDI CC: HX Edit keeps the CC here; what else it writes for one was not read, so it is said and not made
+            o["@cc"].int()?.let { left += Left(What.SWITCH, named[key]?.model.orEmpty(), "MIDI CC $it") }
             Switch(path, position, o["@fs_index"].int() ?: return@mapNotNull null, o["@fs_momentary"] as? Boolean ?: false,
                 o["@fs_label"] as? String ?: "", o["@fs_customlabel"] as? String ?: "", o["@fs_customcolor"].int() ?: 0)
         } ?: emptyList()
