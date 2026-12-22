@@ -6,9 +6,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * What the user keeps about models on this device, apart from any preset or unit: the models marked as favourites and the
- * values a model starts with when it is added. Both by the model's symbol (and a default by its knobs' names), so a
- * catalog made again from another firmware keeps them.
+ * What the user keeps about models on this device, apart from any preset or unit: the models marked as favourites, the
+ * values a model starts with when it is added, and the block that is copied. All by the model's symbol (and values by
+ * their knobs' names), so a catalog made again from another firmware keeps them.
  */
 class BlockPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("blocks", Context.MODE_PRIVATE)
@@ -41,8 +41,14 @@ class BlockPrefs(context: Context) {
         }
     }
 
+    /** The copied block as its stored text (`Blocks.encodeClip`), kept so it is still there when the app opens again; null for none. */
+    var clip: String?
+        get() = prefs.getString(CLIP, null)
+        set(text) { if (text == null) prefs.edit().remove(CLIP).apply() else prefs.edit().putString(CLIP, text).apply() }
+
     private companion object {
         const val FAVOURITES = "favourites"
         const val DEFAULT = "default."
+        const val CLIP = "clip"
     }
 }

@@ -13,6 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Hlx
+import br.app.hxpad.core.Hxb
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
@@ -88,6 +89,8 @@ data class UiState(
     val update: UpdateOffer? = null,
     val updateChecking: Boolean = false,
     val restore: List<Pair<String, ByteArray>> = emptyList(),
+    /** the opened backup can also go back whole (the app's own zip; not HX Edit's .hxb, whose presets are loaded one at a time) */
+    val restoreWhole: Boolean = false,
     /** the progress on the screen is a restore's, not a backup's */
     val restoring: Boolean = false,
     val inputSource: Int = 1,
@@ -410,12 +413,27 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     // ---- what the app keeps of blocks on its own: one copied, the favourites, the user's starting values of a model
 
     val blockPrefs = BlockPrefs(app)
-    private val _clip = MutableStateFlow<Blocks.Clip?>(null)
-    /** The block copied to be pasted. It lives outside the preset (and the session): copied in one, pasted in another. */
+
+    /** A model's knobs by the names the app stores values under. */
+    private fun knobKeys(model: Int) = Blocks.keys(catalog[model]?.knobs?.map { it.name } ?: emptyList())
+
+    /** The same for a saved default: a knob that picks one of the unit's slots (an IR, a capture) is no part of a default. */
+    private fun defaultKeys(model: Int) = (catalog[model]?.knobs ?: emptyList()).let { k -> Blocks.defaultKeys(k.map { it.name }, k.map { it.display == SLOT_LIST }) }
+
+    private val _clip = MutableStateFlow(blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) })
+    /**
+     * The block copied to be pasted. It lives outside the preset and the session, and is kept on this device: copied in one
+     * preset, pasted in another, also after the app was closed.
+     */
     val clip: StateFlow<Blocks.Clip?> = _clip
 
-    /** A model's knobs as a saved default names them. */
-    private fun knobKeys(model: Int) = Blocks.keys(catalog[model]?.knobs?.map { it.name } ?: emptyList())
+    private fun keep(clip: Blocks.Clip?) {
+        _clip.value = clip
+        blockPrefs.clip = clip?.let { Blocks.encodeClip(it, { id -> catalog[id]?.symbol }, ::knobKeys) }
+    }
+
+    /** The snapshot that is loaded, as the unit says it now. */
+    private fun snapshotNow(s: Session, p: Preset) = s.currentRaw()[92]?.long?.toInt() ?: p.snapshot
 
     /** Sets values one by one, as a turned knob does; returns the names of those the unit refused. */
     private fun setEach(s: Session, cell: Int, model: Int, part: Int, changes: List<Pair<Int, Mp>>): List<String> = changes.mapNotNull { (i, v) ->
@@ -428,7 +446,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val saved = blockPrefs.defaults.value[catalog[model]?.symbol.orEmpty()] ?: return
         val b = s.preset().blocks.firstOrNull { cell(it) == cell } ?: return
         if ((if (part == 0) b.model else b.secondModel) != model) return
-        val refused = setEach(s, cell, model, part, Blocks.apply(knobKeys(model), saved, if (part == 0) b.values else b.second))
+        val refused = setEach(s, cell, model, part, Blocks.apply(defaultKeys(model), saved, if (part == 0) b.values else b.second))
         if (refused.isNotEmpty()) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.default_refused) + "\n• " + refused.joinToString("\n• ")) }
     }
 
@@ -438,42 +456,121 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val second = part == 1 && b.secondModel >= 0
         val model = if (second) b.secondModel else b.model
         val m = catalog[model] ?: return
-        blockPrefs.setDefault(m.symbol, Blocks.capture(knobKeys(model), if (second) b.second else b.values))
+        blockPrefs.setDefault(m.symbol, Blocks.capture(defaultKeys(model), if (second) b.second else b.values))
         _state.update { it.copy(notice = getApplication<Application>().getString(R.string.default_saved, m.name)) }
     }
 
     fun clearDefault(model: Int) = blockPrefs.setDefault(catalog[model]?.symbol.orEmpty(), null)
 
-    fun copyBlock(cell: Int) { _clip.value = _state.value.blocks.firstOrNull { cell(it) == cell }?.let(Blocks.Clip::of) }
-    fun forgetClip() { _clip.value = null }
+    /**
+     * The block at the cell is copied: at once as the screen has it, and then, read from the unit, with what the preset
+     * assigns to it (its footswitch, what moves its values, each snapshot's on or off and values).
+     */
+    fun copyBlock(cell: Int) {
+        val bare = _state.value.blocks.firstOrNull { cell(it) == cell }?.let(Blocks.Clip::of) ?: return
+        keep(bare)
+        jobs += { s ->
+            val p = s.preset()
+            // unless another block was copied, or the copy let go, in the meantime
+            Blocks.copy(p, cell, snapshotNow(s, p))?.let { if (_clip.value === bare) keep(it) }
+        }
+    }
+    fun forgetClip() = keep(null)
+
+    /** An assignment of the copied block that did not come with the paste, and why, in the user's language. */
+    private fun said(n: Blocks.NotCarried, clip: Blocks.Clip): String {
+        val app = getApplication<Application>()
+        val knob = catalog[if (n.part == 1) clip.cab else clip.model]?.knobs?.getOrNull(n.param)?.name ?: "#${n.param + 1}"
+        val what = when (n.what) {
+            Blocks.What.BYPASS -> app.getString(R.string.assign_bypass_fs, n.source - 2)
+            Blocks.What.BYPASS_CC -> app.getString(R.string.assign_bypass_cc, n.number)
+            Blocks.What.SNAPSHOT -> app.getString(R.string.assign_snapshot, n.number + 1)
+            Blocks.What.VALUE -> when (n.source) {
+                in 3..7 -> app.getString(R.string.assign_value_fs, knob, n.source - 2)
+                Preset.MIDI_CC -> app.getString(R.string.assign_value_cc, knob, n.number)
+                1, 2 -> app.getString(R.string.assign_value_exp, knob, n.source)
+                else -> app.getString(R.string.assign_value_snapshots, knob)
+            }
+        }
+        val why = when (n.why) {
+            Blocks.Why.SWITCH_IN_USE -> app.getString(R.string.assign_why_switch, n.source - 2)
+            Blocks.Why.CC_IN_USE -> app.getString(R.string.assign_why_cc)
+            Blocks.Why.NOT_BY_CC -> app.getString(R.string.assign_why_not_by_cc)
+            Blocks.Why.REFUSED -> n.detail.ifEmpty { app.getString(R.string.assign_why_refused) }
+        }
+        return "$what ($why)"
+    }
+
+    /**
+     * What is assigned to the block just pasted at the cell. Over a block (`replaced`), what was assigned to the one that
+     * was there is taken away first, whatever the unit did with it when the model changed: a paste replaces the block and
+     * all that hung on it. Then the copy's own: its footswitch, what moves its values and each snapshot's on or off go into
+     * the preset, written back once; a MIDI CC is asked of the unit by its own commands, as when the user assigns one.
+     * Returns, in the user's language, what of the copy was not carried.
+     */
+    private fun carry(s: Session, cell: Int, clip: Blocks.Clip, replaced: Boolean): List<String> {
+        val app = getApplication<Application>()
+        var p = s.preset()
+        if (replaced && p.controllers.any { it.bypass && it.source == Preset.MIDI_CC && it.cell == cell }) {
+            try { s.setBypassCc(cell, 0); touched = true } catch (e: RefusedException) { /* it stays, and the screen shows it */ }
+            p = s.preset()
+        }
+        val cleared = if (replaced) try { p.withoutAssignments(cell) } catch (e: ProtocolException) { p } else p
+        val m = catalog[clip.model]
+        val a = try {
+            Blocks.assign(cleared, cell, clip, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), snapshotNow(s, p)) { part, param ->
+                catalog[if (part == 1) clip.cab else clip.model]?.knobs?.getOrNull(param)?.name ?: "Value" }
+        } catch (e: ProtocolException) { return listOf(app.getString(R.string.block_paste_assign_refused, e.message ?: e.toString())) }
+        val not = a.notCarried.toMutableList()
+        if (a.preset !== p) try { s.write(a.preset) } catch (e: RefusedException) {
+            return listOf(app.getString(R.string.block_paste_assign_refused, e.message ?: e.toString()))
+        }
+        // a refusal here leaves the CC unmade, and `ranged` says so
+        for (x in a.midi) try { s.assignController(cell, x.param, Preset.MIDI_CC, x.number); touched = true } catch (e: RefusedException) { }
+        if (a.bypassCc != 0) try { s.setBypassCc(cell, a.bypassCc); touched = true } catch (e: RefusedException) {
+            not += Blocks.NotCarried(Blocks.What.BYPASS_CC, Blocks.Why.REFUSED, Preset.MIDI_CC, a.bypassCc, detail = e.message.orEmpty())
+        }
+        if (a.midi.isNotEmpty()) {
+            val now = s.preset()
+            val (ranged, more) = Blocks.ranged(now, cell, a.midi)
+            not += more
+            if (ranged !== now) try { s.write(ranged) } catch (e: RefusedException) { not += a.midi.map { Blocks.NotCarried(Blocks.What.VALUE, Blocks.Why.REFUSED, it.source, it.number, it.part, it.param, e.message.orEmpty()) } }
+        }
+        return not.map { said(it, clip) }
+    }
 
     /**
      * The copied block into the cell, free or taken: the model (and its cab) is asked for as when a block is added or its
-     * model changed, then each value that differs is set as a turned knob sets it, then on or off. When the unit refuses
-     * the model the cell stays as it was, and the screen says why it may have been.
+     * model changed, then each value that differs is set as a turned knob sets it, then on or off, then what was assigned
+     * to the copy (`carry`). When the unit refuses the model the cell stays as it was, with all that is assigned to it, and
+     * the screen says why it may have been.
      */
     fun pasteBlock(cell: Int) {
         val clip = _clip.value ?: return
         val app = getApplication<Application>()
         _state.update { it.copy(selected = cell, moving = 0, end = 0) }
         jobs += { s ->
-            fun at() = s.preset().blocks.firstOrNull { cell(it) == cell }
+            fun at() = s.preset().let { p -> p.blocks.firstOrNull { cell(it) == cell } to p }
             val name = catalog[clip.model]?.name ?: "#${clip.model}"
             fun cost(model: Int, cab: Int) = (catalog[model]?.cost ?: 0) + (catalog[cab]?.cost ?: 0)
-            val before = at()
+            val before = at().first
             val refusal = try { if (!clip.sameModel(before)) s.setModel(cell, clip.model, clip.cab); null } catch (e: RefusedException) { e }
-            val b = if (refusal == null) at() else null
+            val (b, p) = if (refusal == null) at() else null to null
             val said = when {
                 refusal != null -> {
                     val room = Blocks.fits(_state.value.dsp, cost(clip.model, clip.cab), before?.let { cost(it.model, it.secondModel) } ?: 0)
                     app.getString(if (room) R.string.block_paste_refused else R.string.block_paste_no_dsp, name) + "\n\n" + (refusal.message ?: refusal.toString())
                 }
-                b == null || !clip.sameModel(b) -> app.getString(R.string.block_paste_failed, name)
+                b == null || p == null || !clip.sameModel(b) -> app.getString(R.string.block_paste_failed, name)
                 else -> {
                     val refused = setEach(s, cell, clip.model, 0, Blocks.changes(b.values, clip.values)) +
                         (if (clip.cab >= 0) setEach(s, cell, clip.cab, 1, Blocks.changes(b.second, clip.second)) else emptyList())
-                    if (b.on != clip.on) s.setOn(cell, clip.on)
-                    if (refused.isEmpty()) "" else app.getString(R.string.block_paste_values, name) + "\n• " + refused.joinToString("\n• ")
+                    val on = Blocks.onNow(clip, snapshotNow(s, p))
+                    if (b.on != on) s.setOn(cell, on)
+                    val not = carry(s, cell, clip, replaced = before != null)
+                    listOfNotNull(
+                        if (refused.isEmpty()) null else app.getString(R.string.block_paste_values, name) + "\n• " + refused.joinToString("\n• "),
+                        if (not.isEmpty()) null else app.getString(R.string.block_paste_not_carried, name) + "\n• " + not.joinToString("\n• ")).joinToString("\n\n")
                 }
             }
             if (said.isNotEmpty()) _state.update { it.copy(notice = said) }
@@ -596,8 +693,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * A preset file of HX Edit built in the edit buffer by the unit itself: the buffer is emptied, each block is asked for
      * by its model and given its values one by one (which model and which knob a file's names are is core's to say:
      * `Hlx.plan`). The rest is written into the preset in one go (`Hlx.dress`): the footswitches, the controllers with each
-     * snapshot's values, the tempo, the input. Then each snapshot's blocks on and off. Returns what could not be carried
-     * over, for the user to read.
+     * snapshot's values, the Instant commands, the tempo, the input. What only the unit makes is then asked of it by the
+     * commands the app already has for them (`Hlx.asked`): a value moved by a MIDI CC, a footswitch's or a pedal's command.
+     * Then each snapshot's blocks on and off. Returns what could not be carried over, for the user to read.
      */
     private fun build(s: Session, file: Hlx.Preset): List<Hlx.Left> {
         val plan = Hlx.plan(file, hlxModels)
@@ -633,6 +731,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val (q, more) = Hlx.dress(s.preset(), file, hlxModels)
         left += more
         s.write(q)
+        // what the unit makes itself; one it refuses stays unmade, and `finish` says so
+        val asked = Hlx.asked(q, file, hlxModels)
+        for (m in asked.controllers) try { s.assignController(m.cell, m.index, Preset.MIDI_CC, m.cc); touched = true } catch (e: RefusedException) { }
+        for (c in asked.commands) try { s.setCommand(c.slot, c.type, c.values); touched = true } catch (e: RefusedException) { }
+        if (asked.controllers.isNotEmpty() || asked.commands.isNotEmpty()) {
+            val made = s.preset()
+            val (finished, rest) = Hlx.finish(made, file, hlxModels)
+            left += rest
+            if (finished !== made) s.write(finished)
+        }
         // each snapshot's blocks on and off: recalled, then set, as a player would
         file.snapshots.forEachIndexed { i, snap ->
             if (!snap.valid) return@forEachIndexed
@@ -656,15 +764,21 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 if (doc.size > 4 && doc[0] == 'P'.code.toByte() && doc[1] == 'K'.code.toByte()) {
                     val got = Backup.open(doc)
                     if (got.presets.isEmpty()) throw java.io.IOException("the zip holds no presets of a backup")
-                    opened = got
-                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to p.doc }) }
+                    opened = got; openedHxb = null
+                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to p.doc }, restoreWhole = true) }
+                    ""
+                } else
+                // a whole backup made by HX Edit: its presets are listed the same way, and the one picked comes in as a file of HX Edit does
+                if (Hxb.isOne(doc)) {
+                    val got = Hxb.open(doc)
+                    if (got.presets.isEmpty()) throw java.io.IOException("the backup holds no presets")
+                    openedHxb = got; opened = null
+                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to NO_DOC }, restoreWhole = false) }
                     ""
                 } else
                 // HX Edit's files are text (JSON); the unit's own are its document
-                if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) {
-                    val left = build(s, Hlx.read(doc.toString(Charsets.UTF_8)))
-                    app.getString(R.string.import_done) + if (left.isEmpty()) "" else "\n\n" + app.getString(R.string.import_left) + "\n• " + left.map { said(it) }.distinct().joinToString("\n• ")
-                } else {
+                if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) imported(build(s, Hlx.read(doc.toString(Charsets.UTF_8))))
+                else {
                 s.write(Preset.decode(doc))
                 app.getString(R.string.import_done)
                 }
@@ -674,8 +788,28 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** the backup whose list is on the screen */
+    /** What the screen says once a file of HX Edit is in the edit buffer: that it is, and what of it did not come. */
+    private fun imported(left: List<Hlx.Left>): String {
+        val app = getApplication<Application>()
+        return app.getString(R.string.import_done) + if (left.isEmpty()) "" else "\n\n" + app.getString(R.string.import_left) + "\n• " + left.map { said(it) }.distinct().joinToString("\n• ")
+    }
+
+    /** the backup whose list is on the screen: the app's own, or HX Edit's */
     private var opened: Backup.Opened? = null
+    private var openedHxb: Hxb.Opened? = null
+
+    /** The entry of the opened backup's list that was tapped: its preset goes into the edit buffer. */
+    fun pickRestore(index: Int) {
+        val entry = openedHxb?.presets?.getOrNull(index) ?: return restorePreset(_state.value.restore.getOrNull(index)?.second)
+        val app = getApplication<Application>()
+        _state.update { it.copy(restore = emptyList()) }
+        openedHxb = null
+        jobs += { s ->
+            val said = try { imported(build(s, Hlx.of(entry.data))) } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            _state.update { it.copy(notice = said, selected = 0, end = 0) }
+            refresh(s)
+        }
+    }
 
     /**
      * The whole opened backup back into the unit: presets into their slots, then the Global Settings. The VOLUME knob's level is
@@ -702,7 +836,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** One preset of the opened backup into the edit buffer (null: none, the list is closed). */
     fun restorePreset(doc: ByteArray?) {
         _state.update { it.copy(restore = emptyList()) }
-        if (doc == null) return
+        openedHxb = null
+        if (doc == null || doc === NO_DOC) return
         val app = getApplication<Application>()
         jobs += { s ->
             val said = try { s.write(Preset.decode(doc)); app.getString(R.string.import_done) } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
@@ -1064,7 +1199,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         private const val VOLUME_CONTROLS = 156
         private const val VOLUME_CONTROLS_CUSTOM = 244
         private const val MORE_BLOCKS = 245
+        /** how the catalog marks a knob that picks one of the unit's slots: an IR block's IR, a capture player's capture */
+        private const val SLOT_LIST = "dynamicList"
         const val PERMISSION = "br.app.hxpad.USB_PERMISSION"
+        /** in the list of an opened .hxb, where the app's own backup has a preset's document: HX Edit's presets are not documents of the unit */
+        private val NO_DOC = ByteArray(0)
         fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
     }
 }
