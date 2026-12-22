@@ -18,4 +18,6 @@ dependencies {
 tasks.test {
     // presets read from a unit, for round-trip tests; never in git (they are the owner's)
     systemProperty("hxpad.presets", System.getProperty("user.home") + "/Documents/hx-stomp-backup-2026-12-20")
+    // RamRunRealFilesTest runs when these say where real firmware is; a change of them is a reason to run the tests again
+    listOf("HXTRA_DIR", "HXF_STOCK", "HXF_INSTALLED", "HXF_IMAGES", "HXTRA_PYTHON", "RAMRUN_OUT").forEach { inputs.property(it, System.getenv(it) ?: "") }
 }
