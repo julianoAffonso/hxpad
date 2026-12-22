@@ -45,7 +45,7 @@ class HlxTest {
                    "@fs_label": "Tempo Sync", "@fs_customlabel": "Sync", "@fs_customcolor": 5, "@fs_enabled": true, "@fs_momentary": false, "@fs_ledcolor": 7077838, "@fs_primary": true}},
         "join": {"B Level": {"@min": -60, "@max": 0, "@controller": 1, "@snapshot_disable": false}}}},
       "commandInst1": {"@command": 19, "@channel": 2, "@bank0": 0, "@bank32": 1, "@program": 7, "@waittime": 0},
-      "commandFS1": {"@command": 1},
+      "commandFS9": {"@command": 1}, "commandExpSwitch": {"@command": 0},
       "snapshot0": {"@name": "LIMPO", "@custom_name": true, "@ledcolor": 6, "@tempo": 98.5, "@valid": true, "@pedalstate": 0,
         "blocks": {"dsp0": {"block0": false, "block1": true, "block2": false, "block3": true, "block4": true, "split": true}},
         "controllers": {"dsp0": {"block1": {"Drive": {"@fs_enabled": false, "@value": 0.3}}, "cab0": {"Level": {"@fs_enabled": false, "@value": -3}},
@@ -115,7 +115,7 @@ class HlxTest {
     @Test fun `an Instant Bank and Program command is read, and what is not carried over is said`() {
         val p = Hlx.read(text)
         assertEquals(listOf(Hlx.Command(0, 19, listOf(2, 0, 1, 7, 0), listOf(listOf(2, 0, 1, 7, 0), listOf(2, 0, 1, 9, 0), null))), p.commands)
-        assertEquals(listOf(Hlx.Left(Hlx.What.COMMAND, "FS1")), p.left)
+        assertEquals(listOf(Hlx.Left(Hlx.What.COMMAND, "FS9")), p.left)
         val more = Hlx.read(text.replace("\"@input\": 1", "\"@input\": 3").replace("\"@type\": 0,", "\"@type\": 0, \"@no_snapshot_bypass\": true,")
             .replace("\"dsp1\": {}", "\"dsp1\": {\"block0\": {\"@model\": \"HD2_DistMinotaur\"}}").replace("\"snapshot3\": {\"@name\": \"SNAPSHOT 4\", \"@valid\": false}", "\"snapshot3\": {\"@valid\": true}"))
         assertEquals(setOf(Hlx.What.COMMAND, Hlx.What.INPUT_SOURCE, Hlx.What.SNAPSHOT_BYPASS, Hlx.What.SECOND_DSP, Hlx.What.MORE_SNAPSHOTS), more.left.map { it.what }.toSet())
@@ -231,7 +231,7 @@ class HlxTest {
         val file = Hlx.read(text.replace("\"TempoSync1\": {\"@min\"", "\"NoSuchKnob\": {\"@min\"").replace("\"@controller\": 2", "\"@controller\": 8")
             .replace("\"@fs_index\": 3", "\"@fs_index\": 9"))
         val (q, left) = Hlx.dress(made(file), file, models)
-        assertEquals(setOf(Hlx.Left(Hlx.What.CONTROLLER, "Transistor Tape: NoSuchKnob"), Hlx.Left(Hlx.What.CONTROLLER, "4x12 Greenback25: Level", "controller 8"), Hlx.Left(Hlx.What.SWITCH, "Plate", "FS9")), left.toSet())
+        assertEquals(setOf(Hlx.Left(Hlx.What.CONTROLLER, "Transistor Tape: NoSuchKnob"), Hlx.Left(Hlx.What.CONTROLLER, "4x12 Greenback25: Level", "MIDI CC 0"), Hlx.Left(Hlx.What.SWITCH, "Plate", "FS9")), left.toSet())
         assertEquals(2, q.controllers.size)
         // a block the unit did not make takes its footswitch and its controllers with it, and was already said
         val fewer = Hlx.dress(HlxFixtures.made(Hlx.plan(file, models).let { it.copy(blocks = it.blocks.drop(1)) }), Hlx.read(text), models)

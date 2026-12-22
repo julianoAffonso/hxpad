@@ -13,6 +13,18 @@ package br.app.hxpad.core
  * - Past its knobs a block keeps one more value the unit shows nowhere among them: whether a delay's or a reverb's tail
  *   rings on ("@trails"), the microphone of a cab of the older kind ("@mic").
  *
+ * No file of those had a value moved by a MIDI CC, nor a command other than an Instant Bank/Program. How HX Edit writes
+ * them was read from HX Edit itself (version 3.82, in the routines that turn a unit's preset into a file), not from a file:
+ *
+ * - `L6HelixPreset::ReadDeviceControllerDef` writes a controller's number as the unit has it under "@controller" and, when
+ *   that number is the device's MIDI CC (8 on an HX Stomp, device 0x210006), the CC's number under "@cc".
+ * - `ReadDeviceCommandCenterDef` writes a slot's command under the name `CommandTriggerIDtoCommandCenterGroup` gives the
+ *   slot (commandInst1…6, commandFS1…5, commandExpPedal1…2 on an HX Stomp), its kind under "@command" and each value the
+ *   unit keeps for it, in the unit's order, under the names `GetCommandParamsForCommand` lists for the kind.
+ *   `ReadDeviceSnapshotsData` writes each snapshot's own values under the same names, and whether the slot's footswitch is
+ *   lit there under "@fs_enabled".
+ * No file with either was at hand to read against this, and no HX Edit opened one written here.
+ *
  * What the file holds and this does not carry over is listed in `left`, for the user to be told: nothing is dropped in
  * silence, but what belongs to other devices (a Variax, a Powercab, a DT amp) and where HX Edit's cursor was.
  */
@@ -33,12 +45,16 @@ object Hlx {
     data class Look(val label: String, val custom: String, val colour: Int, val momentary: Boolean, val lit: Boolean)
     /**
      * A value moved between `min` and `max` by `source`, numbered as the unit numbers it (1 and 2 the pedals, 3 to 7 the
-     * footswitches, 9 the snapshots). `where` is "block" (with its path and position; `part` 1 for its cab), "split" or "join".
+     * footswitches, 8 a MIDI CC, whose number is `cc`, 9 the snapshots). `where` is "block" (with its path and position;
+     * `part` 1 for its cab), "split" or "join".
      */
     data class Controller(val where: String, val path: Int, val position: Int, val part: Int, val knob: String, val source: Int, val min: Any, val max: Any,
-                          val snapshots: List<Step?>, val look: Look?)
-    /** A Command Center slot: 0 to 5 the Instant commands. `values` as the unit keeps them for the type; `snapshots` each snapshot's own. */
-    data class Command(val slot: Int, val type: Int, val values: List<Int>, val snapshots: List<List<Int>?>)
+                          val snapshots: List<Step?>, val look: Look?, val cc: Int = 0)
+    /**
+     * A Command Center slot: 0 to 5 the Instant commands, 6 to 10 FS1 to FS5, 11 and 12 the pedals. `values` as the unit keeps
+     * them for the type; `snapshots` each snapshot's own; `lit` whether the slot's footswitch is lit in each snapshot.
+     */
+    data class Command(val slot: Int, val type: Int, val values: List<Int>, val snapshots: List<List<Int>?>, val lit: List<Boolean> = emptyList())
 
     /** What a file held that did not come: said to the user in the app's own words, with these two details. */
     enum class What {
@@ -56,14 +72,46 @@ object Hlx {
     private fun Any?.obj() = this as? Map<String, Any?>
     private fun Any?.int() = (this as? Double)?.toInt()
 
-    /** The Instant command HX Edit numbers 19, the one kind a file of it was read with: its values under these names, in the unit's order. */
-    private const val BANK_PROGRAM = 19
-    private val BANK_PROGRAM_KEYS = listOf("@channel", "@bank0", "@bank32", "@program", "@waittime")
+    /**
+     * A command's values in a file, by its kind: the names HX Edit's `GetCommandParamsForCommand` gives for an HX Stomp on
+     * firmware 3.80, in the order the unit keeps the values. Kind 19 (an Instant Bank/Program) is as the one real file had it.
+     */
+    val COMMAND_KEYS: Map<Int, List<String>> = mapOf(
+        1 to listOf("@channel", "@cc", "@value"),
+        2 to listOf("@channel", "@cc", "@initial", "@toggle", "@fs_momentary", "@current"),
+        3 to listOf("@channel", "@cc", "@min", "@max"),
+        4 to listOf("@channel", "@bank0", "@bank32", "@program", "@current"),
+        5 to listOf("@channel", "@note", "@velocity", "@noteoff", "@pending"),
+        6 to listOf("@message"),
+        // 7 to 11 and 21 are kinds of other Helix devices (an HX Stomp's own list has none of them); HX Edit names them all the same
+        7 to listOf("@select", "@fs_momentary"),
+        8 to listOf("@select", "@waittime"),
+        9 to listOf("@value"),
+        10 to listOf("@min", "@max"),
+        11 to listOf("@initial", "@toggle", "@fs_momentary", "@current"),
+        21 to listOf("@value", "@waittime"),
+        12 to listOf("@modifier1", "@modifier2", "@modifier3", "@keystroke", "@fs_momentary"),
+        13 to listOf("@modifier1", "@modifier2", "@modifier3", "@keystroke", "@waittime"),
+        14 to listOf("@preset"),
+        15 to listOf("@behavior", "@press", "@relhold"),
+        16 to listOf("@behavior", "@press", "@relhold"),
+        17 to listOf("@function", "@waittime"),
+        18 to listOf("@channel", "@cc", "@value", "@waittime"),
+        19 to listOf("@channel", "@bank0", "@bank32", "@program", "@waittime"),
+        20 to listOf("@message", "@waittime"))
+    /** A slot's name in a file, by its number in the unit: HX Edit's table for an HX Stomp. */
+    val COMMAND_SLOTS = (1..6).map { "commandInst$it" } + (1..5).map { "commandFS$it" } + listOf("commandExpPedal1", "commandExpPedal2")
+    /** the slots sent as the preset loads: a preset written whole carries them; a footswitch's or a pedal's command the unit makes itself */
+    private val INSTANT = 0..5
 
     fun read(text: String): Preset {
         val root = try { Json.parse(text).obj() } catch (e: IllegalArgumentException) { throw Refused("not a preset file of HX Edit: ${e.message}") }
             ?: throw Refused("not a preset file of HX Edit")
-        val data = root["data"].obj() ?: throw Refused("the file has no preset in it")
+        return of(root["data"].obj() ?: throw Refused("the file has no preset in it"))
+    }
+
+    /** The preset of a file's "data": what a preset file holds under that name, and what a whole backup of HX Edit holds once for each preset. */
+    fun of(data: Map<String, Any?>): Preset {
         val tone = data["tone"].obj() ?: throw Refused("the file has no preset in it")
         val dsp = tone["dsp0"].obj() ?: emptyMap()
         val left = ArrayList<Left>()
@@ -105,15 +153,22 @@ object Hlx {
             val steps = shots.map { s -> s?.get("controllers").obj()?.get("dsp0").obj()?.get(key).obj()?.get(knob).obj()?.let { o -> o["@value"]?.let { Step(it, o["@fs_enabled"] as? Boolean ?: false) } } }
             val look = if ("@fs_label" !in c) null else Look(c["@fs_label"] as? String ?: "", c["@fs_customlabel"] as? String ?: "", c["@fs_customcolor"].int() ?: 0,
                 c["@fs_momentary"] as? Boolean ?: false, c["@fs_enabled"] as? Boolean ?: false)
-            controllers += Controller(where, at?.first ?: 0, at?.second ?: 0, if (key.startsWith("cab")) 1 else 0, knob, source, min, max, steps, look)
+            controllers += Controller(where, at?.first ?: 0, at?.second ?: 0, if (key.startsWith("cab")) 1 else 0, knob, source, min, max, steps, look, c["@cc"].int() ?: 0)
         }
         val commands = ArrayList<Command>()
         for ((key, v) in tone) if (key.startsWith("command")) {
             val o = v.obj()
-            val slot = Regex("commandInst([1-6])").matchEntire(key)?.groupValues?.get(1)?.toInt()
-            fun numbers(m: Map<String, Any?>?) = m?.let { BANK_PROGRAM_KEYS.map { k -> it[k].int() ?: 0 } }
-            if (o == null || slot == null || o["@command"].int() != BANK_PROGRAM) { left += Left(What.COMMAND, key.removePrefix("command")); continue }
-            commands += Command(slot - 1, BANK_PROGRAM, numbers(o)!!, shots.map { s -> numbers(s?.get("commands").obj()?.get(key).obj()) })
+            val slot = COMMAND_SLOTS.indexOf(key)
+            val type = o?.get("@command").int()
+            if (type == 0) continue                          // a slot with no command in it
+            val keys = COMMAND_KEYS[type]
+            // a switch may be written as true or false where the unit keeps 1 or 0
+            fun numbers(m: Map<String, Any?>?) = if (m == null || keys == null) null else keys.map { k -> when (val x = m[k]) { is Boolean -> if (x) 1 else 0; else -> x.int() ?: 0 } }
+            // a slot an HX Stomp does not have (another Helix's footswitch, a Variax's knob), or a kind of command not known here
+            if (o == null || slot < 0 || type == null || keys == null) { left += Left(What.COMMAND, key.removePrefix("command")); continue }
+            val kept = shots.map { s -> s?.get("commands").obj()?.get(key).obj() }
+            // an Instant command has no footswitch: nothing of it is ever lit
+            commands += Command(slot, type, numbers(o)!!, kept.map { numbers(it) }, if (slot in INSTANT) emptyList() else kept.map { it?.get("@fs_enabled") == true })
         }
         val snapshots = shots.mapNotNull { o ->
             if (o == null) return@mapNotNull null
@@ -317,6 +372,11 @@ object Hlx {
             val now = values?.getOrNull(i)
             val min = like(now, c.min); val max = like(now, c.max)
             if (at == null || now == null || min == null || max == null) { left += said; continue }
+            if (c.source == br.app.hxpad.core.Preset.MIDI_CC) {
+                // the unit makes this one itself (`asked`), for a value of a block's own model; any other is said here
+                if (!byCommand(c)) left += said.copy(b = "MIDI CC ${c.cc}")
+                continue
+            }
             if (c.source !in br.app.hxpad.core.Preset.SOURCES) { left += said.copy(b = "controller ${c.source}"); continue }
             attempt(said) {
                 var n = q.withController(at, i, c.source, min, max, now, c.look?.label?.ifEmpty { null } ?: c.knob, c.part, c.look?.lit ?: false, c.look?.momentary ?: false)
@@ -326,10 +386,72 @@ object Hlx {
                 n
             }
         }
-        for (c in file.commands) attempt(Left(What.COMMAND, "Inst${c.slot + 1}")) {
+        // a footswitch's or a pedal's command is the unit's to make (`asked`)
+        for (c in file.commands) if (c.slot in INSTANT) attempt(Left(What.COMMAND, slotName(c.slot))) {
             var n = q.withCommand(c.slot, c.type, c.values)
             c.snapshots.forEachIndexed { s, v -> if (v != null && s < n.snapshots.size) n = n.withSnapshotCommand(s, c.slot, v) }
             n
+        }
+        return q to left
+    }
+
+    private fun slotName(slot: Int) = COMMAND_SLOTS.getOrNull(slot)?.removePrefix("command") ?: "$slot"
+    /** A MIDI CC the unit can be asked for by its command: on a value of a block's own model, with a number a CC has. */
+    private fun byCommand(c: Controller) = c.where == "block" && c.part == 0 && c.cc in 1..127
+
+    /** A value to be moved by a MIDI CC: the block's cell, the value's place among its knobs, the CC. */
+    data class Midi(val cell: Int, val index: Int, val cc: Int)
+    /** What the unit is to make by its own commands once the preset `dress` gave is written: it makes the entries (and a footswitch's node) itself. */
+    data class Asked(val controllers: List<Midi>, val commands: List<Command>)
+
+    private fun midi(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): List<Pair<Controller, Midi>> = file.controllers.mapNotNull { c ->
+        if (c.source != br.app.hxpad.core.Preset.MIDI_CC || !byCommand(c)) return@mapNotNull null
+        val at = (if (c.path == 0) br.app.hxpad.core.Preset.ROW_A else if (c.path == 1) br.app.hxpad.core.Preset.ROW_B else emptyList()).getOrNull(c.position)
+        val l = preset.blocks.firstOrNull { cellOf(it) == at } ?: return@mapNotNull null
+        val i = knob(models, l.model, c.knob)
+        // a knob the model has not, or ends that are no value of it: `dress` said so
+        if (i < 0 || like(l.values.getOrNull(i), c.min) == null || like(l.values.getOrNull(i), c.max) == null) null else c to Midi(at!!, i, c.cc)
+    }
+
+    /** What of the file the unit makes by command: the values moved by a MIDI CC, and the commands of the footswitches and the pedals. */
+    fun asked(preset: br.app.hxpad.core.Preset, file: Preset, models: Models) = Asked(midi(preset, file, models).map { it.second }, file.commands.filter { it.slot !in INSTANT })
+
+    /**
+     * The preset once the unit was asked for all of `asked`, given what those commands do not carry: the two ends of each
+     * value moved by a MIDI CC and what each snapshot keeps for it, and each snapshot's own values of a footswitch's or a
+     * pedal's command. What the unit did not make (it refused, or made another thing) is said.
+     */
+    fun finish(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): Pair<br.app.hxpad.core.Preset, List<Left>> {
+        var q = preset
+        val left = ArrayList<Left>()
+        for ((c, m) in midi(preset, file, models)) {
+            val l = q.blocks.first { cellOf(it) == m.cell }
+            val said = Left(What.CONTROLLER, "${models.name(l.model)}: ${c.knob}", "MIDI CC ${c.cc}")
+            val made = q.controllers.firstOrNull { it.source == br.app.hxpad.core.Preset.MIDI_CC && !it.bypass && it.cell == m.cell && it.param == m.index && it.part == 0 && it.number == m.cc }
+            if (made == null) { left += said; continue }
+            val now = l.values[m.index]
+            try {
+                val min = like(now, c.min)!!; val max = like(now, c.max)!!
+                // only what differs is written: a preset the unit already has right is left as it is
+                var n = if (made.min == min && made.max == max) q else q.withControllerRange(m.cell, m.index, 0, min, max)
+                c.snapshots.forEachIndexed { s, step ->
+                    val wanted = step?.let { like(now, it.value) }?.let { it to step.lit }
+                    if (wanted != null && s < n.snapshots.size && n.snapshotValue(s, made.index).let { it != null && it != wanted }) n = n.withSnapshotValue(s, made.index, wanted.first, wanted.second)
+                }
+                q = n
+            } catch (e: ProtocolException) { left += said.copy(b = e.message ?: "") }
+        }
+        for (c in file.commands) if (c.slot !in INSTANT) {
+            val said = Left(What.COMMAND, slotName(c.slot))
+            if (q.commands.getOrNull(c.slot)?.type != c.type) { left += said; continue }
+            try {
+                var n = q
+                c.snapshots.forEachIndexed { s, v ->
+                    val lit = c.lit.getOrElse(s) { false }
+                    if (v != null && s < n.snapshots.size && n.snapshotCommand(s, c.slot).let { it != null && (it.take(v.size) != v || n.snapshotCommandLit(s, c.slot) != lit) }) n = n.withSnapshotCommand(s, c.slot, v, lit)
+                }
+                q = n
+            } catch (e: ProtocolException) { left += said.copy(b = e.message ?: "") }
         }
         return q to left
     }
@@ -344,8 +466,9 @@ object Hlx {
     /**
      * A preset as a file HX Edit reads, laid out as its own files are: the same keys, a model under HX Edit's name for it with
      * "@stereo" where HX Edit says it, a mono model's file with its stereo one's extra knobs at what they start with, and the
-     * controllers, each snapshot's values and the Instant Bank/Program commands. Not written: controllers by MIDI CC and the
-     * other kinds of command (no file of HX Edit showed how it writes them). No HX Edit was at hand to open what this writes.
+     * controllers (a MIDI CC's with its number), each snapshot's values and the Command Center's commands. Not written: a
+     * block turned on and off by a MIDI CC (HX Edit keeps it under "footswitch" with "@cc"; what else it writes there was
+     * not read). No HX Edit was at hand to open what this writes.
      */
     fun write(p: br.app.hxpad.core.Preset, name: String, models: Models, madeAt: Long = 0): String {
         fun plain(v: Mp?): Any? = when (v) { is Mp.Bool -> v.value; is Mp.F32 -> v.value.toDouble(); is Mp.F64 -> v.value; is Mp.Int -> v.value; else -> null }
@@ -413,7 +536,7 @@ object Hlx {
             switches[key] = look(f).apply { put("@fs_index", f.switch + 1) }
         }
         // what moves a value, and what each snapshot keeps for it
-        val moved = p.controllers.filter { !it.bypass && it.source in br.app.hxpad.core.Preset.SOURCES }.mapNotNull { c ->
+        val moved = p.controllers.filter { !it.bypass && (it.source in br.app.hxpad.core.Preset.SOURCES || it.source == br.app.hxpad.core.Preset.MIDI_CC) }.mapNotNull { c ->
             val b = p.blocks.firstOrNull { cellOf(it) == c.cell }
             val id = when { b != null -> if (c.part == 1) b.secondModel else b.model; else -> p.routing(c.cell)?.model } ?: return@mapNotNull null
             val key = (if (c.part == 1) cabKeys[c.cell] else keys[c.cell]) ?: return@mapNotNull null
@@ -423,16 +546,18 @@ object Hlx {
         val controllers = LinkedHashMap<String, LinkedHashMap<String, Any?>>()
         for ((c, key, knob) in moved) {
             val o = linkedMapOf<String, Any?>("@min" to plain(c.min), "@max" to plain(c.max), "@controller" to c.source, "@snapshot_disable" to false)
+            if (c.source == br.app.hxpad.core.Preset.MIDI_CC) o["@cc"] = c.number
             if (c.source in 3..7) p.switches.firstOrNull { it.kind == 2 && it.switch == c.source - 3 && it.cell == c.cell && it.param == c.param && it.part == c.part }?.let { o.putAll(look(it)) }
             controllers.getOrPut(key) { LinkedHashMap() }[knob] = o
         }
-        val commands = p.commands.filter { it.type == BANK_PROGRAM && it.slot in 0..5 }
-        fun command(values: List<Int>) = LinkedHashMap<String, Any?>().apply { BANK_PROGRAM_KEYS.forEachIndexed { i, k -> put(k, values.getOrElse(i) { 0 }) } }
+        // a kind with no names here (none the unit offers today) is not written
+        val commands = p.commands.filter { it.type in COMMAND_KEYS && it.slot in COMMAND_SLOTS.indices }
+        fun command(type: Int, values: List<Int>) = LinkedHashMap<String, Any?>().apply { COMMAND_KEYS.getValue(type).forEachIndexed { i, k -> put(k, values.getOrElse(i) { 0 }) } }
         val tone = LinkedHashMap<String, Any?>()
         tone["dsp0"] = dsp; tone["dsp1"] = emptyMap<String, Any?>()
         if (switches.isNotEmpty()) tone["footswitch"] = mapOf("dsp0" to switches)
         if (controllers.isNotEmpty()) tone["controller"] = mapOf("dsp0" to controllers)
-        for (c in commands) tone["commandInst${c.slot + 1}"] = command(c.values).apply { put("@command", c.type) }
+        for (c in commands) tone[COMMAND_SLOTS[c.slot]] = command(c.type, c.values).apply { put("@command", c.type) }
         tone["global"] = linkedMapOf<String, Any?>("@model" to "@global_params", "@tempo" to p.tempo.toDouble(), "@current_snapshot" to p.snapshot, "@topology0" to if (second) "SABJ" else "A",
             "@topology1" to 0, "@cursor_dsp" to 0, "@cursor_path" to 0, "@cursor_position" to 0, "@cursor_group" to "", "@pedalstate" to p.pedalState,
             "@guitarinputZ" to p.inputImpedance, "@guitarpad" to if (p.inputPad) 1 else 0, "@DtSelect" to 2, "@PowercabSelect" to 2, "@PowercabMode" to 0, "@PowercabVoicing" to 0)
@@ -450,27 +575,14 @@ object Hlx {
             val kept = LinkedHashMap<String, LinkedHashMap<String, Any?>>()
             for ((c, key, knob) in moved) p.snapshotValue(i, c.index)?.let { (v, lit) -> kept.getOrPut(key) { LinkedHashMap() }[knob] = linkedMapOf("@fs_enabled" to lit, "@value" to plain(v)) }
             if (kept.isNotEmpty()) o["controllers"] = mapOf("dsp0" to kept)
-            val sent = commands.mapNotNull { c -> p.snapshotCommand(i, c.slot)?.let { "commandInst${c.slot + 1}" to command(it).apply { put("@fs_enabled", false) } } }.toMap()
+            // an Instant command has no footswitch to be lit (false in HX Edit's own file); a footswitch's is lit as the snapshot keeps it
+            val sent = commands.mapNotNull { c -> p.snapshotCommand(i, c.slot)?.let { COMMAND_SLOTS[c.slot] to command(c.type, it).apply { put("@fs_enabled", c.slot !in INSTANT && p.snapshotCommandLit(i, c.slot)) } } }.toMap()
             if (sent.isNotEmpty()) o["commands"] = sent
             tone["snapshot$i"] = o
         }
         val root = linkedMapOf<String, Any?>("version" to 6, "schema" to "L6Preset", "meta" to linkedMapOf("original" to 0, "pbn" to 0, "premium" to 0),
             "data" to linkedMapOf("device" to 2162694, "device_version" to 58720256, "meta" to linkedMapOf("name" to name.take(16), "application" to "HXpad", "build_sha" to p.savedBy, "modifieddate" to madeAt, "appversion" to 0),
                 "tone" to tone))
-        return StringBuilder().also { json(root, it) }.toString()
-    }
-
-    private fun json(v: Any?, out: StringBuilder) {
-        when (v) {
-            null -> out.append("null")
-            is Boolean -> out.append(v)
-            // as HX Edit writes its numbers: a whole one without a point, whatever it is a value of
-            is Double -> out.append(if (!v.isFinite()) "0" else if (v == Math.rint(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString())
-            is Number -> out.append(v.toLong())
-            is String -> { out.append('"'); for (c in v) when { c == '"' || c == '\\' -> out.append('\\').append(c); c < ' ' -> out.append("\\u%04x".format(c.code)); else -> out.append(c) }; out.append('"') }
-            is Map<*, *> -> { out.append('{'); var first = true; for ((k, x) in v) { if (!first) out.append(','); first = false; json(k.toString(), out); out.append(':'); json(x, out) }; out.append('}') }
-            is Iterable<*> -> { out.append('['); var first = true; for (x in v) { if (!first) out.append(','); first = false; json(x, out) }; out.append(']') }
-            else -> json(v.toString(), out)
-        }
+        return Json.write(root)
     }
 }
