@@ -87,7 +87,7 @@ import br.app.hxpad.core.Preset
 import java.util.Locale
 
 @Composable
-fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit) {
+fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit) {
     val levels by model.meter.levels.collectAsStateWithLifecycle()
     val narrow = LocalConfiguration.current.screenWidthDp < 600      // the chain wraps, four cells a line
     // a phone lying down is short: a block's values take the chain's place while they show
@@ -232,12 +232,27 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = st.importing.isEmpty(), onClick = onPickFile) { Text(stringResource(if (kind == "nam") R.string.import_nam else R.string.import_wav)) }
-                        OutlinedButton(enabled = false, onClick = {}) { Text("TONE3000") }
+                        if (model.tone3000.available) OutlinedButton(enabled = st.importing.isEmpty(), onClick = { model.clearTone(); onTone(kind) }) { Text(stringResource(R.string.browse_tone3000)) }
+                    }
+                    // the tone picked at TONE3000, with its maker and licence, and its models when there is more than one to choose from
+                    st.tone?.let { tone ->
+                        Text(tone.title + (if (tone.creator.isNotEmpty()) "  ·  ${tone.creator}" else "") + (if (tone.license.isNotEmpty()) "  ·  ${tone.license}" else ""),
+                            Modifier.padding(top = 10.dp), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("Powered by TONE3000", style = MaterialTheme.typography.labelSmall, modifier = Modifier.alpha(0.7f))
+                        if (tone.models.size > 1) LazyColumn(Modifier.fillMaxWidth().height(150.dp)) {
+                            itemsIndexed(tone.models) { _, m ->
+                                Row(Modifier.fillMaxWidth().clickable(enabled = st.importing.isEmpty()) { model.toneModel(m) }.padding(horizontal = 8.dp, vertical = 9.dp)) {
+                                    Text(m.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(m.size, Modifier.alpha(0.7f))
+                                }
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(top = 6.dp))
                     }
                     if (st.importing.isNotEmpty()) { Text(stringResource(R.string.importing, st.importing), Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp)) }
                     if (st.message.isNotEmpty()) Text(st.message, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
                     if (st.irs.isEmpty() && st.importing.isEmpty()) Text(stringResource(R.string.no_irs), Modifier.padding(top = 12.dp).alpha(0.7f))
-                    LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(260.dp)) {
+                    LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(if (st.tone == null) 260.dp else 110.dp)) {
                         itemsIndexed(st.irs) { _, ir ->
                             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { model.pickIr(cell, index, ir.slot); picking = null }, onLongClick = { deleting = ir })
                                 .background(if (ir.slot + 1 == now) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(horizontal = 8.dp, vertical = 10.dp)) {
@@ -248,7 +263,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { picking = null; model.clearMessage() }) { Text(stringResource(R.string.ok)) } })
+            confirmButton = { TextButton(onClick = { picking = null; model.clearMessage(); model.clearTone() }) { Text(stringResource(R.string.ok)) } })
     }
     deleting?.let { ir ->
         AlertDialog(onDismissRequest = { deleting = null },

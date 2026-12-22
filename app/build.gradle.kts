@@ -16,6 +16,11 @@ val releaseKey = Properties()
 val releaseKeyFile = file(System.getProperty("user.home") + "/.android/hxpad-release.properties")
 if (releaseKeyFile.exists()) releaseKeyFile.inputStream().use { releaseKey.load(it) }
 
+// TONE3000's publishable key (the OAuth client_id): in local.properties or the environment, never in the repository.
+// A build without it has no TONE3000 button.
+val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+val tone3000ClientId: String = localProps.getProperty("tone3000.clientId") ?: System.getenv("HXPAD_TONE3000_CLIENT_ID") ?: ""
+
 android {
     namespace = "br.app.hxpad"
     compileSdk = 37
@@ -26,6 +31,7 @@ android {
         targetSdk = 37
         versionCode = commits
         versionName = "0.1.$commits ($commit)"
+        buildConfigField("String", "TONE3000_CLIENT_ID", "\"$tone3000ClientId\"")
     }
 
     signingConfigs {

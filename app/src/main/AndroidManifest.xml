@@ -4,6 +4,8 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="true" />
     <!-- only for the level meters: the unit's own USB audio, read and thrown away -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- only for TONE3000, when the user asks for a tone from there -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"
@@ -24,6 +26,13 @@
             <!-- plugging the unit in offers the app, and opening it that way grants the USB permission -->
             <intent-filter>
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <!-- TONE3000's sign-in and tone choice come back here -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hxpad" android:host="tone3000" />
             </intent-filter>
             <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/device_filter" />
         </activity>

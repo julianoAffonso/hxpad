@@ -64,6 +64,8 @@ data class UiState(
     val irs: List<Session.Ir> = emptyList(),
     /** an IR or a capture on its way to the unit: its name; empty when none */
     val importing: String = "",
+    /** the tone the user picked at TONE3000, while one of its models is to be chosen */
+    val tone: Tone3000.Tone? = null,
 
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
@@ -307,26 +309,35 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var importTarget: Triple<Int, Int, String>? = null
     fun importInto(cell: Int, index: Int, kind: String) { importTarget = Triple(cell, index, kind) }
 
+    val tone3000 = Tone3000(app)
+
     /**
      * A file the user picked: a .nam capture is converted to the IR NAM A2 Lite plays, a .wav is read as an IR; it goes to the
      * first free slot under the file's name, and the block is pointed at it.
      */
     fun importPicked(uri: android.net.Uri?) {
-        val (cell, index, kind) = importTarget ?: return
+        val target = importTarget ?: return
         if (uri == null) return
         val app = getApplication<Application>()
         val file = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null } ?: "file"
-        val name = file.substringBeforeLast('.').take(24)
-        _state.update { it.copy(importing = name, message = "") }
+        import(target, file.substringBeforeLast('.'), target.third == "nam" || file.endsWith(".nam", true)) {
+            app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("the file could not be read")
+        }
+    }
+
+    /** Converts what `read` gives, stores it in the first free IR slot and points the block's value at it. */
+    private fun import(target: Triple<Int, Int, String>, name: String, isNam: Boolean, read: () -> ByteArray) {
+        val (cell, index, _) = target
+        val clean = name.take(24)
+        _state.update { it.copy(importing = clean, message = "") }
         jobs += { s ->
             try {
-                val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("the file could not be read")
-                val isNam = if (kind == "nam") true else if (file.endsWith(".nam", true)) true else false
+                val bytes = read()
                 val samples = if (isNam) br.app.hxpad.core.Nam.ir(br.app.hxpad.core.Nam.read(String(bytes))) else br.app.hxpad.core.Wav.ir(bytes)
                 val used = s.irs().map { it.slot }.toSet()
                 val slot = (0 until 128).firstOrNull { it !in used } ?: throw java.io.IOException("the 128 IR slots are all taken")
-                s.sendIr(slot, name, samples)
+                s.sendIr(slot, clean, samples)
                 val l = s.irs()
                 _state.update { it.copy(irs = l) }
                 pick(s, cell, index, slot)
@@ -336,6 +347,41 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             } finally { _state.update { it.copy(importing = "") } }
         }
     }
+
+    /** The browser came back from TONE3000 with the tone the user picked: its models are asked for, off the USB thread. */
+    fun toneCallback(uri: android.net.Uri) {
+        _state.update { it.copy(importing = "TONE3000", message = "", tone = null) }
+        thread(name = "tone3000") {
+            try {
+                val tone = tone3000.finish(uri)
+                if (tone.models.isEmpty()) throw Tone3000.Failed("this tone has no model of the kind asked for")
+                _state.update { it.copy(tone = tone, importing = "") }
+                // one model, or one of the Lite size (the size NAM A2 Lite plays): no need to ask which
+                val lite = tone.models.filter { it.size == "lite" }
+                (tone.models.singleOrNull() ?: lite.singleOrNull()?.takeIf { importTarget?.third == "nam" })?.let { toneModel(it) }
+            } catch (e: Exception) {
+                _state.update { it.copy(importing = "", message = "TONE3000: " + (e.message ?: e.toString())) }
+            }
+        }
+    }
+
+    /** One of the picked tone's models: downloaded for this user, converted and sent to the unit. */
+    fun toneModel(m: Tone3000.Model) {
+        val target = importTarget ?: return
+        val tone = _state.value.tone
+        val name = listOfNotNull(tone?.title?.takeIf { it.isNotBlank() }, m.name.takeIf { it.isNotBlank() && it != tone?.title }).joinToString(" ").ifEmpty { "TONE3000" }
+        _state.update { it.copy(importing = name.take(24), message = "") }
+        thread(name = "tone3000") {
+            try {
+                val bytes = tone3000.download(m)
+                import(target, name, target.third == "nam") { bytes }
+            } catch (e: Exception) {
+                _state.update { it.copy(importing = "", message = "TONE3000: " + (e.message ?: e.toString())) }
+            }
+        }
+    }
+
+    fun clearTone() = _state.update { it.copy(tone = null) }
 
     /** Points a block's IR value at a slot (counted from 0; the value counts from 1), in the type the value has. */
     private fun pick(s: Session, cell: Int, index: Int, slot: Int) {

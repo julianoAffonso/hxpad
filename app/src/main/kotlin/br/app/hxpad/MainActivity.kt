@@ -42,21 +42,24 @@ class MainActivity : ComponentActivity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) }) { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) } }
+                Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) },
+                    onTone = { kind -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, model.tone3000.selectUri(if (kind == "nam") "nam" else "ir"))) } }) { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) } }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        model.connect()          // opened by plugging the unit in
+        val data = intent.data
+        if (data?.scheme == "hxpad" && data.host == "tone3000") model.toneCallback(data)       // back from TONE3000's page
+        else model.connect()          // opened by plugging the unit in
     }
 }
 
 private enum class Screen { Editor, Presets, Browser, Settings, About }
 
 @Composable
-private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onMeters: () -> Unit) {
+private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit) {
     val st by model.state.collectAsStateWithLifecycle()
     var screen by remember { mutableStateOf(Screen.Editor) }
     var browserCell by remember { mutableIntStateOf(0) }
@@ -70,7 +73,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
                 onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor })
             Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor })
             else -> Editor(st, model, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; screen = Screen.Browser },
-                onSettings = { model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile)
+                onSettings = { model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
         }
     }
 }

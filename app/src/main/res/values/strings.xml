@@ -34,7 +34,7 @@
     <string name="about_what">An editor for the HX Stomp over a USB cable: presets, blocks, knobs, snapshots and Global Settings, with the extras a customised firmware adds.</string>
     <string name="about_free">hxpad is free and has no ads. If it helps your rehearsals and gigs, you can buy me a coffee.</string>
     <string name="donate">Buy me a coffee</string>
-    <string name="about_privacy">No account, no ads, no tracking. The app talks only to the unit on the USB port; nothing leaves this device.</string>
+    <string name="about_privacy">No account, no ads, no tracking. The app talks to the unit on the USB port. It reaches the internet only when you ask for a tone from TONE3000, with your own TONE3000 account.</string>
     <string name="about_disclaimer">hxpad is an independent project. It is not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. HX Stomp, HX Edit, Helix and Line 6 are trademarks of their owners, used here only to say what the app works with.</string>
     <string name="input">Input</string>
     <string name="output">Output</string>
@@ -84,4 +84,5 @@
     <string name="no_irs">The unit holds none yet.</string>
     <string name="delete_ir_title">Delete from the unit?</string>
     <string name="delete_ir_text">Slot %1$d, “%2$s”. Presets that use it will play nothing there.</string>
+    <string name="browse_tone3000">Browse TONE3000</string>
 </resources>
