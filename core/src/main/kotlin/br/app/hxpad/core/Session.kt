@@ -57,6 +57,14 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
         return rep[RESULT] ?: Mp.Nil
     }
 
+    /** A command's whole first answer, as it comes (for looking at a command not yet understood). */
+    fun raw(command: Int, params: Mp = Mp.Nil, timeout: Long = timeoutMs): Mp {
+        seq = (seq + 1) and 0xffff
+        val req = Mp.encode(Mp.map(SEQ to Mp.Int(seq.toLong()), CMD to Mp.Int(command.toLong()), PARAMS to params))
+        write(header(1, service, req.size) + req)
+        return Mp.decode(readMessage(timeout).third)
+    }
+
     /** Every message that arrives within the time: the notify stream's. */
     fun drain(ms: Long): List<Mp> {
         val got = ArrayList<Mp>()
@@ -226,6 +234,84 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         librarian.request(0x06, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 8000), 3000)
         settle(800)
+    }
+
+    /** A User IR slot that holds something: its number counted from 0 (the unit shows it from 1) and its name. */
+    data class Ir(val slot: Int, val name: String)
+
+    private var irPrepared = false
+
+    /** Once a session, what HX Edit asks before its first IR list: the setlists, the presets, and its "ready". */
+    private fun irReady() {
+        librarianOpen = true
+        if (irPrepared) return
+        librarian.request(0x00, Mp.Nil, maxOf(timeoutMs, 5000))
+        librarian.request(0x01, Mp.map(SETLIST to Mp.Int(0), 0x65L to Mp.Int(2)), maxOf(timeoutMs, 8000))
+        librarian.request(0x70, Mp.Nil, maxOf(timeoutMs, 5000))
+        irPrepared = true
+    }
+
+    /** The User IR slots in use. */
+    fun irs(): List<Ir> {
+        irReady()
+        val r = librarian.request(0x0d, Mp.map(0x65L to Mp.Int(2)), maxOf(timeoutMs, 10000))?.list ?: return emptyList()
+        return r.mapNotNull { e -> e.map?.let { m -> Ir(m[0x70]?.long?.toInt() ?: return@let null, (m[NAME] as? Mp.Str)?.text?.substringBefore('\u0000').orEmpty()) } }
+    }
+
+    /** What HX Edit sends before an IR operation: END, the lists, BEGIN. Without END after the operation the unit stays on "transferring data". */
+    private fun irBegin() {
+        librarianOpen = true
+        runCatching { librarian.request(0xfe, Mp.map(), maxOf(timeoutMs, 5000)) }
+        librarian.request(0x00, Mp.Nil, maxOf(timeoutMs, 5000))
+        librarian.request(0x01, Mp.map(SETLIST to Mp.Int(0), 0x65L to Mp.Int(2)), maxOf(timeoutMs, 8000))
+        librarian.request(0x70, Mp.Nil, maxOf(timeoutMs, 5000))
+        librarian.request(0x0d, Mp.map(0x65L to Mp.Int(2)), maxOf(timeoutMs, 10000))
+        librarian.request(0xff, Mp.map(), maxOf(timeoutMs, 5000))
+    }
+
+    private fun irEnd() { librarian.request(0xfe, Mp.map(), maxOf(timeoutMs, 5000)) }
+
+    private fun waitIrs(ms: Long, done: (List<Ir>) -> Boolean): Boolean {
+        val end = System.nanoTime() / 1_000_000 + ms
+        while (System.nanoTime() / 1_000_000 < end) { if (done(irs())) return true; notify.drain(400) }
+        return false
+    }
+
+    /**
+     * Stores an IR in a slot: 2,048 little-endian float32 samples (a NAM A2 Lite capture travels as one, see Nam). The declared
+     * length is never shorter than the data: longer data than declared has wedged a unit until its supply was pulled.
+     */
+    fun sendIr(slot: Int, name: String, samples: ByteArray) {
+        if (samples.size != 4 * 2048 && samples.size != 4 * 1024) throw ProtocolException("an IR is 1,024 or 2,048 samples")
+        val clean = name.replace("\u0000", "").trim().take(31).ifEmpty { "IR ${slot + 1}" }
+        if (irs().any { it.slot == slot && it.name.trim() == clean }) {       // the same name there would look finished before the write
+            irBegin(); librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000)); irEnd()
+            waitIrs(15000) { l -> l.none { it.slot == slot } }
+        }
+        irBegin()
+        val words = ByteBuffer.wrap(samples).order(ByteOrder.LITTLE_ENDIAN)
+        var sum = 0L
+        while (words.hasRemaining()) sum = (sum + (words.int.toLong() and 0xffffffffL)) and 0xffffffffL
+        librarian.request(0x09, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to Mp.Str(clean + "\u0000"), 0x72L to Mp.Int(1),
+            0x73L to Mp.Int(if (samples.size == 4 * 1024) 2 else 3), 123L to Mp.Bool(false), 124L to Mp.Bool(false), 125L to Mp.Int(0),
+            BLOB to Mp.Str(samples, 0xda)), maxOf(timeoutMs, 20000), 4000)
+        irEnd()
+        if (!waitIrs(30000) { l -> l.any { it.slot == slot && it.name.trim() == clean } })
+            throw ProtocolException("the unit took the IR, but slot ${slot + 1} does not show it yet")
+    }
+
+    fun renameIr(slot: Int, name: String) {
+        irBegin()
+        librarian.request(0x0a, Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to Mp.Str(name.replace("\u0000", "").trim().take(31) + "\u0000")), maxOf(timeoutMs, 8000))
+        irEnd()
+        notify.drain(750)
+    }
+
+    fun deleteIr(slot: Int) {
+        irBegin()
+        librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000))
+        irEnd()
+        waitIrs(15000) { l -> l.none { it.slot == slot } }
     }
 
     /** One Global Setting by its ID, or null when the unit has none there. */

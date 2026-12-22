@@ -87,7 +87,7 @@ import br.app.hxpad.core.Preset
 import java.util.Locale
 
 @Composable
-fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit) {
+fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit) {
     val levels by model.meter.levels.collectAsStateWithLifecycle()
     val narrow = LocalConfiguration.current.screenWidthDp < 600      // the chain wraps, four cells a line
     // a phone lying down is short: a block's values take the chain's place while they show
@@ -100,6 +100,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var renaming by remember { mutableStateOf(-1) }
     var naming by remember { mutableStateOf(false) }
     var undoing by remember { mutableStateOf(false) }
+    // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
+    var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
@@ -122,8 +125,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset((st.preset + 1) % count) }
             .semantics { contentDescription = nextText }, contentAlignment = Alignment.Center) { ActionIcon("next", arrow, Modifier.size(22.dp)) }
-        if (st.modified) Text(stringResource(R.string.modified), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.tertiary)
         Spacer(Modifier.weight(1f))
         LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
         // both, one under the other: what the unit counts for the preset (it admits a block by this) and what the DSP
@@ -182,7 +183,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }) {}
         block == null -> Hint(stringResource(R.string.no_block))
         else -> Knobs(model.catalog[block.model]?.name ?: "#${block.model}", block.on, block.values, model.catalog[block.model]?.knobs ?: emptyList(),
-            onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) }, key = st.selected, locked = locked, onLock = { locked = it }) {
+            onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) }, key = st.selected, locked = locked, onLock = { locked = it },
+            slots = slotValues(block.model, model.catalog[block.model]), irs = st.irs,
+            onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); picking = Triple(st.selected, i, kind) }) {
             OutlinedButton(onClick = { onBrowse(st.selected) }) { Text(stringResource(R.string.model)) }
             OutlinedButton(onClick = { model.startMove(st.selected) }) { Text(stringResource(R.string.move)) }
             OutlinedButton(onClick = { removing = st.selected }) { Text(stringResource(R.string.remove)) }
@@ -221,6 +224,39 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 TextButton(onClick = { model.answerPending(false) }) { Text(stringResource(R.string.discard)) }
             }
         })
+    picking?.let { (cell, index, kind) ->
+        val now = st.blocks.firstOrNull { HxViewModel.cell(it) == cell }?.values?.getOrNull(index).let { (it as? Mp.F32)?.value?.toInt() ?: (it as? Mp.Int)?.value?.toInt() ?: 0 }
+        AlertDialog(onDismissRequest = { picking = null },
+            title = { Text(stringResource(if (kind == "nam") R.string.captures else R.string.irs)) },
+            text = {
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled = st.importing.isEmpty(), onClick = onPickFile) { Text(stringResource(if (kind == "nam") R.string.import_nam else R.string.import_wav)) }
+                        OutlinedButton(enabled = false, onClick = {}) { Text("TONE3000") }
+                    }
+                    if (st.importing.isNotEmpty()) { Text(stringResource(R.string.importing, st.importing), Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp)) }
+                    if (st.message.isNotEmpty()) Text(st.message, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
+                    if (st.irs.isEmpty() && st.importing.isEmpty()) Text(stringResource(R.string.no_irs), Modifier.padding(top = 12.dp).alpha(0.7f))
+                    LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(260.dp)) {
+                        itemsIndexed(st.irs) { _, ir ->
+                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { model.pickIr(cell, index, ir.slot); picking = null }, onLongClick = { deleting = ir })
+                                .background(if (ir.slot + 1 == now) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(horizontal = 8.dp, vertical = 10.dp)) {
+                                Text("%3d".format(ir.slot + 1), Modifier.width(44.dp), fontWeight = FontWeight.Bold)
+                                Text(ir.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { picking = null; model.clearMessage() }) { Text(stringResource(R.string.ok)) } })
+    }
+    deleting?.let { ir ->
+        AlertDialog(onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.delete_ir_title)) },
+            text = { Text(stringResource(R.string.delete_ir_text, ir.slot + 1, ir.name)) },
+            confirmButton = { TextButton(onClick = { model.deleteIr(ir.slot); deleting = null }) { Text(stringResource(R.string.remove)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
+    }
     if (saving) SaveDialog(st, onDismiss = { saving = false }, onSave = { slot, name -> saving = false; model.save(slot, name) })
     if (removing != 0) AlertDialog(onDismissRequest = { removing = 0 },
         title = { Text(stringResource(R.string.remove_title)) },
@@ -393,13 +429,17 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
 }
 
 private const val NAME_MAX = 16
+private const val NAM_MODEL = 555
 private const val INPUT_MODEL = 516
 private const val OUTPUT_MODEL = 517
 
 /** The values of a block, or of an end of the chain: a name, a switch when it can be bypassed, its actions, and one control a value. */
 @Composable
 private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Catalog.Knob>, onOn: (Boolean) -> Unit, onValue: (Int, Mp) -> Unit,
-                  key: Int = 0, locked: Boolean = false, onLock: (Boolean) -> Unit = {}, actions: @Composable RowScope.() -> Unit) {
+                  key: Int = 0, locked: Boolean = false, onLock: (Boolean) -> Unit = {}, slots: Map<Int, String> = emptyMap(), irs: List<br.app.hxpad.core.Session.Ir> = emptyList(),
+                  onSlot: (Int, String) -> Unit = { _, _ -> }, actions: @Composable RowScope.() -> Unit) {
+    // the value being typed in: its index
+    var typing by remember(key, title) { mutableStateOf(-1) }
     val list = rememberLazyGridState()
     LaunchedEffect(key, title) { list.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
@@ -422,7 +462,15 @@ private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Cat
                 val knob = knobs.getOrNull(i)
                 val name = knob?.name ?: stringResource(R.string.extra_value, i + 1)
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    when (v) {
+                    val kind = slots[i]
+                    // a value that picks a User IR slot shows what the slot holds and opens the list, with the imports
+                    if (kind != null) {
+                        val n = (v as? Mp.F32)?.value?.toInt() ?: (v as? Mp.Int)?.value?.toInt() ?: 0
+                        Text(name)
+                        OutlinedButton(onClick = { onSlot(i, kind) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                            Text("$n  ·  " + (irs.firstOrNull { it.slot + 1 == n }?.name ?: "…"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else when (v) {
                         is Mp.Bool -> Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(name, Modifier.weight(1f))
                             Switch(checked = v.value, enabled = !locked, onCheckedChange = { onValue(i, Mp.Bool(it)) })
@@ -430,13 +478,13 @@ private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Cat
                         is Mp.F32 -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
-                            Row { Text(name, Modifier.weight(1f)); Text(shown(v.value, lo, hi), Modifier.alpha(0.8f)) }
+                            Row { Text(name, Modifier.weight(1f)); Exact(shown(v.value, lo, hi), !locked) { typing = i } }
                             Slider(value = v.value.coerceIn(lo, hi), enabled = !locked, onValueChange = { onValue(i, Mp.F32(it)) }, valueRange = lo..hi)
                         }
                         is Mp.Int -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 127f).let { if (it > lo) it else lo + 1f }
-                            Row { Text(name, Modifier.weight(1f)); Text(v.value.toString(), Modifier.alpha(0.8f)) }
+                            Row { Text(name, Modifier.weight(1f)); Exact(v.value.toString(), !locked) { typing = i } }
                             Slider(value = v.value.toFloat().coerceIn(lo, hi), enabled = !locked, onValueChange = { onValue(i, Mp.Int(Math.round(it).toLong(), v.format)) },
                                 valueRange = lo..hi, steps = (hi - lo).toInt().minus(1).coerceIn(0, 200))
                         }
@@ -446,6 +494,40 @@ private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Cat
             }
         }
     }
+
+    // precision: the value typed in, in the units it shows
+    values.getOrNull(typing)?.let { v ->
+        val knob = knobs.getOrNull(typing)
+        val lo = knob?.min ?: 0f
+        val hi = (knob?.max ?: if (v is Mp.Int) 127f else 1f).let { if (it > lo) it else lo + 1f }
+        val tenths = v is Mp.F32 && lo == 0f && hi == 1f
+        var text by remember(typing) { mutableStateOf(if (v is Mp.F32) shown(v.value, lo, hi) else (v as? Mp.Int)?.value?.toString().orEmpty()) }
+        val typed = text.replace(',', '.').toFloatOrNull()
+        val range = if (tenths) "0 – 10" else "${shown(lo, lo, hi)} – ${shown(hi, lo, hi)}"
+        AlertDialog(onDismissRequest = { typing = -1 },
+            title = { Text(knob?.name ?: stringResource(R.string.extra_value, typing + 1)) },
+            text = { OutlinedTextField(text, { text = it.take(12) }, singleLine = true, supportingText = { Text(range) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
+            confirmButton = { TextButton(enabled = typed != null, onClick = {
+                val x = (if (tenths) typed!! / 10f else typed!!).coerceIn(lo, hi)
+                onValue(typing, if (v is Mp.Int) Mp.Int(Math.round(x).toLong(), v.format) else Mp.F32(x)); typing = -1
+            }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { typing = -1 }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
+
+/** A value's text: with the values unlocked, a tap on it opens the exact entry. */
+@Composable
+private fun Exact(text: String, enabled: Boolean, onClick: () -> Unit) =
+    Text(text, Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = enabled, onClick = onClick)
+        .background(if (enabled) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent).padding(horizontal = 8.dp, vertical = 2.dp),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.8f))
+
+/** Which of a model's values pick a User IR slot, and the kind of file each takes: NAM A2 Lite's Model, an IR block's IR Select. */
+private fun slotValues(model: Int, m: Catalog.Model?): Map<Int, String> = when {
+    model == NAM_MODEL -> m?.knobs?.indexOfFirst { it.name == "Model" }?.takeIf { it >= 0 }?.let { mapOf(it to "nam") } ?: emptyMap()
+    m?.category == "ir" -> m.knobs.withIndex().filter { it.value.name.startsWith("IR Select") }.associate { it.index to "wav" }
+    else -> emptyMap()
 }
 
 /** A float as the unit's screen would round it: 0..1 knobs as 0.0..10.0, the others as they are. */

@@ -60,6 +60,11 @@ data class UiState(
     val maxBlocks: Int = 8,
     /** the preset asked for while this one has edits, until the user says what becomes of them; -1 none */
     val pendingPreset: Int = -1,
+    /** the User IR slots in use (a NAM A2 Lite capture is one too) */
+    val irs: List<Session.Ir> = emptyList(),
+    /** an IR or a capture on its way to the unit: its name; empty when none */
+    val importing: String = "",
+
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
     val backupResult: String = "",
@@ -125,6 +130,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 refresh(s)
                 val names = s.presetNames()
                 _state.update { it.copy(link = Link.Connected, names = names) }
+                runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
                 meter.start()
                 while (running) {
                     val job = jobs.poll()
@@ -294,6 +300,54 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             refresh(s)
         }
     }
+
+    fun loadIrs() { jobs += { s -> val l = s.irs(); _state.update { it.copy(irs = l) } } }
+
+    /** The block's value that picks a User IR slot, and the kind of file it takes: set when its list opens. */
+    @Volatile private var importTarget: Triple<Int, Int, String>? = null
+    fun importInto(cell: Int, index: Int, kind: String) { importTarget = Triple(cell, index, kind) }
+
+    /**
+     * A file the user picked: a .nam capture is converted to the IR NAM A2 Lite plays, a .wav is read as an IR; it goes to the
+     * first free slot under the file's name, and the block is pointed at it.
+     */
+    fun importPicked(uri: android.net.Uri?) {
+        val (cell, index, kind) = importTarget ?: return
+        if (uri == null) return
+        val app = getApplication<Application>()
+        val file = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null } ?: "file"
+        val name = file.substringBeforeLast('.').take(24)
+        _state.update { it.copy(importing = name, message = "") }
+        jobs += { s ->
+            try {
+                val bytes = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("the file could not be read")
+                val isNam = if (kind == "nam") true else if (file.endsWith(".nam", true)) true else false
+                val samples = if (isNam) br.app.hxpad.core.Nam.ir(br.app.hxpad.core.Nam.read(String(bytes))) else br.app.hxpad.core.Wav.ir(bytes)
+                val used = s.irs().map { it.slot }.toSet()
+                val slot = (0 until 128).firstOrNull { it !in used } ?: throw java.io.IOException("the 128 IR slots are all taken")
+                s.sendIr(slot, name, samples)
+                val l = s.irs()
+                _state.update { it.copy(irs = l) }
+                pick(s, cell, index, slot)
+            } catch (e: Exception) {
+                if (e is br.app.hxpad.core.ProtocolException && e !is RefusedException && e.message?.contains("slot") != true) throw e
+                _state.update { it.copy(message = e.message ?: e.toString()) }
+            } finally { _state.update { it.copy(importing = "") } }
+        }
+    }
+
+    /** Points a block's IR value at a slot (counted from 0; the value counts from 1), in the type the value has. */
+    private fun pick(s: Session, cell: Int, index: Int, slot: Int) {
+        val now = _state.value.blocks.firstOrNull { cell(it) == cell }?.values?.getOrNull(index) ?: return
+        val v: Mp = if (now is Mp.F32) Mp.F32((slot + 1).toFloat()) else Mp.Int((slot + 1).toLong(), (now as? Mp.Int)?.format ?: 0)
+        s.setValue(cell, index, v)
+        refresh(s)
+    }
+
+    fun pickIr(cell: Int, index: Int, slot: Int) { jobs += { s -> pick(s, cell, index, slot) } }
+
+    fun deleteIr(slot: Int) { jobs += { s -> s.deleteIr(slot); val l = s.irs(); _state.update { it.copy(irs = l) } } }
 
     fun recallSnapshot(index: Int) {
         _state.update { it.copy(snapshot = index) }

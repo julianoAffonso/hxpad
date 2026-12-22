@@ -1,0 +1,61 @@
+package br.app.hxpad.core
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * A .wav file as a User IR of the unit: its first channel, at 48 kHz (resampled when the file has another rate), its first
+ * 2,048 samples as little-endian float32, the last ones faded out when the file went on. PCM of 16, 24 or 32 bits and float32.
+ */
+object Wav {
+    const val SAMPLES = 2048
+    private const val RATE = 48000
+
+    class Refused(why: String) : Exception(why)
+
+    fun ir(file: ByteArray): ByteArray {
+        val b = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
+        fun tag(at: Int) = if (at + 4 <= file.size) String(file, at, 4, Charsets.ISO_8859_1) else ""
+        if (tag(0) != "RIFF" || tag(8) != "WAVE") throw Refused("not a .wav file")
+        var at = 12
+        var format = 0; var channels = 0; var rate = 0; var bits = 0
+        var data: IntRange? = null
+        while (at + 8 <= file.size) {
+            val size = b.getInt(at + 4)
+            when (tag(at)) {
+                "fmt " -> { format = b.getShort(at + 8).toInt() and 0xffff; channels = b.getShort(at + 10).toInt(); rate = b.getInt(at + 12); bits = b.getShort(at + 22).toInt()
+                    if (format == 0xfffe && size >= 26) format = b.getShort(at + 32).toInt() and 0xffff }     // WAVE_FORMAT_EXTENSIBLE: the real one
+                "data" -> data = (at + 8) until minOf(file.size, at + 8 + size.coerceAtLeast(0))
+            }
+            at += 8 + size + (size and 1)
+            if (size < 0) break
+        }
+        val d = data ?: throw Refused("the .wav has no audio")
+        if (channels < 1 || rate < 8000) throw Refused("the .wav's format is not understood")
+        val width = bits / 8
+        val read: (Int) -> Float = when {
+            format == 3 && bits == 32 -> { o -> b.getFloat(o) }
+            format == 1 && bits == 16 -> { o -> b.getShort(o) / 32768f }
+            format == 1 && bits == 24 -> { o -> (((file[o].toInt() and 0xff) or ((file[o + 1].toInt() and 0xff) shl 8) or (file[o + 2].toInt() shl 16))) / 8388608f }
+            format == 1 && bits == 32 -> { o -> b.getInt(o) / 2147483648f }
+            else -> throw Refused("a .wav of $bits bits (format $format): 16, 24 or 32-bit PCM or 32-bit float is read")
+        }
+        val frame = width * channels
+        // enough of the file for 2,048 samples at 48 kHz, and a little more to tell whether it went on
+        val frames = minOf(((d.last + 1 - d.first) / frame).toLong(), (SAMPLES + 2L) * rate / RATE + 4).toInt()
+        if (frames < 1) throw Refused("the .wav is empty")
+        val src = FloatArray(frames) { read(d.first + it * frame) }
+        val out = FloatArray(SAMPLES)
+        val step = rate.toDouble() / RATE
+        for (i in 0 until SAMPLES) {
+            val x = i * step
+            val k = x.toInt()
+            if (k >= frames) break
+            val f = (x - k).toFloat()
+            out[i] = src[k] + (if (k + 1 < frames) (src[k + 1] - src[k]) * f else 0f)
+        }
+        if (frames * RATE.toLong() / rate > SAMPLES) for (i in 0 until 120) out[SAMPLES - 1 - i] *= i / 120f       // it went on: no click at the cut
+        if (out.any { !it.isFinite() }) throw Refused("the .wav has samples that are not numbers")
+        return ByteBuffer.allocate(4 * SAMPLES).order(ByteOrder.LITTLE_ENDIAN).also { for (x in out) it.putFloat(x) }.array()
+    }
+}

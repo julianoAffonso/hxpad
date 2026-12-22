@@ -76,4 +76,12 @@
     <string name="volume_level">Level</string>
     <string name="previous_preset">Previous preset</string>
     <string name="next_preset">Next preset</string>
+    <string name="captures">NAM captures</string>
+    <string name="irs">Impulse responses</string>
+    <string name="import_nam">Import a .nam file</string>
+    <string name="import_wav">Import a .wav file</string>
+    <string name="importing">Sending “%1$s” to the unit…</string>
+    <string name="no_irs">The unit holds none yet.</string>
+    <string name="delete_ir_title">Delete from the unit?</string>
+    <string name="delete_ir_text">Slot %1$d, “%2$s”. Presets that use it will play nothing there.</string>
 </resources>
