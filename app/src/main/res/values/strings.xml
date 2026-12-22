@@ -370,7 +370,7 @@
     <string name="cmd_s_sweep">CC %1$d: %2$d–%3$d · %4$s</string>
     <string name="cmd_s_pc">PC %1$s</string>
     <string name="cmd_s_pc_bank">PC %1$s · bank %2$s/%3$s</string>
-    <string name="cmd_s_note">Note %1$d · vel %2$d · %3$s</string>
+    <string name="cmd_s_note">Note %1$s · vel %2$d · %3$s</string>
     <string name="cmd_when_load">when the preset loads</string>
     <string name="cmd_when_press">when %1$s is pressed</string>
     <string name="cmd_when_hold">when %1$s is held</string>
@@ -384,11 +384,11 @@
     <string name="cmd_p_pc">Sends Program Change %1$d on %2$s</string>
     <string name="cmd_p_pc_off">Sends no Program Change (Program is Off) on %1$s</string>
     <string name="cmd_p_bank"> with Bank Select CC00 %1$s and CC32 %2$s</string>
-    <string name="cmd_p_note">Sends Note On %1$d, velocity %2$d, on %3$s</string>
-    <string name="cmd_p_mmc">Sends MIDI Machine Control message %1$d</string>
-    <string name="cmd_p_hotkey">Sends a keystroke to the computer over USB (key %1$d)</string>
+    <string name="cmd_p_note">Sends Note On %1$s, velocity %2$d, on %3$s</string>
+    <string name="cmd_p_mmc">Sends the MIDI Machine Control message “%1$s”</string>
+    <string name="cmd_p_hotkey">Sends a keystroke to the computer over USB (%1$s)</string>
     <string name="cmd_p_unit">Tells the HX Stomp itself: %1$s (%2$s)</string>
-    <string name="cmd_p_wait">, wait time %1$d</string>
+    <string name="cmd_p_wait">, wait time %1$s</string>
     <string name="cmd_p_usb_too">It goes out by USB as well (MIDI over USB is on).</string>
     <string name="cmd_kind">What it sends</string>
     <string name="cmd_values">Its values</string>
