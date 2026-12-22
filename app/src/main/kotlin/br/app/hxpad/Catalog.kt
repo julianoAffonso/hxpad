@@ -17,13 +17,15 @@ class Catalog(private val models: Map<Int, Model>) {
     /** The models a block may be given, by category, each list in name order; the routing ends (input, output, split, join) are not blocks. */
     val browser: List<Pair<String, List<Pair<Int, Model>>>> = models.entries
         .filter { it.value.category !in NOT_BLOCKS && it.value.category.isNotEmpty() }
-        .groupBy { it.value.category }
+        .groupBy { shelf(it.value) }
         .map { (c, l) -> c to l.map { it.key to it.value }.sortedBy { it.second.name.lowercase() } }
         .sortedBy { ORDER.indexOf(it.first).let { i -> if (i < 0) 99 else i } }
 
     companion object {
+        /** Where the browser lists a model: its category, but for the capture players, which get a shelf of their own at the top. */
+        fun shelf(m: Model) = if (m.symbol.contains("NAM")) "nam" else m.category
         private val NOT_BLOCKS = setOf("input", "output", "split", "join")
-        private val ORDER = listOf("distortion", "dynamics", "eq", "modulation", "delay", "reverb", "pitch", "synth", "filter", "wah",
+        private val ORDER = listOf("nam", "distortion", "dynamics", "eq", "modulation", "delay", "reverb", "pitch", "synth", "filter", "wah",
             "amp", "preamp", "cab", "cab_ir_interp", "ir", "volume", "send", "return", "fxloop", "looper")
         fun load(context: Context): Catalog = runCatching {
             val root = JSONObject(context.assets.open("catalog.json").bufferedReader().use { it.readText() })

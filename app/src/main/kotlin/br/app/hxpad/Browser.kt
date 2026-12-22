@@ -39,7 +39,7 @@ private const val LIMIT = 95
 @Composable
 fun Browser(catalog: Catalog, labels: Labels, counted: Int, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit) {
     val groups = catalog.browser
-    var category by rememberSaveable { mutableStateOf(current?.let { catalog[it]?.category } ?: groups.firstOrNull()?.first ?: "") }
+    var category by rememberSaveable { mutableStateOf(current?.let { catalog[it]?.let(Catalog::shelf) } ?: groups.firstOrNull()?.first ?: "") }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
             Text("‹  " + stringResource(R.string.pick_model), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

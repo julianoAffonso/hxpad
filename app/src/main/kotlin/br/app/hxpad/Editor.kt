@@ -345,7 +345,7 @@ private fun SaveDialog(st: UiState, onDismiss: () -> Unit, onSave: (Int, String)
 /** The categories' colours as the HX Stomp lights its footswitches for them. */
 fun colour(category: String) = when (category) {
     "amp", "preamp", "cab", "cab_ir_interp", "ir", "impulse" -> Color(0xFFE53935)
-    "distortion" -> Color(0xFFFF8F00)
+    "distortion", "nam" -> Color(0xFFFF8F00)
     "dynamics", "eq" -> Color(0xFFFDD835)
     "modulation" -> Color(0xFF2979FF)
     "delay" -> Color(0xFF2EBD59)
