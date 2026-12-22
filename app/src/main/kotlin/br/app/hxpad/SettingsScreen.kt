@@ -57,6 +57,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.text.Normalizer
@@ -70,7 +73,9 @@ import java.text.Normalizer
  * A page is its settings in groups, a card a group (SettingsPages.kt says which, SettingsControls.kt draws the controls); three
  * of them are drawings: the signal's way for Ins/Outs, the pedal for Footswitches, the curve for the Global EQ.
  *
- * In a wide window the title's line has a field that looks for a setting by its name over every page.
+ * The title's line looks for a setting by its name over every page: in a wide window it has the field itself; on a phone
+ * standing, a key that opens the field over the title, with the way back out of it at its start. What is found is drawn the
+ * same at any width, each page's under its name; the pages' line stays, none chosen, and a tap on a page ends the search.
  */
 @Composable
 fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: String = "") {
@@ -78,18 +83,37 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: 
     val pages = remember(defs) { defs.map { it.page }.distinct() }
     var page by rememberSaveable { mutableStateOf(start.takeIf { it in pages } ?: pages.firstOrNull() ?: "") }
     var query by rememberSaveable { mutableStateOf("") }
+    // on a phone standing: the field is open over the title
+    var searching by rememberSaveable { mutableStateOf(false) }
     val window = windowClass()
     val wide = !window.compactWidth
     // the settings with their names and their values' texts in full, in the reader's language
     val shown = remember(defs, st.writesOwnSettings, model.labels.language) { defs.map { it.shown(model.labels, st.writesOwnSettings) } }
     val on = remember(defs) { defs.mapNotNull { d -> onValue(d)?.let { d.id to it } }.toMap() }
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(stringResource(R.string.settings), onClose) { if (wide && defs.isNotEmpty()) SearchField(query, { query = it }, Modifier.width(if (window.expandedWidth) 300.dp else 220.dp)) }
+        val search = stringResource(R.string.settings_search)
+        val closeSearch = stringResource(R.string.settings_search_close)
+        if (!wide && searching && defs.isNotEmpty()) {
+            BackHandler { searching = false; query = "" }
+            // as tall as the title it takes the place of, so nothing under it moves
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = if (window.compactHeight) 8.dp else 16.dp, bottom = if (window.compactHeight) 8.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { searching = false; query = "" }.semantics { contentDescription = closeSearch }, contentAlignment = Alignment.Center) {
+                    Text("‹", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
+                }
+                SearchField(query, { query = it }, Modifier.weight(1f), focused = true)
+            }
+        } else ScreenTitle(stringResource(R.string.settings), onClose) {
+            if (defs.isEmpty()) Unit
+            else if (wide) SearchField(query, { query = it }, Modifier.width(if (window.expandedWidth) 300.dp else 220.dp))
+            else Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { searching = true }.semantics { contentDescription = search }, contentAlignment = Alignment.Center) {
+                Glyph("search", MaterialTheme.colorScheme.primary, Modifier.size(22.dp).clearAndSetSemantics {})
+            }
+        }
         if (st.settingsLoading) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         if (defs.isEmpty()) { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_settings)) }; return@Column }
         if (st.message.isNotEmpty()) Text(stringResource(R.string.refused, st.message), Modifier.fillMaxWidth().clickable { model.clearMessage() }.padding(12.dp),
             color = MaterialTheme.colorScheme.error)
-        if (!wide) PageStrip(pages, page, model.labels) { page = it }
+        if (!wide) PageStrip(pages, page.takeIf { query.isBlank() }.orEmpty(), model.labels) { page = it; query = ""; searching = false }
         Row(Modifier.fillMaxSize()) {
             // lying down on a phone the rail is its drawings alone: the page's name is over its settings
             val names = !window.compactHeight
@@ -155,11 +179,14 @@ private fun onValue(d: Settings.Def): Int? {
 
 /** The field that looks for a setting: on the title's line, a finger high. */
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier) {
+private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier, focused: Boolean = false) {
     val hint = stringResource(R.string.settings_search)
     val clear = stringResource(R.string.settings_search_clear)
     val ink = MaterialTheme.colorScheme.onSurface
-    BasicTextField(query, { onChange(it.take(40)) }, modifier.height(44.dp).semantics { contentDescription = hint }, singleLine = true,
+    // opened by its key, it is ready to be typed in
+    val focus = remember { FocusRequester() }
+    if (focused) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    BasicTextField(query, { onChange(it.take(40)) }, modifier.height(44.dp).focusRequester(focus).semantics { contentDescription = hint }, singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         decorationBox = { field ->

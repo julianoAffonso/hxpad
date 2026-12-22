@@ -281,6 +281,7 @@
     <string name="net_leave">Disconnect</string>
     <!-- Global Settings: the pages' groups, their drawings and one line of help per setting -->
     <string name="settings_search">Search settings</string>
+    <string name="settings_search_close">Close the search</string>
     <string name="settings_search_clear">Clear the search</string>
     <string name="settings_search_none">No setting has “%1$s” in its name.</string>
     <string name="settings_pages">Pages of the settings</string>

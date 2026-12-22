@@ -280,6 +280,7 @@
     <string name="net_leave">Desconectar</string>
     <!-- Global Settings: the pages' groups, their drawings and one line of help per setting -->
     <string name="settings_search">Buscar configuração</string>
+    <string name="settings_search_close">Fechar a busca</string>
     <string name="settings_search_clear">Limpar a busca</string>
     <string name="settings_search_none">Nenhuma configuração tem “%1$s” no nome.</string>
     <string name="settings_pages">Páginas das configurações</string>
