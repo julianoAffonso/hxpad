@@ -67,6 +67,8 @@ data class UiState(
     /** the tone the user picked at TONE3000, while one of its models is to be chosen */
     val tone: Tone3000.Tone? = null,
     /** the code to type at tone3000.com/activate while a pairing waits; empty otherwise */
+    /** the preset picked to be copied (its number), or -1 */
+    val copied: Int = -1,
     val toneCode: String = "",
     val toneSigned: Boolean = false,
     val toneSearching: Boolean = false,
@@ -299,6 +301,26 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun save(slot: Int, name: String) {
         jobs += { s ->
             s.save(slot, name)
+            val names = s.presetNames()
+            _state.update { it.copy(names = names) }
+            refresh(s)
+        }
+    }
+
+    fun copyPreset(n: Int) = _state.update { it.copy(copied = n) }
+
+    /**
+     * The copied preset written over another position, under its own name: the unit loads the one, saves it at the other and
+     * stays there. Edits not saved in the preset that was loaded are lost, as on any preset change.
+     */
+    fun pastePreset(to: Int) {
+        val from = _state.value.copied
+        val name = _state.value.names.getOrNull(from) ?: return
+        if (from == to) return
+        _state.update { it.copy(copied = -1, selected = 0, end = 0) }
+        jobs += { s ->
+            s.select(from)
+            s.save(to, name)
             val names = s.presetNames()
             _state.update { it.copy(names = names) }
             refresh(s)

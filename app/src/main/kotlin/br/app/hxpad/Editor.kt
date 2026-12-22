@@ -124,6 +124,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             Text("%03d".format(st.preset), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             Text(st.name.take(NAME_MAX), Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+            Text("▾", Modifier.padding(start = 4.dp).alpha(0.7f), style = MaterialTheme.typography.titleLarge)      // it opens the list
         }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset((st.preset + 1) % count) }
             .semantics { contentDescription = nextText }, contentAlignment = Alignment.Center) { ActionIcon("next", arrow, Modifier.size(22.dp)) }
@@ -594,22 +595,53 @@ fun shown(v: Float, lo: Float, hi: Float): String =
     if (lo == 0f && hi == 1f) String.format(Locale.ROOT, "%.1f", v * 10) else String.format(Locale.ROOT, if (hi - lo >= 1000) "%.0f" else if (hi - lo >= 20) "%.1f" else "%.2f", v)
 
 @Composable
-fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit) {
+fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
+    var held by remember { mutableStateOf(-1) }           // the row whose small menu is open
+    var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
             Text("‹  " + stringResource(R.string.presets), style = MaterialTheme.typography.headlineSmall)
         }
+        // what is copied, and how to paste it: said for as long as it waits
+        if (st.copied >= 0) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.preset_copied, st.copied, st.names.getOrNull(st.copied).orEmpty()), Modifier.weight(1f))
+            TextButton(onClick = { onCopy(-1) }) { Text(stringResource(R.string.cancel)) }
+        }
         HorizontalDivider()
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             itemsIndexed(st.names) { i, name ->
-                Row(Modifier.fillMaxWidth().clickable { onPick(i) }
-                    .background(if (i == st.preset) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onPick(i) }, onLongClick = { held = i })
+                    .background(when (i) { st.copied -> MaterialTheme.colorScheme.secondaryContainer; st.preset -> MaterialTheme.colorScheme.primaryContainer; else -> Color.Transparent })
                     .padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text("%03d".format(i), Modifier.width(56.dp), fontWeight = FontWeight.Bold)
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
+    }
+    if (held >= 0) {
+        val i = held
+        AlertDialog(onDismissRequest = { held = -1 },
+            title = { Text("%03d  %s".format(i, st.names.getOrNull(i).orEmpty())) },
+            text = {
+                Column {
+                    TextButton(onClick = { onCopy(i); held = -1 }) { Text(stringResource(R.string.preset_copy)) }
+                    if (st.copied >= 0 && st.copied != i) TextButton(onClick = { pasting = i; held = -1 }) {
+                        Text(stringResource(R.string.preset_paste, st.copied, st.names.getOrNull(st.copied).orEmpty()))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { held = -1 }) { Text(stringResource(R.string.cancel)) } })
+    }
+    if (pasting >= 0) {
+        val i = pasting
+        AlertDialog(onDismissRequest = { pasting = -1 },
+            title = { Text(stringResource(R.string.preset_paste_title)) },
+            text = { Text(stringResource(R.string.preset_paste_text, i, st.names.getOrNull(i).orEmpty(), st.copied, st.names.getOrNull(st.copied).orEmpty()) +
+                if (st.modified) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "") },
+            confirmButton = { TextButton(onClick = { onPaste(i); pasting = -1; onClose() }) { Text(stringResource(R.string.preset_paste_go)) } },
+            dismissButton = { TextButton(onClick = { pasting = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
 }
