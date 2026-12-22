@@ -89,7 +89,9 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      * What a footswitch does in this preset: a node of section 3's key 8, which holds one list a footswitch (FS1..FS5; an
      * empty one is nil). kind 1 turns the block at `cell` on and off, kind 2 steps a value of it between two ends.
      */
-    data class Switch(val switch: Int, val place: Int, val kind: Int, val cell: Int, val label: String, val custom: String, val momentary: Boolean)
+    data class Switch(val switch: Int, val place: Int, val kind: Int, val cell: Int, val label: String, val custom: String, val momentary: Boolean,
+                      /** 0 the category's own colour, else a place in COLOURS */
+                      val colour: Int = 0)
 
     val switches: List<Switch>
         get() = sections[3]?.map?.get(8)?.list.orEmpty().flatMapIndexed { fs, l ->
@@ -97,9 +99,58 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
                 val node = n.map ?: return@mapNotNull null
                 val look = node[11]?.map ?: return@mapNotNull null
                 Switch(fs, node[10]?.long?.toInt() ?: 0, look[0]?.long?.toInt() ?: 0, look[8]?.long?.toInt() ?: 0, text(look[5]),
-                    if ((node[13] as? Mp.Bool)?.value == true) text(node[14]) else "", (node[12] as? Mp.Bool)?.value ?: false)
+                    if ((node[13] as? Mp.Bool)?.value == true) text(node[14]) else "", (node[12] as? Mp.Bool)?.value ?: false,
+                    if ((node[15] as? Mp.Bool)?.value == true) node[16]?.long?.toInt() ?: 0 else 0)
             }
         }
+
+    /** This preset with the footswitch's own name (empty: what it does names it) and colour (0: the category's) on all it holds. */
+    fun withSwitchLook(switch: Int, label: String, colour: Int): Preset {
+        val s3 = sections[3]?.map ?: throw ProtocolException("the preset has no footswitch section")
+        val lists = s3[8] as? Mp.Arr ?: throw ProtocolException("the preset has no footswitch lists")
+        if (colour !in COLOURS.indices) throw ProtocolException("no colour $colour")
+        val out = lists.items.mapIndexed { fs, l ->
+            if (fs != switch || l !is Mp.Arr) l
+            else l.copy(items = l.items.map { n ->
+                n.map?.with(13, Mp.Bool(label.isNotEmpty()))?.with(14, Mp.Str(label.take(16) + "\u0000"))?.with(15, Mp.Bool(colour != 0))?.with(16, Mp.Int(colour.toLong())) ?: n
+            })
+        }
+        return Preset(magic, sections.with(3, s3.with(8, lists.copy(items = out))))
+    }
+
+    /** This preset with the snapshot's LED colour: 0 the unit's own choice, else a place in COLOURS. */
+    fun withSnapshotColour(index: Int, colour: Int): Preset {
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
+        val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
+        if (colour !in COLOURS.indices) throw ProtocolException("no colour $colour")
+        val r = snaps.items.getOrNull(index)?.map ?: throw ProtocolException("no snapshot ${index + 1}")
+        return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also { it[index] = r.with(12, Mp.Int(colour.toLong())) }))))
+    }
+
+    /** Where the split (cell 10) leaves the first row, or the merge (cell 19) comes back to it: before the first row's cell of that number; 9 is after the last. */
+    fun routingPosition(cell: Int): Int {
+        val body = grid.getOrNull(cell)?.map?.get(20)?.map
+        // while the cell's flag is off the unit keeps both at the ends, whatever the numbers say
+        if ((body?.get(18) as? Mp.Bool)?.value != true) return if (cell == SPLIT) 0 else 9
+        return body[if (cell == SPLIT) 15 else 17]?.map?.get(13)?.long?.toInt() ?: 0
+    }
+
+    /** This preset with the split or the merge at another place; both cells' flags go on, without which the unit keeps the ends. */
+    fun withRoutingPosition(cell: Int, position: Int): Preset {
+        if (position !in 0..9) throw ProtocolException("no position $position")
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        val items = g.items.toMutableList()
+        for (c in listOf(SPLIT, MERGE)) {
+            val e = items[c].map ?: throw ProtocolException("no cell $c")
+            val body = e[20]?.map ?: throw ProtocolException("the preset has no split")
+            val key = if (c == SPLIT) 15L else 17L
+            val part = body[key]?.map ?: throw ProtocolException("the preset has no split")
+            val at = if (c == cell) position else routingPosition(c)
+            items[c] = e.with(20, body.with(key, part.with(13, Mp.Int(at.toLong()))).with(18, Mp.Bool(true)))
+        }
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = items))))
+    }
 
     /** The footswitch that turns the block at `cell` on and off, or -1. */
     fun bypassSwitch(cell: Int): Int = switches.firstOrNull { it.kind == 1 && it.cell == cell }?.switch ?: -1
@@ -212,12 +263,12 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
 
     private fun text(v: Mp?) = (v as? Mp.Str)?.text?.substringBefore('\u0000') ?: ""
 
-    data class Snapshot(val name: String, val valid: Boolean)
+    data class Snapshot(val name: String, val valid: Boolean, val colour: Int = 0)
 
     /** The preset's snapshots, in order. */
     val snapshots: List<Snapshot>
         get() = sections[10]?.map?.get(10)?.list?.map { r ->
-            Snapshot((r.map?.get(4) as? Mp.Str)?.text?.substringBefore('\u0000') ?: "", (r.map?.get(0) as? Mp.Bool)?.value ?: false)
+            Snapshot((r.map?.get(4) as? Mp.Str)?.text?.substringBefore('\u0000') ?: "", (r.map?.get(0) as? Mp.Bool)?.value ?: false, r.map?.get(12)?.long?.toInt() ?: 0)
         } ?: emptyList()
 
     val snapshot: Int get() = sections[10]?.map?.get(6)?.long?.toInt() ?: 0
@@ -247,6 +298,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val ROW_B = (11..18).toList()
         const val EMPTY = 8L
         const val SPLIT = 10
+        /** a footswitch's and a snapshot's colours, as HX Edit lists them; the number stored is the place here */
+        val COLOURS = listOf("Auto", "White", "Red", "Dark Orange", "Light Orange", "Yellow", "Green", "Turquoise", "Blue", "Violet", "Pink", "Off")
         /** the controller sources this writes: EXP 1 and 2, FS1..FS5, the snapshots */
         val SOURCES = listOf(1, 2, 3, 4, 5, 6, 7, 9)
         /** a snapshot's table has this many places; an unused one carries this number */

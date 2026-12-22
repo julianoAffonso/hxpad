@@ -81,7 +81,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.unit.sp
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
@@ -105,6 +112,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     var controlling by remember(st.selected) { mutableStateOf(-1) }      // the value whose controller is being chosen
+    var fsLook by remember { mutableStateOf(-1) }         // the footswitch whose name and colour are being set
     var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
@@ -192,13 +200,16 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             // the last value is the split's own off switch, which the unit's screen does not show either
             Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
                 { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }) {
+                Place(st.splitAt, 0..minOf(8, st.mergeAt)) { model.setRoutingPosition(HxViewModel.SPLIT, it) }
                 for (id in SPLITS) if (id != st.split.model) OutlinedButton(onClick = { model.setSplitModel(id) }) { Text(model.catalog[id]?.name ?: "#$id") }
             }
         }
         st.end == HxViewModel.MERGE && st.merge != null -> {
             val m = model.catalog[st.merge.model]
             Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.MERGE, i, v) }, key = 2000, locked = locked, onLock = { locked = it }) {}
+                { i, v -> model.setEndValue(HxViewModel.MERGE, i, v) }, key = 2000, locked = locked, onLock = { locked = it }) {
+                Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) }
+            }
         }
         block == null -> Hint(stringResource(R.string.no_block))
         else -> Knobs(model.catalog[block.model]?.name ?: "#${block.model}", block.on, block.values, model.catalog[block.model]?.knobs ?: emptyList(),
@@ -358,6 +369,23 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { controlling = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
+    if (fsLook >= 0) {
+        val fs = fsLook
+        val first = st.switches.firstOrNull { it.switch == fs }
+        var label by remember(fs) { mutableStateOf(first?.custom.orEmpty()) }
+        var colour by remember(fs) { mutableStateOf(first?.colour ?: 0) }
+        AlertDialog(onDismissRequest = { fsLook = -1 },
+            title = { Text(stringResource(R.string.fs_look_title, fs + 1)) },
+            text = {
+                Column {
+                    SelectedField(label, { label = it.take(16) }, label = { Text(stringResource(R.string.fs_label)) },
+                        supportingText = { Text(stringResource(R.string.fs_label_how, first?.label.orEmpty())) })
+                    Colours(colour, model.labels) { colour = it }
+                }
+            },
+            confirmButton = { TextButton(onClick = { model.setSwitchLook(fs, label.trim(), colour); fsLook = -1 }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { fsLook = -1 }) { Text(stringResource(R.string.cancel)) } })
+    }
     if (snapMenu) {
         val i = st.snapshot
         AlertDialog(onDismissRequest = { snapMenu = false },
@@ -366,6 +394,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Column {
                     TextButton(onClick = { renaming = i; snapMenu = false }) { Text(stringResource(R.string.preset_rename)) }
                     TextButton(onClick = { model.copySnapshot(); snapMenu = false }) { Text(stringResource(R.string.preset_copy)) }
+                    Colours(st.snapshots.getOrNull(i)?.colour ?: 0, model.labels) { model.setSnapshotColour(i, it); snapMenu = false }
                     if (st.snapCopied >= 0 && st.snapCopied != i) TextButton(onClick = { model.pasteSnapshot(); snapMenu = false }) {
                         Text(stringResource(R.string.snapshot_paste, st.snapshots.getOrNull(st.snapCopied)?.name?.ifBlank { null } ?: stringResource(R.string.snapshot_n, st.snapCopied + 1)))
                     }
@@ -390,6 +419,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                             Text(if (i < 0) stringResource(R.string.fs_none) else "FS${i + 1}", fontWeight = FontWeight.Bold)
                             if (others.isNotEmpty()) Text("  ·  $others", Modifier.alpha(0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (i >= 3) Text("  " + stringResource(R.string.fs_external), Modifier.alpha(0.6f), style = MaterialTheme.typography.bodySmall)
+                            if (i >= 0 && st.switches.any { it.switch == i }) Text("  ✎", Modifier.clip(CircleShape).clickable { fsLook = i; switching = 0 }.padding(horizontal = 8.dp, vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                             // what the firmware does when this footswitch is held: one choice for the whole unit, shown here to be seen together
                             if (i >= 0) model.settingDefs.firstOrNull { it.id == 210 + i }?.let { d ->
                                 val v = st.settings[d.id]?.long?.toInt()
@@ -496,11 +527,24 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
     var drag by remember { mutableStateOf(Offset.Zero) }
     fun under(): Int = bounds[dragged]?.center?.plus(drag)?.let { at -> bounds.entries.firstOrNull { it.value.contains(at) }?.key } ?: 0
     val over = if (dragged != 0) under() else 0
+    var inner by remember { mutableStateOf(IntSize.Zero) }
+    // with the whole chain on one line the blocks stand apart, so the split's and the merge's lines and nodes have room between them
+    val cellGap = if (whole) 26.dp else 6.dp
+    val rowGap = if (whole) 30.dp else 10.dp
+    val density = LocalDensity.current
+    // where the split leaves the first row and the merge comes back: the gap before the cell of that number (9: after the last)
+    fun junction(p: Int, width: Float): Float = with(density) {
+        val gapX = cellGap.toPx(); val left = 40.dp.toPx() + gapX
+        val cellW = (width - 2 * left - 7 * gapX) / 8
+        left + (p.coerceIn(1, 9) - 1) * (cellW + gapX) - gapX / 2
+    }
+    Box {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 8.dp, vertical = 12.dp)
+        .onSizeChanged { inner = it }
         .drawBehind {
             if (!whole) return@drawBehind
             // both rows are equally tall: each rail runs through its row's middle, where the free cells' points are
-            val gap = 10.dp.toPx()                 // this is drawn inside the padding: the height is the two rows and their gap
+            val gap = rowGap.toPx()                // this is drawn inside the padding: the height is the two rows and their gap
             val h = (size.height - gap) / 2
             val ya = h / 2
             val yb = h + gap + h / 2
@@ -508,15 +552,29 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
             val end = 40.dp.toPx()
             drawLine(rail, Offset(end / 2, ya), Offset(size.width - end / 2, ya), w, StrokeCap.Round)
             val dim = rail.copy(alpha = if (usesB) 1f else 0.3f)
-            val path = Path().apply {
+            val path = Path()
+            if (!usesB) path.apply {
                 moveTo(end, ya); cubicTo(end, yb, end, yb, end * 1.9f, yb)
                 lineTo(size.width - end * 1.9f, yb)
                 cubicTo(size.width - end, yb, size.width - end, yb, size.width - end, ya)
+            } else {
+                // a plain elbow down from the first row at the split, along the second row, and up again at the merge
+                val xs = junction(st.splitAt, size.width)
+                val xm = junction(st.mergeAt, size.width).coerceAtLeast(xs + 40.dp.toPx())
+                val r = 14.dp.toPx()
+                path.apply {
+                    moveTo(xs, ya); lineTo(xs, yb - r); quadraticBezierTo(xs, yb, xs + r, yb)
+                    lineTo(xm - r, yb); quadraticBezierTo(xm, yb, xm, yb - r); lineTo(xm, ya)
+                }
+                // the second row's cells outside that stretch stay on a faint rail: nothing flows there
+                val faint = rail.copy(alpha = 0.25f)
+                drawLine(faint, Offset(end, yb), Offset(xs, yb), w, StrokeCap.Round)
+                drawLine(faint, Offset(xm, yb), Offset(size.width - end, yb), w, StrokeCap.Round)
             }
             drawPath(path, dim, style = Stroke(w, cap = StrokeCap.Round,
                 pathEffect = if (usesB) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx()))))
         },
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        verticalArrangement = Arrangement.spacedBy(rowGap)) {
         for ((row, cells) in listOf(Preset.ROW_A, Preset.ROW_B).withIndex()) {
             val lines = cells.chunked(perLine)
             // wrapped (a phone): each line has its own rail, the second row's dashed while it holds nothing
@@ -527,10 +585,8 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
                 drawLine(dim, Offset(20.dp.toPx(), size.height / 2), Offset(size.width - 20.dp.toPx(), size.height / 2), 3.dp.toPx(), StrokeCap.Round,
                     pathEffect = if (row == 0 || usesB) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())))
             }, verticalAlignment = Alignment.CenterVertically) {
-                // the first row's ends are the input and the output; the second's, while it is in use, the split and the merge
-                if (row == 1 && whole && st.split != null) End("SPLIT", rail, st.end == HxViewModel.SPLIT) { onEnd(HxViewModel.SPLIT) }
-                else End(if (row == 0 && n == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
-                Row(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                End(if (row == 0 && n == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
+                Row(Modifier.weight(1f).padding(horizontal = cellGap), horizontalArrangement = Arrangement.spacedBy(cellGap)) {
                     for (cell in line) {
                         val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
                         val carried = dragged == cell
@@ -548,10 +604,25 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
                                 })) { onCell(cell, block) }
                     }
                 }
-                if (row == 1 && whole && st.merge != null) End("MIX", rail, st.end == HxViewModel.MERGE) { onEnd(HxViewModel.MERGE) }
-                else End(if (row == 0 && n == lines.lastIndex) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
+                End(if (row == 0 && n == lines.lastIndex) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
             }
         }
+    }
+    // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
+    if (usesB && whole && inner != IntSize.Zero && st.split != null && st.merge != null) {
+        val (padX, padY, half) = with(density) { listOf(8.dp.toPx(), 12.dp.toPx(), 15.dp.toPx()) }
+        val y = padY + inner.height / 2f                       // midway between the two rows (the size is the rows' own, inside the padding)
+        val w = inner.width.toFloat()
+        val xs = junction(st.splitAt, w)
+        val xm = junction(st.mergeAt, w).coerceAtLeast(xs + with(density) { 40.dp.toPx() })
+        for ((x, label, end) in listOf(Triple(xs, "S", HxViewModel.SPLIT), Triple(xm, "M", HxViewModel.MERGE))) {
+            val on = st.end == end
+            Box(Modifier.offset { IntOffset((padX + x - half).toInt(), (y - half).toInt()) }.size(30.dp).clip(CircleShape)
+                .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(2.dp, if (on) MaterialTheme.colorScheme.primary else rail, CircleShape).clickable { onEnd(end) },
+                contentAlignment = Alignment.Center) { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
     }
 }
 
@@ -602,6 +673,24 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
 
 private const val NAME_MAX = 16
 private const val NAM_MODEL = 555
+/** The twelve colours a footswitch or a snapshot takes, the first the unit's own choice. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Colours(now: Int, labels: Labels, onPick: (Int) -> Unit) = FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    for ((i, name) in Preset.COLOURS.withIndex()) FilterChip(selected = now == i, onClick = { onPick(i) }, label = { Text(labels(name)) },
+        leadingIcon = if (i in 1..10) ({ Box(Modifier.size(12.dp).clip(CircleShape).background(LED[i])) }) else null)
+}
+private val LED = listOf(Color.Transparent, Color.White, Color(0xFFE53935), Color(0xFFEF6C00), Color(0xFFFFA726), Color(0xFFFDD835), Color(0xFF43A047),
+    Color(0xFF26C6DA), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFFEC407A), Color.Transparent)
+
+/** Where along the first row the split leaves or the merge comes back: one step to either side. */
+@Composable
+private fun Place(at: Int, range: IntRange, onMove: (Int) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    TextButton(enabled = at > range.first, onClick = { onMove(at - 1) }) { Text("◀") }
+    Text(stringResource(R.string.place_at, at), style = MaterialTheme.typography.labelLarge)
+    TextButton(enabled = at < range.last, onClick = { onMove(at + 1) }) { Text("▶") }
+}
+
 /** A controller source as the screen names it. */
 private fun sourceTag(source: Int) = when (source) { 1 -> "EXP 1"; 2 -> "EXP 2"; in 3..7 -> "FS${source - 2}"; 9 -> "SNAP"; else -> "#$source" }
 private val SPLITS = listOf(257, 256, 258, 563)        // Y, A/B, crossover, dynamic

@@ -74,6 +74,9 @@ data class UiState(
     val merge: Preset.Routing? = null,
     /** what moves a value in this preset: pedals, footswitches, the snapshots */
     val controllers: List<Preset.Controller> = emptyList(),
+    /** where the split leaves the first row and the merge comes back (before the cell of that number; 9 after the last) */
+    val splitAt: Int = 0,
+    val mergeAt: Int = 9,
     val copied: Int = -1,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
@@ -273,6 +276,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 snapshots = preset.snapshots,
                 switches = preset.switches,
                 controllers = preset.controllers,
+                splitAt = preset.routingPosition(Preset.SPLIT),
+                mergeAt = preset.routingPosition(Preset.MERGE),
                 split = preset.routing(Preset.SPLIT).takeIf { blocks.any { it.row == 1 } },
                 merge = preset.routing(Preset.MERGE).takeIf { blocks.any { it.row == 1 } },
                 input = preset.endValues(0),
@@ -334,6 +339,18 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             refresh(s)
         }
     }
+
+    /** The preset the unit holds, changed and written back whole; what the change refuses is said on the screen. */
+    private fun rewrite(change: (Preset) -> Preset) {
+        jobs += { s ->
+            try { s.write(change(s.preset())) } catch (e: ProtocolException) { _state.update { it.copy(message = e.message ?: e.toString()) } }
+            refresh(s)
+        }
+    }
+
+    fun setSwitchLook(switch: Int, label: String, colour: Int) = rewrite { it.withSwitchLook(switch, label, colour) }
+    fun setSnapshotColour(index: Int, colour: Int) = rewrite { it.withSnapshotColour(index, colour) }
+    fun setRoutingPosition(end: Int, position: Int) = rewrite { it.withRoutingPosition(if (end == SPLIT) Preset.SPLIT else Preset.MERGE, position) }
 
     fun startMove(cell: Int) = _state.update { it.copy(moving = if (it.moving == cell) 0 else cell) }
 

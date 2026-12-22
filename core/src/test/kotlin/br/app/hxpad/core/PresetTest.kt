@@ -148,4 +148,21 @@ class PresetTest {
         assertEquals(setOf(0, 1), fs2.map { it.place }.toSet())
         assertEquals("Gain", fs2.single { it.kind == 2 }.label)
     }
+
+    @Test fun `a footswitch's own name and colour are read and written`() {
+        assertEquals(listOf(5, 0, 2), ltd12().switches.map { it.colour })        // yellow, the category's, red
+        val p = Preset.decode(ltd12().withSwitchLook(1, "Coro", 8).encode())
+        assertEquals("Coro" to 8, p.switches[1].let { it.custom to it.colour })
+        assertEquals(ltd12().switches[0], p.switches[0])
+        val plain = Preset.decode(p.withSwitchLook(1, "", 0).encode())
+        assertEquals("" to 0, plain.switches[1].let { it.custom to it.colour })
+    }
+
+    @Test fun `a snapshot's colour and the split's place are written`() {
+        val p = Preset.decode(ltd12().withSnapshotColour(1, 6).withRoutingPosition(Preset.SPLIT, 1).encode())
+        assertEquals(listOf(0, 6, 0), p.snapshots.map { it.colour })
+        assertEquals(1, p.routingPosition(Preset.SPLIT))
+        assertEquals(ltd12().routingPosition(Preset.MERGE), p.routingPosition(Preset.MERGE))
+        assertEquals(ltd12().blocks, p.blocks)
+    }
 }

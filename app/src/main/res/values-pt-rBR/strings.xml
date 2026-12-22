@@ -118,4 +118,8 @@
     <string name="control_snap_how">Cada snapshot guarda o seu valor deste parâmetro.</string>
     <string name="control_min">Calcanhar / desligado</string>
     <string name="control_max">Ponta / ligado</string>
+    <string name="fs_look_title">FS%1$d: nome e cor</string>
+    <string name="fs_label">Nome no aparelho</string>
+    <string name="fs_label_how">Vazio: “%1$s”</string>
+    <string name="place_at">posição %1$d</string>
 </resources>

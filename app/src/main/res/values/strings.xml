@@ -119,4 +119,8 @@
     <string name="control_snap_how">Each snapshot keeps its own value of this.</string>
     <string name="control_min">Heel / off</string>
     <string name="control_max">Toe / on</string>
+    <string name="fs_look_title">FS%1$d: name and colour</string>
+    <string name="fs_label">Name on the unit</string>
+    <string name="fs_label_how">Empty: “%1$s”</string>
+    <string name="place_at">position %1$d</string>
 </resources>
