@@ -166,4 +166,8 @@
     <string name="update_latest">You already have the latest version.</string>
     <string name="update_offline">Couldn\'t check the published version. Check your internet and try again.</string>
     <string name="update_install_failed">Android did not install the update. Tap Install again: its own screen will open.</string>
+    <string name="type_value">Type the value</string>
+    <string name="value_default">Default: %1$s</string>
+    <string name="back_to_chain">Back to the chain</string>
+    <string name="values_alone">Give the values the whole screen</string>
 </resources>

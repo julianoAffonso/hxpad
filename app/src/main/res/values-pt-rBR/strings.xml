@@ -165,4 +165,8 @@
     <string name="update_latest">Você já tem a versão mais recente.</string>
     <string name="update_offline">Não deu para ver a versão publicada. Confira a internet e tente de novo.</string>
     <string name="update_install_failed">O Android não instalou a atualização. Toque em Instalar de novo: a tela dele vai abrir.</string>
+    <string name="type_value">Digitar o valor</string>
+    <string name="value_default">Padrão: %1$s</string>
+    <string name="back_to_chain">Voltar para a cadeia</string>
+    <string name="values_alone">Dar a tela inteira aos valores</string>
 </resources>

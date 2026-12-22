@@ -3,10 +3,6 @@ package br.app.hxpad
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -23,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,11 +41,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,8 +67,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.font.FontWeight
@@ -97,11 +90,17 @@ import java.util.Locale
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: () -> Unit = {}, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit) {
     val levels by model.meter.levels.collectAsStateWithLifecycle()
-    val narrow = LocalConfiguration.current.screenWidthDp < 600      // the chain wraps, four cells a line
+    val window = windowClass()
+    val narrow = window.compactWidth      // a phone standing: the chain wraps, four cells a line
     // a phone lying down is short: a block's values take the chain's place while they show
-    val short = LocalConfiguration.current.screenHeightDp < 480
+    val short = window.compactHeight
     val editing = st.selected != 0 || st.end != 0
-    if (short && editing) BackHandler { if (st.end != 0) model.selectEnd(st.end) else model.select(st.selected) }
+    // a phone standing gives them the chain's place when asked to (the button before the block's name): more knobs in sight
+    var focus by rememberSaveable { mutableStateOf(false) }
+    // the values alone on the screen. Never while a block is being moved: the chain is where it goes
+    val alone = editing && st.moving == 0 && (short || (narrow && focus))
+    val back = { if (!short) focus = false else if (st.end != 0) model.selectEnd(st.end) else model.select(st.selected) }
+    if (alone) BackHandler(onBack = back)
     var saving by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(0) }
@@ -127,32 +126,33 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val count = st.names.size
     val saveText = stringResource(R.string.save)
 
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        // the preset before and the one after, each in its place on a side of the name; the name itself opens the whole list
-        val arrow = if (count > 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset((st.preset - 1 + count) % count) }
-            .semantics { contentDescription = prevText }, contentAlignment = Alignment.Center) { ActionIcon("prev", arrow, Modifier.size(22.dp)) }
-        // a tap opens the list; held, the name can be written again. A name longer than its place rolls by
-        Row(Modifier.width(250.dp).combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text("%03d".format(st.preset), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(10.dp))
-            Text(st.name.take(NAME_MAX), Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
-            Text("▾", Modifier.padding(start = 4.dp).alpha(0.7f), style = MaterialTheme.typography.titleLarge)      // it opens the list
-        }
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset((st.preset + 1) % count) }
-            .semantics { contentDescription = nextText }, contentAlignment = Alignment.Center) { ActionIcon("next", arrow, Modifier.size(22.dp)) }
-        Spacer(Modifier.weight(1f))
-        LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
-        // both, one under the other: what the unit counts for the preset (it admits a block by this) and what the DSP
-        // measures as it runs, when the firmware tells it
-        Column(horizontalAlignment = Alignment.End) {
-            Text(stringResource(R.string.counted_short, st.dsp / 100), style = MaterialTheme.typography.labelLarge,
-                color = if (st.dsp > 9500) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-            if (st.load >= 0) Text(stringResource(R.string.measured, st.load), style = MaterialTheme.typography.labelLarge,
-                color = if (st.load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-        }
-        Spacer(Modifier.width(8.dp))
+    // the preset before and the one after, each in its place on a side of the name; the name itself opens the whole list
+    val arrow = if (count > 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+    @Composable
+    fun Step(kind: String, text: String, to: Int) = Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset(to) }
+        .semantics { contentDescription = text }, contentAlignment = Alignment.Center) { ActionIcon(kind, arrow, Modifier.size(22.dp)) }
+    // a tap opens the list; held, the name can be written again. A name longer than its place rolls by
+    @Composable
+    fun Name(modifier: Modifier) = Row(modifier.combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        // on a phone standing the name has about half the line: smaller, so most of its sixteen characters show before it rolls
+        val style = if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall
+        Text("%03d".format(st.preset), style = style, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(if (narrow) 6.dp else 10.dp))
+        Text(st.name.take(NAME_MAX), Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE), style = style, maxLines = 1)
+        Text("▾", Modifier.padding(start = 4.dp).alpha(0.7f), style = if (narrow) style else MaterialTheme.typography.titleLarge)      // it opens the list
+    }
+    // both, one under the other: what the unit counts for the preset (it admits a block by this) and what the DSP
+    // measures as it runs, when the firmware tells it
+    @Composable
+    fun Dsp() = Column(horizontalAlignment = Alignment.End) {
+        Text(stringResource(R.string.counted_short, st.dsp / 100), style = MaterialTheme.typography.labelLarge,
+            color = if (st.dsp > 9500) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        if (st.load >= 0) Text(stringResource(R.string.measured, st.load), style = MaterialTheme.typography.labelLarge,
+            color = if (st.load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+    }
+    @Composable
+    fun Tools() {
         val tint = if (st.modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
         // taking the edits back and saving them: both alive only while the preset has edits
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { undoing = true }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
@@ -173,7 +173,34 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         }
     }
-    if (st.snapshots.isNotEmpty() && !(short && editing)) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+    // a window too narrow for all of it on one line: the preset and its tools on the first, the levels and the DSP on a second,
+    // which gives its place to the values while they have the screen
+    if (window.width < TOP_ONE_LINE) {
+        Row(bar, verticalAlignment = Alignment.CenterVertically) {
+            Step("prev", prevText, (st.preset - 1 + count) % count)
+            Name(Modifier.weight(1f))
+            Step("next", nextText, (st.preset + 1) % count)
+            Tools()
+        }
+        if (!alone) Row(bar, verticalAlignment = Alignment.CenterVertically) {
+            LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
+            Spacer(Modifier.weight(1f))
+            Dsp()
+            Spacer(Modifier.width(8.dp))
+        }
+    } else Row(bar, verticalAlignment = Alignment.CenterVertically) {
+        Step("prev", prevText, (st.preset - 1 + count) % count)
+        // on a tablet the name keeps the room of the unit's sixteen characters; in less, it takes what the rest leaves
+        Name(if (window.expandedWidth) Modifier.width(250.dp) else Modifier.weight(1f))
+        Step("next", nextText, (st.preset + 1) % count)
+        if (window.expandedWidth) Spacer(Modifier.weight(1f))
+        LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
+        Dsp()
+        Spacer(Modifier.width(8.dp))
+        Tools()
+    }
+    if (st.snapshots.isNotEmpty() && !alone) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         st.snapshots.forEachIndexed { i, snap ->
             FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
@@ -181,7 +208,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     HorizontalDivider()
-    if (!(short && editing)) Chain(st, model.catalog, if (narrow) 4 else 8, onEnd = model::selectEnd, onDrop = model::drop) { cell, block ->
+    if (!alone) Chain(st, model.catalog, if (narrow) 4 else 8, onEnd = model::selectEnd, onDrop = model::drop) { cell, block ->
         when {
             st.moving != 0 -> if (block == null) model.moveTo(cell) else model.startMove(st.moving)
             block != null -> model.select(cell)
@@ -194,19 +221,29 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     HorizontalDivider()
     val block = st.blocks.firstOrNull { HxViewModel.cell(it) == st.selected }
+    val backText = stringResource(R.string.back_to_chain)
+    val aloneText = stringResource(R.string.values_alone)
+    // before the block's name: the way back to the chain while the values have its place, and on a phone standing the way there
+    val lead: (@Composable () -> Unit)? = when {
+        alone -> ({ Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = back).semantics { contentDescription = backText }, contentAlignment = Alignment.Center) {
+            ActionIcon("prev", MaterialTheme.colorScheme.primary, Modifier.size(22.dp)) } })
+        narrow -> ({ Box(Modifier.size(44.dp).clip(CircleShape).clickable { focus = true }.semantics { contentDescription = aloneText }, contentAlignment = Alignment.Center) {
+            ActionIcon("prev", MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), Modifier.size(20.dp).rotate(90f)) } })
+        else -> null
+    }
     when {
         st.moving != 0 -> Hint(stringResource(R.string.move_hint))
         st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
-            { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }) {
+            { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }, lead = lead) {
             OutlinedButton(onClick = { inputPick = true }) { Text(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) }
         }
         st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
-            { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }) {}
+            { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }, lead = lead) {}
         st.end == HxViewModel.SPLIT && st.split != null -> {
             val m = model.catalog[st.split.model]
             // the last value is the split's own off switch, which the unit's screen does not show either
             Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }) {
+                { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead) {
                 Place(st.splitAt, 0..minOf(8, st.mergeAt)) { model.setRoutingPosition(HxViewModel.SPLIT, it) }
                 for (id in SPLITS) if (id != st.split.model) OutlinedButton(onClick = { model.setSplitModel(id) }) { Text(model.catalog[id]?.name ?: "#$id") }
             }
@@ -214,7 +251,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         st.end == HxViewModel.MERGE && st.merge != null -> {
             val m = model.catalog[st.merge.model]
             Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.MERGE, i, v) }, key = 2000, locked = locked, onLock = { locked = it }) {
+                { i, v -> model.setEndValue(HxViewModel.MERGE, i, v) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead) {
                 Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) }
             }
         }
@@ -228,7 +265,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
             onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
             controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected && !it.bypass }.associate { it.param to sourceTag(it.source) },
-            onControl = if (part == 1) null else ({ controlling = it })) {
+            onControl = if (part == 1) null else ({ controlling = it }),
+            tint = colour(model.catalog[block.model]?.category ?: ""), lead = lead) {
             // an amp takes a cab, a cab a second one: the pair is one block, each half with its own values
             val family = model.catalog[block.model]?.category
             if (family == "amp" || family == "cab" || family == "cab_ir_interp") {
@@ -732,6 +770,8 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
 }
 
 private const val NAME_MAX = 16
+/** From this width the top bar is one line; in less, the levels and the DSP go to a second. */
+private val TOP_ONE_LINE = 720.dp
 private const val NAM_MODEL = 555
 /** The twelve colours a footswitch or a snapshot takes, the first the unit's own choice. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -756,106 +796,6 @@ private fun sourceTag(source: Int) = when (source) { 1 -> "EXP 1"; 2 -> "EXP 2";
 private val SPLITS = listOf(257, 256, 258, 563)        // Y, A/B, crossover, dynamic
 private const val INPUT_MODEL = 516
 private const val OUTPUT_MODEL = 517
-
-/** The values of a block, or of an end of the chain: a name, a switch when it can be bypassed, its actions, and one control a value. */
-@Composable
-private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Catalog.Knob>, onOn: (Boolean) -> Unit, onValue: (Int, Mp) -> Unit,
-                  key: Int = 0, locked: Boolean = false, onLock: (Boolean) -> Unit = {}, slots: Map<Int, String> = emptyMap(), irs: List<br.app.hxpad.core.Session.Ir> = emptyList(),
-                  onSlot: (Int, String) -> Unit = { _, _ -> }, controls: Map<Int, String> = emptyMap(), onControl: ((Int) -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
-    // a value's name, with what moves it (a pedal, a footswitch, the snapshots) beside it; a tap on it opens that choice
-    @Composable
-    fun RowScope.Label(i: Int, name: String) = Row(Modifier.weight(1f).then(if (onControl != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { onControl(i) } else Modifier),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        controls[i]?.let {
-            Text(it, Modifier.padding(start = 8.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
-                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-        }
-    }
-    // the value being typed in: its index
-    var typing by remember(key, title) { mutableStateOf(-1) }
-    val list = rememberLazyGridState()
-    LaunchedEffect(key, title) { list.scrollToItem(0) }
-    Column(Modifier.fillMaxSize()) {
-        val narrow = LocalConfiguration.current.screenWidthDp < 600
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!narrow) actions()
-            val lockText = stringResource(if (locked) R.string.unlock_values else R.string.lock_values)
-            Box(Modifier.size(44.dp).clip(CircleShape).background(if (locked) Color.Transparent else MaterialTheme.colorScheme.primaryContainer)
-                .clickable { onLock(!locked) }.semantics { contentDescription = lockText }, contentAlignment = Alignment.Center) {
-                ActionIcon(if (locked) "locked" else "unlocked", if (locked) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary, Modifier.size(24.dp))
-            }
-            if (on != null) Switch(checked = on, onCheckedChange = onOn)
-        }
-        if (narrow) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
-        // lying down the screen is wide: the values sit side by side, as many columns as fit
-        LazyVerticalGrid(GridCells.Adaptive(280.dp), Modifier.fillMaxSize(), state = list) {
-            gridItemsIndexed(values) { i, v ->
-                val knob = knobs.getOrNull(i)
-                val name = knob?.name ?: stringResource(R.string.extra_value, i + 1)
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    val kind = slots[i]
-                    // a value that picks a User IR slot shows what the slot holds and opens the list, with the imports
-                    if (kind != null) {
-                        val n = (v as? Mp.F32)?.value?.toInt() ?: (v as? Mp.Int)?.value?.toInt() ?: 0
-                        Text(name)
-                        OutlinedButton(onClick = { onSlot(i, kind) }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                            Text("$n  ·  " + (irs.firstOrNull { it.slot + 1 == n }?.name ?: "…"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    } else when (v) {
-                        is Mp.Bool -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label(i, name)
-                            Switch(checked = v.value, enabled = !locked, onCheckedChange = { onValue(i, Mp.Bool(it)) })
-                        }
-                        is Mp.F32 -> {
-                            val lo = knob?.min ?: 0f
-                            val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
-                            Row(verticalAlignment = Alignment.CenterVertically) { Label(i, name); Exact(shown(v.value, lo, hi), !locked) { typing = i } }
-                            Slider(value = v.value.coerceIn(lo, hi), enabled = !locked, onValueChange = { onValue(i, Mp.F32(it)) }, valueRange = lo..hi)
-                        }
-                        is Mp.Int -> {
-                            val lo = knob?.min ?: 0f
-                            val hi = (knob?.max ?: 127f).let { if (it > lo) it else lo + 1f }
-                            Row(verticalAlignment = Alignment.CenterVertically) { Label(i, name); Exact(v.value.toString(), !locked) { typing = i } }
-                            Slider(value = v.value.toFloat().coerceIn(lo, hi), enabled = !locked, onValueChange = { onValue(i, Mp.Int(Math.round(it).toLong(), v.format)) },
-                                valueRange = lo..hi, steps = (hi - lo).toInt().minus(1).coerceIn(0, 200))
-                        }
-                        else -> Text("$name: $v")
-                    }
-                }
-            }
-        }
-    }
-
-    // precision: the value typed in, in the units it shows
-    values.getOrNull(typing)?.let { v ->
-        val knob = knobs.getOrNull(typing)
-        val lo = knob?.min ?: 0f
-        val hi = (knob?.max ?: if (v is Mp.Int) 127f else 1f).let { if (it > lo) it else lo + 1f }
-        val tenths = v is Mp.F32 && lo == 0f && hi == 1f
-        var text by remember(typing) { mutableStateOf(if (v is Mp.F32) shown(v.value, lo, hi) else (v as? Mp.Int)?.value?.toString().orEmpty()) }
-        val typed = text.replace(',', '.').toFloatOrNull()
-        val range = if (tenths) "0 – 10" else "${shown(lo, lo, hi)} – ${shown(hi, lo, hi)}"
-        AlertDialog(onDismissRequest = { typing = -1 },
-            title = { Text(knob?.name ?: stringResource(R.string.extra_value, typing + 1)) },
-            text = { SelectedField(text, { text = it.take(12) }, supportingText = { Text(range) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
-            confirmButton = { TextButton(enabled = typed != null, onClick = {
-                val x = (if (tenths) typed!! / 10f else typed!!).coerceIn(lo, hi)
-                onValue(typing, if (v is Mp.Int) Mp.Int(Math.round(x).toLong(), v.format) else Mp.F32(x)); typing = -1
-            }) { Text(stringResource(R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { typing = -1 }) { Text(stringResource(R.string.cancel)) } })
-    }
-}
-
-/** A value's text: with the values unlocked, a tap on it opens the exact entry. */
-@Composable
-private fun Exact(text: String, enabled: Boolean, onClick: () -> Unit) =
-    Text(text, Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = enabled, onClick = onClick)
-        .background(if (enabled) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent).padding(horizontal = 8.dp, vertical = 2.dp),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.8f))
 
 /** Which of a model's values pick a User IR slot, and the kind of file each takes: NAM A2 Lite's Model, an IR block's IR Select. */
 private fun slotValues(model: Int, m: Catalog.Model?): Map<Int, String> = when {
