@@ -60,4 +60,12 @@
     <string name="backup_done">Backup salvo: todos os presets e as configurações globais.</string>
     <string name="backup_failed">O backup não terminou: %1$s</string>
     <string name="counted">previsto %1$d%% de %2$d%%</string>
+    <string name="rename_preset">Nome do preset</string>
+    <string name="undo">Desfazer</string>
+    <string name="undo_title">Descartar as alterações?</string>
+    <string name="undo_text">O preset volta ao que está salvo no aparelho.</string>
+    <string name="save_as">Salvar como…</string>
+    <string name="lock_values">Travar os valores</string>
+    <string name="unlock_values">Destravar os valores</string>
+    <string name="counted_short">previsto %1$d%%</string>
 </resources>

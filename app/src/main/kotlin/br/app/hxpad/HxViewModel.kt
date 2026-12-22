@@ -56,6 +56,8 @@ data class UiState(
     /** the unit takes writes of its customised firmware's own settings */
     val writesOwnSettings: Boolean = false,
     /** a backup being written: presets read so far of how many; null when none runs */
+    /** how many blocks a preset may hold: 8, or 16 with a customised firmware's More Blocks on */
+    val maxBlocks: Int = 8,
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
     val backupResult: String = "",
@@ -169,7 +171,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         // a customised firmware has a third choice, Off, in a setting of its own; the stock one then reads Phones
         val custom = s.global(VOLUME_CONTROLS_CUSTOM)?.long?.toInt()
         val controls = custom ?: when (s.global(VOLUME_CONTROLS)?.long?.toInt()) { 1 -> 0; 2 -> 1; else -> -1 }
-        _state.update { it.copy(volume = level, volumeControls = controls) }
+        val more = s.global(MORE_BLOCKS)?.long == 1L
+        _state.update { it.copy(volume = level, volumeControls = controls, maxBlocks = if (more) 16 else 8) }
     }
 
     fun setVolume(level: Float) {
@@ -271,6 +274,18 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Another name for the preset that is loaded, in the unit's list at once. */
+    fun renamePreset(name: String) {
+        val slot = _state.value.preset
+        _state.update { it.copy(name = name) }
+        jobs += { s ->
+            s.rename(slot, name)
+            val names = s.presetNames()
+            _state.update { it.copy(names = names) }
+            refresh(s)
+        }
+    }
+
     fun recallSnapshot(index: Int) {
         _state.update { it.copy(snapshot = index) }
         jobs += { s -> s.recallSnapshot(index); refresh(s) }
@@ -344,6 +359,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         private const val VOLUME = 157
         private const val VOLUME_CONTROLS = 156
         private const val VOLUME_CONTROLS_CUSTOM = 244
+        private const val MORE_BLOCKS = 245
         const val PERMISSION = "br.app.hxpad.USB_PERMISSION"
         fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
     }

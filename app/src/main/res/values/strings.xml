@@ -61,4 +61,12 @@
     <string name="backup_done">The backup is saved: every preset and the Global Settings.</string>
     <string name="backup_failed">The backup was not finished: %1$s</string>
     <string name="counted">counted %1$d%% of %2$d%%</string>
+    <string name="rename_preset">Preset name</string>
+    <string name="undo">Undo</string>
+    <string name="undo_title">Discard the changes?</string>
+    <string name="undo_text">The preset goes back to what is saved in the unit.</string>
+    <string name="save_as">Save as…</string>
+    <string name="lock_values">Lock the values</string>
+    <string name="unlock_values">Unlock the values</string>
+    <string name="counted_short">counted %1$d%%</string>
 </resources>

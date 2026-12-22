@@ -91,3 +91,36 @@ fun Glyph(category: String, colour: Color, modifier: Modifier = Modifier) = Canv
         else -> ring(0.5f, 0.5f, 0.3f)
     }
 }
+
+/** The app's own action icons, drawn as its category glyphs are: "save", "undo", "locked", "unlocked". */
+@Composable
+fun ActionIcon(kind: String, colour: Color, modifier: Modifier = Modifier) = Canvas(modifier) {
+    val u = size.minDimension
+    val ox = (size.width - u) / 2
+    val oy = (size.height - u) / 2
+    fun p(x: Float, y: Float) = Offset(ox + x * u, oy + y * u)
+    val w = u * 0.09f
+    val line = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    fun path(vararg c: Float, close: Boolean = false) = Path().apply {
+        for (i in 0 until c.size / 2) p(c[2 * i], c[2 * i + 1]).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) }
+        if (close) close()
+    }
+    when (kind) {
+        "save" -> {                                            // a disk: its body, the label and the shutter
+            drawPath(path(0.14f, 0.14f, 0.7f, 0.14f, 0.86f, 0.3f, 0.86f, 0.86f, 0.14f, 0.86f, close = true), colour, style = line)
+            drawPath(path(0.3f, 0.86f, 0.3f, 0.58f, 0.7f, 0.58f, 0.7f, 0.86f), colour, style = line)
+            drawPath(path(0.34f, 0.14f, 0.34f, 0.34f, 0.6f, 0.34f, 0.6f, 0.14f), colour, style = line)
+        }
+        "undo" -> {                                            // back along an arc, to an arrowhead
+            drawArc(colour, 200f, 250f, false, p(0.2f, 0.26f), Size(0.6f * u, 0.6f * u), style = line)
+            drawPath(path(0.1f, 0.24f, 0.2f, 0.5f, 0.44f, 0.4f), colour, style = line)
+        }
+        else -> {                                              // a padlock, its shackle out of the body when unlocked
+            drawRoundRect(colour, p(0.2f, 0.46f), Size(0.6f * u, 0.42f * u), CornerRadius(0.08f * u), style = line)
+            if (kind == "locked") drawArc(colour, 180f, 180f, false, p(0.31f, 0.14f), Size(0.38f * u, 0.5f * u), style = line)
+            else drawArc(colour, 180f, 180f, false, p(0.5f, 0.1f), Size(0.38f * u, 0.5f * u), style = line)
+            if (kind != "locked") drawLine(colour, p(0.5f, 0.35f), p(0.5f, 0.46f), w, StrokeCap.Round)
+            drawCircle(colour, 0.05f * u, p(0.5f, 0.67f))
+        }
+    }
+}

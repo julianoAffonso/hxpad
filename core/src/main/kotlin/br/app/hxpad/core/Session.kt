@@ -220,6 +220,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         else -> null
     }
 
+    /** Gives a stored preset another name (the librarian's setPresetName); its blocks stay as they are. */
+    fun rename(preset: Int, name: String, setlist: Int = 0) {
+        librarianOpen = true
+        librarian.request(0x06, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
+            maxOf(timeoutMs, 8000), 3000)
+        settle(800)
+    }
+
     /** One Global Setting by its ID, or null when the unit has none there. */
     fun global(id: Int): Mp? = try {
         editor.request(0x18, Mp.map(0x76L to Mp.Int(id.toLong())))?.map?.get(0x77)
