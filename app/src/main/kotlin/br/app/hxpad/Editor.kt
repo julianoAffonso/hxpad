@@ -10,6 +10,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,25 +109,18 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         val count = st.names.size
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             TextButton(enabled = count > 1, onClick = { model.changePreset((st.preset - 1 + count) % count) }) { Text("‹", fontSize = 26.sp) }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                // a tap opens the list; held, the name can be written again
-                Row(Modifier.combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 8.dp, vertical = if (st.modified) 0.dp else 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("%03d".format(st.preset), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(10.dp))
-                    Text(st.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                // the preset has edits: the word and the arrow beside it take them back, after asking
-                if (st.modified) Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { undoing = true }.padding(horizontal = 10.dp, vertical = 2.dp)
-                    .semantics { contentDescription = undoText }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.modified), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
-                    Spacer(Modifier.width(6.dp))
-                    ActionIcon("undo", MaterialTheme.colorScheme.tertiary, Modifier.size(16.dp))
-                }
+            // a tap opens the list; held, the name can be written again. The unit's names are 16 characters at most
+            Row(Modifier.weight(1f).combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("%03d".format(st.preset), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(8.dp))
+                Text(st.name.take(NAME_MAX), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (st.modified) Text(stringResource(R.string.modified), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.tertiary)
             TextButton(enabled = count > 1, onClick = { model.changePreset((st.preset + 1) % count) }) { Text("›", fontSize = 26.sp) }
         }
-        LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.weight(1.3f).padding(horizontal = 12.dp))
+        LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
         // both, one under the other: what the unit counts for the preset (it admits a block by this) and what the DSP
         // measures as it runs, when the firmware tells it
         Column(horizontalAlignment = Alignment.End) {
@@ -130,6 +131,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
         Spacer(Modifier.width(8.dp))
         val tint = if (st.modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+        // taking the edits back and saving them: both alive only while the preset has edits
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { undoing = true }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
+            ActionIcon("undo", tint, Modifier.size(24.dp))
+        }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { saving = true }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
             ActionIcon("save", tint, Modifier.size(24.dp))
         }
@@ -151,7 +156,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     HorizontalDivider()
-    if (!(short && editing)) Chain(st, model.catalog, if (narrow) 4 else 8, onEnd = model::selectEnd) { cell, block ->
+    if (!(short && editing)) Chain(st, model.catalog, if (narrow) 4 else 8, onEnd = model::selectEnd, onDrop = model::drop) { cell, block ->
         when {
             st.moving != 0 -> if (block == null) model.moveTo(cell) else model.startMove(st.moving)
             block != null -> model.select(cell)
@@ -192,7 +197,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var name by remember { mutableStateOf(st.name) }
         AlertDialog(onDismissRequest = { naming = false },
             title = { Text(stringResource(R.string.rename_preset)) },
-            text = { OutlinedTextField(name, { name = it.take(16) }, singleLine = true) },
+            text = { OutlinedTextField(name, { name = it.take(NAME_MAX) }, singleLine = true, supportingText = { Text("${name.length}/$NAME_MAX") }) },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { model.renamePreset(name.trim()); naming = false }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.cancel)) } })
     }
@@ -270,17 +275,25 @@ fun colour(category: String) = when (category) {
  * it the second row, which leaves the first at the split and comes back at the merge when it holds a block.
  */
 @Composable
-private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
+private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> Unit, onDrop: (Int, Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
     val rail = MaterialTheme.colorScheme.outline
     val usesB = st.blocks.any { it.row == 1 }
     val whole = perLine >= 8
     val full = st.blocks.size >= st.maxBlocks
+    // a block held and dragged: where each cell is on the screen, which one is carried, and how far the finger went
+    val bounds = remember { mutableStateMapOf<Int, Rect>() }
+    var dragged by remember { mutableStateOf(0) }
+    var drag by remember { mutableStateOf(Offset.Zero) }
+    fun under(): Int = bounds[dragged]?.center?.plus(drag)?.let { at -> bounds.entries.firstOrNull { it.value.contains(at) }?.key } ?: 0
+    val over = if (dragged != 0) under() else 0
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 8.dp, vertical = 12.dp)
         .drawBehind {
             if (!whole) return@drawBehind
-            // both rows are equally tall: their rails run at a quarter and at three quarters of the height
-            val ya = size.height * 0.25f
-            val yb = size.height * 0.75f
+            // both rows are equally tall: each rail runs through its row's middle, where the free cells' points are
+            val gap = 10.dp.toPx()                 // this is drawn inside the padding: the height is the two rows and their gap
+            val h = (size.height - gap) / 2
+            val ya = h / 2
+            val yb = h + gap + h / 2
             val w = 3.dp.toPx()
             val end = 40.dp.toPx()
             drawLine(rail, Offset(end / 2, ya), Offset(size.width - end / 2, ya), w, StrokeCap.Round)
@@ -308,8 +321,19 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
                 Row(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (cell in line) {
                         val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
-                        Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell, target = st.moving != 0 && block == null,
-                            full = full, modifier = Modifier.weight(1f)) { onCell(cell, block) }
+                        val carried = dragged == cell
+                        Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
+                            target = (st.moving != 0 || dragged != 0) && block == null, aim = over == cell && block == null && dragged != 0,
+                            full = full, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
+                                .onGloballyPositioned { bounds[cell] = it.boundsInRoot() }
+                                .graphicsLayer { if (carried) { translationX = drag.x; translationY = drag.y; scaleX = 1.08f; scaleY = 1.08f; alpha = 0.9f } }
+                                .then(if (block == null) Modifier else Modifier.pointerInput(cell) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { dragged = cell; drag = Offset.Zero },
+                                        onDrag = { change, by -> change.consume(); drag += by },
+                                        onDragEnd = { val to = under(); val from = dragged; dragged = 0; drag = Offset.Zero; if (to != 0 && to != from) onDrop(from, to) },
+                                        onDragCancel = { dragged = 0; drag = Offset.Zero })
+                                })) { onCell(cell, block) }
                     }
                 }
                 End(if (row == 0 && n == lines.lastIndex) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
@@ -328,7 +352,7 @@ private fun End(label: String, colour: Color, selected: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, onClick: () -> Unit) {
     val m = block?.let { catalog[it.model] }
     val shape = RoundedCornerShape(12.dp)
     if (block == null) {
@@ -337,7 +361,7 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
             val c = if (target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             // with every block the preset may hold in place, a free cell is a plain point of the rail: nothing to add there
             if (full && !target) Box(Modifier.size(8.dp).clip(CircleShape).background(c.copy(alpha = 0.6f)))
-            else Box(Modifier.size(if (target) 34.dp else 22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerLowest).border(2.dp, c, CircleShape),
+            else Box(Modifier.size(if (aim) 48.dp else if (target) 34.dp else 22.dp).clip(CircleShape).background(if (aim) c.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainerLowest).border(2.dp, c, CircleShape),
                 contentAlignment = Alignment.Center) { Text("+", fontSize = if (target) 18.sp else 12.sp, lineHeight = 12.sp, color = c) }
         }
         return
@@ -363,6 +387,7 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
     }
 }
 
+private const val NAME_MAX = 16
 private const val INPUT_MODEL = 516
 private const val OUTPUT_MODEL = 517
 

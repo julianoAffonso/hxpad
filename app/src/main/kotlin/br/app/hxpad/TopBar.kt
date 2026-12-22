@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,26 +55,38 @@ fun volumeDb(level: Float): Float {
  */
 @Composable
 fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, onControls: (Int) -> Unit, onMeters: () -> Unit, modifier: Modifier = Modifier) {
-    var choosing by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    val off = st.volumeControls == 2
+    fun text(level: Float) = when {
+        level < 0f -> "…"
+        level <= 0.001f -> "−∞ dB"
+        else -> String.format(Locale.ROOT, "%.1f dB", volumeDb(level))
+    }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        VolumeBar(st.volume, st.volumeControls, onVolume, onHold = { choosing = true }, Modifier.weight(1f))
-        // the two meters to the right of the knob, the input over the output
+        // the level as a text: a tap opens its small window
+        Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = true }.padding(horizontal = 10.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("VOL", fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp, modifier = Modifier.alpha(0.7f))
+            Text(if (off) stringResource(R.string.volume_off_short) else text(st.volume), style = MaterialTheme.typography.labelLarge)
+        }
+        // the two meters, the input over the output
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             MeterBar("IN", levels?.input, levels != null, onMeters)
             MeterBar("OUT", levels?.output, levels != null, onMeters)
         }
     }
-    if (choosing) AlertDialog(onDismissRequest = { choosing = false },
-        title = { Text(stringResource(R.string.volume_knob)) },
+    if (open) AlertDialog(onDismissRequest = { open = false },
+        title = { Text(stringResource(R.string.volume_title)) },
         text = {
             Column {
-                Text(stringResource(R.string.volume_knob_what), Modifier.padding(bottom = 8.dp).alpha(0.8f))
+                Row { Text(stringResource(R.string.volume_level), Modifier.weight(1f)); Text(if (off) stringResource(R.string.volume_off_short) else text(st.volume)) }
+                Slider(value = st.volume.coerceIn(0f, 1f), enabled = !off && st.volume >= 0f, onValueChange = onVolume)
+                Text(stringResource(R.string.volume_knob_what), Modifier.padding(top = 12.dp, bottom = 4.dp).alpha(0.8f))
                 for ((i, label) in listOf(R.string.volume_phones, R.string.volume_main, R.string.volume_off).withIndex()) {
                     // Off is a customised firmware's choice: the unit takes it from its own menu only
                     val enabled = i < 2
-                    Row(Modifier.fillMaxWidth().selectable(selected = st.volumeControls == i, enabled = enabled) { onControls(i); choosing = false }
+                    Row(Modifier.fillMaxWidth().selectable(selected = st.volumeControls == i, enabled = enabled) { onControls(i) }
                         .alpha(if (enabled || st.volumeControls == i) 1f else 0.45f), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = st.volumeControls == i, onClick = null, enabled = enabled, modifier = Modifier.padding(12.dp))
+                        RadioButton(selected = st.volumeControls == i, onClick = null, enabled = enabled, modifier = Modifier.padding(10.dp))
                         Column {
                             Text(stringResource(label))
                             if (i == 2) Text(stringResource(R.string.volume_off_note), style = MaterialTheme.typography.bodySmall, modifier = Modifier.alpha(0.7f))
@@ -82,31 +95,7 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.ok)) } })
-}
-
-@Composable
-private fun VolumeBar(level: Float, controls: Int, onVolume: (Float) -> Unit, onHold: () -> Unit, modifier: Modifier) {
-    val set by rememberUpdatedState(onVolume)
-    val hold by rememberUpdatedState(onHold)
-    val off = controls == 2
-    val shape = RoundedCornerShape(10.dp)
-    Box(modifier.height(34.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
-        .pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }) }
-        .pointerInput(off) { if (!off) detectHorizontalDragGestures { change, _ -> set((change.position.x / size.width).coerceIn(0f, 1f)) } },
-        contentAlignment = Alignment.CenterStart) {
-        if (level >= 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(if (off) 1f else level.coerceIn(0f, 1f))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = if (off) 0.15f else 0.55f)))
-        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("VOL", fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(when {
-                off -> stringResource(R.string.volume_off_short)
-                level < 0f -> "…"
-                level <= 0.001f -> "−∞"
-                else -> String.format(Locale.ROOT, "%.1f dB", volumeDb(level))
-            }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
+        confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.ok)) } })
 }
 
 /** A peak meter from -60 to 0 dBFS: green, yellow from -18, red from -3. Dim, and a tap away from being on, while nothing is heard. */

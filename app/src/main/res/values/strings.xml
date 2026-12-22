@@ -72,4 +72,6 @@
     <string name="leave_title">Save the changes?</string>
     <string name="leave_text">“%1$s” has changes that are not saved.</string>
     <string name="discard">Discard</string>
+    <string name="volume_title">Volume</string>
+    <string name="volume_level">Level</string>
 </resources>

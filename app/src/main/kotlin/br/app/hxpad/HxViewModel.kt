@@ -267,6 +267,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s -> s.move(from, to); refresh(s) }
     }
 
+    /** A block dragged from one cell and let go over another: it moves there when that one is free. */
+    fun drop(from: Int, to: Int) {
+        if (_state.value.blocks.none { cell(it) == from } || _state.value.blocks.any { cell(it) == to }) return
+        _state.update { it.copy(moving = 0, selected = if (it.selected == from) to else it.selected) }
+        jobs += { s -> s.move(from, to); refresh(s) }
+    }
+
     fun save(slot: Int, name: String) {
         jobs += { s ->
             s.save(slot, name)
