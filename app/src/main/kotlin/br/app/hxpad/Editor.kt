@@ -441,7 +441,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var max by remember(i) { mutableStateOf(num(now?.max, hi)) }
         var cc by remember(i) { mutableStateOf((now?.number?.takeIf { now.source == 8 } ?: 30).toString()) }
         fun end(x: Float): Mp = when (v) { is Mp.Bool -> Mp.Bool(x > (lo + hi) / 2); is Mp.Int -> Mp.Int(Math.round(x).toLong(), v.format); else -> Mp.F32(x) }
-        fun said(x: Float) = if (v is Mp.Int) Math.round(x).toString() else shown(x, lo, hi)
+        fun said(x: Float) = if (v is Mp.Int) Math.round(x).let { knob?.label(it.toLong()) ?: it.toString() } else shown(x, lo, hi)
         AlertDialog(onDismissRequest = { controlling = -1 },
             title = { Text(stringResource(R.string.control_title, knob?.name ?: stringResource(R.string.extra_value, i + 1))) },
             text = {

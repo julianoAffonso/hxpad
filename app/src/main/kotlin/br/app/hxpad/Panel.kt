@@ -124,6 +124,10 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                                 }
                             }
                         }
+                        // an on/off whose states have names of their own shows both, as a choice of two
+                        v is Mp.Bool && knob?.named == true -> Tile(name, controls[i], onName, ring, wide) {
+                            TwoKeys(if (v.value) 1 else 0, 0, 1, name, !locked, colour, knob.labels) { onValue(i, Mp.Bool(it == 1L)) }
+                        }
                         v is Mp.Bool -> Tile(name, controls[i], onName, ring, wide) {
                             Switch(checked = v.value, enabled = !locked, onCheckedChange = { onValue(i, Mp.Bool(it)) }, modifier = Modifier.semantics { contentDescription = name })
                         }
@@ -140,8 +144,9 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                             val hi = (knob?.max ?: 127f).let { if (it > lo) it else lo + 1f }
                             Tile(name, controls[i], onName, ring, wide) {
                                 // two whole numbers are a choice of two, one tap each; more are a knob that stops at each
-                                if (hi - lo < 2f) TwoKeys(v.value, lo.toLong(), hi.toLong(), name, !locked, colour) { onValue(i, Mp.Int(it, v.format)) }
-                                else Knob(v.value.toFloat(), lo..hi, { onValue(i, Mp.Int(Math.round(it).toLong(), v.format)) }, name, v.value.toString(), enabled = !locked,
+                                // a choice shows the name of its value, as the unit does
+                                if (hi - lo < 2f) TwoKeys(v.value, lo.toLong(), hi.toLong(), name, !locked, colour, knob?.labels ?: emptyMap()) { onValue(i, Mp.Int(it, v.format)) }
+                                else Knob(v.value.toFloat(), lo..hi, { onValue(i, Mp.Int(Math.round(it).toLong(), v.format)) }, name, knob?.label(v.value) ?: v.value.toString(), enabled = !locked,
                                     steps = (hi - lo).toInt(), default = knob?.default, fromCentre = knob != null && centred(knob), tint = colour, size = ring, onType = { typing = i })
                             }
                         }
@@ -152,9 +157,14 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         }
     }
 
-    // precision: the value typed in, in the units it shows
+    // precision: the value typed in, in the units it shows; a choice is picked from the list of its names
     values.getOrNull(typing)?.let { v ->
         val knob = knobs.getOrNull(typing)
+        if (v is Mp.Int && knob != null && knob.labels.isNotEmpty()) {
+            val options = (knob.min.toLong()..knob.max.toLong()).map { it to (knob.label(it) ?: it.toString()) }
+            ChoiceDialog(knob.name, options, v.value, { onValue(typing, Mp.Int(it, v.format)); typing = -1 }) { typing = -1 }
+            return@let
+        }
         val lo = knob?.min ?: 0f
         val hi = (knob?.max ?: if (v is Mp.Int) 127f else 1f).let { if (it > lo) it else lo + 1f }
         val tenths = v is Mp.F32 && lo == 0f && hi == 1f
@@ -253,10 +263,37 @@ private fun Tile(name: String, moves: String?, onName: (() -> Unit)?, height: Dp
         }
     }
 
-/** A value of two whole numbers: both in sight, a tap on one chooses it. */
+/** A choice's values by name, the one it has marked: a tap on another takes it. */
 @Composable
-private fun TwoKeys(now: Long, first: Long, second: Long, name: String, enabled: Boolean, tint: Color, onPick: (Long) -> Unit) {
+private fun ChoiceDialog(title: String, options: List<Pair<Long, String>>, now: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) =
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
+        text = {
+            Column(Modifier.rolling().selectableGroup()) {
+                for ((value, text) in options) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).selectable(selected = value == now, role = Role.RadioButton) { onPick(value) }
+                    .background(if (value == now) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text(text, fontWeight = if (value == now) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+
+/**
+ * A value of two: both in sight, a tap on one chooses it. Two whole numbers sit side by side; two with [names] ("Chorus",
+ * "Vibrato") one over the other, each with the tile's width for its name.
+ */
+@Composable
+private fun TwoKeys(now: Long, first: Long, second: Long, name: String, enabled: Boolean, tint: Color, names: Map<Int, String> = emptyMap(), onPick: (Long) -> Unit) {
     val shape = RoundedCornerShape(10.dp)
+    if (names[first.toInt()] != null && names[second.toInt()] != null) {
+        Column(Modifier.padding(horizontal = 4.dp).widthIn(max = 132.dp).fillMaxWidth().clip(shape).border(1.dp, MaterialTheme.colorScheme.outline, shape).selectableGroup().semantics { contentDescription = name }) {
+            for (x in listOf(first, second)) Box(Modifier.fillMaxWidth().height(27.dp).background(if (x == now) tint.copy(alpha = if (enabled) 0.4f else 0.2f) else Color.Transparent)
+                .selectable(selected = x == now, enabled = enabled, role = Role.RadioButton) { if (x != now) onPick(x) }.padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                Text(names.getValue(x.toInt()), fontWeight = if (x == now) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (x == now) 1f else 0.6f))
+            }
+        }
+        return
+    }
     Row(Modifier.clip(shape).border(1.dp, MaterialTheme.colorScheme.outline, shape).selectableGroup().semantics { contentDescription = name }) {
         for (x in listOf(first, second)) Box(Modifier.size(36.dp, 40.dp).background(if (x == now) tint.copy(alpha = if (enabled) 0.4f else 0.2f) else Color.Transparent)
             .selectable(selected = x == now, enabled = enabled, role = Role.RadioButton) { if (x != now) onPick(x) }, contentAlignment = Alignment.Center) {
