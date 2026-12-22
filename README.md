@@ -1,4 +1,4 @@
-# hxpad
+# HXpad
 
 [Português](README.pt-BR.md)
 
@@ -30,6 +30,6 @@ The source is closed: this repository is private ([LICENSE.md](LICENSE.md)).
 
 ## Support
 
-hxpad is free. If it helps your rehearsals and gigs: [Buy Me a Coffee](https://buymeacoffee.com/julianoaffonso).
+HXpad is free. If it helps your rehearsals and gigs: [Buy Me a Coffee](https://buymeacoffee.com/julianoaffonso).
 
-hxpad is an independent project, not affiliated with Line 6 or Yamaha Guitar Group.
+HXpad is an independent project, not affiliated with Line 6 or Yamaha Guitar Group.

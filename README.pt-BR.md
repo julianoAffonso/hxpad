@@ -1,4 +1,4 @@
-# hxpad
+# HXpad
 
 [English](README.md)
 
@@ -31,6 +31,6 @@ rastreio. O código é fechado: este repositório é privado ([LICENSE.md](LICEN
 
 ## Apoio
 
-O hxpad é gratuito. Se ele ajuda nos seus ensaios e shows: [Buy Me a Coffee](https://buymeacoffee.com/julianoaffonso).
+O HXpad é gratuito. Se ele ajuda nos seus ensaios e shows: [Buy Me a Coffee](https://buymeacoffee.com/julianoaffonso).
 
-O hxpad é um projeto independente, sem vínculo com a Line 6 nem com a Yamaha Guitar Group.
+O HXpad é um projeto independente, sem vínculo com a Line 6 nem com a Yamaha Guitar Group.
