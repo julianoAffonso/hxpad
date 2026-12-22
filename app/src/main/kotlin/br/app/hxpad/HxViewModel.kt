@@ -462,16 +462,52 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val said = try {
                 val doc = s.stored(slot) ?: throw java.io.IOException("the unit gave no preset for position $slot")
                 val preset = Preset.decode(doc)                     // what is written is a preset this app can read back
-                val bytes = if (!exportingHlx) doc else Hlx.write(preset, _state.value.names.getOrNull(slot).orEmpty(), object : Hlx.Models {
-                    override fun symbol(id: Int) = catalog[id]?.symbol
-                    override fun category(id: Int) = catalog[id]?.category.orEmpty()
-                    override fun knobs(id: Int) = catalog[id]?.knobs?.map { it.id } ?: emptyList()
-                }, System.currentTimeMillis() / 1000).toByteArray(Charsets.UTF_8)
+                val bytes = if (!exportingHlx) doc else Hlx.write(preset, _state.value.names.getOrNull(slot).orEmpty(), hlxModels, System.currentTimeMillis() / 1000).toByteArray(Charsets.UTF_8)
                 (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("the file could not be opened")).use { it.write(bytes) }
                 app.getString(R.string.export_done, slot)
             } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
             _state.update { it.copy(notice = said) }
         }
+    }
+
+    /** The catalog as the reader and the writer of HX Edit's files ask it. */
+    private val hlxModels = object : Hlx.Models {
+        override fun symbol(id: Int) = catalog[id]?.symbol
+        override fun name(id: Int) = catalog[id]?.name ?: "$id"
+        override fun category(id: Int) = catalog[id]?.category.orEmpty()
+        override fun knobs(id: Int) = catalog[id]?.knobs?.map { it.id } ?: emptyList()
+        override fun find(symbol: String) = catalog.id(symbol)
+        override fun default(id: Int, knob: Int): Any? = catalog[id]?.knobs?.getOrNull(knob)?.let { if (it.type == "bool") it.default != 0f else it.default.toDouble() }
+    }
+
+    /** What did not come from a file, in the user's language; the model and knob names in it stay as the unit has them. */
+    private fun said(l: Hlx.Left): String {
+        val app = getApplication<Application>()
+        val text = when (l.what) {
+            Hlx.What.SECOND_DSP -> app.getString(R.string.left_second_dsp)
+            Hlx.What.MORE_SNAPSHOTS -> app.getString(R.string.left_more_snapshots)
+            Hlx.What.BLOCK -> app.getString(R.string.left_block, l.a)
+            Hlx.What.BLOCK_REFUSED -> app.getString(R.string.left_block_refused, l.a)
+            Hlx.What.CAB -> app.getString(R.string.left_cab, l.a)
+            Hlx.What.PLACE -> app.getString(R.string.left_place, l.a)
+            Hlx.What.KNOB -> return app.getString(R.string.left_knob, l.a, l.b)
+            Hlx.What.VALUE -> app.getString(R.string.left_value, l.a)
+            Hlx.What.SPLIT -> app.getString(R.string.left_split, l.a)
+            Hlx.What.SWITCH -> app.getString(R.string.left_switch, l.a)
+            Hlx.What.CONTROLLER -> app.getString(R.string.left_controller, l.a)
+            Hlx.What.COMMAND -> app.getString(R.string.left_command, l.a)
+            Hlx.What.INPUT_SOURCE -> app.getString(R.string.left_input_source)
+            Hlx.What.SNAPSHOT_BYPASS -> app.getString(R.string.left_snapshot_bypass, l.a)
+            Hlx.What.BYPASS_VOLUME -> app.getString(R.string.left_bypass_volume, l.a)
+            Hlx.What.SNAPSHOT_DISABLE -> app.getString(R.string.left_snapshot_disable, l.a)
+            Hlx.What.TRAILS -> app.getString(R.string.left_trails, l.a)
+            Hlx.What.MIC -> app.getString(R.string.left_mic, l.a)
+            Hlx.What.TEMPO -> app.getString(R.string.left_tempo)
+            Hlx.What.INPUT -> app.getString(R.string.left_input)
+            Hlx.What.ROUTING -> app.getString(R.string.left_routing)
+        }
+        // the second detail is why: what the unit or the preset answered
+        return if (l.b.isEmpty()) text else "$text (${l.b})"
     }
 
     /** A value of a file (a Boolean or a number) as the knob takes it. */
@@ -483,69 +519,54 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * A preset file of HX Edit built in the edit buffer by the unit itself: the buffer is emptied, each block is asked for
-     * by its model and given its values one by one, then the footswitches and the snapshots. Returns what could not be
-     * carried over, for the user to read.
+     * by its model and given its values one by one (which model and which knob a file's names are is core's to say:
+     * `Hlx.plan`). The rest is written into the preset in one go (`Hlx.dress`): the footswitches, the controllers with each
+     * snapshot's values, the tempo, the input. Then each snapshot's blocks on and off. Returns what could not be carried
+     * over, for the user to read.
      */
-    private fun build(s: Session, plan: Hlx.Preset): List<String> {
-        val left = plan.left.toMutableList()
-        fun cell(path: Int, position: Int) = (if (path == 0) Preset.ROW_A else Preset.ROW_B).getOrNull(position)
+    private fun build(s: Session, file: Hlx.Preset): List<Hlx.Left> {
+        val plan = Hlx.plan(file, hlxModels)
+        val left = (file.left + plan.left).toMutableList()
         var p = s.preset()
         for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { cell(it) == c }) p = p.withoutBlock(c)
         s.write(p)
         val placed = HashMap<Pair<Int, Int>, Int>()
         for (b in plan.blocks) {
-            val at = cell(b.path, b.position)
-            val id = catalog.find(b.model, b.stereo)
-            if (at == null || id == null) { left += "the block ${b.model} (this unit has no such model)"; continue }
-            val cab = b.cab?.let { catalog.find(it.model, it.stereo) }
-            if (b.cab != null && cab == null) left += "the cab ${b.cab!!.model}"
-            try { s.setModel(at, id, cab ?: -1) } catch (e: RefusedException) { left += "the block ${catalog[id]?.name ?: b.model} (${e.message})"; continue }
-            placed[b.path to b.position] = at
-            for ((part, pair) in listOf(id to b.values, cab to b.cab?.values).withIndex()) {
-                val (model, values) = pair
-                val knobs = catalog[model ?: continue]?.knobs ?: continue
-                for ((name, v) in values ?: continue) {
-                    val i = knobs.indexOfFirst { it.id == name }
-                    if (i < 0) { left += "${catalog[model]?.name}: $name"; continue }
-                    try { s.setValue(at, i, typed(knobs[i], v), part) } catch (e: RefusedException) { left += "${catalog[model]?.name}: $name = $v (${e.message})" }
-                }
+            val name = catalog[b.model]?.name ?: b.block.model
+            try { s.setModel(b.cell, b.model, b.cab) } catch (e: RefusedException) { left += Hlx.Left(Hlx.What.BLOCK_REFUSED, name, e.message.orEmpty()); continue }
+            placed[b.block.path to b.block.position] = b.cell
+            for (v in b.values) {
+                val k = catalog[if (v.part == 0) b.model else b.cab]?.knobs?.getOrNull(v.index) ?: continue
+                try { s.setValue(b.cell, v.index, typed(k, v.value), v.part) } catch (e: RefusedException) { left += Hlx.Left(Hlx.What.VALUE, "$name: ${v.knob} = ${v.value}", e.message.orEmpty()) }
             }
-            if (!b.on) s.setOn(at, false)
+            if (!b.block.on) s.setOn(b.cell, false)
         }
         // the split and the merge exist once the second row holds a block
         if (placed.keys.any { it.first == 1 }) {
-            plan.split?.let { r ->
-                val id = catalog.find(r.model, null); val knobs = catalog[id ?: -1]?.knobs
-                if (id == null || knobs == null) left += "the split ${r.model}" else {
+            file.split?.let { r ->
+                val id = catalog.id(r.model); val knobs = catalog[id ?: -1]?.knobs
+                if (id == null || knobs == null) left += Hlx.Left(Hlx.What.SPLIT, r.model) else {
                     s.write(s.preset().withSplit(id, knobs.map { k -> typed(k, r.values[k.id] ?: k.default.toDouble()) }))
                 }
             }
-            plan.join?.let { r ->
+            file.join?.let { r ->
                 val knobs = catalog[151]?.knobs ?: return@let
                 for ((name, v) in r.values) { val i = knobs.indexOfFirst { it.id == name }; if (i >= 0) runCatching { s.setValue(Preset.MERGE, i, typed(knobs[i], v)) } }
             }
         }
-        // the footswitches, in one writing of the preset
-        var q = s.preset()
-        for (f in plan.switches) {
-            val at = placed[f.path to f.position] ?: continue
-            if (f.index !in 1..5) { left += "footswitch ${f.index} of ${f.label}"; continue }
-            val m = catalog[q.blocks.firstOrNull { cell(it) == at }?.model ?: -1]
-            q = runCatching { q.withBypass(at, f.index - 1, m?.name ?: f.label, Preset.switchColour(m?.category ?: ""), f.momentary) }.getOrElse { left += "footswitch ${f.index}: ${it.message}"; q }
-            // the name its owner gave the footswitch, when the file says it is one
-            if (f.customLabel && f.label.isNotBlank()) q = runCatching { q.withSwitchLook(f.index - 1, f.label, 0) }.getOrDefault(q)
-        }
-        plan.snapshots.forEachIndexed { i, snap -> if (snap.colour in Preset.COLOURS.indices && snap.colour != 0) q = q.withSnapshotColour(i, snap.colour) }
+        // the rest of what the file says, in one writing of the preset
+        val (q, more) = Hlx.dress(s.preset(), file, hlxModels)
+        left += more
         s.write(q)
         // each snapshot's blocks on and off: recalled, then set, as a player would
-        plan.snapshots.forEachIndexed { i, snap ->
+        file.snapshots.forEachIndexed { i, snap ->
             if (!snap.valid) return@forEachIndexed
             s.recallSnapshot(i)
             if (snap.name.isNotBlank()) runCatching { s.renameSnapshot(i, snap.name.take(10)) }
             val now = s.preset().blocks.associate { cell(it) to it.on }
             for ((where, on) in snap.states) { val at = placed[where] ?: continue; if (now[at] != on) s.setOn(at, on) }
         }
-        if (plan.snapshots.getOrNull(plan.current)?.valid == true) s.recallSnapshot(plan.current)
+        if (file.snapshots.getOrNull(file.current)?.valid == true) s.recallSnapshot(file.current)
         return left
     }
 
@@ -567,7 +588,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 // HX Edit's files are text (JSON); the unit's own are its document
                 if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) {
                     val left = build(s, Hlx.read(doc.toString(Charsets.UTF_8)))
-                    app.getString(R.string.import_done) + if (left.isEmpty()) "" else "\n\n" + app.getString(R.string.import_left) + "\n• " + left.distinct().joinToString("\n• ")
+                    app.getString(R.string.import_done) + if (left.isEmpty()) "" else "\n\n" + app.getString(R.string.import_left) + "\n• " + left.map { said(it) }.distinct().joinToString("\n• ")
                 } else {
                 s.write(Preset.decode(doc))
                 app.getString(R.string.import_done)

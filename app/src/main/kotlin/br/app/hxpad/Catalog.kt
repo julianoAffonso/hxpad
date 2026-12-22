@@ -18,9 +18,8 @@ class Catalog(private val models: Map<Int, Model>) {
 
     private val bySymbol: Map<String, Int> by lazy { models.entries.associate { it.value.symbol to it.key } }
 
-    /** The model a preset file of HX Edit names: its symbol as it is, or with the Mono or Stereo the unit's own model carries. */
-    fun find(symbol: String, stereo: Boolean?): Int? =
-        bySymbol[symbol] ?: bySymbol[symbol + if (stereo == true) "Stereo" else "Mono"] ?: bySymbol[symbol + "Stereo"] ?: bySymbol[symbol + "Mono"]
+    /** The model of that symbol. (Which model a preset file of HX Edit names is core's to say: `Hlx.model`.) */
+    fun id(symbol: String): Int? = bySymbol[symbol]
 
     /** The models a block may be given, by category, each list in name order; the routing ends (input, output, split, join) are not blocks. */
     val browser: List<Pair<String, List<Pair<Int, Model>>>> = models.entries
