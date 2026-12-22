@@ -145,8 +145,24 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         connect()
     }
 
+    /** true while something else talks to the unit on USB in the session's place (a firmware run from RAM) */
+    @Volatile private var lent = false
+
+    /** Ends the session and leaves the unit's USB alone until takeBack(). Waits for the session's thread: not for the main one. */
+    fun lend() {
+        lent = true
+        running = false
+        runCatching { worker?.join(5000) }
+        _state.update { UiState(link = Link.NoUnit) }
+    }
+
+    fun takeBack() {
+        lent = false
+        connect()
+    }
+
     fun connect() {
-        if (running) return
+        if (running || lent) return
         val device = AndroidLink.find(usb) ?: return _state.update { it.copy(link = Link.NoUnit) }
         if (!usb.hasPermission(device)) {
             _state.update { it.copy(link = Link.NeedsPermission) }

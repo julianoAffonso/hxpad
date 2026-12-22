@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Line 6 (0x0E41): HX Stomp (0x4246) and HX Stomp XL (0x4253) -->
+<!-- What the unit is while a firmware is loaded into its RAM (RamTrial.kt): its update mode, the processor's DFU loader
+     (0x1FC9:0x000C), and the HXtra project's RAM loader (0x1209:0x0001) -->
 <resources>
     <usb-device vendor-id="3649" product-id="16966" />
     <usb-device vendor-id="3649" product-id="16979" />
+    <usb-device vendor-id="8137" product-id="12" />
+    <usb-device vendor-id="4617" product-id="1" />
 </resources>

@@ -21,14 +21,14 @@ private interface LibUsb : Library {
 }
 
 /** The HX Stomp's vendor interface from a computer: interface 0, bulk OUT 0x01 and bulk IN 0x81, 512-byte packets. */
-class UsbLink : Link {
+class UsbLink(product: Int = 0x4246) : Link {
     private val usb = Native.load("usb-1.0", LibUsb::class.java)
     private val dev: Pointer
     override val mtu = 512
 
     init {
         usb.libusb_init(null)
-        dev = usb.libusb_open_device_with_vid_pid(null, 0x0E41, 0x4246) ?: throw ProtocolException("no HX Stomp on USB")
+        dev = usb.libusb_open_device_with_vid_pid(null, 0x0E41, product.toShort()) ?: throw ProtocolException("no HX Stomp on USB")
         if (usb.libusb_claim_interface(dev, 0) != 0) throw ProtocolException("interface 0 is taken: quit HX Edit and Line 6 Updater")
         val end = System.currentTimeMillis() + 500      // stale inbound data, as Line 6 Updater discards it
         while (System.currentTimeMillis() < end) read(100)
@@ -56,6 +56,7 @@ class UsbLink : Link {
 }
 
 fun main(args: Array<String>) {
+    if (args.firstOrNull() in setOf("ramplan", "ramrun")) return ramCommand(args)       // these open the devices themselves
     val s = Session(UsbLink())
     try {
         when (args.firstOrNull() ?: "status") {
@@ -166,7 +167,7 @@ fun main(args: Array<String>) {
                 val (r, n) = s.probe(args[1] == "l", args[2].toInt(16), params)
                 println(show(r)); n.forEach { println("  notify ${show(it)}") }
             }
-            else -> println("usage: buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX]")
+            else -> println("usage: buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
         }
     } finally {
         s.close()
