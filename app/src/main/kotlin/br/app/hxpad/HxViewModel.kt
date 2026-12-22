@@ -72,6 +72,8 @@ data class UiState(
     /** the split and the merge, while the second row is in use */
     val split: Preset.Routing? = null,
     val merge: Preset.Routing? = null,
+    /** what moves a value in this preset: pedals, footswitches, the snapshots */
+    val controllers: List<Preset.Controller> = emptyList(),
     val copied: Int = -1,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
@@ -270,6 +272,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 blocks = blocks,
                 snapshots = preset.snapshots,
                 switches = preset.switches,
+                controllers = preset.controllers,
                 split = preset.routing(Preset.SPLIT).takeIf { blocks.any { it.row == 1 } },
                 merge = preset.routing(Preset.MERGE).takeIf { blocks.any { it.row == 1 } },
                 input = preset.endValues(0),
@@ -313,6 +316,21 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val values = knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
         jobs += { s ->
             try { s.write(s.preset().withSplit(model, values)) } catch (e: ProtocolException) { _state.update { it.copy(message = e.message ?: e.toString()) } }
+            refresh(s)
+        }
+    }
+
+    /**
+     * What moves the block's value `index`: nothing (0), EXP 1 or 2, a footswitch (3..7) or the snapshots (9), between the two
+     * ends given. The whole preset is written back; every snapshot starts with the value the block has now.
+     */
+    fun setController(cell: Int, index: Int, source: Int, min: Mp, max: Mp) {
+        val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
+        val current = b.values.getOrNull(index) ?: return
+        val label = catalog[b.model]?.knobs?.getOrNull(index)?.name ?: "Value"
+        jobs += { s ->
+            try { s.write(s.preset().withController(cell, index, source, min, max, current, label)) }
+            catch (e: ProtocolException) { _state.update { it.copy(message = e.message ?: e.toString()) } }
             refresh(s)
         }
     }

@@ -103,4 +103,49 @@ class PresetTest {
         assertEquals(p.blocks, y.blocks)
         assertEquals(p.routing(Preset.MERGE), y.routing(Preset.MERGE))
     }
+
+    @Test fun `a preset's controllers are read`() {
+        val c = ltd12().controllers
+        assertEquals(listOf(3, 5), c.map { it.source })                 // FS1 and FS3
+        assertEquals(listOf(0, 1), c.map { it.index })
+        assertEquals(listOf(19 to 2, 5 to 0), c.map { it.cell to it.param })
+        assertEquals(Mp.F32(-60f) to Mp.F32(-10f), c[0].min to c[0].max)
+    }
+
+    private fun tables(p: Preset) = p.sections[10]!!.map!![10]!!.list!!.map { it.map!![2]!!.list!! }
+
+    @Test fun `a value given to the expression pedal takes the next place in every snapshot`() {
+        val p = Preset.decode(ltd12().withController(6, 0, 1, Mp.F32(-40f), Mp.F32(0f), Mp.F32(-35f), "Threshold").encode())
+        val c = p.controllers.single { it.source == 1 }
+        assertEquals(Preset.Controller(1, 2, 6, 0, Mp.F32(-40f), Mp.F32(0f)), c)
+        for (t in tables(p)) {
+            assertEquals(64, t.size)
+            assertEquals(Mp.Arr(listOf(Mp.Bool(false), Mp.Int(2), Mp.F32(-35f))), t[2])
+            assertEquals(Mp.Int(64), t[3].list!![1])
+        }
+        assertEquals(ltd12().switches, p.switches)                      // a pedal adds no footswitch node
+        assertEquals(ltd12().blocks, p.blocks)
+    }
+
+    @Test fun `a controller taken away closes the gap, and its footswitch node goes with it`() {
+        val p = Preset.decode(ltd12().withController(19, 2, 0, Mp.Nil, Mp.Nil, Mp.Nil, "").encode())     // FS1's B Level
+        assertEquals(listOf(ltd12().controllers[1].copy(index = 0)), p.controllers)
+        assertEquals(listOf(1, 2), p.switches.map { it.switch })
+        for ((t, was) in tables(p).zip(tables(ltd12()))) {
+            assertEquals(64, t.size)
+            assertEquals(Mp.Int(0), t[0].list!![1])
+            assertEquals(was[1].list!![2], t[0].list!![2])              // the Gain's value moved down with it
+            assertEquals(Mp.Int(64), t[1].list!![1])
+        }
+    }
+
+    @Test fun `a value moved to a footswitch gets its node, and only one thing moves a value`() {
+        val p = Preset.decode(ltd12().withController(5, 0, 4, Mp.F32(0.2f), Mp.F32(0.8f), Mp.F32(0.45f), "Gain").encode())   // from FS3 to FS2
+        assertEquals(listOf(0, 1), p.controllers.map { it.index }.sorted())
+        assertEquals(4, p.controllers.single { it.cell == 5 }.source)
+        assertEquals(listOf(0, 1, 1), p.switches.map { it.switch })
+        val fs2 = p.switches.filter { it.switch == 1 }
+        assertEquals(setOf(0, 1), fs2.map { it.place }.toSet())
+        assertEquals("Gain", fs2.single { it.kind == 2 }.label)
+    }
 }

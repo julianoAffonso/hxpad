@@ -110,4 +110,12 @@
     <string name="fs_holds">Mudar o que segurar faz (vale para todos os presets)</string>
     <string name="preset_rename">Renomear</string>
     <string name="snapshot_paste">Colar “%1$s” por cima deste</string>
+    <string name="control_title">O que controla “%1$s”</string>
+    <string name="control_none">Nada</string>
+    <string name="control_none_how">Só você, na tela ou no aparelho.</string>
+    <string name="control_exp_how">O pedal de expressão varre o valor entre as duas pontas.</string>
+    <string name="control_fs_how">O footswitch alterna o valor entre as duas pontas.</string>
+    <string name="control_snap_how">Cada snapshot guarda o seu valor deste parâmetro.</string>
+    <string name="control_min">Calcanhar / desligado</string>
+    <string name="control_max">Ponta / ligado</string>
 </resources>

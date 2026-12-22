@@ -104,6 +104,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
+    var controlling by remember(st.selected) { mutableStateOf(-1) }      // the value whose controller is being chosen
     var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
@@ -203,7 +204,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         else -> Knobs(model.catalog[block.model]?.name ?: "#${block.model}", block.on, block.values, model.catalog[block.model]?.knobs ?: emptyList(),
             onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) }, key = st.selected, locked = locked, onLock = { locked = it },
             slots = slotValues(block.model, model.catalog[block.model]), irs = st.irs,
-            onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) }) {
+            onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
+            controls = st.controllers.filter { it.cell == st.selected }.associate { it.param to sourceTag(it.source) }, onControl = { controlling = it }) {
             // the footswitch that turns this block on and off in this preset
             val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
             OutlinedButton(onClick = { switching = st.selected; model.loadSettings() }) { Text(if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") }
@@ -315,6 +317,46 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 }
             },
             confirmButton = { TextButton(onClick = { picking = null; model.clearMessage(); model.clearTone() }) { Text(stringResource(R.string.ok)) } })
+    }
+    if (controlling >= 0 && block != null) {
+        val i = controlling
+        val knob = model.catalog[block.model]?.knobs?.getOrNull(i)
+        val v = block.values.getOrNull(i)
+        val now = st.controllers.firstOrNull { it.cell == st.selected && it.param == i }
+        val lo = knob?.min ?: 0f
+        val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
+        fun num(m: Mp?, or: Float) = (m as? Mp.F32)?.value ?: (m as? Mp.Int)?.value?.toFloat() ?: or
+        var source by remember(i) { mutableStateOf(now?.source ?: 0) }
+        var min by remember(i) { mutableStateOf(num(now?.min, lo)) }
+        var max by remember(i) { mutableStateOf(num(now?.max, hi)) }
+        fun end(x: Float): Mp = when (v) { is Mp.Bool -> Mp.Bool(x > (lo + hi) / 2); is Mp.Int -> Mp.Int(Math.round(x).toLong(), v.format); else -> Mp.F32(x) }
+        fun said(x: Float) = if (v is Mp.Int) Math.round(x).toString() else shown(x, lo, hi)
+        AlertDialog(onDismissRequest = { controlling = -1 },
+            title = { Text(stringResource(R.string.control_title, knob?.name ?: stringResource(R.string.extra_value, i + 1))) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (src in listOf(0) + Preset.SOURCES) FilterChip(selected = source == src, onClick = { source = src },
+                            label = { Text(if (src == 0) stringResource(R.string.control_none) else sourceTag(src)) })
+                    }
+                    Text(stringResource(when (source) { 0 -> R.string.control_none_how; 1, 2 -> R.string.control_exp_how; 9 -> R.string.control_snap_how; else -> R.string.control_fs_how }),
+                        Modifier.padding(top = 8.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)
+                    // the two ends the value moves between; an on/off has only its two states
+                    if (source != 0 && source != 9 && v !is Mp.Bool) {
+                        Row(Modifier.padding(top = 10.dp)) { Text(stringResource(R.string.control_min), Modifier.weight(1f)); Text(said(min)) }
+                        Slider(value = min.coerceIn(lo, hi), onValueChange = { min = it }, valueRange = lo..hi)
+                        Row { Text(stringResource(R.string.control_max), Modifier.weight(1f)); Text(said(max)) }
+                        Slider(value = max.coerceIn(lo, hi), onValueChange = { max = it }, valueRange = lo..hi)
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled = v != null, onClick = {
+                if (v is Mp.Bool) model.setController(st.selected, i, source, Mp.Bool(false), Mp.Bool(true))
+                else if (source == 9) model.setController(st.selected, i, source, end(lo), end(hi))
+                else model.setController(st.selected, i, source, end(min), end(max))
+                controlling = -1
+            }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { controlling = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
     if (snapMenu) {
         val i = st.snapshot
@@ -560,6 +602,8 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
 
 private const val NAME_MAX = 16
 private const val NAM_MODEL = 555
+/** A controller source as the screen names it. */
+private fun sourceTag(source: Int) = when (source) { 1 -> "EXP 1"; 2 -> "EXP 2"; in 3..7 -> "FS${source - 2}"; 9 -> "SNAP"; else -> "#$source" }
 private val SPLITS = listOf(257, 256, 258, 563)        // Y, A/B, crossover, dynamic
 private const val INPUT_MODEL = 516
 private const val OUTPUT_MODEL = 517
@@ -568,7 +612,17 @@ private const val OUTPUT_MODEL = 517
 @Composable
 private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Catalog.Knob>, onOn: (Boolean) -> Unit, onValue: (Int, Mp) -> Unit,
                   key: Int = 0, locked: Boolean = false, onLock: (Boolean) -> Unit = {}, slots: Map<Int, String> = emptyMap(), irs: List<br.app.hxpad.core.Session.Ir> = emptyList(),
-                  onSlot: (Int, String) -> Unit = { _, _ -> }, actions: @Composable RowScope.() -> Unit) {
+                  onSlot: (Int, String) -> Unit = { _, _ -> }, controls: Map<Int, String> = emptyMap(), onControl: ((Int) -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+    // a value's name, with what moves it (a pedal, a footswitch, the snapshots) beside it; a tap on it opens that choice
+    @Composable
+    fun RowScope.Label(i: Int, name: String) = Row(Modifier.weight(1f).then(if (onControl != null) Modifier.clip(RoundedCornerShape(6.dp)).clickable { onControl(i) } else Modifier),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        controls[i]?.let {
+            Text(it, Modifier.padding(start = 8.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+    }
     // the value being typed in: its index
     var typing by remember(key, title) { mutableStateOf(-1) }
     val list = rememberLazyGridState()
@@ -603,19 +657,19 @@ private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Cat
                         }
                     } else when (v) {
                         is Mp.Bool -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, Modifier.weight(1f))
+                            Label(i, name)
                             Switch(checked = v.value, enabled = !locked, onCheckedChange = { onValue(i, Mp.Bool(it)) })
                         }
                         is Mp.F32 -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
-                            Row { Text(name, Modifier.weight(1f)); Exact(shown(v.value, lo, hi), !locked) { typing = i } }
+                            Row(verticalAlignment = Alignment.CenterVertically) { Label(i, name); Exact(shown(v.value, lo, hi), !locked) { typing = i } }
                             Slider(value = v.value.coerceIn(lo, hi), enabled = !locked, onValueChange = { onValue(i, Mp.F32(it)) }, valueRange = lo..hi)
                         }
                         is Mp.Int -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 127f).let { if (it > lo) it else lo + 1f }
-                            Row { Text(name, Modifier.weight(1f)); Exact(v.value.toString(), !locked) { typing = i } }
+                            Row(verticalAlignment = Alignment.CenterVertically) { Label(i, name); Exact(v.value.toString(), !locked) { typing = i } }
                             Slider(value = v.value.toFloat().coerceIn(lo, hi), enabled = !locked, onValueChange = { onValue(i, Mp.Int(Math.round(it).toLong(), v.format)) },
                                 valueRange = lo..hi, steps = (hi - lo).toInt().minus(1).coerceIn(0, 200))
                         }

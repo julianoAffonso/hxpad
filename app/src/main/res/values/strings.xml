@@ -111,4 +111,12 @@
     <string name="fs_holds">Change what holding does (for every preset)</string>
     <string name="preset_rename">Rename</string>
     <string name="snapshot_paste">Paste “%1$s” over this one</string>
+    <string name="control_title">What moves “%1$s”</string>
+    <string name="control_none">Nothing</string>
+    <string name="control_none_how">Only you, on the screen or on the unit.</string>
+    <string name="control_exp_how">The expression pedal sweeps the value between the two ends.</string>
+    <string name="control_fs_how">The footswitch steps the value between the two ends.</string>
+    <string name="control_snap_how">Each snapshot keeps its own value of this.</string>
+    <string name="control_min">Heel / off</string>
+    <string name="control_max">Toe / on</string>
 </resources>
