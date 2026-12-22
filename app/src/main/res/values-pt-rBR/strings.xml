@@ -93,4 +93,5 @@
     <string name="tone_mine_none">Nada para mostrar: digite o que procura, ou marque um tone como favorito em tone3000.com.</string>
     <string name="tone_kind_nam">Mostrando capturas NAM (A2, Lite): o que este bloco toca</string>
     <string name="tone_kind_ir">Mostrando IRs: o que este bloco toca</string>
+    <string name="ir_slot">Slot %1$d</string>
 </resources>

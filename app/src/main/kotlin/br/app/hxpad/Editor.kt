@@ -104,6 +104,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
+    var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
@@ -206,7 +207,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var name by remember { mutableStateOf(st.name) }
         AlertDialog(onDismissRequest = { naming = false },
             title = { Text(stringResource(R.string.rename_preset)) },
-            text = { OutlinedTextField(name, { name = it.take(NAME_MAX) }, singleLine = true, supportingText = { Text("${name.length}/$NAME_MAX") }) },
+            text = { SelectedField(name, { name = it.take(NAME_MAX) }, supportingText = { Text("${name.length}/$NAME_MAX") }) },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { model.renamePreset(name.trim()); naming = false }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.cancel)) } })
     }
@@ -285,7 +286,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     if (st.irs.isEmpty() && st.importing.isEmpty()) Text(stringResource(R.string.no_irs), Modifier.padding(top = 12.dp).alpha(0.7f))
                     LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(if (st.tone == null && st.toneMine.isEmpty()) 200.dp else 100.dp)) {
                         itemsIndexed(st.irs) { _, ir ->
-                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { model.pickIr(cell, index, ir.slot); picking = null }, onLongClick = { deleting = ir })
+                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { model.pickIr(cell, index, ir.slot); picking = null }, onLongClick = { irNaming = ir })
                                 .background(if (ir.slot + 1 == now) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(horizontal = 8.dp, vertical = 10.dp)) {
                                 Text("%3d".format(ir.slot + 1), Modifier.width(44.dp), fontWeight = FontWeight.Bold)
                                 Text(ir.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -295,6 +296,18 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 }
             },
             confirmButton = { TextButton(onClick = { picking = null; model.clearMessage(); model.clearTone() }) { Text(stringResource(R.string.ok)) } })
+    }
+    irNaming?.let { ir ->
+        var name by remember(ir) { mutableStateOf(ir.name) }
+        AlertDialog(onDismissRequest = { irNaming = null },
+            title = { Text(stringResource(R.string.ir_slot, ir.slot + 1)) },
+            text = { SelectedField(name, { name = it.take(HxViewModel.IR_NAME_MAX) }, label = { Text(stringResource(R.string.name)) },
+                supportingText = { Text("${name.length}/${HxViewModel.IR_NAME_MAX}") }) },
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { if (name.trim() != ir.name) model.renameIr(ir.slot, name.trim()); irNaming = null }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { Row {
+                TextButton(onClick = { deleting = ir; irNaming = null }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { irNaming = null }) { Text(stringResource(R.string.cancel)) }
+            } })
     }
     deleting?.let { ir ->
         AlertDialog(onDismissRequest = { deleting = null },
@@ -312,7 +325,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var name by remember(renaming) { mutableStateOf(st.snapshots.getOrNull(renaming)?.name ?: "") }
         AlertDialog(onDismissRequest = { renaming = -1 },
             title = { Text(stringResource(R.string.rename_snapshot)) },
-            text = { OutlinedTextField(name, { name = it.take(10) }, singleLine = true) },
+            text = { SelectedField(name, { name = it.take(10) }, supportingText = { Text("${name.length}/10") }) },
             confirmButton = { TextButton(onClick = { model.renameSnapshot(renaming, name); renaming = -1 }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { renaming = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
@@ -331,7 +344,7 @@ private fun SaveDialog(st: UiState, onDismiss: () -> Unit, onSave: (Int, String)
         title = { Text(stringResource(R.string.save_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(16) }, label = { Text(stringResource(R.string.name)) }, singleLine = true)
+                SelectedField(name, { name = it.take(16) }, label = { Text(stringResource(R.string.name)) }, supportingText = { Text("${name.length}/16") })
                 OutlinedTextField(slot, { slot = it.filter(Char::isDigit).take(3) }, label = { Text(stringResource(R.string.slot)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 if (n != null && n in st.names.indices && n != st.preset)
@@ -552,7 +565,7 @@ private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Cat
         val range = if (tenths) "0 – 10" else "${shown(lo, lo, hi)} – ${shown(hi, lo, hi)}"
         AlertDialog(onDismissRequest = { typing = -1 },
             title = { Text(knob?.name ?: stringResource(R.string.extra_value, typing + 1)) },
-            text = { OutlinedTextField(text, { text = it.take(12) }, singleLine = true, supportingText = { Text(range) },
+            text = { SelectedField(text, { text = it.take(12) }, supportingText = { Text(range) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
             confirmButton = { TextButton(enabled = typed != null, onClick = {
                 val x = (if (tenths) typed!! / 10f else typed!!).coerceIn(lo, hi)

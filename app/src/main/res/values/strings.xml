@@ -94,4 +94,5 @@
     <string name="tone_mine_none">Nothing to show: type what you look for, or mark a tone as a favourite at tone3000.com.</string>
     <string name="tone_kind_nam">Showing NAM captures (A2, Lite): what this block plays</string>
     <string name="tone_kind_ir">Showing IRs: what this block plays</string>
+    <string name="ir_slot">IR slot %1$d</string>
 </resources>

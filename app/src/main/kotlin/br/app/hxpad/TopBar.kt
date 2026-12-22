@@ -83,13 +83,13 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
                 Text(stringResource(R.string.volume_knob_what), Modifier.padding(top = 12.dp, bottom = 4.dp).alpha(0.8f))
                 for ((i, label) in listOf(R.string.volume_phones, R.string.volume_main, R.string.volume_off).withIndex()) {
                     // Off is a customised firmware's choice: the unit takes it from its own menu only
-                    val enabled = i < 2
+                    val enabled = i < 2 || st.writesOwnSettings
                     Row(Modifier.fillMaxWidth().selectable(selected = st.volumeControls == i, enabled = enabled) { onControls(i) }
                         .alpha(if (enabled || st.volumeControls == i) 1f else 0.45f), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = st.volumeControls == i, onClick = null, enabled = enabled, modifier = Modifier.padding(10.dp))
                         Column {
                             Text(stringResource(label))
-                            if (i == 2) Text(stringResource(R.string.volume_off_note), style = MaterialTheme.typography.bodySmall, modifier = Modifier.alpha(0.7f))
+                            if (i == 2 && !st.writesOwnSettings) Text(stringResource(R.string.volume_off_note), style = MaterialTheme.typography.bodySmall, modifier = Modifier.alpha(0.7f))
                         }
                     }
                 }

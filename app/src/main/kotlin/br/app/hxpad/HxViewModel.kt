@@ -199,9 +199,17 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s -> latest.remove(key)?.let { s.setGlobal(VOLUME, it) } }
     }
 
-    /** Phones only (0) or main outputs and phones (1): the two choices the unit takes over USB. */
+    /**
+     * Phones only (0), main outputs and phones (1), or nothing (2). A stock unit takes the first two over USB; one whose
+     * firmware answers for its own settings takes all three, in the setting it keeps for this.
+     */
     fun setVolumeControls(choice: Int) {
-        jobs += { s -> s.setGlobal(VOLUME_CONTROLS, Mp.Int(if (choice == 0) 1 else 2)); volume(s) }
+        jobs += { s ->
+            val own = (s.global(VOLUME_CONTROLS_CUSTOM) as? Mp.Int)?.takeIf { _state.value.writesOwnSettings }
+            if (own != null) s.setGlobal(VOLUME_CONTROLS_CUSTOM, Mp.Int(choice.toLong(), own.format))
+            else if (choice < 2) s.setGlobal(VOLUME_CONTROLS, Mp.Int(if (choice == 0) 1 else 2))
+            volume(s)
+        }
     }
 
     /** Reads everything from the unit into a zip at the place the user picked (the tablet's storage, Google Drive…). */
@@ -335,7 +343,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** Converts what `read` gives, stores it in the first free IR slot and points the block's value at it. */
     private fun import(target: Triple<Int, Int, String>, name: String, isNam: Boolean, read: () -> ByteArray) {
         val (cell, index, _) = target
-        val clean = name.take(24)
+        val clean = name.take(IR_NAME_MAX)
         _state.update { it.copy(importing = clean, message = "") }
         jobs += { s ->
             try {
@@ -458,6 +466,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pickIr(cell: Int, index: Int, slot: Int) { jobs += { s -> pick(s, cell, index, slot) } }
 
+    fun renameIr(slot: Int, name: String) { jobs += { s -> s.renameIr(slot, name.take(IR_NAME_MAX)); val l = s.irs(); _state.update { it.copy(irs = l) } } }
     fun deleteIr(slot: Int) { jobs += { s -> s.deleteIr(slot); val l = s.irs(); _state.update { it.copy(irs = l) } } }
 
     fun recallSnapshot(index: Int) {
@@ -553,6 +562,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         const val IN = 1
         const val OUT = 2
         private const val VOLUME = 157
+        /** the longest name an IR is given here */
+        const val IR_NAME_MAX = 31
         private const val VOLUME_CONTROLS = 156
         private const val VOLUME_CONTROLS_CUSTOM = 244
         private const val MORE_BLOCKS = 245
