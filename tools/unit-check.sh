@@ -66,6 +66,7 @@ walk() {
 }
 
 say "before"; state before
+[ -n "$BACKUP" ] && grep -q "^no backup files" "$OUT/audit-before.txt" && { echo "nothing done: --backup needs a folder of NNN.hxp files"; exit 2; }
 failed=0
 
 say "by the cable"

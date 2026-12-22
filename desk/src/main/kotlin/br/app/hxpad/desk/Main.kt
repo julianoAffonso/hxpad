@@ -122,32 +122,7 @@ fun main(args: Array<String>) {
                 s.restore(n, s.presetNames()[n].trim(), java.io.File(args[2]).readBytes())
                 println("slot $n: ${s.stored(n)?.size} bytes stored; loaded ${s.current()}")
             }
-            "audit" -> {            // audit DIR: every slot against its backup file by what a player set, not byte by byte
-                val names = s.presetNames()
-                var same = 0; var exact = 0
-                for (n in names.indices) {
-                    val f = java.io.File(args[1], "%03d.hxp".format(n))
-                    val raw = s.stored(n)
-                    if (raw == null) { println("%03d \"%s\": NO DOCUMENT".format(n, names[n])); continue }
-                    if (!f.exists()) { val e = br.app.hxpad.core.Preset.decode(raw); println("%03d \"%s\": no backup file; %d blocks on the unit".format(n, names[n], e.blocks.size)); continue }
-                    if (raw.contentEquals(f.readBytes())) { exact++; same++; continue }
-                    val got = br.app.hxpad.core.Preset.decode(raw); val want = br.app.hxpad.core.Preset.decode(f.readBytes())
-                    val bad = ArrayList<String>()
-                    // a firmware that adds knobs to a model gives them their defaults on load: the file's values lead the unit's
-                    fun same(a: br.app.hxpad.core.Preset.Block, b: br.app.hxpad.core.Preset.Block) = a.row == b.row && a.column == b.column && a.model == b.model &&
-                        a.secondModel == b.secondModel && a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
-                    if (got.blocks.size != want.blocks.size || got.blocks.zip(want.blocks).any { !same(it.first, it.second) }) bad += "blocks"
-                    if (got.switches.map { it.copy(label = "") } != want.switches.map { it.copy(label = "") }) bad += "footswitches"
-                    if (got.controllers.toSet() != want.controllers.toSet()) bad += "controllers"
-                    if (got.commands != want.commands) bad += "commands"
-                    if (got.snapshots.map { it.name to it.colour } != want.snapshots.map { it.name to it.colour }) bad += "snapshot names"
-                    for (i in want.snapshots.indices) if (want.snapshots[i].valid && got.snapshotStates(i) != want.snapshotStates(i)) bad += "snapshot ${i + 1} states"
-                    if (got.inputSource != want.inputSource || got.tempo != want.tempo) bad += "input ${got.inputSource}/${want.inputSource} tempo ${got.tempo}/${want.tempo}"
-                    for (c in listOf(br.app.hxpad.core.Preset.SPLIT, br.app.hxpad.core.Preset.MERGE)) if (got.routing(c) != want.routing(c)) bad += "routing $c"
-                    if (bad.isEmpty()) same++ else println("%03d \"%s\": %s".format(n, names[n], bad.joinToString(", ")))
-                }
-                println("$same of ${names.size} slots as their backup files in everything a player set ($exact of them byte for byte)")
-            }
+            "audit" -> Audit.run(s, java.io.File(args[1])).let { if (it != 0) { s.close(); System.exit(it) } }     // audit DIR: every slot against its backup file
             "globals" -> {          // globals: every Global Setting the unit answers, one "id value" a line
                 for (id in 0..255) when (val v = s.global(id)) {
                     is br.app.hxpad.core.Mp.Bool -> println("$id ${v.value}")
