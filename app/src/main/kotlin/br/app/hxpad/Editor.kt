@@ -100,18 +100,24 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         // the preset before and the one after, each in its place on a side of the name; the name itself opens the whole list
         val count = st.names.size
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = count > 1, onClick = { model.selectPreset((st.preset - 1 + count) % count) }) { Text("‹", fontSize = 26.sp) }
-            // a tap opens the list; held, the name can be written again
-            Row(Modifier.weight(1f).combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Text("%03d".format(st.preset), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(10.dp))
-                Column {
+            TextButton(enabled = count > 1, onClick = { model.changePreset((st.preset - 1 + count) % count) }) { Text("‹", fontSize = 26.sp) }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                // a tap opens the list; held, the name can be written again
+                Row(Modifier.combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 8.dp, vertical = if (st.modified) 0.dp else 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("%03d".format(st.preset), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
                     Text(st.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (st.modified) Text(stringResource(R.string.modified), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                }
+                // the preset has edits: the word and the arrow beside it take them back, after asking
+                if (st.modified) Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { undoing = true }.padding(horizontal = 10.dp, vertical = 2.dp)
+                    .semantics { contentDescription = undoText }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.modified), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                    Spacer(Modifier.width(6.dp))
+                    ActionIcon("undo", MaterialTheme.colorScheme.tertiary, Modifier.size(16.dp))
                 }
             }
-            TextButton(enabled = count > 1, onClick = { model.selectPreset((st.preset + 1) % count) }) { Text("›", fontSize = 26.sp) }
+            TextButton(enabled = count > 1, onClick = { model.changePreset((st.preset + 1) % count) }) { Text("›", fontSize = 26.sp) }
         }
         LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.weight(1.3f).padding(horizontal = 12.dp))
         // both, one under the other: what the unit counts for the preset (it admits a block by this) and what the DSP
@@ -124,9 +130,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
         Spacer(Modifier.width(8.dp))
         val tint = if (st.modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { undoing = true }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
-            ActionIcon("undo", tint, Modifier.size(24.dp))
-        }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { saving = true }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
             ActionIcon("save", tint, Modifier.size(24.dp))
         }
@@ -198,6 +201,16 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         text = { Text(stringResource(R.string.undo_text)) },
         confirmButton = { TextButton(onClick = { undoing = false; model.selectPreset(st.preset) }) { Text(stringResource(R.string.undo)) } },
         dismissButton = { TextButton(onClick = { undoing = false }) { Text(stringResource(R.string.cancel)) } })
+    if (st.pendingPreset >= 0) AlertDialog(onDismissRequest = { model.answerPending(null) },
+        title = { Text(stringResource(R.string.leave_title)) },
+        text = { Text(stringResource(R.string.leave_text, st.name)) },
+        confirmButton = { TextButton(onClick = { model.answerPending(true) }) { Text(stringResource(R.string.save)) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { model.answerPending(null) }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { model.answerPending(false) }) { Text(stringResource(R.string.discard)) }
+            }
+        })
     if (saving) SaveDialog(st, onDismiss = { saving = false }, onSave = { slot, name -> saving = false; model.save(slot, name) })
     if (removing != 0) AlertDialog(onDismissRequest = { removing = 0 },
         title = { Text(stringResource(R.string.remove_title)) },

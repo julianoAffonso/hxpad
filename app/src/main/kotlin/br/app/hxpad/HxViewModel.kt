@@ -58,6 +58,8 @@ data class UiState(
     /** a backup being written: presets read so far of how many; null when none runs */
     /** how many blocks a preset may hold: 8, or 16 with a customised firmware's More Blocks on */
     val maxBlocks: Int = 8,
+    /** the preset asked for while this one has edits, until the user says what becomes of them; -1 none */
+    val pendingPreset: Int = -1,
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
     val backupResult: String = "",
@@ -321,6 +323,28 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     throw e
                 }
             }
+        }
+    }
+
+    /** Another preset, by an arrow or from the list: with edits in this one, the user is asked first. */
+    fun changePreset(n: Int) {
+        if (_state.value.modified && n != _state.value.preset) _state.update { it.copy(pendingPreset = n) } else selectPreset(n)
+    }
+
+    /** The answer to that question: save (true) or drop (false) the edits and go, or stay (null). */
+    fun answerPending(save: Boolean?) {
+        val st = _state.value
+        val n = st.pendingPreset
+        _state.update { it.copy(pendingPreset = -1) }
+        if (n < 0 || save == null) return
+        if (!save) return selectPreset(n)
+        _state.update { it.copy(selected = 0, end = 0) }
+        jobs += { s ->
+            s.save(st.preset, st.name)
+            s.select(n)
+            val names = s.presetNames()
+            _state.update { it.copy(names = names) }
+            refresh(s)
         }
     }
 

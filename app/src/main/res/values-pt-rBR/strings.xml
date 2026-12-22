@@ -68,4 +68,7 @@
     <string name="lock_values">Travar os valores</string>
     <string name="unlock_values">Destravar os valores</string>
     <string name="counted_short">previsto %1$d%%</string>
+    <string name="leave_title">Salvar as alterações?</string>
+    <string name="leave_text">“%1$s” tem alterações que não foram salvas.</string>
+    <string name="discard">Descartar</string>
 </resources>

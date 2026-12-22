@@ -69,4 +69,7 @@
     <string name="lock_values">Lock the values</string>
     <string name="unlock_values">Unlock the values</string>
     <string name="counted_short">counted %1$d%%</string>
+    <string name="leave_title">Save the changes?</string>
+    <string name="leave_text">“%1$s” has changes that are not saved.</string>
+    <string name="discard">Discard</string>
 </resources>
