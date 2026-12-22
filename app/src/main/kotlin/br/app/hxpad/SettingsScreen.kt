@@ -111,7 +111,8 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: 
                             }
                             when (page) {
                                 "Ins/Outs" -> InsOutsPage(mine, look.copy(narrow = room >= 780.dp || room < 430.dp), across = room >= 780.dp)
-                                "Footswitches" -> FootswitchesPage(mine, look.copy(narrow = room < 430.dp), room, window.compactHeight)
+                                "Footswitches" -> FootswitchesPage(mine, look.copy(narrow = room < 430.dp), room, window.compactHeight,
+                                    FsContext(st, defs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc)))
                                 "Global EQ" -> GlobalEqPage(mine, look, room, window.compactHeight)
                                 else -> GroupsPage(page, mine, look, columns)
                             }

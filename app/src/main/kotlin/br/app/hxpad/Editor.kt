@@ -120,6 +120,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var fsLook by remember { mutableStateOf(-1) }         // the footswitch whose name and colour are being set
     var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
+    var fsPanel by remember { mutableStateOf(0) }         // the footswitch whose press and hold are open, from that window
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     // the copied block, and the cell a paste was asked for (0 none)
     val clip by model.clip.collectAsStateWithLifecycle()
@@ -526,9 +527,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     if (switching != 0) {
         val cell = switching
-        SwitchDialog(st, model.settingDefs, model.labels, cell, onSwitch = { i, momentary -> model.setBypassSwitch(cell, i, momentary) },
-            onHeldAs = { model.setBypassCc(cell, it) }, onLook = { fsLook = it }, onHolds = onHolds, onDismiss = { switching = 0 })
+        SwitchDialog(st, model.settingDefs, model.labels, cell, blockRefs(st, model.catalog), onSwitch = { i, momentary -> model.setBypassSwitch(cell, i, momentary) },
+            onHeldAs = { model.setBypassCc(cell, it) }, onSetting = model::setSetting, onLook = { fsLook = it }, onPanel = { fsPanel = it }, onDismiss = { switching = 0 })
     }
+    if (fsPanel > 0) FootswitchDialog(fsPanel, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), startHeld = true) { fsPanel = 0 }
     irNaming?.let { ir ->
         var name by remember(ir) { mutableStateOf(ir.name) }
         AlertDialog(onDismissRequest = { irNaming = null },

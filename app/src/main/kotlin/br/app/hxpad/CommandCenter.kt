@@ -1,176 +1,452 @@
 package br.app.hxpad
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
 
-/** One value of a command: what the unit calls it, the range it takes and what it starts at; `max` < 0 where the firmware's table gives none. */
-private data class Field(val name: String, val min: Int = 0, val max: Int = -1, val start: Int = 0, val zero: String = "")
-
-private val CHANNEL = Field("MIDI Channel", 0, 16, 0, "Base")
-private fun bank(name: String) = Field(name, 0, 128, 0, "Off")
-private val WAIT = Field("Wait Time")
+/** What the screen's parts are drawn from: the preset's commands and the unit's settings, read once for all of them. */
+private class Scene(val st: UiState, val labels: Labels, val holds: Holds, val blocks: List<BlockRef>, val res: android.content.res.Resources, val selected: Int, val onPick: (slot: Int, held: Boolean) -> Unit) {
+    fun command(slot: Int) = st.commands.getOrNull(slot)
+    fun has(slot: Int) = (command(slot)?.type ?: 0) != 0
+    fun short(slot: Int) = command(slot)?.takeIf { it.type != 0 }?.let { Commands.short(res, labels, it) }.orEmpty()
+    fun colour(slot: Int): Color? = command(slot)?.takeIf { it.type != 0 }?.let { Commands.colour(it.type) }
+    /** whether the unit sends its MIDI over USB too; null while that setting is not read */
+    val usbMidi = (st.settings[11] as? Mp.Bool)?.value
+    val empty = st.commands.none { it.type != 0 }
+    /** the jacks commands of this preset go out by, each in the app's own colour */
+    fun lit(tint: Color): Map<Jack, Color> = buildMap {
+        val targets = st.commands.map { Commands.target(it.type) }
+        if (Commands.Target.MIDI in targets) put(Jack.MIDI_OUT, tint)
+        if (Commands.Target.USB in targets || (Commands.Target.MIDI in targets && usbMidi == true)) put(Jack.USB, tint)
+        if ((9..12).any { has(it) }) put(Jack.EXP, tint)
+    }
+}
 
 /**
- * The unit's command types, by their number: the name its screen gives and its values in order, with the ranges and the
- * starting values of the stock firmware's own tables (labels at 0x28e3c76c, kinds at 0x28e3d10c, ranges at 0x28e3c6f0).
+ * The preset's Command Center, laid out on a drawing of the unit: each thing that fires a command is a place on it, lit in its
+ * command's colour and saying in a few letters what it sends, with a line to the jack the command goes out by. The six Instant
+ * commands (sent as the preset loads) are lightning slots beside the screen, FS1 to FS3 are the unit's own footswitches, and
+ * FS4, FS5, EXP 1 and EXP 2 hang from the EXP 1/2 · FS 4/5 jack's tip and ring. A tap on one opens it: a footswitch by what a
+ * press and what a hold do ([FootswitchPanel]), the others as their command ([CommandEditor]).
+ *
+ * The same as a list, a line a command, is a key away: the quickest way to read a whole preset, and a way in that needs no
+ * drawing. What a slot is given goes to the unit as it did before ([FsActions.setCommand]).
  */
-private val TYPES: Map<Int, Pair<String, List<Field>>> = mapOf(
-    0 to ("None" to emptyList()),
-    1 to ("MIDI CC" to listOf(CHANNEL, Field("CC #", 0, 127), Field("Value", 0, 127))),
-    2 to ("CC Toggle" to listOf(CHANNEL, Field("CC #", 0, 127), Field("Dim Value", 0, 127), Field("Lit Value", 0, 127, 127), Field("Type", 0, 1))),
-    3 to ("MIDI CC" to listOf(CHANNEL, Field("CC #", 0, 127), Field("Min Value", 0, 127), Field("Max Value", 0, 127))),
-    4 to ("Bank/Prog" to listOf(CHANNEL, bank("Bank CC00"), bank("Bank CC32"), bank("Program"))),
-    5 to ("Note On" to listOf(CHANNEL, Field("Note", 0, 127, 48), Field("Velocity", 0, 127, 100), Field("Note Off", 0, 1, 1))),
-    6 to ("MMC" to listOf(Field("Message", 0, 7))),
-    12 to ("Hotkey" to listOf(Field("Modifier 1", 0, 4), Field("Modifier 2", 0, 4), Field("Modifier 3", 0, 4), Field("Key-stroke", 0, 99), Field("Type", 0, 1, 1))),
-    13 to ("Hotkey" to listOf(Field("Modifier 1", 0, 4), Field("Modifier 2", 0, 4), Field("Modifier 3", 0, 4), Field("Key-stroke", 0, 99), WAIT)),
-    14 to ("Preset" to listOf(Field("Preset"))),
-    15 to ("Snapshot" to listOf(Field("Behavior"), Field("Press"), Field("Release"))),
-    16 to ("Looper" to listOf(Field("Behavior"), Field("Press"), Field("Release"))),
-    17 to ("Looper" to listOf(Field("Function"), WAIT)),
-    18 to ("MIDI CC" to listOf(CHANNEL, Field("CC #", 0, 127), Field("Value", 0, 127), WAIT)),
-    19 to ("Bank/Prog" to listOf(CHANNEL, bank("Bank CC00"), bank("Bank CC32"), bank("Program"), WAIT)),
-    20 to ("MMC" to listOf(Field("Message", 0, 7), WAIT)),
-)
+@Composable
+internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>, blocks: List<BlockRef>, actions: FsActions, onClose: () -> Unit,
+                           start: Int = -1, startHeld: Boolean = false, startList: Boolean = false) {
+    var selected by rememberSaveable { mutableStateOf(start) }
+    var held by rememberSaveable { mutableStateOf(startHeld) }
+    var list by rememberSaveable { mutableStateOf(startList) }
+    val window = windowClass()
+    // the drawing with its lines needs a tablet's width; a pane beside it, a tablet lying down
+    val wide = window.width >= 760.dp && !window.compactHeight
+    val beside = window.expandedWidth && !window.compactHeight
+    val holds = remember(defs, st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(defs, st) }
+    val scene = Scene(st, labels, holds, blocks, LocalResources.current, selected) { slot, h -> if (st.commands.getOrNull(slot) != null) { selected = slot; held = h } }
 
-/** The width a field has in a dialog on a phone: the platform's dialog there is 320 dp wide, with 24 dp either side of what it holds. */
-private val FIELD_WIDTH = 272.dp
+    @Composable
+    fun Open(modifier: Modifier, rolls: Boolean = true) = Column(modifier) {
+        SourceTitle(selected) { selected = -1 }
+        Column((if (rolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            key(selected, held) {
+                if (selected in 6..10) FootswitchPanel(selected - 5, st, defs, labels, blocks, actions, startHeld = held)
+                else st.commands.getOrNull(selected)?.let { c ->
+                    SettingsCard(Commands.whenText(scene.res, c.slot).replaceFirstChar { it.uppercase() }, Commands.colour(c.type)) {
+                        CommandEditor(c, labels, scene.usbMidi, Modifier.padding(top = 4.dp)) { type, values -> actions.setCommand(c.slot, type, values) }
+                    }
+                }
+            }
+        }
+    }
 
-/** What each kind of slot may hold, in the order of the unit's Command knob. */
-private fun offered(slot: Int) = when (slot) { in 0..5 -> listOf(0, 18, 19, 20, 13, 17); in 6..10 -> listOf(0, 1, 2, 4, 5, 6, 12, 14, 15, 16); else -> listOf(0, 3) }
-private fun slotName(slot: Int) = when (slot) { in 0..5 -> "Instant ${slot + 1}"; in 6..10 -> "FS${slot - 5}"; else -> "EXP ${slot - 10}" }
+    // in a window with no room beside the drawing, an open command takes the screen; back comes back to the drawing
+    if (!wide && selected >= 0) {
+        BackHandler { selected = -1 }
+        Open(Modifier.fillMaxSize())
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        // what this screen is, in a sentence: beside its name where the line has the room, under it where it has not
+        val keys = !window.compactWidth
+        ScreenTitle("Command Center", onClose) {
+            if (beside) Text(stringResource(R.string.cmd_intro), Modifier.weight(2.6f).padding(horizontal = 16.dp).alpha(0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (keys) ViewKeys(list) { list = it }
+        }
+        HorizontalDivider()
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!beside) Text(stringResource(R.string.cmd_intro), Modifier.widthIn(max = 900.dp).alpha(0.85f), style = if (wide) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall)
+                if (!keys) ViewKeys(list) { list = it }
+                if (scene.empty) Text(stringResource(R.string.cmd_empty), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                if (list) CommandList(scene) else if (wide) Stage(scene) else Stacked(scene)
+                if (scene.usbMidi == true && st.commands.any { Commands.target(it.type) == Commands.Target.MIDI }) Text(stringResource(R.string.cmd_usb_midi_note), Modifier.alpha(0.65f), style = MaterialTheme.typography.bodySmall)
+                if (wide && !beside) { if (selected >= 0) Open(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest), rolls = false) else Legend(scene) }
+                if (!wide && holds.known) SettingsCard(stringResource(R.string.hold_virtual_title), FS_TINT, intro = stringResource(R.string.hold_virtual_note)) { HeldBehind(holds, labels, Modifier.padding(top = 6.dp)) }
+            }
+            if (beside) Column(Modifier.width(452.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+                if (selected >= 0) Open(Modifier.fillMaxSize()) else Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { Legend(scene) }
+            }
+        }
+    }
+}
+
+/** The drawing or the list: two keys. */
+@Composable
+private fun ViewKeys(list: Boolean, onPick: (Boolean) -> Unit) =
+    Segmented(stringResource(R.string.cmd_view), listOf(0 to stringResource(R.string.cmd_view_unit), 1 to stringResource(R.string.cmd_view_list)), if (list) 1 else 0, true, MaterialTheme.colorScheme.primary) { onPick(it == 1) }
+
+/** The name of what is open, and the way back: a footswitch in its ring, a lightning slot, a pedal. */
+@Composable
+private fun SourceTitle(slot: Int, onClose: () -> Unit) {
+    if (slot in 6..10) { FootswitchTitle(slot - 5, onClose); return }
+    val back = stringResource(R.string.fs_panel_close)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClose).semantics(mergeDescendants = true) { contentDescription = back }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("‹", style = MaterialTheme.typography.headlineSmall)
+        Glyph(if (slot < 6) "bolt" else "EXP Pedals", MaterialTheme.colorScheme.primary, Modifier.padding(start = 12.dp).size(26.dp))
+        Text(Commands.slotName(slot), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** A small heading with its drawing: what the places under it have in common. */
+@Composable
+private fun Heading(glyph: String, text: String, modifier: Modifier = Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    Glyph(glyph, MaterialTheme.colorScheme.primary, Modifier.size(16.dp).clearAndSetSemantics {})
+    Caps(text, Modifier.padding(start = 6.dp).semantics { heading() })
+}
 
 /**
- * The preset's Command Center, laid out by what fires each command: the preset loading, a footswitch pressed or held, a
- * pedal moved. Holding a footswitch is the firmware's own setting: it acts as another footswitch, whose command (FS4, FS5)
- * or function (FS6..FS10) is shown on the "held" line.
+ * A place that fires a command, as a cell: lit in its command's colour with the command in a few letters, or dim with a "+".
+ * A footswitch says what a press does and what a hold does, on a line each. [target]: say where the command goes, where no
+ * line is drawn to show it.
+ */
+@Composable
+private fun SourceChip(scene: Scene, slot: Int, modifier: Modifier = Modifier, target: Boolean = false, tall: Boolean = false) {
+    val n = slot - 5
+    val fs = slot in 6..10
+    val tint = scene.colour(slot)
+    val chosen = scene.selected == slot
+    val press = if (fs) pressShort(scene.res, scene.labels, scene.holds, n, scene.blocks) else scene.short(slot)
+    val hold = if (fs) holdShort(scene.res, scene.labels, scene.holds, n, scene.blocks) else null
+    val name = Commands.slotName(slot)
+    val none = stringResource(R.string.cmd_none)
+    val pressed = stringResource(R.string.commands_press)
+    val heldText = stringResource(R.string.commands_hold)
+    val said = if (fs) "$name. $pressed: ${press.ifEmpty { none }}" + (hold?.let { ". $heldText: ${it.ifEmpty { none }}" } ?: "") else "$name: ${press.ifEmpty { none }}"
+    val to = scene.command(slot)?.let { targetText(Commands.target(it.type)) }.orEmpty()
+    val shape = RoundedCornerShape(10.dp)
+    val edge = tint ?: MaterialTheme.colorScheme.outline
+    val lit = tint != null || press.isNotEmpty() || !hold.isNullOrEmpty()
+    Row(modifier.heightIn(min = 44.dp).height(IntrinsicSize.Min).shadow(if (chosen) 10.dp else 0.dp, shape, ambientColor = edge, spotColor = edge).clip(shape)
+        .background(Brush.verticalGradient(if (lit) listOf(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.surfaceContainerHigh) else listOf(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.surfaceContainerLow)))
+        .border(if (chosen) 2.dp else 1.dp, if (chosen) (tint ?: MaterialTheme.colorScheme.primary) else edge.copy(alpha = if (tint != null) 0.6f else 0.45f), shape)
+        .clickable(role = Role.Button) { scene.onPick(slot, false) }.semantics(mergeDescendants = true) { contentDescription = said },
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(5.dp).fillMaxHeight().background(tint ?: MaterialTheme.colorScheme.outline.copy(alpha = if (lit) 0.7f else 0.3f)))
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp).clearAndSetSemantics {}) {
+            @Composable fun Line(head: String, text: String, dim: Boolean) = Row(verticalAlignment = Alignment.CenterVertically) {
+                Caps(head, Modifier.padding(end = 6.dp), colour = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                Text(text.ifEmpty { "+" }, Modifier.alpha(if (dim) 0.5f else 1f), maxLines = if (tall || target) 2 else 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    lineHeight = MaterialTheme.typography.labelMedium.lineHeight)
+            }
+            if (fs && tall) {
+                // a footswitch under the drawing: its name, then what a press and what a hold do, each under its word
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    if (tint != null) Glyph(Commands.glyph(scene.command(slot)!!.type), tint, Modifier.size(16.dp))
+                }
+                for ((head, text) in listOfNotNull(pressed to press, hold?.let { heldText to it })) {
+                    Caps(head, Modifier.padding(top = 3.dp))
+                    Text(text.ifEmpty { "+" }, Modifier.alpha(if (text.isEmpty()) 0.5f else 1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                        lineHeight = MaterialTheme.typography.labelMedium.lineHeight)
+                }
+            } else {
+                Line(if (slot < 6) "⚡${slot + 1}" else name, press, press.isEmpty())
+                if (fs && target && !hold.isNullOrEmpty()) Line(heldText, hold, false)
+            }
+            if (target && !tall && to.isNotEmpty()) Text(to, Modifier.alpha(0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        }
+        if (tint != null && !(fs && tall)) Glyph(Commands.glyph(scene.command(slot)!!.type), tint, Modifier.padding(end = 8.dp).size(20.dp).clearAndSetSemantics {})
+    }
+}
+
+/** What the tip and the ring of the EXP 1/2 · FS 4/5 jack are set to on this unit, when its settings were read. */
+@Composable
+private fun jackSaid(scene: Scene): String? {
+    val tip = scene.holds.text(95) ?: return null
+    val ring = scene.holds.text(96) ?: return null
+    return stringResource(R.string.cmd_jack_set, tip, ring)
+}
+
+private val PANELS = listOf(Jack.LEFT, Jack.REAR, Jack.RIGHT)
+
+@Composable
+private fun faces() = listOf(stringResource(R.string.cmd_face_left), stringResource(R.string.cmd_face_rear), stringResource(R.string.cmd_face_right))
+
+/** The light of each of the unit's three footswitches: its command's colour, or its block's, or none. */
+private fun rings(scene: Scene) = (1..3).map { n -> scene.colour(n + 5) ?: scene.holds.cells(n).firstOrNull()?.let { c -> scene.blocks.firstOrNull { it.cell == c } }?.let { colour(it.category) } }
+
+/**
+ * The drawing, where the window is a tablet's: the jacks along the top, the unit under them with its footswitches named below
+ * it, the lightning slots and the jack's four places in a column beside the screen, and a line from each command to the jack
+ * it leaves by (or into the screen, for one the unit obeys itself). Everything is placed by measure, so the lines meet their ends.
+ */
+@Composable
+private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val w = maxWidth
+    val strip = JackStrip.HEIGHT
+    val y0 = strip + 46.dp
+    val column = if (w < 800.dp) 216.dp else 232.dp
+    val gutter = 44.dp
+    val unitX = column + gutter
+    val unitW = minOf(w - unitX, 500.dp)
+    val unitH = unitW * UnitShape.HEIGHT
+    val row = 46.dp
+    val jackY = y0 + 20.dp + row * 6 + 10.dp
+    val chipsY = y0 + unitH + 8.dp
+    val height = maxOf(jackY + 46.dp + row * 4, chipsY + 118.dp)
+    val centres = JackStrip.centres(PANELS, w)
+    val tint = MaterialTheme.colorScheme.primary
+    val jackSources = listOf(9, 11, 10, 12)          // the tip's two, then the ring's
+    fun columnY(slot: Int): Dp = if (slot < 6) y0 + 20.dp + row * slot + 22.dp else jackY + 46.dp + row * jackSources.indexOf(slot) + 22.dp
+    Box(Modifier.width(w).height(height)) {
+        JackStrip(PANELS, Modifier.width(w), faces(), scene.lit(tint), stringResource(R.string.cmd_jacks_said))
+        // the unit
+        Box(Modifier.offset(unitX, y0).width(unitW)) { UnitTop(rings = rings(scene), chosen = scene.selected - 6) }
+        // the lines, over the unit and under the cells
+        Canvas(Modifier.width(w).height(height).clearAndSetSemantics {}) {
+            val u = unitW.toPx()
+            val ux = unitX.toPx()
+            val uy = y0.toPx()
+            val screen = UnitShape.screen(u)
+            val end = (strip - 7.dp).toPx()
+            var lane = 0
+            fun wire(slot: Int, from: Offset, up: Float, screenAt: Offset) {
+                val c = scene.command(slot)?.takeIf { it.type != 0 } ?: return
+                val colour = Commands.colour(c.type)
+                val jack = when (Commands.target(c.type)) { Commands.Target.MIDI -> Jack.MIDI_OUT; Commands.Target.USB -> Jack.USB; else -> null }
+                val k = lane++
+                val path = Path().apply {
+                    moveTo(from.x, from.y)
+                    if (jack != null) {
+                        val jx = centres.getValue(jack).toPx() + (k - 3) * 1.5.dp.toPx()
+                        val ty = strip.toPx() + 7.dp.toPx() + k * 2.8.dp.toPx()
+                        lineTo(up, from.y); lineTo(up, ty); lineTo(jx, ty); lineTo(jx, end)
+                    } else { lineTo(up, from.y); lineTo(up, screenAt.y); lineTo(screenAt.x, screenAt.y) }
+                }
+                val strong = scene.selected == slot
+                drawPath(path, colour.copy(alpha = if (strong) 1f else if (scene.selected >= 0) 0.4f else 0.8f),
+                    style = Stroke((if (strong) 3.dp else 1.75.dp).toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.cornerPathEffect(7.dp.toPx())))
+                val dot = if (jack != null) Offset(centres.getValue(jack).toPx() + (k - 3) * 1.5.dp.toPx(), end) else screenAt
+                drawCircle(colour, 3.dp.toPx(), dot)
+            }
+            // from the column: out by the gutter between it and the unit
+            for (slot in (0..5) + jackSources) {
+                val y = columnY(slot).toPx()
+                wire(slot, Offset(column.toPx(), y), column.toPx() + 6.dp.toPx() + lane * 3.5.dp.toPx(), Offset(ux + screen.left, (uy + screen.top + 10.dp.toPx() + lane * 5.dp.toPx())))
+            }
+            // from a footswitch: up the unit where it has nothing drawn, or into the foot of the screen
+            for (i in 0..2) {
+                val fs = UnitShape.footswitch(i, u, false)
+                val from = Offset(ux + fs.x, uy + fs.y - UnitShape.FS_R * u)
+                val c = scene.command(i + 6)?.takeIf { it.type != 0 } ?: continue
+                val colour = Commands.colour(c.type)
+                val jack = when (Commands.target(c.type)) { Commands.Target.MIDI -> Jack.MIDI_OUT; Commands.Target.USB -> Jack.USB; else -> null }
+                val k = lane++
+                val up = ux + listOf(0.07f, 0.502f, 0.965f)[i] * u
+                val bar = uy + UnitShape.BAR * u - 3.dp.toPx()
+                val foot = Offset(ux + (0.2f + 0.1f * i) * u, uy + screen.bottom)
+                val path = Path().apply {
+                    moveTo(from.x, from.y); lineTo(up, bar)
+                    if (jack != null) {
+                        val jx = centres.getValue(jack).toPx() + (k - 3) * 1.5.dp.toPx()
+                        val ty = strip.toPx() + 7.dp.toPx() + k * 2.8.dp.toPx()
+                        lineTo(up, ty); lineTo(jx, ty); lineTo(jx, end)
+
+                    } else { val under = uy + (UnitShape.SCREEN.bottom + 0.019f) * u; lineTo(up, under); lineTo(foot.x, under); lineTo(foot.x, foot.y) }
+                }
+                val strong = scene.selected == i + 6
+                drawPath(path, colour.copy(alpha = if (strong) 1f else if (scene.selected >= 0) 0.4f else 0.8f),
+                    style = Stroke((if (strong) 3.dp else 1.75.dp).toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.cornerPathEffect(7.dp.toPx())))
+                drawCircle(colour, 3.dp.toPx(), if (jack != null) Offset(centres.getValue(jack).toPx() + (k - 3) * 1.5.dp.toPx(), end) else foot)
+            }
+        }
+        // the column: the lightning slots, then the jack's tip and ring
+        Heading("bolt", stringResource(R.string.cmd_on_load), Modifier.offset(0.dp, y0).width(column))
+        for (slot in 0..5) SourceChip(scene, slot, Modifier.offset(0.dp, columnY(slot) - 22.dp).width(column).height(44.dp))
+        Column(Modifier.offset(0.dp, jackY).width(column).height(46.dp)) {
+            Heading("EXP Pedals", stringResource(R.string.cmd_jack))
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TrsPlug(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), Modifier.size(76.dp, 20.dp))
+                Caps(stringResource(R.string.fs_tip) + " · " + stringResource(R.string.fs_ring), Modifier.padding(start = 8.dp))
+            }
+        }
+        for (slot in jackSources) SourceChip(scene, slot, Modifier.offset(0.dp, columnY(slot) - 22.dp).width(column).height(44.dp))
+        // the unit's footswitches: each a place to tap, and its cell under it
+        val cell = minOf(unitW / 3 - 6.dp, 176.dp)
+        for (i in 0..2) {
+            val centre = unitX + unitW * UnitShape.FS_X[i]
+            val reach = maxOf(48.dp, unitW * UnitShape.FS_R * 2)
+            Box(Modifier.offset(centre - reach / 2, y0 + unitW * UnitShape.FS_Y - reach / 2).size(reach).clip(RoundedCornerShape(50)).clickable { scene.onPick(i + 6, false) }.clearAndSetSemantics {})
+            SourceChip(scene, i + 6, Modifier.offset((centre - cell / 2).coerceIn(unitX, unitX + unitW - cell), chipsY).width(cell), tall = true)
+        }
+    }
+}
+
+/**
+ * The same places where the window is a phone's: the jacks, the lightning slots, the unit cut to its bar of footswitches with
+ * a cell under each, and the jack's four places, one under the other. No lines here: each cell says where its command goes.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CommandCenter(st: UiState, labels: Labels, onSet: (Int, Int, List<Int>) -> Unit, onClose: () -> Unit,
-                  /** what holding FS1..FS5 does (footswitch number from 1 to the setting's text); empty when the firmware has no such setting */
-                  holds: Map<Int, String> = emptyMap(),
-                  /** what FS6..FS10 do (number to text) */
-                  virtuals: Map<Int, String> = emptyMap(), onHolds: () -> Unit = {}) {
-    var editing by remember { mutableStateOf(-1) }
+private fun Stacked(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val w = maxWidth
+    val tint = MaterialTheme.colorScheme.primary
+    val across = maxOf(2, (w / 156.dp).toInt())
     @Composable
-    fun Title(text: String) = Text(text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-    // only a tablet lying down has room for four columns. In less: what fires the command and the command on a line, its values under it
-    val narrow = !windowClass().expandedWidth
-    @Composable
-    fun Line(head: String, what: String, c: Preset.Command?, onClick: () -> Unit, plain: String = "") {
-        val (name, names) = c?.let { TYPES[it.type] ?: ("#${it.type}" to emptyList()) } ?: ("" to emptyList())
-        val values = if (c == null) "" else names.mapIndexed { i, f -> val v = c.values.getOrElse(i) { 0 }; f.name + " " + if (v == 0 && f.zero.isNotEmpty()) f.zero else v.toString() }.joinToString("  ·  ")
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = if (narrow) 6.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (narrow) {
-                Text(head, Modifier.width(48.dp), fontWeight = FontWeight.Bold)
-                Column(Modifier.weight(1f)) {
-                    Row {
-                        if (what.isNotEmpty()) Text("$what  ·  ", Modifier.alpha(0.7f), maxLines = 1, softWrap = false)
-                        if (c == null) Text(plain, Modifier.alpha(0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        else Text(labels(name), Modifier.alpha(if (c.type == 0) 0.45f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (values.isNotEmpty()) Text(values, Modifier.alpha(0.75f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            } else {
-                Text(head, Modifier.width(96.dp), fontWeight = FontWeight.Bold)
-                Text(what, Modifier.width(96.dp).alpha(0.7f))
-                if (c == null) Text(plain, Modifier.alpha(0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                else {
-                    Text(labels(name), Modifier.width(120.dp).alpha(if (c.type == 0) 0.45f else 1f))
-                    Text(values, Modifier.alpha(0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+    fun Cells(slots: List<Int>) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (line in slots.chunked(across)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (slot in line) SourceChip(scene, slot, Modifier.weight(1f), target = true)
+            repeat(across - line.size) { Box(Modifier.weight(1f)) }
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        ScreenTitle("Command Center", onClose)
-        HorizontalDivider()
-        LazyColumn(Modifier.fillMaxSize()) {
-            item { Title(stringResource(R.string.commands_on_load)) }
-            items(st.commands.filter { it.slot in 0..5 }) { c -> Line("${c.slot + 1}", "", c, { editing = c.slot }) }
-            item { Title(stringResource(R.string.commands_switches)) }
-            items((1..5).toList()) { n ->
-                val c = st.commands.getOrNull(n + 5)
-                Column {
-                    Line("FS$n", stringResource(R.string.commands_press), c, { editing = n + 5 })
-                    // held, it acts as another footswitch: one with a command of its own here, or one with a function of the unit
-                    val held = holds[n]
-                    val other = held?.removePrefix("FS")?.toIntOrNull()?.takeIf { held.startsWith("FS") }
-                    when {
-                        held == null -> {}
-                        other != null && other in 1..5 -> Line("", stringResource(R.string.commands_hold), st.commands.getOrNull(other + 5), { editing = other + 5 })
-                        other != null -> Line("", stringResource(R.string.commands_hold), null, onHolds, "$held  ·  " + labels(virtuals[other] ?: "…"))
-                        else -> Line("", stringResource(R.string.commands_hold), null, onHolds, labels(held))
-                    }
-                    HorizontalDivider(Modifier.alpha(0.4f))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val said = stringResource(R.string.cmd_jacks_said)
+        Heading("Footswitches", stringResource(R.string.commands_switches))
+        val unitW = minOf(w, if (windowClass().compactHeight) 320.dp else 440.dp)
+        Column(Modifier.width(unitW).align(Alignment.CenterHorizontally)) {
+            Box {
+                UnitTop(rings = rings(scene), short = true, chosen = scene.selected - 6)
+                for (i in 0..2) {
+                    val reach = maxOf(48.dp, unitW * UnitShape.FS_R * 2)
+                    val at = UnitShape.footswitch(i, 1f, true)
+                    Box(Modifier.offset(unitW * at.x - reach / 2, unitW * at.y - reach / 2).size(reach).clip(RoundedCornerShape(50)).clickable { scene.onPick(i + 6, false) }.clearAndSetSemantics {})
                 }
             }
-            item { Title(stringResource(R.string.commands_pedals)) }
-            items(st.commands.filter { it.slot in 11..12 }) { c -> Line("EXP ${c.slot - 10}", "", c, { editing = c.slot }) }
+            Row(Modifier.padding(top = 6.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (i in 0..2) SourceChip(scene, i + 6, Modifier.weight(1f).fillMaxHeight(), target = true, tall = true)
+            }
         }
+        Heading("bolt", stringResource(R.string.commands_on_load))
+        Cells((0..5).toList())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Heading("EXP Pedals", stringResource(R.string.cmd_jack))
+            TrsPlug(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f), Modifier.padding(start = 10.dp).size(68.dp, 18.dp))
+        }
+        Cells(listOf(9, 11, 10, 12))
+        jackSaid(scene)?.let { Text(it, Modifier.alpha(0.65f), style = MaterialTheme.typography.bodySmall) }
+        // where the commands go out: the unit's jacks, the ones in use lit
+        Heading("Ins/Outs", stringResource(R.string.cmd_out_by))
+        if (w >= 560.dp) JackStrip(PANELS, names = faces(), lit = scene.lit(tint), said = said)
+        else { JackStrip(listOf(Jack.REAR), names = listOf(faces()[1]), lit = scene.lit(tint), said = said); JackStrip(listOf(Jack.LEFT, Jack.RIGHT), names = listOf(faces()[0], faces()[2]), lit = scene.lit(tint)) }
+
     }
-    st.commands.getOrNull(editing)?.let { c ->
-        var type by remember(editing) { mutableStateOf(c.type) }
-        val values = remember(editing) { mutableStateListOf<String>().apply { addAll(c.values.map { it.toString() } + List(6 - c.values.size) { "0" }) } }
-        val names = TYPES[type]?.second ?: emptyList()
-        AlertDialog(onDismissRequest = { editing = -1 },
-            title = { Text(slotName(c.slot)) },
-            text = {
-                Column(Modifier.rolling()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // another type starts at the unit's own values for it
-                        for (t in offered(c.slot)) FilterChip(selected = type == t, onClick = { type = t; TYPES[t]?.second?.forEachIndexed { i, f -> values[i] = f.start.toString() } },
-                            label = { Text(labels(TYPES[t]?.first ?: "#$t")) })
-                    }
-                    // no wider than a phone's dialog leaves a field: a window measured at two widths (as the picture test's is) then finds
-                    // each field the same both times, and settles
-                    for ((i, n) in names.withIndex()) OutlinedTextField(values[i], { values[i] = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 6.dp).widthIn(max = FIELD_WIDTH),
-                        label = { Text(n.name) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        supportingText = if (n.max >= 0) ({ Text("${n.min} – ${n.max}" + if (n.zero.isNotEmpty()) "  ·  0 = ${n.zero}" else "") }) else null)
-                }
-            },
-            confirmButton = { TextButton(onClick = { onSet(c.slot, type, names.indices.map { i -> (values[i].toIntOrNull() ?: 0).coerceIn(names[i].min, if (names[i].max >= 0) names[i].max else 255) }); editing = -1 }) { Text(stringResource(R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { editing = -1 }) { Text(stringResource(R.string.cancel)) } })
+}
+
+/** Every command of the preset on a line of its own, under what fires it: the whole preset read at once. */
+@Composable
+private fun CommandList(scene: Scene) {
+    val none = stringResource(R.string.cmd_none)
+    @Composable
+    fun Line(slot: Int, head: String, text: String, type: Int, held: Boolean = false, to: String = "") = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+        .background(if (scene.selected == slot) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+        .clickable(role = Role.Button) { scene.onPick(slot, held) }.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val tint = if (type != 0) Commands.colour(type) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+        Glyph(if (held && type == 0) "hold" else Commands.glyph(type), tint, Modifier.size(22.dp).clearAndSetSemantics {})
+        Text(head, Modifier.padding(start = 10.dp, end = 8.dp).width(124.dp), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+
+        Text(text.ifEmpty { none }, Modifier.weight(1f).alpha(if (text.isEmpty()) 0.45f else 1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (to.isNotEmpty()) Text(to, Modifier.padding(start = 8.dp).alpha(0.6f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
+    @Composable fun Slot(slot: Int, head: String) { val c = scene.command(slot); Line(slot, head, scene.short(slot), c?.type ?: 0, to = c?.let { targetText(Commands.target(it.type)) }.orEmpty()) }
+    Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsCard(stringResource(R.string.commands_on_load), MaterialTheme.colorScheme.primary) { for (slot in 0..5) Slot(slot, "⚡ ${slot + 1}") }
+        SettingsCard(stringResource(R.string.commands_switches), FS_TINT) {
+            for (n in 1..5) {
+                val c = scene.command(n + 5)
+                Line(n + 5, "FS$n · " + stringResource(R.string.commands_press), pressShort(scene.res, scene.labels, scene.holds, n, scene.blocks), c?.type ?: 0, to = c?.let { targetText(Commands.target(it.type)) }.orEmpty())
+                holdShort(scene.res, scene.labels, scene.holds, n, scene.blocks)?.let { Line(n + 5, "FS$n · " + stringResource(R.string.commands_hold), it, 0, held = true) }
+            }
+        }
+        SettingsCard(stringResource(R.string.commands_pedals), Color(0xFFAB47BC)) { for (slot in 11..12) Slot(slot, Commands.slotName(slot)) }
+    }
+}
+
+/** What the drawing means, for when nothing is open: what fires a command, where its line goes, the kinds by their colours, and the footswitches behind a hold. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Legend(scene: Scene) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SettingsCard(stringResource(R.string.cmd_legend), MaterialTheme.colorScheme.primary) {
+        for ((glyph, text) in listOf("bolt" to R.string.cmd_legend_load, "Footswitches" to R.string.cmd_legend_fs, "EXP Pedals" to R.string.cmd_legend_jack, "Ins/Outs" to R.string.cmd_legend_line))
+            Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(glyph, MaterialTheme.colorScheme.primary, Modifier.size(22.dp).clearAndSetSemantics {})
+                Text(stringResource(text), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (t in listOf(1, 2, 4, 5, 6, 12, 14, 15, 16)) Row(verticalAlignment = Alignment.CenterVertically) {
+                Glyph(Commands.glyph(t), Commands.colour(t), Modifier.size(18.dp).clearAndSetSemantics {})
+                Text(scene.labels(Commands.name(t)), Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        jackSaid(scene)?.let { Text(it, Modifier.padding(top = 8.dp).alpha(0.65f), style = MaterialTheme.typography.bodySmall) }
+    }
+    if (scene.holds.known) SettingsCard(stringResource(R.string.hold_virtual_title), FS_TINT, intro = stringResource(R.string.hold_virtual_note)) { HeldBehind(scene.holds, scene.labels, Modifier.padding(top = 6.dp)) }
 }

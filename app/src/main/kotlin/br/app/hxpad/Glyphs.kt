@@ -131,6 +131,31 @@ fun Glyph(category: String, colour: Color, modifier: Modifier = Modifier) = Canv
                 }
             })
         }
+        // the Command Center's: what a command is, and what fires it
+        "cmd cc" -> {                                          // a control: a slider at its value
+            drawLine(colour.copy(alpha = 0.5f), p(0.12f, 0.46f), p(0.88f, 0.46f), w, StrokeCap.Round)
+            dot(0.62f, 0.46f, 0.12f)
+            for (x in listOf(0.2f, 0.5f, 0.8f)) drawLine(colour.copy(alpha = 0.5f), p(x, 0.7f), p(x, 0.8f), w, StrokeCap.Round)
+        }
+        "cmd toggle" -> { box(0.1f, 0.3f, 0.8f, 0.4f, 0.2f); dot(0.68f, 0.5f, 0.11f) }      // a switch, on
+        "cmd program" -> for ((i, y) in listOf(0.28f, 0.5f, 0.72f).withIndex()) {      // a list of programs, one of them chosen
+            drawLine(colour.copy(alpha = if (i == 1) 1f else 0.45f), p(0.36f, y), p(0.88f, y), w, StrokeCap.Round)
+            if (i == 1) dot(0.18f, y, 0.085f) else ring(0.18f, y, 0.05f, 0.45f)
+        }
+        "cmd note" -> { dot(0.36f, 0.72f, 0.13f); stroke(path(0.49f, 0.72f, 0.49f, 0.2f, 0.76f, 0.34f)) }      // a note
+        "cmd mmc" -> { drawPath(path(0.14f, 0.26f, 0.14f, 0.74f, 0.52f, 0.5f, close = true), colour); box(0.62f, 0.33f, 0.26f, 0.34f, 0.04f) }      // play and stop
+        "cmd hotkey" -> { box(0.12f, 0.2f, 0.76f, 0.6f, 0.12f); stroke(path(0.34f, 0.42f, 0.34f, 0.6f, 0.66f, 0.6f, 0.66f, 0.42f), 0.8f) }      // a key of a keyboard
+        "cmd preset" -> { box(0.14f, 0.2f, 0.72f, 0.6f); stroke(path(0.38f, 0.44f, 0.5f, 0.33f, 0.62f, 0.44f)); stroke(path(0.38f, 0.56f, 0.5f, 0.67f, 0.62f, 0.56f)) }      // the screen, a preset up or down
+        "cmd snapshot" -> { box(0.1f, 0.3f, 0.8f, 0.5f); ring(0.5f, 0.55f, 0.14f); stroke(path(0.36f, 0.3f, 0.42f, 0.19f, 0.58f, 0.19f, 0.64f, 0.3f)) }      // a camera
+        "cmd none" -> { stroke(path(0.5f, 0.3f, 0.5f, 0.7f), 0.7f); stroke(path(0.3f, 0.5f, 0.7f, 0.5f), 0.7f) }      // a place to put one
+        "bolt" -> drawPath(path(0.6f, 0.08f, 0.22f, 0.56f, 0.46f, 0.56f, 0.4f, 0.92f, 0.78f, 0.42f, 0.54f, 0.42f, close = true), colour)      // at once: lightning
+        "press" -> { stroke(path(0.5f, 0.12f, 0.5f, 0.6f)); stroke(path(0.34f, 0.46f, 0.5f, 0.62f, 0.66f, 0.46f)); stroke(path(0.2f, 0.84f, 0.8f, 0.84f)) }      // a foot coming down
+        "hold" -> { ring(0.5f, 0.52f, 0.34f); stroke(path(0.5f, 0.32f, 0.5f, 0.52f, 0.64f, 0.6f)); stroke(path(0.42f, 0.1f, 0.58f, 0.1f)) }      // a stopwatch
+        "unit" -> {                                            // the unit from above
+            box(0.08f, 0.18f, 0.84f, 0.64f); box(0.17f, 0.27f, 0.3f, 0.2f, 0.03f)
+            drawLine(colour.copy(alpha = 0.6f), p(0.08f, 0.58f), p(0.92f, 0.58f), w)
+            for (x in listOf(0.24f, 0.5f, 0.76f)) dot(x, 0.7f, 0.05f)
+        }
         "phones" -> {                                          // headphones
             drawArc(colour, 180f, 180f, false, p(0.2f, 0.2f), Size(0.6f * u, 0.6f * u), style = line)
             drawRoundRect(colour, p(0.12f, 0.5f), Size(0.18f * u, 0.3f * u), CornerRadius(0.05f * u))
