@@ -73,4 +73,6 @@
     <string name="discard">Descartar</string>
     <string name="volume_title">Volume</string>
     <string name="volume_level">Nível</string>
+    <string name="previous_preset">Preset anterior</string>
+    <string name="next_preset">Próximo preset</string>
 </resources>

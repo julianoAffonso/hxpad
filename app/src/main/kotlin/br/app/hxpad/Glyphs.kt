@@ -111,6 +111,11 @@ fun ActionIcon(kind: String, colour: Color, modifier: Modifier = Modifier) = Can
             drawPath(path(0.3f, 0.86f, 0.3f, 0.58f, 0.7f, 0.58f, 0.7f, 0.86f), colour, style = line)
             drawPath(path(0.34f, 0.14f, 0.34f, 0.34f, 0.6f, 0.34f, 0.6f, 0.14f), colour, style = line)
         }
+        "prev", "next" -> {                                    // a heavy chevron
+            val x0 = if (kind == "prev") 0.62f else 0.38f
+            val x1 = if (kind == "prev") 0.34f else 0.66f
+            drawPath(path(x0, 0.2f, x1, 0.5f, x0, 0.8f), colour, style = Stroke(u * 0.16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
         "undo" -> {                                            // back along an arc, to an arrowhead
             drawArc(colour, 200f, 250f, false, p(0.2f, 0.26f), Size(0.6f * u, 0.6f * u), style = line)
             drawPath(path(0.1f, 0.24f, 0.2f, 0.5f, 0.44f, 0.4f), colour, style = line)

@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
@@ -102,24 +103,28 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
+    val prevText = stringResource(R.string.previous_preset)
+    val nextText = stringResource(R.string.next_preset)
+    val count = st.names.size
     val saveText = stringResource(R.string.save)
 
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         // the preset before and the one after, each in its place on a side of the name; the name itself opens the whole list
-        val count = st.names.size
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = count > 1, onClick = { model.changePreset((st.preset - 1 + count) % count) }) { Text("‹", fontSize = 26.sp) }
-            // a tap opens the list; held, the name can be written again. The unit's names are 16 characters at most
-            Row(Modifier.weight(1f).combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("%03d".format(st.preset), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(8.dp))
-                Text(st.name.take(NAME_MAX), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (st.modified) Text(stringResource(R.string.modified), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.tertiary)
-            TextButton(enabled = count > 1, onClick = { model.changePreset((st.preset + 1) % count) }) { Text("›", fontSize = 26.sp) }
+        val arrow = if (count > 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset((st.preset - 1 + count) % count) }
+            .semantics { contentDescription = prevText }, contentAlignment = Alignment.Center) { ActionIcon("prev", arrow, Modifier.size(22.dp)) }
+        // a tap opens the list; held, the name can be written again. A name longer than its place rolls by
+        Row(Modifier.width(250.dp).combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("%03d".format(st.preset), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            Text(st.name.take(NAME_MAX), Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
         }
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset((st.preset + 1) % count) }
+            .semantics { contentDescription = nextText }, contentAlignment = Alignment.Center) { ActionIcon("next", arrow, Modifier.size(22.dp)) }
+        if (st.modified) Text(stringResource(R.string.modified), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.tertiary)
+        Spacer(Modifier.weight(1f))
         LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
         // both, one under the other: what the unit counts for the preset (it admits a block by this) and what the DSP
         // measures as it runs, when the firmware tells it
