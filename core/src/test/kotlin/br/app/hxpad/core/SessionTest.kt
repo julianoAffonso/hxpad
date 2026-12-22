@@ -172,6 +172,18 @@ class SessionTest {
         assertEquals(Session.Current(0, 3, "Kept"), s.current())      // and the session reads on after it
     }
 
+    @Test fun `a save's last answer that comes late is not taken for the answer to the next command`() {
+        unit.savePending = true
+        unit.saveEndsAfterMs = 4600           // after the 4 s a save waits for it
+        val s = open()
+        s.write(FakeUnit.sample())
+        s.save(3, "Kept")
+        Thread.sleep(700)
+        assertEquals(Session.Current(0, 3, "Kept"), s.current())
+        assertEquals(FakeUnit.sample().blocks, s.preset().blocks)
+        assertEquals(unit.globals[FakeUnit.TEMPO], s.global(FakeUnit.TEMPO))
+    }
+
     @Test fun `a stored preset is renamed by the librarian without being loaded`() {
         val s = open()
         s.rename(7, "Renamed")

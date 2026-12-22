@@ -7,6 +7,8 @@ import java.nio.ByteOrder
 class Channel(private val streams: Streams, local: Int, remote: Int, private val service: Int, private val timeoutMs: Long = 3000) {
     private val stream = streams.stream(local, remote, timeoutMs)
     private var seq = 0
+    /** the requests whose last answer had not come when the wait for it was over: it can still come, before the next one's */
+    private val unanswered = HashSet<Long>()
 
     init {
         write(header(1, service, 1) + byteArrayOf(service.toByte()))
@@ -41,17 +43,33 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
         return Triple(a, s, body)
     }
 
+    /**
+     * The next answer to the request just sent. The unit puts the request's own number in its answer: one that carries the
+     * number of a request given up on (a save that took longer than the wait for its end) is that one's, come late, and is
+     * passed over. Taken for this request's, it would put every answer from then on one command behind.
+     */
+    private fun answer(timeout: Long): Mp.Map {
+        unanswered += seq.toLong()
+        while (true) {
+            val rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
+            val its = rep[SEQ]?.long
+            val late = its != null && its != seq.toLong() && its in unanswered
+            if (rep[STATUS]?.long != 1L) unanswered -= if (late) its!! else seq.toLong()
+            if (!late) return rep
+        }
+    }
+
     /** The result (key 0x68) of a command, or null when the unit accepted it and reports its end on the notify stream. */
     fun request(command: Int, params: Mp = Mp.Nil, timeout: Long = timeoutMs, pendingWaitMs: Long = 1500): Mp? {
         seq = (seq + 1) and 0xffff
         val req = Mp.encode(Mp.map(SEQ to Mp.Int(seq.toLong()), CMD to Mp.Int(command.toLong()), PARAMS to params))
         write(header(1, service, req.size) + req)
-        var rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
+        var rep = answer(timeout)
         if (rep[STATUS]?.long == 1L) {
             val end = System.nanoTime() / 1_000_000 + pendingWaitMs
             while (System.nanoTime() / 1_000_000 < end && stream.buffered < 8) streams.poll(50)
             if (stream.buffered < 8) return null
-            rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
+            rep = answer(timeout)
         }
         if (rep[STATUS]?.long != 0L) throw RefusedException(command, rep[STATUS]?.long, rep[RESULT]?.map?.get(ERROR)?.long)
         return rep[RESULT] ?: Mp.Nil

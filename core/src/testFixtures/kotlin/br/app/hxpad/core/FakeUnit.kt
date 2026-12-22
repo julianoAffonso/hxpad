@@ -70,6 +70,8 @@ class FakeUnit(slots: Int = 126) : Link {
     val refuse = HashMap<Pair<Int, Int>, Pair<Long, Long>>()
     /** a save (0x47) is answered "pending" (status 1) and nothing more, as a unit that reports its end on the notify stream */
     var savePending = false
+    /** with [savePending]: the save's last answer comes on the same stream this long after the acknowledgement; null: never */
+    var saveEndsAfterMs: Long? = null
     /** what the customised firmware's commands answer; null: a firmware without them, which refuses */
     var extras: Mp? = null
     var buildInfo: Mp? = null
@@ -183,6 +185,11 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(2), Channel.RESULT to Mp.map(Channel.ERROR to Mp.Int(-3)))
         }
         p.message(p.service, Mp.encode(answer ?: Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(1))))
+        val late = saveEndsAfterMs
+        if (answer == null && late != null) kotlin.concurrent.thread(isDaemon = true) {
+            Thread.sleep(late)
+            synchronized(this) { p.message(p.service, Mp.encode(Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(0), Channel.RESULT to Mp.Nil))) }
+        }
     }
 
     // ---- the editor service
