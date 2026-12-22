@@ -10,7 +10,9 @@ import org.json.JSONArray
 object Settings {
     data class Def(val id: Int, val page: String, val name: String, val type: String, val min: Float?, val max: Float?,
                    /** value (a bool as 0 or 1) and the text the unit shows for it */
-                   val options: List<Pair<Int, String>>, val readonly: Boolean)
+                   val options: List<Pair<Int, String>>, val readonly: Boolean,
+                   /** the value the unit starts a number at, where the catalog tells it */
+                   val default: Float? = null)
 
     fun load(context: Context): List<Def> = runCatching {
         val root = JSONArray(context.assets.open("settings.json").bufferedReader().use { it.readText() })
@@ -23,7 +25,7 @@ object Settings {
                     val e = o.getJSONObject(it)
                     val v = e.get("value")
                     (if (v is Boolean) (if (v) 1 else 0) else (v as Number).toInt()) to e.getString("label")
-                }, d.optBoolean("readonly"))
+                }, d.optBoolean("readonly"), (d.opt("default") as? Number)?.toFloat())
         }
     }.getOrElse { emptyList() } + GLOBAL_EQ
 
