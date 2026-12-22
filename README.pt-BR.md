@@ -29,7 +29,8 @@ o que ela traz (Sobre → Procurar atualização).
 
 ## Privacidade
 
-O app fala com o aparelho pela porta USB. Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
+O app fala com o aparelho pela porta USB, ou, quando você monta uma, por uma [ponte](docs/BRIDGE.pt-BR.md) na sua própria rede
+(cifrada, e só para um aparelho que você pareou). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
 de versão nova no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, a tela em que estava,
 o modelo do aparelho, a versão do app e o tipo de firmware do HX Stomp). Nunca um preset, um IR ou uma configuração. Uma
 compilação feita deste código sem o tópico do aviso não envia aviso nenhum.
@@ -45,6 +46,7 @@ vai pelo [SECURITY.pt-BR.md](SECURITY.pt-BR.md).
   USB do Android, o libusb de um computador ou uma ponte sem fio servem igualmente.
 - `app/`: o app Android (Jetpack Compose, minSdk 28).
 - `desk/`: linha de comando que roda o `core` contra um aparelho ligado ao computador: `./gradlew :desk:run --args="status"`.
+  O comando `bridge` serve esse aparelho ao app pela rede: [docs/BRIDGE.pt-BR.md](docs/BRIDGE.pt-BR.md).
 - `tools/catalog.py` e `tools/settings.py`: geram, de uma imagem de firmware, o catálogo de modelos e o de configurações
   globais que o app leva (`app/src/main/assets`).
 
