@@ -80,6 +80,8 @@ data class UiState(
     val mergeAt: Int = 9,
     /** something done that the user should be told, once */
     val notice: String = "",
+    /** the presets of a backup that was opened, for one to be picked: its name in the zip and its bytes */
+    val restore: List<Pair<String, ByteArray>> = emptyList(),
     val inputSource: Int = 1,
     val commands: List<Preset.Command> = emptyList(),
     val copied: Int = -1,
@@ -524,6 +526,28 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s ->
             val said = try {
                 val doc = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("the file could not be read")
+                // a backup made here is a zip of the unit's presets: its list is shown, and the one picked comes in
+                if (doc.size > 4 && doc[0] == 'P'.code.toByte() && doc[1] == 'K'.code.toByte()) {
+                    val files = ArrayList<Pair<String, ByteArray>>()
+                    var names = ""
+                    java.util.zip.ZipInputStream(doc.inputStream()).use { z ->
+                        while (true) {
+                            val e = z.nextEntry ?: break
+                            if (e.name.startsWith("presets/") && e.name.endsWith(".hxp")) files += e.name.substringAfterLast('/').removeSuffix(".hxp") to z.readBytes()
+                            else if (e.name == "presets.json") names = z.readBytes().toString(Charsets.UTF_8)
+                        }
+                    }
+                    // the zip numbers its presets; their names are in a list of its own
+                    val named = runCatching { org.json.JSONArray(names) }.getOrNull()
+                    val found = files.map { (n, bytes) ->
+                        val i = n.take(3).toIntOrNull()
+                        val name = i?.let { named?.optJSONObject(it)?.optString("name") ?: named?.optString(it) }.orEmpty()
+                        (if (name.isNotEmpty() && !name.startsWith("{")) "$n  $name" else n) to bytes
+                    }
+                    if (found.isEmpty()) throw java.io.IOException("the zip holds no presets of a backup")
+                    _state.update { it.copy(restore = found.sortedBy { f -> f.first }) }
+                    ""
+                } else
                 // HX Edit's files are text (JSON); the unit's own are its document
                 if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) {
                     val left = build(s, Hlx.read(doc.toString(Charsets.UTF_8)))
@@ -533,6 +557,18 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 app.getString(R.string.import_done)
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            _state.update { it.copy(notice = said, selected = 0, end = 0) }
+            refresh(s)
+        }
+    }
+
+    /** One preset of the opened backup into the edit buffer (null: none, the list is closed). */
+    fun restorePreset(doc: ByteArray?) {
+        _state.update { it.copy(restore = emptyList()) }
+        if (doc == null) return
+        val app = getApplication<Application>()
+        jobs += { s ->
+            val said = try { s.write(Preset.decode(doc)); app.getString(R.string.import_done) } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
             _state.update { it.copy(notice = said, selected = 0, end = 0) }
             refresh(s)
         }

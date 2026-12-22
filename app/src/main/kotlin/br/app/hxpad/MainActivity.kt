@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -70,6 +72,16 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
     if (st.notice.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = model::clearNotice, text = { androidx.compose.material3.Text(st.notice) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = model::clearNotice) { androidx.compose.material3.Text("OK") } })
+    if (st.restore.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = { model.restorePreset(null) },
+        title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.restore_pick)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp)) {
+                items(st.restore.size) { i ->
+                    androidx.compose.material3.Text(st.restore[i].first, Modifier.fillMaxWidth().clickable { model.restorePreset(st.restore[i].second) }.padding(horizontal = 8.dp, vertical = 11.dp))
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { model.restorePreset(null) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } })
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }
