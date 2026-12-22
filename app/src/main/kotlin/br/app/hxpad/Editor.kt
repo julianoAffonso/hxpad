@@ -186,6 +186,19 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }) {}
         st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
             { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }) {}
+        st.end == HxViewModel.SPLIT && st.split != null -> {
+            val m = model.catalog[st.split.model]
+            // the last value is the split's own off switch, which the unit's screen does not show either
+            Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
+                { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }) {
+                for (id in SPLITS) if (id != st.split.model) OutlinedButton(onClick = { model.setSplitModel(id) }) { Text(model.catalog[id]?.name ?: "#$id") }
+            }
+        }
+        st.end == HxViewModel.MERGE && st.merge != null -> {
+            val m = model.catalog[st.merge.model]
+            Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
+                { i, v -> model.setEndValue(HxViewModel.MERGE, i, v) }, key = 2000, locked = locked, onLock = { locked = it }) {}
+        }
         block == null -> Hint(stringResource(R.string.no_block))
         else -> Knobs(model.catalog[block.model]?.name ?: "#${block.model}", block.on, block.values, model.catalog[block.model]?.knobs ?: emptyList(),
             onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) }, key = st.selected, locked = locked, onLock = { locked = it },
@@ -472,7 +485,9 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
                 drawLine(dim, Offset(20.dp.toPx(), size.height / 2), Offset(size.width - 20.dp.toPx(), size.height / 2), 3.dp.toPx(), StrokeCap.Round,
                     pathEffect = if (row == 0 || usesB) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())))
             }, verticalAlignment = Alignment.CenterVertically) {
-                End(if (row == 0 && n == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
+                // the first row's ends are the input and the output; the second's, while it is in use, the split and the merge
+                if (row == 1 && whole && st.split != null) End("SPLIT", rail, st.end == HxViewModel.SPLIT) { onEnd(HxViewModel.SPLIT) }
+                else End(if (row == 0 && n == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
                 Row(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (cell in line) {
                         val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
@@ -491,7 +506,8 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
                                 })) { onCell(cell, block) }
                     }
                 }
-                End(if (row == 0 && n == lines.lastIndex) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
+                if (row == 1 && whole && st.merge != null) End("MIX", rail, st.end == HxViewModel.MERGE) { onEnd(HxViewModel.MERGE) }
+                else End(if (row == 0 && n == lines.lastIndex) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
             }
         }
     }
@@ -544,6 +560,7 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
 
 private const val NAME_MAX = 16
 private const val NAM_MODEL = 555
+private val SPLITS = listOf(257, 256, 258, 563)        // Y, A/B, crossover, dynamic
 private const val INPUT_MODEL = 516
 private const val OUTPUT_MODEL = 517
 

@@ -9,7 +9,7 @@ import org.json.JSONObject
  * plain values.
  */
 class Catalog(private val models: Map<Int, Model>) {
-    data class Knob(val name: String, val type: String, val min: Float, val max: Float, val display: String)
+    data class Knob(val name: String, val type: String, val min: Float, val max: Float, val display: String, val default: Float = 0f)
     data class Model(val name: String, val category: String, val cost: Int, val knobs: List<Knob>, val symbol: String = "")
 
     operator fun get(id: Int): Model? = models[id]
@@ -35,7 +35,7 @@ class Catalog(private val models: Map<Int, Model>) {
                 id.toInt() to Model(m.getString("name"), m.getString("category"), m.optInt("cost"),
                     List(knobs.length()) { i ->
                         val k = knobs.getJSONObject(i)
-                        Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"))
+                        Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"), k.optDouble("default", 0.0).toFloat())
                     }, m.optString("symbol"))
             })
         }.getOrElse { Catalog(emptyMap()) }

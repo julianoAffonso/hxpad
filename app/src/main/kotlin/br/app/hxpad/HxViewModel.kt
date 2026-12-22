@@ -69,6 +69,9 @@ data class UiState(
     val tone: Tone3000.Tone? = null,
     /** the code to type at tone3000.com/activate while a pairing waits; empty otherwise */
     /** the preset picked to be copied (its number), or -1 */
+    /** the split and the merge, while the second row is in use */
+    val split: Preset.Routing? = null,
+    val merge: Preset.Routing? = null,
     val copied: Int = -1,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
@@ -239,10 +242,15 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A value of the input (grid cell 0) or of the output (cell 9), live. */
     fun setEndValue(end: Int, index: Int, value: Mp) {
-        val cell = if (end == IN) 0 else 9
+        val cell = when (end) { IN -> 0; OUT -> 9; SPLIT -> Preset.SPLIT; else -> Preset.MERGE }
         _state.update { st ->
-            val list = (if (end == IN) st.input else st.output).toMutableList().also { it[index] = value }
-            if (end == IN) st.copy(modified = true, input = list) else st.copy(modified = true, output = list)
+            fun List<Mp>.put() = toMutableList().also { it[index] = value }
+            when (end) {
+                IN -> st.copy(modified = true, input = st.input.put())
+                OUT -> st.copy(modified = true, output = st.output.put())
+                SPLIT -> st.copy(modified = true, split = st.split?.let { it.copy(values = it.values.put()) })
+                else -> st.copy(modified = true, merge = st.merge?.let { it.copy(values = it.values.put()) })
+            }
         }
         val key = (100 + cell) to index
         latest[key] = value
@@ -262,6 +270,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 blocks = blocks,
                 snapshots = preset.snapshots,
                 switches = preset.switches,
+                split = preset.routing(Preset.SPLIT).takeIf { blocks.any { it.row == 1 } },
+                merge = preset.routing(Preset.MERGE).takeIf { blocks.any { it.row == 1 } },
                 input = preset.endValues(0),
                 output = preset.endValues(9),
                 snapshot = raw[92]?.long?.toInt() ?: preset.snapshot,
@@ -293,6 +303,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s ->
             try { s.write(s.preset().withBypass(cell, switch, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), momentary)) }
             catch (e: ProtocolException) { _state.update { it.copy(message = e.message ?: e.toString()) } }
+            refresh(s)
+        }
+    }
+
+    /** Another kind of split (Y, A/B, crossover, dynamic), with that kind's own starting values. The whole preset is written back. */
+    fun setSplitModel(model: Int) {
+        val knobs = catalog[model]?.knobs ?: return
+        val values = knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+        jobs += { s ->
+            try { s.write(s.preset().withSplit(model, values)) } catch (e: ProtocolException) { _state.update { it.copy(message = e.message ?: e.toString()) } }
             refresh(s)
         }
     }
@@ -610,6 +630,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         const val IN = 1
         const val OUT = 2
+        const val SPLIT = 3
+        const val MERGE = 4
         private const val VOLUME = 157
         /** the longest name an IR is given here */
         const val IR_NAME_MAX = 31

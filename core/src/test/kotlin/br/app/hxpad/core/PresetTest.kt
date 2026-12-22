@@ -91,4 +91,16 @@ class PresetTest {
         assertEquals(8, p.switches.count { it.switch == 0 })
         assertTrue(runCatching { p.withBypass(cells.last(), 0, "x", Preset.switchColour("eq")) }.isFailure)
     }
+
+    @Test fun `the split and the merge of a two-row preset are read, and the split takes another kind`() {
+        val p = ltd12()
+        assertEquals(258, p.routing(Preset.SPLIT)!!.model)                      // a crossover at 120 Hz
+        assertEquals(Mp.F32(120f), p.routing(Preset.SPLIT)!!.values[0])
+        assertEquals(151, p.routing(Preset.MERGE)!!.model)
+        assertEquals(6, p.routing(Preset.MERGE)!!.values.size)
+        val y = Preset.decode(p.withSplit(257, listOf(Mp.F32(0.5f), Mp.F32(0.5f), Mp.Bool(false))).encode())
+        assertEquals(Preset.Routing(257, listOf(Mp.F32(0.5f), Mp.F32(0.5f), Mp.Bool(false))), y.routing(Preset.SPLIT))
+        assertEquals(p.blocks, y.blocks)
+        assertEquals(p.routing(Preset.MERGE), y.routing(Preset.MERGE))
+    }
 }

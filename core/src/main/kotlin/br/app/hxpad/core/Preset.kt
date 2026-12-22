@@ -57,6 +57,31 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = empty }))))
     }
 
+    /**
+     * The split (cell 10) or the merge (cell 19): its model and values. They matter while the second row holds a block; the
+     * cell's own flag (key 18) is not that: a unit leaves it false in a preset just given its first block there.
+     */
+    data class Routing(val model: Int, val values: List<Mp>)
+
+    fun routing(cell: Int): Routing? {
+        val body = grid.getOrNull(cell)?.map?.get(20)?.map ?: return null
+        val part = body[if (cell == SPLIT) 15 else 17]?.map ?: return null
+        return Routing(part[8]?.long?.toInt() ?: return null, part[7]?.map?.get(4)?.list ?: emptyList())
+    }
+
+    /** This preset with another kind of split, its values the ones given (the model's own defaults). */
+    fun withSplit(model: Int, values: List<Mp>): Preset {
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        val e = g.items[SPLIT].map ?: throw ProtocolException("the preset has no split")
+        val body = e[20]?.map ?: throw ProtocolException("the preset has no split")
+        val part = body[15]?.map ?: throw ProtocolException("the preset has no split")
+        val n = Mp.Int(values.size.toLong())
+        val params = (part[7]?.map ?: Mp.map()).with(2, n).with(3, n).with(4, Mp.Arr(values))
+        val cell = e.with(20, body.with(15, part.with(8, Mp.Int(model.toLong(), 0xcd)).with(7, params)))
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[SPLIT] = cell }))))
+    }
+
     /** The values of the input (cell 0: gate on, threshold, decay) or of the output (cell 9: pan, level). */
     fun endValues(cell: Int): List<Mp> = grid.getOrNull(cell)?.map?.get(20)?.map?.get(7)?.map?.get(4)?.list ?: emptyList()
 
@@ -141,6 +166,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val ROW_A = (1..8).toList()
         val ROW_B = (11..18).toList()
         const val EMPTY = 8L
+        const val SPLIT = 10
+        const val MERGE = 19
         /**
          * A footswitch's colour for a block of a category, lit and unlit, as the unit's own presets carry them (read from
          * the 404 on/off assignments of a unit's 125 presets; the unlit ones of the last two rows were not among them).
