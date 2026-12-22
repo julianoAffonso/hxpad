@@ -186,4 +186,8 @@
     <string name="favourites">Favourites</string>
     <string name="favourite_add">Add to favourites</string>
     <string name="favourite_remove">Remove from favourites</string>
+    <string name="type_value">Type the value</string>
+    <string name="value_default">Default: %1$s</string>
+    <string name="back_to_chain">Back to the chain</string>
+    <string name="values_alone">Give the values the whole screen</string>
 </resources>

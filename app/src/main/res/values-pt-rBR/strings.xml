@@ -185,4 +185,8 @@
     <string name="favourites">Favoritos</string>
     <string name="favourite_add">Adicionar aos favoritos</string>
     <string name="favourite_remove">Tirar dos favoritos</string>
+    <string name="type_value">Digitar o valor</string>
+    <string name="value_default">Padrão: %1$s</string>
+    <string name="back_to_chain">Voltar para a cadeia</string>
+    <string name="values_alone">Dar a tela inteira aos valores</string>
 </resources>

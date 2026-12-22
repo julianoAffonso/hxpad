@@ -86,7 +86,11 @@ private fun Setting(d: Settings.Def, v: Mp?, onChange: (Mp) -> Unit) {
             // the value goes back in the type the unit gave it: some two-choice settings are a bool, others an integer
             val now = if (v is Mp.Bool) (if (v.value) 1 else 0) else (v as Mp.Int).value.toInt()
             fun typed(value: Int): Mp = if (v is Mp.Bool) Mp.Bool(value != 0) else Mp.Int(value.toLong(), (v as Mp.Int).format)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // side by side where there is room; in a narrow window the name takes a line of its own and the choices roll under it
+            if (windowClass().compactWidth) {
+                Text(d.name)
+                Row(Modifier.horizontalScroll(rememberScrollState())) { Choice(d.options, now, enabled) { onChange(typed(it)) } }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(d.name, Modifier.weight(1f))
                 Choice(d.options, now, enabled) { onChange(typed(it)) }
             }
