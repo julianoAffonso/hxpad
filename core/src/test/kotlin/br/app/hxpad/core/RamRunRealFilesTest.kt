@@ -49,6 +49,7 @@ class RamRunRealFilesTest {
     @Test fun theLoaderIsSentAsHxtraSendsIt() {
         assumeTrue(hxtra != null && runCatching { ProcessBuilder("node", "--version").start().waitFor() == 0 }.getOrDefault(false))
         val file = File(hxtra, "tools/ramboot/firmware-ramboot.dfu")
+        assertTrue(RamRun.isLoaderImage(file.readBytes()))
         val dfu = RamFixtures.Dfu()
         RamRun.dfuDownload(dfu, file.readBytes(), sleep = {})
         assertEquals(rows(hxtraSays("dfu", file.path)), dfu.trace)

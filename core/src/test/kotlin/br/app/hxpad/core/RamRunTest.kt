@@ -176,7 +176,16 @@ class RamRunTest {
         }
     }
 
-    private val loaderImage = f.pattern(4112, 9)
+    private val loaderImage = byteArrayOf(0xDA.toByte(), 0xFF.toByte(), 8, 0) + ByteArray(12) { -1 } + f.pattern(4096, 9)
+
+    @Test fun aFileThatIsNotTheLoaderIsNotSent() {
+        assertTrue(RamRun.isLoaderImage(loaderImage))
+        assertFalse(RamRun.isLoaderImage(loaderImage.copyOf(4100)))
+        assertFalse(RamRun.isLoaderImage(f.pattern(4112, 9)))
+        val bench = Bench(RamRun.DFU)
+        refused("not HXtra's firmware-ramboot.dfu") { RamRun.run(bench, plan, f.hook) }
+        assertTrue(bench.opened.isEmpty())
+    }
 
     @Test fun aRunningUnitGoesThroughAllThreeStages() {
         val bench = Bench(RamRun.UNIT)

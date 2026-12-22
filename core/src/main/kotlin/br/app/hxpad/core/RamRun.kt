@@ -111,6 +111,16 @@ object RamRun {
         return 2048
     }
 
+    /**
+     * Whether a file is a program in the form the processor's DFU loader runs from RAM, as HXtra's src/ramboot/mkbootimg.py
+     * wraps its RAM loader: DA FF, the count of 512-byte blocks, twelve FF, the blocks (four at least).
+     */
+    fun isLoaderImage(file: ByteArray): Boolean {
+        if (file.size < 16 + 2048 || file[0] != 0xDA.toByte() || file[1] != 0xFF.toByte()) return false
+        val blocks = (file[2].toInt() and 0xFF) or ((file[3].toInt() and 0xFF) shl 8)
+        return file.size == 16 + 512 * blocks && (4 until 16).all { file[it] == 0xFF.toByte() }
+    }
+
     /** Sends a program for the DFU loader to run from RAM. It starts it at the end and leaves USB, so the last answers may not come. */
     fun dfuDownload(port: ControlPort, image: ByteArray, sleep: (Long) -> Unit = { Thread.sleep(it) }, progress: (Float) -> Unit = {}) {
         var s = dfuStatus(port)
@@ -273,6 +283,7 @@ object RamRun {
      * made for another unit than the one running.
      */
     fun run(host: Host, plan: RamImage.Plan, loader: ByteArray, listener: Listener = object : Listener {}): Boolean {
+        if (!isLoaderImage(loader)) fail("the loader file is not HXtra's firmware-ramboot.dfu")
         val units = listOf(UNIT, UNIT_XL)
         val running = units.firstOrNull { host.present(it) }
         val start = when {

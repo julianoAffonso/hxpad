@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Editor, Presets, Browser, Settings, About, Commands }
+private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial }
 
 @Composable
 private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit) {
@@ -98,8 +98,16 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { model.restorePreset(null) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = true }) { androidx.compose.material3.Text(stringResource(R.string.restore_all)) } })
+    var trialAsked by remember { mutableStateOf(false) }      // a firmware run from RAM is entered knowingly
+    if (trialAsked) androidx.compose.material3.AlertDialog(onDismissRequest = { trialAsked = false },
+        title = { androidx.compose.material3.Text(stringResource(R.string.ram_trial)) },
+        text = { androidx.compose.material3.Text(stringResource(R.string.ram_trial_enter)) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false; screen = Screen.Trial }) { androidx.compose.material3.Text(stringResource(R.string.ram_trial_continue)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, onUpdate = { model.checkUpdate(byHand = true) }, onClose = { screen = Screen.Editor }); return@Column }
+        // shown whatever the link is: during the run the unit is other USB devices, and it may start from update mode
+        if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
+        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { trialAsked = true }, onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {

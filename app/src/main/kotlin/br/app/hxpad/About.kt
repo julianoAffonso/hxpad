@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 private const val DONATE = "https://buymeacoffee.com/julianoaffonso"
 
 @Composable
-fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = null, onUpdate: () -> Unit = {}, onClose: () -> Unit) {
+fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = null, onUpdate: () -> Unit = {}, onTrial: () -> Unit = {}, onClose: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
@@ -42,6 +42,9 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
             Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DONATE))) } }) { Text(stringResource(R.string.donate)) }
             Text(stringResource(R.string.about_privacy))
             Text(stringResource(R.string.about_disclaimer), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
+            HorizontalDivider()
+            // for who builds a firmware of their own: asked about before it opens
+            androidx.compose.material3.TextButton(onClick = onTrial) { Text(stringResource(R.string.ram_trial)) }
         }
     }
 }
