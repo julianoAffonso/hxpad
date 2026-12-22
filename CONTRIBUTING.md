@@ -5,6 +5,8 @@
 Kotlin and Jetpack Compose, in three modules: `core` (the HX Stomp's USB protocol and the preset format, plain Kotlin),
 `app` (the Android app) and `desk` (a command line that runs `core` against a unit from a computer).
 `./gradlew :app:assembleDebug` builds and `./gradlew :core:test` runs the tests (Java 21; the code is Java 17 level).
+`./gradlew :app:testDebugUnitTest` draws the editor, a block's panel and its knobs at a phone's and a tablet's sizes, with
+no device and no unit, into `app/build/outputs/pictures`: look at them when you change a screen.
 Releases are published by GitHub Actions. Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md). Found a
 security problem? See the [security policy](SECURITY.md). Want to translate the app? See
 [Translating HXpad](docs/TRANSLATING.md).
