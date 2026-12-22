@@ -59,5 +59,32 @@ class Labels(unittest.TestCase):
         self.assertEqual(1, len(check.labels_problems({"en": {}, "es": {"On": " "}})))
 
 
+class Settings(unittest.TestCase):
+    CATALOG = [{"page": "Ins/Outs", "name": "Input Level", "options": [{"value": False, "label": "Inst"}, {"value": True, "label": "Line"}]},
+               {"page": "Ins/Outs", "name": "USB In 1/2 Trim"},
+               {"page": "MIDI/Tempo", "name": "MIDI Base Channel", "options": [{"value": 0, "label": "1"}, {"value": 16, "label": "Omni"}]}]
+    KOTLIN = r'''Def(202, "Global EQ", "Apply EQ", "enum", 1f, 3f, listOf(1 to "1/4\"", 2 to "Send"), false),'''
+
+    def test_every_text_is_met_once_in_order(self):
+        texts = check.settings_texts(self.CATALOG, self.KOTLIN)
+        self.assertEqual(["Ins/Outs", "Input Level", "Inst", "Line", "USB In 1/2 Trim", "MIDI/Tempo", "MIDI Base Channel", "1", "Omni", "Global EQ", "Apply EQ", '1/4"', "Send"], texts)
+
+    def test_a_setting_or_a_value_with_no_translation_is_named(self):
+        texts = check.settings_texts(self.CATALOG, self.KOTLIN)
+        done = {t: t for t in texts}
+        self.assertEqual([], check.settings_problems(texts, {"en": {}, "pt": done}))
+        del done["Omni"], done["Apply EQ"]
+        problems = check.settings_problems(texts, {"en": {}, "pt": done})
+        self.assertEqual(1, len(problems))
+        self.assertIn("Omni", problems[0])
+        self.assertIn("Apply EQ", problems[0])
+
+    def test_a_number_needs_no_translation(self):
+        self.assertEqual([], check.settings_problems(["12", "0.5 s", '1/4"'], {"en": {}, "pt": {}}))
+
+    def test_english_is_the_base(self):
+        self.assertEqual([], check.settings_problems(["Omni"], {"en": {}}))
+
+
 if __name__ == "__main__":
     unittest.main()
