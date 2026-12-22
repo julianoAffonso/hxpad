@@ -11,6 +11,7 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Hlx
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
@@ -443,6 +444,79 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A value of a file (a Boolean or a number) as the knob takes it. */
+    private fun typed(k: Catalog.Knob, v: Any): Mp = when (k.type) {
+        "bool" -> Mp.Bool(if (v is Boolean) v else (v as Double) != 0.0)
+        "int" -> Mp.Int(if (v is Boolean) (if (v) 1 else 0) else Math.round(v as Double))
+        else -> Mp.F32(if (v is Boolean) (if (v) 1f else 0f) else (v as Double).toFloat())
+    }
+
+    /**
+     * A preset file of HX Edit built in the edit buffer by the unit itself: the buffer is emptied, each block is asked for
+     * by its model and given its values one by one, then the footswitches and the snapshots. Returns what could not be
+     * carried over, for the user to read.
+     */
+    private fun build(s: Session, plan: Hlx.Preset): List<String> {
+        val left = plan.left.toMutableList()
+        fun cell(path: Int, position: Int) = (if (path == 0) Preset.ROW_A else Preset.ROW_B).getOrNull(position)
+        var p = s.preset()
+        for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { cell(it) == c }) p = p.withoutBlock(c)
+        s.write(p)
+        val placed = HashMap<Pair<Int, Int>, Int>()
+        for (b in plan.blocks) {
+            val at = cell(b.path, b.position)
+            val id = catalog.find(b.model, b.stereo)
+            if (at == null || id == null) { left += "the block ${b.model} (this unit has no such model)"; continue }
+            val cab = b.cab?.let { catalog.find(it.model, it.stereo) }
+            if (b.cab != null && cab == null) left += "the cab ${b.cab!!.model}"
+            try { s.setModel(at, id, cab ?: -1) } catch (e: RefusedException) { left += "the block ${catalog[id]?.name ?: b.model} (${e.message})"; continue }
+            placed[b.path to b.position] = at
+            for ((part, pair) in listOf(id to b.values, cab to b.cab?.values).withIndex()) {
+                val (model, values) = pair
+                val knobs = catalog[model ?: continue]?.knobs ?: continue
+                for ((name, v) in values ?: continue) {
+                    val i = knobs.indexOfFirst { it.id == name }
+                    if (i < 0) { left += "${catalog[model]?.name}: $name"; continue }
+                    try { s.setValue(at, i, typed(knobs[i], v), part) } catch (e: RefusedException) { left += "${catalog[model]?.name}: $name = $v (${e.message})" }
+                }
+            }
+            if (!b.on) s.setOn(at, false)
+        }
+        // the split and the merge exist once the second row holds a block
+        if (placed.keys.any { it.first == 1 }) {
+            plan.split?.let { r ->
+                val id = catalog.find(r.model, null); val knobs = catalog[id ?: -1]?.knobs
+                if (id == null || knobs == null) left += "the split ${r.model}" else {
+                    s.write(s.preset().withSplit(id, knobs.map { k -> typed(k, r.values[k.id] ?: k.default.toDouble()) }))
+                }
+            }
+            plan.join?.let { r ->
+                val knobs = catalog[151]?.knobs ?: return@let
+                for ((name, v) in r.values) { val i = knobs.indexOfFirst { it.id == name }; if (i >= 0) runCatching { s.setValue(Preset.MERGE, i, typed(knobs[i], v)) } }
+            }
+        }
+        // the footswitches, in one writing of the preset
+        var q = s.preset()
+        for (f in plan.switches) {
+            val at = placed[f.path to f.position] ?: continue
+            if (f.index !in 1..5) { left += "footswitch ${f.index} of ${f.label}"; continue }
+            val m = catalog[q.blocks.firstOrNull { cell(it) == at }?.model ?: -1]
+            q = runCatching { q.withBypass(at, f.index - 1, m?.name ?: f.label, Preset.switchColour(m?.category ?: ""), f.momentary) }.getOrElse { left += "footswitch ${f.index}: ${it.message}"; q }
+        }
+        plan.snapshots.forEachIndexed { i, snap -> if (snap.colour in Preset.COLOURS.indices && snap.colour != 0) q = q.withSnapshotColour(i, snap.colour) }
+        s.write(q)
+        // each snapshot's blocks on and off: recalled, then set, as a player would
+        plan.snapshots.forEachIndexed { i, snap ->
+            if (!snap.valid) return@forEachIndexed
+            s.recallSnapshot(i)
+            if (snap.name.isNotBlank()) runCatching { s.renameSnapshot(i, snap.name.take(10)) }
+            val now = s.preset().blocks.associate { cell(it) to it.on }
+            for ((where, on) in snap.states) { val at = placed[where] ?: continue; if (now[at] != on) s.setOn(at, on) }
+        }
+        if (plan.snapshots.getOrNull(plan.current)?.valid == true) s.recallSnapshot(plan.current)
+        return left
+    }
+
     /** A preset file into the edit buffer: it sounds at once and is not saved anywhere until the user saves it. */
     fun importPreset(uri: android.net.Uri?) {
         if (uri == null) return
@@ -450,8 +524,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s ->
             val said = try {
                 val doc = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("the file could not be read")
+                // HX Edit's files are text (JSON); the unit's own are its document
+                if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) {
+                    val left = build(s, Hlx.read(doc.toString(Charsets.UTF_8)))
+                    app.getString(R.string.import_done) + if (left.isEmpty()) "" else "\n\n" + app.getString(R.string.import_left) + "\n• " + left.distinct().joinToString("\n• ")
+                } else {
                 s.write(Preset.decode(doc))
                 app.getString(R.string.import_done)
+                }
             } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
             _state.update { it.copy(notice = said, selected = 0, end = 0) }
             refresh(s)

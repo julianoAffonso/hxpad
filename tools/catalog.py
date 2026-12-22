@@ -41,7 +41,8 @@ for k in range(count):
     for p in sorted(m['params'], key=lambda p: p['slot']):
         kind = {1: 'bool', 2: 'int'}.get(p['type'], 'float')
         conv = as_int if kind == 'int' else (lambda v: bool(v)) if kind == 'bool' else float
-        knobs.append(dict(name=p.get('displayName') or p['name'], type=kind, min=conv(p['min']) if kind != 'bool' else 0,
+        # id: the knob's own name in the firmware, the one a preset file of HX Edit (.hlx) calls it by
+        knobs.append(dict(id=p['name'], name=p.get('displayName') or p['name'], type=kind, min=conv(p['min']) if kind != 'bool' else 0,
                           max=conv(p['max']) if kind != 'bool' else 1, default=conv(p['default']),
                           display=(p.get('meta') or {}).get('displayType', '')))
     meta = m.get('meta') or {}

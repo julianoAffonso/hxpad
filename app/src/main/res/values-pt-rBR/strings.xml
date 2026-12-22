@@ -138,4 +138,5 @@
     <string name="file_failed">Não deu certo: %1$s</string>
     <string name="fs_hold_block">Ao segurar: ligar e desligar este bloco como (entre parênteses, o footswitch a segurar):</string>
     <string name="control_cc_how">Uma mensagem MIDI de controle com este número move o valor.</string>
+    <string name="import_left">Não veio do arquivo:</string>
 </resources>

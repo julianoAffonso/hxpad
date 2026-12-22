@@ -9,10 +9,18 @@ import org.json.JSONObject
  * plain values.
  */
 class Catalog(private val models: Map<Int, Model>) {
-    data class Knob(val name: String, val type: String, val min: Float, val max: Float, val display: String, val default: Float = 0f)
+    data class Knob(val name: String, val type: String, val min: Float, val max: Float, val display: String, val default: Float = 0f,
+                    /** the knob's own name in the firmware, the one a preset file of HX Edit calls it by */
+                    val id: String = "")
     data class Model(val name: String, val category: String, val cost: Int, val knobs: List<Knob>, val symbol: String = "")
 
     operator fun get(id: Int): Model? = models[id]
+
+    private val bySymbol: Map<String, Int> by lazy { models.entries.associate { it.value.symbol to it.key } }
+
+    /** The model a preset file of HX Edit names: its symbol as it is, or with the Mono or Stereo the unit's own model carries. */
+    fun find(symbol: String, stereo: Boolean?): Int? =
+        bySymbol[symbol] ?: bySymbol[symbol + if (stereo == true) "Stereo" else "Mono"] ?: bySymbol[symbol + "Stereo"] ?: bySymbol[symbol + "Mono"]
 
     /** The models a block may be given, by category, each list in name order; the routing ends (input, output, split, join) are not blocks. */
     val browser: List<Pair<String, List<Pair<Int, Model>>>> = models.entries
@@ -35,7 +43,7 @@ class Catalog(private val models: Map<Int, Model>) {
                 id.toInt() to Model(m.getString("name"), m.getString("category"), m.optInt("cost"),
                     List(knobs.length()) { i ->
                         val k = knobs.getJSONObject(i)
-                        Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"), k.optDouble("default", 0.0).toFloat())
+                        Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"), k.optDouble("default", 0.0).toFloat(), k.optString("id"))
                     }, m.optString("symbol"))
             })
         }.getOrElse { Catalog(emptyMap()) }
