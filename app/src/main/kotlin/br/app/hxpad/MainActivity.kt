@@ -44,8 +44,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // an editor sits beside the unit while its owner plays: the screen stays on
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // a tablet lies down beside the unit (the manifest's lock); a phone is held either way, and the screens follow it
-        if (resources.configuration.smallestScreenWidthDp < 600) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER
+        // no orientation is asked for: a phone and a tablet are held either way, and the screens lay themselves out by the window
         ErrorReports.start(application)
         kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
         model.checkUpdate()
