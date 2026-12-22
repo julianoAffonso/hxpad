@@ -112,6 +112,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     var controlling by remember(st.selected) { mutableStateOf(-1) }      // the value whose controller is being chosen
+    var part by remember(st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
+    var cabMenu by remember { mutableStateOf(false) }
+    var inputPick by remember { mutableStateOf(false) }
     var fsLook by remember { mutableStateOf(-1) }         // the footswitch whose name and colour are being set
     var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
@@ -192,7 +195,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     when {
         st.moving != 0 -> Hint(stringResource(R.string.move_hint))
         st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
-            { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }) {}
+            { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }) {
+            OutlinedButton(onClick = { inputPick = true }) { Text(stringResource(R.string.input_from, Preset.INPUTS.getOrElse(st.inputSource) { "#${st.inputSource}" })) }
+        }
         st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
             { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }) {}
         st.end == HxViewModel.SPLIT && st.split != null -> {
@@ -212,11 +217,24 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         }
         block == null -> Hint(stringResource(R.string.no_block))
-        else -> Knobs(model.catalog[block.model]?.name ?: "#${block.model}", block.on, block.values, model.catalog[block.model]?.knobs ?: emptyList(),
-            onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) }, key = st.selected, locked = locked, onLock = { locked = it },
-            slots = slotValues(block.model, model.catalog[block.model]), irs = st.irs,
+        else -> Knobs(model.catalog[if (part == 1 && block.secondModel >= 0) block.secondModel else block.model]?.name ?: "#${block.model}", block.on,
+            if (part == 1 && block.secondModel >= 0) block.second else block.values,
+            model.catalog[if (part == 1 && block.secondModel >= 0) block.secondModel else block.model]?.knobs ?: emptyList(),
+            onOn = { model.setOn(st.selected, it) },
+            onValue = { i, v -> if (part == 1 && block.secondModel >= 0) model.setSecondValue(st.selected, i, v) else model.setValue(st.selected, i, v) },
+            key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
+            slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
             onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
-            controls = st.controllers.filter { it.cell == st.selected }.associate { it.param to sourceTag(it.source) }, onControl = { controlling = it }) {
+            controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected }.associate { it.param to sourceTag(it.source) },
+            onControl = if (part == 1) null else ({ controlling = it })) {
+            // an amp takes a cab, a cab a second one: the pair is one block, each half with its own values
+            val family = model.catalog[block.model]?.category
+            if (family == "amp" || family == "cab" || family == "cab_ir_interp") {
+                if (block.secondModel >= 0) {
+                    OutlinedButton(onClick = { part = 1 - part }) { Text(if (part == 0) (model.catalog[block.secondModel]?.name ?: "Cab") + "  ▸" else "◂  " + (model.catalog[block.model]?.name ?: "Amp")) }
+                    OutlinedButton(onClick = { cabMenu = true }) { Text("Cab…") }
+                } else OutlinedButton(onClick = { onBrowse(-st.selected) }) { Text(stringResource(R.string.add_cab)) }
+            }
             // the footswitch that turns this block on and off in this preset
             val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
             OutlinedButton(onClick = { switching = st.selected; model.loadSettings() }) { Text(if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") }
@@ -369,6 +387,26 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { controlling = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
+    if (cabMenu) AlertDialog(onDismissRequest = { cabMenu = false },
+        title = { Text("Cab") },
+        text = {
+            Column {
+                TextButton(onClick = { cabMenu = false; onBrowse(-st.selected) }) { Text(stringResource(R.string.cab_other)) }
+                TextButton(onClick = { cabMenu = false; part = 0; model.setCab(st.selected, -1) }) { Text(stringResource(R.string.cab_none)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { cabMenu = false }) { Text(stringResource(R.string.cancel)) } })
+    if (inputPick) AlertDialog(onDismissRequest = { inputPick = false },
+        title = { Text(stringResource(R.string.input)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                for ((i, name) in Preset.INPUTS.withIndex()) Row(Modifier.fillMaxWidth().clickable { model.setInputSource(i); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected = st.inputSource == i, onClick = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                    Text(model.labels(name))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { inputPick = false }) { Text(stringResource(R.string.cancel)) } })
     if (fsLook >= 0) {
         val fs = fsLook
         val first = st.switches.firstOrNull { it.switch == fs }

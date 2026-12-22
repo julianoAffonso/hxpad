@@ -122,4 +122,8 @@
     <string name="fs_label">Nome no aparelho</string>
     <string name="fs_label_how">Vazio: “%1$s”</string>
     <string name="place_at">posição %1$d</string>
+    <string name="input_from">De: %1$s</string>
+    <string name="add_cab">+ Cab</string>
+    <string name="cab_other">Outro cab</string>
+    <string name="cab_none">Sem cab</string>
 </resources>

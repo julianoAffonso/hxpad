@@ -123,4 +123,8 @@
     <string name="fs_label">Name on the unit</string>
     <string name="fs_label_how">Empty: “%1$s”</string>
     <string name="place_at">position %1$d</string>
+    <string name="input_from">From: %1$s</string>
+    <string name="add_cab">+ Cab</string>
+    <string name="cab_other">Another cab</string>
+    <string name="cab_none">No cab</string>
 </resources>

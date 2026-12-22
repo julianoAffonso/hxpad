@@ -14,7 +14,9 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     /** A processing block of the grid. */
     data class Block(val row: Int, val column: Int, val model: Int, val secondModel: Int, val kind: Int, val on: Boolean,
                      /** all its values; the first `shown` are the knobs the unit shows */
-                     val values: List<Mp>, val shown: Int)
+                     val values: List<Mp>, val shown: Int,
+                     /** the values of the second model of an amp with its cab, or of a pair of cabs; empty for one model */
+                     val second: List<Mp> = emptyList())
 
     val grid: List<Mp> get() = sections[0]?.map?.get(22)?.list ?: throw ProtocolException("the preset has no grid")
 
@@ -28,7 +30,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
                 val vals = body[11]?.map
                 add(Block(row, column, model?.get(25)?.long?.toInt() ?: -1, model?.get(26)?.long?.toInt() ?: -1,
                     body[9]?.long?.toInt() ?: 0, (body[10] as? Mp.Bool)?.value ?: true,
-                    vals?.get(4)?.list ?: emptyList(), vals?.get(3)?.long?.toInt() ?: 0))
+                    vals?.get(4)?.list ?: emptyList(), vals?.get(3)?.long?.toInt() ?: 0, body[12]?.map?.get(4)?.list ?: emptyList()))
             }
         }
 
@@ -80,6 +82,18 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val params = (part[7]?.map ?: Mp.map()).with(2, n).with(3, n).with(4, Mp.Arr(values))
         val cell = e.with(20, body.with(15, part.with(8, Mp.Int(model.toLong(), 0xcd)).with(7, params)))
         return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[SPLIT] = cell }))))
+    }
+
+    /** Where the first row's input comes from: a place in INPUTS. */
+    val inputSource: Int get() = grid.getOrNull(0)?.map?.get(20)?.map?.get(5)?.long?.toInt() ?: 1
+
+    fun withInputSource(source: Int): Preset {
+        if (source !in INPUTS.indices) throw ProtocolException("no input $source")
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        val e = g.items[0].map ?: throw ProtocolException("the preset has no input")
+        val body = e[20]?.map ?: throw ProtocolException("the preset has no input")
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[0] = e.with(20, body.with(5, Mp.Int(source.toLong()))) }))))
     }
 
     /** The values of the input (cell 0: gate on, threshold, decay) or of the output (cell 9: pan, level). */
@@ -298,6 +312,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val ROW_B = (11..18).toList()
         const val EMPTY = 8L
         const val SPLIT = 10
+        /** the HX Stomp's input choices in its menu's order (from its manual; the unit keeps the number) */
+        val INPUTS = listOf("None", "Main L/R", "Main L", "Main R", "Return L/R", "Return L", "Return R", "USB 5/6")
         /** a footswitch's and a snapshot's colours, as HX Edit lists them; the number stored is the place here */
         val COLOURS = listOf("Auto", "White", "Red", "Dark Orange", "Light Orange", "Yellow", "Green", "Turquoise", "Blue", "Violet", "Pink", "Off")
         /** the controller sources this writes: EXP 1 and 2, FS1..FS5, the snapshots */

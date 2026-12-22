@@ -77,6 +77,7 @@ data class UiState(
     /** where the split leaves the first row and the merge comes back (before the cell of that number; 9 after the last) */
     val splitAt: Int = 0,
     val mergeAt: Int = 9,
+    val inputSource: Int = 1,
     val copied: Int = -1,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
@@ -276,6 +277,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 snapshots = preset.snapshots,
                 switches = preset.switches,
                 controllers = preset.controllers,
+                inputSource = preset.inputSource,
                 splitAt = preset.routingPosition(Preset.SPLIT),
                 mergeAt = preset.routingPosition(Preset.MERGE),
                 split = preset.routing(Preset.SPLIT).takeIf { blocks.any { it.row == 1 } },
@@ -346,6 +348,22 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             try { s.write(change(s.preset())) } catch (e: ProtocolException) { _state.update { it.copy(message = e.message ?: e.toString()) } }
             refresh(s)
         }
+    }
+
+    fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
+
+    /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */
+    fun setCab(cell: Int, cab: Int) {
+        val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
+        jobs += { s -> s.setModel(cell, b.model, cab); refresh(s) }
+    }
+
+    /** A value of the pair's second model, live. */
+    fun setSecondValue(cell: Int, index: Int, value: Mp) {
+        _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (cell(b) == cell) b.copy(second = b.second.toMutableList().also { it[index] = value }) else b }) }
+        val key = (2000 + cell) to index
+        latest[key] = value
+        jobs += { s -> latest.remove(key)?.let { s.setValue(cell, index, it, 1) } }
     }
 
     fun setSwitchLook(switch: Int, label: String, colour: Int) = rewrite { it.withSwitchLook(switch, label, colour) }

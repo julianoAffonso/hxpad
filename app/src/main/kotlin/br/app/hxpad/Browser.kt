@@ -37,8 +37,9 @@ import java.util.Locale
 private const val LIMIT = 95
 
 @Composable
-fun Browser(catalog: Catalog, labels: Labels, counted: Int, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit) {
-    val groups = catalog.browser
+fun Browser(catalog: Catalog, labels: Labels, counted: Int, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit, only: Set<String>? = null) {
+    // `only`: the shelves offered, when what is picked must be of a kind (a cab for an amp)
+    val groups = catalog.browser.filter { only == null || it.first in only }
     var category by rememberSaveable { mutableStateOf(current?.let { catalog[it]?.let(Catalog::shelf) } ?: groups.firstOrNull()?.first ?: "") }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
