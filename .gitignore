@@ -13,3 +13,5 @@ local.properties
 .claude/
 # reference material studied for the protocol (other projects' checkouts): never in git
 apoio/
+# our own task list: kept on this machine, never published
+docs/tarefas.md
