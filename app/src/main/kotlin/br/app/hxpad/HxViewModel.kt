@@ -69,6 +69,7 @@ data class UiState(
     /** the code to type at tone3000.com/activate while a pairing waits; empty otherwise */
     val toneCode: String = "",
     val toneSigned: Boolean = false,
+    val toneSearching: Boolean = false,
     /** the user's favourite and downloaded tones at TONE3000, of the kind the open list takes */
     val toneMine: List<Tone3000.Tone> = emptyList(),
 
@@ -414,6 +415,18 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _state.update { it.copy(message = "TONE3000: " + (e.message ?: e.toString())) }
             } finally { pairing = false; _state.update { it.copy(toneCode = "") } }
+        }
+    }
+
+    /** Looks a text up at TONE3000 (or what is trending, for no text); the answer takes the place of the user's own list. */
+    fun toneSearch(text: String, kind: String) {
+        val format = if (kind == "nam") "nam" else "ir"
+        _state.update { it.copy(message = "", tone = null, toneSearching = true) }
+        thread(name = "tone3000") {
+            try {
+                val l = if (text.isBlank()) tone3000.mine(format).ifEmpty { tone3000.trending(format) } else tone3000.search(text.trim(), format)
+                _state.update { it.copy(toneMine = l, toneSearching = false) }
+            } catch (e: Exception) { _state.update { it.copy(toneSearching = false, message = "TONE3000: " + (e.message ?: e.toString())) } }
         }
     }
 

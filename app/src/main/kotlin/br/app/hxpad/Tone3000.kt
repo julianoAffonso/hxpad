@@ -72,6 +72,19 @@ class Tone3000(context: Context) {
         return seen.values.toList()
     }
 
+    /** Tones found by a text, of this format; for captures, of architecture A2 and the Lite size, the one NAM A2 Lite plays. */
+    fun search(text: String, format: String): List<Tone> {
+        val extra = if (format == "nam") "&architecture=2&sizes=lite" else ""
+        val arr = JSONObject(get("$BASE/tones/search?query=${enc(text)}&format=$format$extra&page_size=25")).optJSONArray("data") ?: return emptyList()
+        return List(arr.length()) { tone(arr.getJSONObject(it), emptyList()) }
+    }
+
+    /** What is trending there, when nothing was typed (at most ten, of any format: the caller keeps those of its kind). */
+    fun trending(format: String): List<Tone> {
+        val arr = JSONObject(get("$BASE/tones/trending")).optJSONArray("data") ?: return emptyList()
+        return List(arr.length()) { tone(arr.getJSONObject(it), emptyList()) }.filter { it.format == format }
+    }
+
     /** A tone with its models (architecture A2 by default, as the API lists them). */
     fun tone(id: String): Tone {
         val t = JSONObject(get("$BASE/tones/$id"))

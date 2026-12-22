@@ -88,5 +88,7 @@
     <string name="tone_pair_how">Em qualquer aparelho, abra tone3000.com/activate, entre na sua conta e digite:</string>
     <string name="tone_mine">Seus favoritos e baixados no TONE3000 · Powered by TONE3000</string>
     <string name="tone_sign_out">Sair</string>
-    <string name="tone_mine_none">Nenhum deste tipo ainda: marque um tone como favorito em tone3000.com e ele aparece aqui.</string>
+    <string name="tone_search">Buscar no TONE3000</string>
+    <string name="tone_search_go">Buscar</string>
+    <string name="tone_mine_none">Nada para mostrar: digite o que procura, ou marque um tone como favorito em tone3000.com.</string>
 </resources>

@@ -89,5 +89,7 @@
     <string name="tone_pair_how">On any device, open tone3000.com/activate, sign in and type:</string>
     <string name="tone_mine">Your TONE3000 favourites and downloads · Powered by TONE3000</string>
     <string name="tone_sign_out">Sign out</string>
-    <string name="tone_mine_none">None of this kind yet: mark a tone as a favourite at tone3000.com and it shows here.</string>
+    <string name="tone_search">Search TONE3000</string>
+    <string name="tone_search_go">Search</string>
+    <string name="tone_mine_none">Nothing to show: type what you look for, or mark a tone as a favourite at tone3000.com.</string>
 </resources>
