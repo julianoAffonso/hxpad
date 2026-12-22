@@ -130,8 +130,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                         runCatching { refresh(s) }
                     }
                     else if (s.notifications(150).isNotEmpty() && jobs.isEmpty()) refresh(s)      // something changed on the unit
-                    else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)
                     else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
+                    else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
                 }
             } catch (e: Exception) {
                 if (running) _state.update { it.copy(link = Link.Failed, error = e.message ?: e.toString()) }
