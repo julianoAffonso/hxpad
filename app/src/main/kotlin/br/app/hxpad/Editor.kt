@@ -114,7 +114,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var controlling by remember(st.selected) { mutableStateOf(-1) }      // the value whose controller is being chosen
     var part by remember(st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
     var cabMenu by remember { mutableStateOf(false) }
-    var inputPick by remember { mutableStateOf(false) }
     var fsLook by remember { mutableStateOf(-1) }         // the footswitch whose name and colour are being set
     var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
@@ -198,7 +197,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         st.moving != 0 -> Hint(stringResource(R.string.move_hint))
         st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
             { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }) {
-            OutlinedButton(onClick = { inputPick = true }) { Text(stringResource(R.string.input_from, Preset.INPUTS.getOrElse(st.inputSource) { "#${st.inputSource}" })) }
         }
         st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
             { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }) {}
@@ -363,6 +361,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var source by remember(i) { mutableStateOf(now?.source ?: 0) }
         var min by remember(i) { mutableStateOf(num(now?.min, lo)) }
         var max by remember(i) { mutableStateOf(num(now?.max, hi)) }
+        var cc by remember(i) { mutableStateOf((now?.number?.takeIf { now.source == 8 } ?: 30).toString()) }
         fun end(x: Float): Mp = when (v) { is Mp.Bool -> Mp.Bool(x > (lo + hi) / 2); is Mp.Int -> Mp.Int(Math.round(x).toLong(), v.format); else -> Mp.F32(x) }
         fun said(x: Float) = if (v is Mp.Int) Math.round(x).toString() else shown(x, lo, hi)
         AlertDialog(onDismissRequest = { controlling = -1 },
@@ -370,13 +369,15 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (src in listOf(0) + Preset.SOURCES) FilterChip(selected = source == src, onClick = { source = src },
+                        for (src in listOf(0) + Preset.SOURCES + 8) FilterChip(selected = source == src, onClick = { source = src },
                             label = { Text(if (src == 0) stringResource(R.string.control_none) else sourceTag(src)) })
                     }
-                    Text(stringResource(when (source) { 0 -> R.string.control_none_how; 1, 2 -> R.string.control_exp_how; 9 -> R.string.control_snap_how; else -> R.string.control_fs_how }),
+                    Text(stringResource(when (source) { 0 -> R.string.control_none_how; 1, 2 -> R.string.control_exp_how; 9 -> R.string.control_snap_how; 8 -> R.string.control_cc_how; else -> R.string.control_fs_how }),
                         Modifier.padding(top = 8.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)
+                    if (source == 8) OutlinedTextField(cc, { cc = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 8.dp), label = { Text("CC #") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     // the two ends the value moves between; an on/off has only its two states
-                    if (source != 0 && source != 9 && v !is Mp.Bool) {
+                    if (source != 0 && source != 9 && source != 8 && v !is Mp.Bool) {
                         Row(Modifier.padding(top = 10.dp)) { Text(stringResource(R.string.control_min), Modifier.weight(1f)); Text(said(min)) }
                         Slider(value = min.coerceIn(lo, hi), onValueChange = { min = it }, valueRange = lo..hi)
                         Row { Text(stringResource(R.string.control_max), Modifier.weight(1f)); Text(said(max)) }
@@ -385,7 +386,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 }
             },
             confirmButton = { TextButton(enabled = v != null, onClick = {
-                if (v is Mp.Bool) model.setController(st.selected, i, source, Mp.Bool(false), Mp.Bool(true))
+                if (source == 8) model.setMidiController(st.selected, i, (cc.toIntOrNull() ?: 0).coerceIn(1, 127))
+                else if (v is Mp.Bool) model.setController(st.selected, i, source, Mp.Bool(false), Mp.Bool(true))
                 else if (source == 9) model.setController(st.selected, i, source, end(lo), end(hi))
                 else model.setController(st.selected, i, source, end(min), end(max))
                 controlling = -1
@@ -401,17 +403,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { cabMenu = false }) { Text(stringResource(R.string.cancel)) } })
-    if (inputPick) AlertDialog(onDismissRequest = { inputPick = false },
-        title = { Text(stringResource(R.string.input)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                for ((i, name) in Preset.INPUTS.withIndex()) Row(Modifier.fillMaxWidth().clickable { model.setInputSource(i); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.RadioButton(selected = st.inputSource == i, onClick = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
-                    Text(model.labels(name))
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { inputPick = false }) { Text(stringResource(R.string.cancel)) } })
     if (fsLook >= 0) {
         val fs = fsLook
         val first = st.switches.firstOrNull { it.switch == fs }
@@ -748,7 +739,7 @@ private fun Place(at: Int, range: IntRange, onMove: (Int) -> Unit) = Row(vertica
 }
 
 /** A controller source as the screen names it. */
-private fun sourceTag(source: Int) = when (source) { 1 -> "EXP 1"; 2 -> "EXP 2"; in 3..7 -> "FS${source - 2}"; 9 -> "SNAP"; else -> "#$source" }
+private fun sourceTag(source: Int) = when (source) { 1 -> "EXP 1"; 2 -> "EXP 2"; in 3..7 -> "FS${source - 2}"; 9 -> "SNAP"; 8 -> "MIDI CC"; else -> "#$source" }
 private val SPLITS = listOf(257, 256, 258, 563)        // Y, A/B, crossover, dynamic
 private const val INPUT_MODEL = 516
 private const val OUTPUT_MODEL = 517

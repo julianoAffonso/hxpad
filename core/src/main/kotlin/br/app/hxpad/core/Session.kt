@@ -216,6 +216,17 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         settle(400)
     }
 
+    /**
+     * What moves a value of the block at a cell: HX Edit's controller assignment, command 0x25 (the same worker as 0x3f, with
+     * the value's index under key 0x1c). `source` is the controller as the preset numbers it (1, 2 EXP; 3..7 FS1..FS5; 8 MIDI
+     * CC, with its number; 9 the snapshots; 0 takes the assignment away).
+     */
+    fun assignController(cell: Int, param: Int, source: Int, number: Int = 0) {
+        editor.request(0x25, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1dL to Mp.Bool(true), 0x1aL to Mp.Int(0), 0x1cL to Mp.Int(param.toLong()),
+            0x4aL to Mp.Int(source.toLong()), 0x47L to Mp.Int(number.toLong())), maxOf(timeoutMs, 5000))
+        settle(400)
+    }
+
     fun copySnapshot() { editor.request(0x5a, Mp.map(), maxOf(timeoutMs, 5000)) }
     fun pasteSnapshot() { editor.request(0x5b, Mp.map(), maxOf(timeoutMs, 5000)); settle(400) }
 

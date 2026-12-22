@@ -88,7 +88,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     val inputSource: Int get() = grid.getOrNull(0)?.map?.get(20)?.map?.get(5)?.long?.toInt() ?: 1
 
     fun withInputSource(source: Int): Preset {
-        if (source !in INPUTS.indices) throw ProtocolException("no input $source")
+        if (source !in INPUTS) throw ProtocolException("no input $source")
         val s0 = sections[0]!!.map!!
         val g = s0[22] as Mp.Arr
         val e = g.items[0].map ?: throw ProtocolException("the preset has no input")
@@ -363,8 +363,12 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val ROW_B = (11..18).toList()
         const val EMPTY = 8L
         const val SPLIT = 10
-        /** the HX Stomp's input choices in its menu's order (from its manual; the unit keeps the number) */
-        val INPUTS = listOf("None", "Main L/R", "Main L", "Main R", "Return L/R", "Return L", "Return R", "USB 5/6")
+        /**
+         * The input's number as the preset keeps it, 0..7. The stock firmware names three inputs (Main L/R, Return L/R, USB 5/6:
+         * its block-name routine at 0x28dbec98) and every preset of a unit holds 1, Main L/R; which number is which of the
+         * other two was not found, so no screen offers them.
+         */
+        val INPUTS = 0..7
         /** a footswitch's and a snapshot's colours, as HX Edit lists them; the number stored is the place here */
         val COLOURS = listOf("Auto", "White", "Red", "Dark Orange", "Light Orange", "Yellow", "Green", "Turquoise", "Blue", "Violet", "Pink", "Off")
         /** the controller sources this writes: EXP 1 and 2, FS1..FS5, the snapshots */

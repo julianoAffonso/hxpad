@@ -355,6 +355,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A Command Center slot's command, by the unit's own command for it: the unit checks it and makes a footswitch's node itself. */
+    /** A value moved by a MIDI CC, by the unit's own command for it. */
+    fun setMidiController(cell: Int, index: Int, cc: Int) { jobs += { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); refresh(s) } }
+
     fun setBypassCc(cell: Int, cc: Int) { jobs += { s -> s.setBypassCc(cell, cc); refresh(s) } }
 
     fun setCommand(slot: Int, type: Int, values: List<Int>) { jobs += { s -> s.setCommand(slot, type, values); refresh(s) } }
