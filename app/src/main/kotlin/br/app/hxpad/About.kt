@@ -25,7 +25,9 @@ import androidx.compose.ui.unit.dp
 private const val DONATE = "https://buymeacoffee.com/julianoaffonso"
 
 @Composable
-fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = null, onUpdate: () -> Unit = {}, onTrial: () -> Unit = {}, onClose: () -> Unit) {
+fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = null, onUpdate: () -> Unit = {}, onTrial: () -> Unit = {}, onClose: () -> Unit,
+          /** the address of the bridge the session goes through; null with the cable */
+          bridge: String? = null, onLeaveBridge: () -> Unit = {}) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
@@ -37,6 +39,10 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), Modifier.alpha(0.7f))
             androidx.compose.material3.OutlinedButton(onClick = onUpdate, enabled = !checking) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check)) }
             if (firmware != null) Text(stringResource(R.string.about_firmware, firmware.features.joinToString(", ")), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
+            if (bridge != null) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.net_via, bridge), Modifier.weight(1f, fill = false))
+                androidx.compose.material3.OutlinedButton(onClick = onLeaveBridge) { Text(stringResource(R.string.net_leave)) }
+            }
             Text(stringResource(R.string.about_what))
             Text(stringResource(R.string.about_free))
             Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DONATE))) } }) { Text(stringResource(R.string.donate)) }

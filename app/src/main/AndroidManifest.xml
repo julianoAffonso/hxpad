@@ -4,8 +4,10 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="true" />
     <!-- only for the level meters: the unit's own USB audio, read and thrown away -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- only for TONE3000, when the user asks for a tone from there -->
+    <!-- TONE3000 when the user asks for a tone from there, the app's own update, and a bridge on the local network -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17: finding and reaching a bridge on the local network; asked when "Connect over the network" is opened -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- updating the app: opens the installer with the APK downloaded from GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -35,6 +37,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="hxpad" android:host="tone3000" />
+            </intent-filter>
+            <!-- a bridge's QR code read by the camera: its address and pairing code; the app asks before it follows one -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hxpad" android:host="bridge" />
             </intent-filter>
             <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/device_filter" />
         </activity>

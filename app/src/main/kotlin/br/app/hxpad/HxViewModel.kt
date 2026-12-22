@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
@@ -129,11 +128,20 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var worker: Thread? = null
     @Volatile private var running = false
 
+    /** the bridges this device was paired with, those announced on the network, and one a link asks to pair with */
+    val bridges = Bridges(app)
+    val bridgeFinder = BridgeFinder(app)
+    val bridgeOffer = MutableStateFlow<Bridges.Bridge?>(null)
+    /** the bridge the session goes through, or last went through; null with the cable */
+    @Volatile var bridge: Bridges.Bridge? = null
+        private set
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 PERMISSION -> connect()
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> disconnect(Link.NoUnit)
+                // a session through a bridge has no cable to lose: something else left this device's USB
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> if (bridge == null) disconnect(Link.NoUnit)
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> connect()
             }
         }
@@ -161,9 +169,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         connect()
     }
 
+    /** The cable first; with no unit on this device's USB, the bridge that was in use, if any. */
     fun connect() {
         if (running || lent) return
-        val device = AndroidLink.find(usb) ?: return _state.update { it.copy(link = Link.NoUnit) }
+        val device = AndroidLink.find(usb) ?: return bridge?.let(::connectBridge) ?: _state.update { it.copy(link = Link.NoUnit) }
+        bridge = null
         if (!usb.hasPermission(device)) {
             _state.update { it.copy(link = Link.NeedsPermission) }
             val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
@@ -171,18 +181,34 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             usb.requestPermission(device, PendingIntent.getBroadcast(getApplication(), 0, intent, flags))
             return
         }
-        start(device)
+        start { AndroidLink(usb, device) }
     }
 
-    private fun start(device: UsbDevice) {
+    /** The unit on a computer's USB, through the bridge running there (core's Bridge.kt). Remembered once its code was proved. */
+    fun connectBridge(b: Bridges.Bridge) {
+        if (running || lent) return
+        bridge = b
+        start { bridges.open(b, Build.MODEL) }
+    }
+
+    /** Leaves the bridge, which is then free for another device. */
+    fun leaveBridge() {
+        if (bridge == null) return
+        bridge = null
+        disconnect(Link.NoUnit)
+    }
+
+    private fun start(open: () -> br.app.hxpad.core.Link) {
         running = true
         extras = true
         jobs.clear()
         _state.update { it.copy(link = Link.Connecting, error = "") }
         worker = thread(name = "hx") {
             var session: Session? = null
+            var link: br.app.hxpad.core.Link? = null
             try {
-                session = Session(AndroidLink(usb, device))
+                link = open()
+                session = Session(link)
                 val s = session
                 refresh(s)
                 val built = runCatching { s.buildInfo() }.getOrNull()
@@ -206,11 +232,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 // a cable pulled is not news; anything else that ends the session is
                 if (running && e !is java.io.IOException) ErrorReports.background(e)
-                if (running) _state.update { it.copy(link = Link.Failed, error = e.message ?: e.toString()) }
+                val said = bridges.said(e, bridge) ?: e.message ?: e.toString()
+                // a session through a bridge that ends by the unit or the network going away is the cable pulled
+                if (running) _state.update { if (bridges.gone(e) && it.link == Link.Connected) UiState(link = Link.NoUnit, error = said) else it.copy(link = Link.Failed, error = said) }
             } finally {
                 running = false
                 meter.stop()
                 runCatching { session?.close() }
+                if (session == null) runCatching { link?.close() }      // a link whose session never opened: a bridge would stay taken
             }
         }
     }

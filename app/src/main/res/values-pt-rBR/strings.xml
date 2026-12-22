@@ -34,7 +34,7 @@
     <string name="about_what">Um editor do HX Stomp pelo cabo USB: presets, blocos, botões, snapshots e configurações globais, com os extras que um firmware customizado traz.</string>
     <string name="about_free">O HXpad é gratuito e sem propaganda. Se ele ajuda nos seus ensaios e shows, que tal me pagar um café?</string>
     <string name="donate">Me pague um café</string>
-    <string name="about_privacy">Sem conta, sem propaganda, sem rastreio. O app fala com o aparelho pela porta USB. Ele usa a internet para três coisas: um tone do TONE3000 quando você pede, com a sua própria conta de lá; a consulta de versão nova do app no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, a tela em que estava, o modelo do aparelho, a versão do app e a versão do firmware do HX Stomp). Nunca um preset, um IR ou uma configuração sua.</string>
+    <string name="about_privacy">Sem conta, sem propaganda, sem rastreio. O app fala com o aparelho pela porta USB, ou por uma ponte que você roda na sua própria rede. Ele usa a internet para três coisas: um tone do TONE3000 quando você pede, com a sua própria conta de lá; a consulta de versão nova do app no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, a tela em que estava, o modelo do aparelho, a versão do app e a versão do firmware do HX Stomp). Nunca um preset, um IR ou uma configuração sua.</string>
     <string name="about_disclaimer">O HXpad é um projeto independente. Não é afiliado, endossado nem suportado pela Line 6 ou pela Yamaha Guitar Group. HX Stomp, HX Edit, Helix e Line 6 são marcas de seus donos, citadas aqui só para dizer com o que o app funciona.</string>
     <string name="input">Entrada</string>
     <string name="output">Saída</string>
@@ -260,4 +260,25 @@
     <string name="ram_trial_not_small">Este arquivo é grande demais para ser ele: %1$s</string>
     <string name="ram_trial_usb_failed">A conexão USB falhou (%1$s)</string>
     <string name="ram_trial_no_memory">Este dispositivo não tem memória livre suficiente para ler os arquivos de firmware</string>
+    <string name="net_connect">Conectar pela rede</string>
+    <string name="net_how">O HX Stomp fica na porta USB de um computador, com a ponte do HXpad rodando nele, no mesmo Wi-Fi deste aparelho. A ponte mostra o endereço e o código de pareamento.</string>
+    <string name="net_saved">Pontes já pareadas</string>
+    <string name="net_found">Encontradas nesta rede (toque numa e digite o código dela)</string>
+    <string name="net_searching">Procurando pontes nesta rede…</string>
+    <string name="net_forget">Esquecer</string>
+    <string name="net_address">Endereço</string>
+    <string name="net_code">Código de pareamento</string>
+    <string name="net_code_hint">25 letras e números, como a ponte mostra</string>
+    <string name="net_go">Conectar</string>
+    <string name="net_offer">Conectar ao HX Stomp pela ponte em %1$s? Só aceite um código que você leu da sua própria ponte.</string>
+    <string name="net_no_permission">O Android não liberou a rede local para o HXpad. Libere nas permissões do app.</string>
+    <string name="net_err_unreachable">Nenhuma ponte respondeu em %1$s. Ela está rodando, e este aparelho está no mesmo Wi-Fi?</string>
+    <string name="net_err_not_bridge">O que respondeu em %1$s não é uma ponte do HXpad, ou é uma com que esta versão do app não conversa.</string>
+    <string name="net_err_code">O código de pareamento não é o desta ponte. Confira na tela da ponte.</string>
+    <string name="net_err_busy">Outro aparelho está usando a ponte.</string>
+    <string name="net_err_no_unit">A ponte está lá, mas sem HX Stomp: %1$s</string>
+    <string name="net_err_unit_gone">O HX Stomp saiu da porta USB da ponte.</string>
+    <string name="net_err_lost">A conexão com a ponte caiu.</string>
+    <string name="net_via">Conectado pela ponte em %1$s</string>
+    <string name="net_leave">Desconectar</string>
 </resources>
