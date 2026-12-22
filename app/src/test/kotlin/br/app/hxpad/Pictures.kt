@@ -8,8 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextInput
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -181,13 +182,69 @@ class Pictures {
     @Config(qualifiers = PHONE_LYING) @Test fun switchesPhoneLying() = switches("footswitch-phone-lying")
     @Test fun switchesTablet() = switches("footswitch-tablet")
 
-    private fun settings(name: String, page: String = "") = screen(name) { SettingsScreen(preset(chain).copy(writesOwnSettings = true), model, {}, page) }
-    @Config(qualifiers = PHONE) @Test fun settingsPhone() = settings("settings-phone-standing")
-    @Config(qualifiers = PHONE_LYING) @Test fun settingsPhoneLying() = settings("settings-phone-lying")
-    @Test fun settingsTablet() = settings("settings-tablet")
-    @Config(qualifiers = PHONE) @Test fun settingsSwitchesPhone() = settings("settings-footswitches-phone-standing", "Footswitches")
-    @Config(qualifiers = PHONE_LYING) @Test fun settingsSwitchesPhoneLying() = settings("settings-footswitches-phone-lying", "Footswitches")
-    @Test fun settingsSwitchesTablet() = settings("settings-footswitches-tablet", "Footswitches")
+    /** The Global Settings as a unit with a customised firmware gives them, the Global EQ set to something to draw. */
+    private fun withSettings(): UiState = preset(chain).let { st ->
+        st.copy(writesOwnSettings = true, settings = st.settings + mapOf(153 to Mp.F32(-6f), 15 to Mp.F32(120f), 203 to Mp.Bool(true), 199 to Mp.F32(80f), 192 to Mp.F32(3f), 190 to Mp.F32(120f), 191 to Mp.F32(0.7f),
+            195 to Mp.F32(-4.5f), 193 to Mp.F32(800f), 194 to Mp.F32(1.4f), 198 to Mp.F32(2.5f), 196 to Mp.F32(6000f), 197 to Mp.F32(0.7f), 200 to Mp.F32(12000f)))
+    }
+    private fun slug(page: String) = page.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+    /** Every page of the Global Settings at the window the test is given, one picture a page: settings-<page>-<size>.png. */
+    private fun settingsPages(size: String) {
+        var page by androidx.compose.runtime.mutableStateOf("")
+        val st = withSettings()
+        compose.setContent { Themed { androidx.compose.runtime.key(page) { SettingsScreen(st, model, {}, page) } } }
+        val pages = model.settingDefs.map { it.page }.distinct()
+        assertEquals(9, pages.size)
+        for (p in pages) {
+            page = p
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage("$dir/settings-${slug(p)}-$size.png")
+        }
+    }
+    @Test fun settingsTablet() = settingsPages("tablet")
+    @Config(qualifiers = TABLET_STANDING) @Test fun settingsTabletStanding() = settingsPages("tablet-standing")
+    @Config(qualifiers = PHONE) @Test fun settingsPhone() = settingsPages("phone-standing")
+    @Config(qualifiers = PHONE_SMALL) @Test fun settingsPhoneSmall() = settingsPages("phone-small-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun settingsPhoneLying() = settingsPages("phone-lying")
+    // in Brazilian Portuguese: the pages', the settings' and the values' names run longer
+    @Config(qualifiers = "pt-rBR-$TABLET") @Test fun settingsTabletPt() = settingsPages("tablet-pt")
+    @Config(qualifiers = "pt-rBR-$TABLET_STANDING") @Test fun settingsTabletStandingPt() = settingsPages("tablet-standing-pt")
+    @Config(qualifiers = "pt-rBR-$PHONE") @Test fun settingsPhonePt() = settingsPages("phone-standing-pt")
+    @Config(qualifiers = "pt-rBR-$PHONE_LYING") @Test fun settingsPhoneLyingPt() = settingsPages("phone-lying-pt")
+
+    /** A setting looked for by its name: the ones that have it, of every page, and nothing else. */
+    private fun settingsSearch(name: String, hint: String, query: String, found: String, gone: String) {
+        compose.setContent { Themed { SettingsScreen(withSettings(), model, {}) } }
+        compose.onNodeWithContentDescription(hint).performTextInput(query)
+        compose.waitForIdle()
+        assertTrue("$found is found", compose.onAllNodesWithText(found).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("$gone is not", compose.onAllNodesWithText(gone).fetchSemanticsNodes().isEmpty())
+        compose.onRoot().captureRoboImage("$dir/$name.png")
+    }
+    @Test fun settingsSearchTablet() = settingsSearch("settings-search-tablet", "Search settings", "midi", "MIDI Thru", "Bypass Type")
+    @Config(qualifiers = TABLET_STANDING) @Test fun settingsSearchTabletStanding() = settingsSearch("settings-search-tablet-standing", "Search settings", "snap", "Snapshot Edits", "MIDI Thru")
+    @Config(qualifiers = PHONE_LYING) @Test fun settingsSearchPhoneLying() = settingsSearch("settings-search-phone-lying", "Search settings", "level", "Input Level", "MIDI Thru")
+    @Config(qualifiers = "pt-rBR-$TABLET") @Test fun settingsSearchTabletPt() = settingsSearch("settings-search-tablet-pt", "Buscar configuração", "nivel", "Nível de entrada", "MIDI Thru")
+
+    /** A setting's controls are what the accessibility services are told: a knob with its unit and its range, a choice by its name. */
+    @Test fun settingsTell() {
+        compose.setContent { Themed { SettingsScreen(withSettings(), model, {}, "Ins/Outs") } }
+        val trim = compose.onNodeWithContentDescription("USB In 1/2 Trim").fetchSemanticsNode().config
+        assertEquals("-6.0 dB", trim.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(ProgressBarRangeInfo(-6f, -60f..18f, 0), trim.getOrNull(SemanticsProperties.ProgressBarRangeInfo))
+        compose.onNodeWithContentDescription("Input Level").assertExists()
+        compose.onNodeWithContentDescription("Phones Monitor").assertExists()
+    }
+
+    /** A choice of many opens as a list with every value in it. */
+    @Config(qualifiers = PHONE) @Test fun settingsListOpens() {
+        compose.setContent { Themed { SettingsScreen(withSettings(), model, {}, "MIDI/Tempo") } }
+        compose.onNodeWithContentDescription("MIDI Base Channel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Omni").assertExists()
+        captureScreenRoboImage("$dir/settings-list-phone-standing.png")
+    }
 
     private fun commands(name: String) = screen(name) {
         CommandCenter(preset(chain), model.labels, { _, _, _ -> }, {}, holds = mapOf(1 to "FS6", 2 to "FS4", 3 to "FS8"), virtuals = mapOf(6 to "Preset Down", 8 to "Preset Up"))

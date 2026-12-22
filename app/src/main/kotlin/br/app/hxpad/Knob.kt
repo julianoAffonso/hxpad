@@ -89,6 +89,8 @@ fun Knob(
     value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, name: String, text: String,
     modifier: Modifier = Modifier, enabled: Boolean = true, steps: Int = 0, default: Float? = null, fromCentre: Boolean = false,
     tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 64.dp, onType: (() -> Unit)? = null,
+    /** what the accessibility services are told the value is, where the ring has no room for it all (a unit) */
+    state: String = text,
 ) {
     val lo = range.start
     val span = (range.endInclusive - lo).takeIf { it > 0f } ?: 1f
@@ -115,7 +117,7 @@ fun Knob(
         modifier.size(size)
             .semantics(mergeDescendants = true) {
                 contentDescription = name
-                stateDescription = text
+                stateDescription = state
                 progressBarRangeInfo = ProgressBarRangeInfo(now, lo..lo + span, if (steps > 0) steps - 1 else 0)
                 if (!enabled) disabled() else {
                     setProgress { wanted -> at((wanted - lo) / span).let { v -> if (v == now) false else { change(v); true } } }
