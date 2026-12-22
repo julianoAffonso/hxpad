@@ -139,6 +139,10 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         return Preset.decode(bytes)
     }
 
+    /** How many whole presets had to be sent a second time in this session: each was one the unit said yes to and dropped. */
+    var rewrites = 0
+        private set
+
     /**
      * Writes the whole edit buffer; nothing is saved to the unit's storage. The unit's answer does not tell whether it kept the
      * preset: a customised firmware's Edit Keep, before its fix of 2026-12-22, could hand the loader a record it drops, and the
@@ -155,6 +159,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         }
         send()
         if (!emptied(preset, preset())) return
+        rewrites++
         send()
         if (emptied(preset, preset())) throw NotTakenException(preset.blocks.size)
     }

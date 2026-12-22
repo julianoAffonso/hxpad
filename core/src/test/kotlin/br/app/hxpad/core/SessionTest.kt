@@ -79,6 +79,7 @@ class SessionTest {
         val s = open()
         s.write(FakeUnit.sample())
         assertEquals(listOf(0x15, 0x16), unit.commands())
+        assertEquals(0, s.rewrites)
         assertArrayEquals(FakeUnit.sample().encode(), unit.buffer.encode())
     }
 
@@ -93,6 +94,7 @@ class SessionTest {
         val s = open()
         s.write(FakeUnit.sample())
         assertEquals(2, writes())
+        assertEquals(1, s.rewrites)
         assertEquals(FakeUnit.sample().blocks, unit.buffer.blocks)
     }
 

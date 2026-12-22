@@ -1,7 +1,8 @@
 #!/bin/bash
 # A walk through the app on a real tablet with the HX Stomp on its USB port, checking what the unit gives back at each step.
 # It edits only the edit buffer of one preset, which must be an empty one, and discards every change at the end: nothing is
-# saved on the unit. Usage:
+# saved on the unit. The same rule one layer down, with no tablet, is tools/unit-check.sh: core against the unit from a computer,
+# every command the app sends. Usage:
 #   tools/smoke.sh <adb serial> <tablet model, as ro.product.model says> <number of an empty preset>
 # The tablet is named twice on purpose: the serial says where, the model says what, and a device that is not the one meant
 # is left alone (an adb address is reused by whatever answers there).

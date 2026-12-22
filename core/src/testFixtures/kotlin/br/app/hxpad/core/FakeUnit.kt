@@ -222,7 +222,12 @@ class FakeUnit(slots: Int = 126) : Link {
                 0, 9 -> buffer = buffer.withEndValues(cell, buffer.endValues(cell).toMutableList().also {
                     if (index !in it.indices || it[index]::class != value::class) no()
                     it[index] = value })
-                Preset.SPLIT, Preset.MERGE -> if (buffer.routing(cell)?.values?.getOrNull(index)?.let { it::class == value::class } != true) no()
+                Preset.SPLIT, Preset.MERGE -> {
+                    if (buffer.routing(cell)?.values?.getOrNull(index)?.let { it::class == value::class } != true) no()
+                    val key = if (cell == Preset.SPLIT) 15L else 17L
+                    val e = buffer.grid[cell].map!!; val body = e[20]!!.map!!; val part = body[key]!!.map!!; val held = part[7]!!.map!!; val list = held[4] as Mp.Arr
+                    grid { it[cell] = e.with(20, body.with(key, part.with(7, held.with(4, list.copy(items = list.items.toMutableList().also { l -> l[index] = value }))))) }
+                }
                 else -> buffer = buffer.withValue(if (cell < 10) 0 else 1, if (cell < 10) cell - 1 else cell - 11, index, value, part)
             }
             modified = true
@@ -254,7 +259,9 @@ class FakeUnit(slots: Int = 126) : Link {
             val row = params.map?.get(0x4e)?.list?.map { it.long?.toInt() ?: no() } ?: no()
             val type = int(params, 0x4d)
             if (row.size != 7 || row[0] != type) no()
-            buffer = buffer.withCommand(int(params, 0x18), type, row.drop(1))
+            val slot = int(params, 0x18)
+            buffer = buffer.withCommand(slot, type, row.drop(1))
+            if (slot in 6..10) commandNode(slot - 6, type != 0)
             Mp.Nil
         }
         0x36 -> extras ?: no(-45)
@@ -273,7 +280,7 @@ class FakeUnit(slots: Int = 126) : Link {
         0x50 -> buildInfo ?: no(-45)
         0x58 -> { recall(int(params, 0x5c)); Mp.Nil }
         0x59 -> { snap(int(params, 0x5c)) { it.with(4, text(name(params.map?.get(NAME)))) }; modified = true; Mp.Nil }
-        0x5a -> { copied = snapRecord(snapshot); Mp.Nil }
+        0x5a -> { keepStates(); copied = snapRecord(snapshot); Mp.Nil }
         0x5b -> {
             val c = copied ?: no()
             keepStates()
@@ -331,6 +338,20 @@ class FakeUnit(slots: Int = 126) : Link {
             .with(11, values(old[11]?.map, first))
         made = if (second != null) made.with(12, values(old[12]?.map ?: old[11]?.map, second)) else made.with(12, Mp.Nil)
         grid { it[cell] = e.with(19, template[19]!!).with(20, made) }
+    }
+
+    /** A footswitch's own node for its command (kind 3), which the unit makes and takes away itself. */
+    private fun commandNode(fs: Int, there: Boolean) {
+        val s3 = buffer.sections[3]!!.map!!
+        val lists = s3[8] as Mp.Arr
+        buffer = Preset(buffer.magic, buffer.sections.with(3, s3.with(8, lists.copy(items = lists.items.mapIndexed { i, l ->
+            if (i != fs) return@mapIndexed l
+            val kept = l.list.orEmpty().filterNot { it.map?.get(11)?.map?.get(0)?.long == 3L }
+            val place = (0 until Preset.NODES).first { p -> kept.none { it.map?.get(10)?.long == p.toLong() } }
+            val nodes = if (!there) kept else kept + Mp.map(10L to Mp.Int(place.toLong()),
+                11L to Mp.map(0L to Mp.Int(3), 5L to text("Command"), 6L to Mp.Int(Preset.VALUE_UNLIT), 7L to Mp.Bool(false), 8L to Mp.Int(0), 2L to Mp.Int(0)),
+                12L to Mp.Bool(true), 14L to Mp.Str("\u0000"), 13L to Mp.Bool(false), 16L to Mp.Int(0), 15L to Mp.Bool(false))
+            if (nodes.isEmpty()) Mp.Nil else Mp.Arr(nodes) }))))
     }
 
     private fun controllerCount() = (buffer.sections[4] as Mp.Arr).items.sumOf { it.list.orEmpty().size }
