@@ -91,8 +91,8 @@ fun CommandCenter(st: UiState, labels: Labels, onSet: (Int, Int, List<Int>) -> U
     @Composable
     fun Title(text: String) = Text(text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-    // a phone standing has no room for four columns: what fires the command and the command on a line, its values under it
-    val narrow = windowClass().compactWidth
+    // only a tablet lying down has room for four columns. In less: what fires the command and the command on a line, its values under it
+    val narrow = !windowClass().expandedWidth
     @Composable
     fun Line(head: String, what: String, c: Preset.Command?, onClick: () -> Unit, plain: String = "") {
         val (name, names) = c?.let { TYPES[it.type] ?: ("#${it.type}" to emptyList()) } ?: ("" to emptyList())
