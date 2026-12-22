@@ -1,0 +1,59 @@
+# Como contribuir com o HXpad
+
+[English](CONTRIBUTING.md) · **Português (Brasil)**
+
+Kotlin e Jetpack Compose, em três módulos: `core` (o protocolo USB do HX Stomp e o formato dos presets, Kotlin puro),
+`app` (o app Android) e `desk` (uma linha de comando que roda o `core` contra um aparelho ligado ao computador).
+`./gradlew :app:assembleDebug` compila e `./gradlew :core:test` roda os testes (Java 21; o código é nível Java 17).
+As versões são publicadas pelo GitHub Actions. Todo mundo aqui segue o [Código de Conduta](CODE_OF_CONDUCT.pt-BR.md).
+Achou uma falha de segurança? Veja a [política de segurança](SECURITY.pt-BR.md). Quer traduzir o app? Veja
+[Traduzir o HXpad](docs/TRANSLATING.pt-BR.md).
+
+## Pull requests
+O trabalho do dia a dia fica na `dev`. Os pull requests vão para a `main`. Eles passam por estas verificações:
+- **Check:** compilação, testes de unidade e lint, as novidades da versão (`tools/release_notes.py`) e as traduções
+  (`tools/translations_check.py`). Um pull request que só muda documentos pula a compilação.
+- **Privacy:** nada de link de sessão, credencial ou dado pessoal (`tools/privacy-check.sh`). Para rodar nos seus
+  commits antes de saírem da sua máquina, uma vez por clone: `git config core.hooksPath .githooks`.
+
+Cada commit que muda algo que a pessoa percebe termina com `Release-Note: English sentence · Frase em português`,
+curta e com as palavras do músico; um que ninguém percebe termina com `Release-Note: none`. Mudança no app é tudo que
+fica em `app/` ou `core/`. Quando um commit mais novo muda de novo algo que um anterior já descreveu no mesmo pull
+request, ele leva `Release-Note-Replaces: <commit>`, e só a frase dele entra na versão. O Check lista todas as frases
+do pull request, para ler contra o que ele faz no fim.
+
+## Num HX Stomp de verdade
+Os testes rodam sem aparelho, e não substituem um: onde der, confira a sua mudança num HX Stomp de verdade e diga no
+pull request o que você testou e em qual firmware (original ou HXtra, e a versão). Se você não tem um aparelho, diga.
+- Teste num **preset vazio**, e só no **buffer de edição** dele: nunca salve no aparelho durante um teste. Descarte as
+  edições no fim, como o `tools/smoke.sh` faz.
+- Presets, IRs, capturas e backups lidos do aparelho de alguém são dessa pessoa. Eles **nunca entram no repositório**,
+  nem como dado de teste: um teste que precisa deles lê de uma pasta fora do repositório e é pulado quando a pasta não
+  existe (`core/build.gradle.kts`, `hxpad.presets`).
+
+## Hotfix
+Um bug numa versão publicada que não pode esperar (uma atualização que não instala, um travamento no show) não espera
+o trabalho da `dev`:
+1. Crie a branch `hotfix/<nome>` a partir da `main` (a última versão) só com a correção e o teste dela. O commit leva
+   um `Release-Note` que diz à pessoa o que fazer, se precisar (ele aparece na janela de atualização).
+2. Abra um pull request para a `main`. As verificações obrigatórias são o **Check** e o **Privacy**.
+3. Faça o merge e rode **Actions → Release** na `main` com "publish" marcado.
+4. Traga a `main` de volta para a `dev`, onde a mesma correção também entra.
+
+Uma versão publicada com um bug que trava as pessoas (por exemplo, atualizar pelo app) sai das Releases, com a tag, para
+ninguém novo baixar, e uma issue fixada nas duas línguas explica quem foi afetado e como sair. A versão seguinte conta as
+novidades a partir da anterior, e ninguém perde nenhuma mudança.
+
+## Avisos no Telegram
+Quem mantém o projeto pode receber uma mensagem no Telegram quando uma versão é publicada ou falha, quando uma
+verificação falha num pull request ou na `main`, num alerta de segurança e quando outra pessoa abre ou comenta uma
+issue, um pull request ou uma discussão (mais um resumo diário, só quando há novidade). O GitHub não dispara workflows
+por alerta de segurança, então eles são conferidos pelas rodadas agendadas, três vezes por dia, e não na hora em que
+acontecem. Para ligar num fork:
+1. No Telegram, fale com o `@BotFather`, mande `/newbot` e copie o token. Mande uma mensagem qualquer ao bot novo.
+2. Pegue o id do seu chat (por exemplo em `https://api.telegram.org/bot<token>/getUpdates`, em `message.chat.id`).
+3. No repositório, Settings → Secrets and variables → Actions, crie os segredos `TELEGRAM_BOT_TOKEN` e
+   `TELEGRAM_CHAT_ID`. Opcional: o segredo `SECURITY_ALERTS_TOKEN` (um token que lê os alertas do Dependabot).
+
+Sem os segredos o workflow roda e não faz nada. Ele nunca baixa nem executa código de um pull request; títulos e
+textos são só dados, enviados como texto simples.

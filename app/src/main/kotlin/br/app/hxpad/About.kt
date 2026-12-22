@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 private const val DONATE = "https://buymeacoffee.com/julianoaffonso"
 
 @Composable
-fun About(onClose: () -> Unit) {
+fun About(checking: Boolean = false, onUpdate: () -> Unit = {}, onClose: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
@@ -35,6 +35,7 @@ fun About(onClose: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), Modifier.alpha(0.7f))
+            androidx.compose.material3.OutlinedButton(onClick = onUpdate, enabled = !checking) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check)) }
             Text(stringResource(R.string.about_what))
             Text(stringResource(R.string.about_free))
             Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DONATE))) } }) { Text(stringResource(R.string.donate)) }

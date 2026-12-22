@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- only for TONE3000, when the user asks for a tone from there -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- updating the app: opens the installer with the APK downloaded from GitHub -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -36,5 +38,16 @@
             </intent-filter>
             <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/device_filter" />
         </activity>
+        <!-- what Android answers about an update being installed -->
+        <receiver android:name=".InstallResultReceiver" android:exported="false" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
+        </provider>
+        <!-- the topic the app's own errors go to (ErrorReports); empty in a build made without it -->
+        <meta-data android:name="br.app.hxpad.ERROR_TOPIC" android:value="${errorTopic}" />
     </application>
 </manifest>

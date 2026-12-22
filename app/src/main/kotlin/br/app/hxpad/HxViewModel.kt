@@ -81,6 +81,9 @@ data class UiState(
     /** something done that the user should be told, once */
     val notice: String = "",
     /** the presets of a backup that was opened, for one to be picked: its name in the zip and its bytes */
+    /** the app's own update: what its window shows (null: no window) */
+    val update: UpdateOffer? = null,
+    val updateChecking: Boolean = false,
     val restore: List<Pair<String, ByteArray>> = emptyList(),
     /** the progress on the screen is a restore's, not a backup's */
     val restoring: Boolean = false,
@@ -176,6 +179,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
                 }
             } catch (e: Exception) {
+                // a cable pulled is not news; anything else that ends the session is
+                if (running && e !is java.io.IOException) ErrorReports.background(e)
                 if (running) _state.update { it.copy(link = Link.Failed, error = e.message ?: e.toString()) }
             } finally {
                 running = false
@@ -197,7 +202,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun extras(s: Session) {
         extrasRead = System.currentTimeMillis()
-        val e = s.extras() ?: run { extras = false; return }
+        val e = s.extras() ?: run { extras = false; ErrorReports.unit = "no editor extras (stock, or a build without them)"; return }
+        ErrorReports.unit = "HXtra editor extras ${e.version}"
         if (e.input != null || e.output != null) meter.feed(e.input, e.output)
         val load = e.load ?: -1
         if (_state.value.load != load || _state.value.writesOwnSettings != e.writesOwnSettings) _state.update { it.copy(load = load, writesOwnSettings = e.writesOwnSettings) }
@@ -601,6 +607,71 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             refresh(s)
         }
     }
+
+    // ---- the app's own update, from the latest GitHub release
+
+    val updater = AppUpdater(app)
+    private var offered = 0L                    // the version code in the window
+    @Volatile private var checking = false
+
+    /**
+     * Looks for a newer published version. On its own (the app opened): quiet when there is none, when there is no internet,
+     * or when this version was put off today. By hand (About): always answers.
+     */
+    fun checkUpdate(byHand: Boolean = false) {
+        if (checking || _state.value.update.let { it != null && it !is UpdateOffer.UpToDate }) return
+        checking = true
+        if (byHand) _state.update { it.copy(updateChecking = true) }
+        thread(name = "update-check") {
+            try {
+                val p = updater.published(if (byHand) 0 else 10 * 60 * 1000L)
+                when {
+                    p == null -> if (byHand) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_offline)) }
+                    p.versionCode <= updater.installedCode -> { updater.clean(); if (byHand) _state.update { it.copy(update = UpdateOffer.UpToDate) } }
+                    !byHand && updater.declinedToday(p.versionCode) -> Unit
+                    else -> { offered = p.versionCode; _state.update { it.copy(update = UpdateOffer.Available(p.versionName, p.notesSince(updater.installedCode))) } }
+                }
+            } finally { checking = false; _state.update { it.copy(updateChecking = false) } }
+        }
+    }
+
+    /** "Not now": the same version is only offered again tomorrow. */
+    fun declineUpdate() { updater.decline(offered); _state.update { it.copy(update = null) } }
+
+    /** The window closed without "Not now": it comes back the next time the app opens. */
+    fun closeUpdate() = _state.update { it.copy(update = null) }
+
+    /** "Update": downloads, with the progress in the window, and leaves it ready for Android's installer. */
+    fun acceptUpdate() {
+        _state.update { it.copy(update = UpdateOffer.Downloading(0)) }
+        thread(name = "update-download") {
+            val next = try { UpdateOffer.Ready(updater.download { p -> _state.update { it.copy(update = UpdateOffer.Downloading(p)) } }) }
+            catch (e: java.io.IOException) { android.util.Log.w("hxpad", "new version download failed", e); UpdateOffer.Failed }
+            _state.update { it.copy(update = next) }
+        }
+    }
+
+    /**
+     * Installs the downloaded APK. The first time, Android must allow "install apps from this source" for HXpad: that screen
+     * opens instead (then Install again). On Android 12+ it goes through an installer session; otherwise, or when the session
+     * cannot start, Android's own installer screen opens.
+     */
+    fun installUpdate(context: android.content.Context) {
+        val apk = (_state.value.update as? UpdateOffer.Ready)?.apk ?: return
+        if (!installing.compareAndSet(false, true)) return      // a second tap would abandon the session being written
+        when (br.app.hxpad.core.InstallPlan.choose(android.os.Build.VERSION.SDK_INT, updater.canInstall(), InstallResults.sessionFailed)) {
+            br.app.hxpad.core.InstallPlan.NEEDS_SOURCE_PERMISSION -> {
+                installing.set(false)
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.fromParts("package", context.packageName, null))) }
+            }
+            br.app.hxpad.core.InstallPlan.SESSION -> thread(name = "update-install") {
+                InstallResults.onFailed = { _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_install_failed)) } }
+                try { if (!updater.installWithSession(apk)) runCatching { context.startActivity(updater.installIntent(apk)) } } finally { installing.set(false) }
+            }
+            br.app.hxpad.core.InstallPlan.SCREEN -> { installing.set(false); runCatching { context.startActivity(updater.installIntent(apk)) } }
+        }
+    }
+    private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun copyPreset(n: Int) = _state.update { it.copy(copied = n) }
 

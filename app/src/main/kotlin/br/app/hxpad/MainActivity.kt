@@ -44,6 +44,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // an editor sits beside the unit while its owner plays: the screen stays on
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        ErrorReports.start(application)
+        kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
+        model.checkUpdate()
         model.askSave = { name -> saveHxp.launch(name) }
         model.askOpen = { openHxp.launch(arrayOf("*/*")) }
         setContent {
@@ -70,6 +73,9 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     var screen by remember { mutableStateOf(Screen.Editor) }
     var browserCell by remember { mutableIntStateOf(0) }
     var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name }
+    st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate) }
     if (st.notice.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = model::clearNotice, text = { androidx.compose.material3.Text(st.notice) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = model::clearNotice) { androidx.compose.material3.Text("OK") } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
@@ -90,7 +96,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
         confirmButton = { androidx.compose.material3.TextButton(onClick = { model.restorePreset(null) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = true }) { androidx.compose.material3.Text(stringResource(R.string.restore_all)) } })
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(onClose = { screen = Screen.Editor }); return@Column }
+        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, onUpdate = { model.checkUpdate(byHand = true) }, onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {

@@ -3,16 +3,40 @@
 [Português](README.pt-BR.md)
 
 An Android editor for the HX Stomp over a USB cable, speaking the protocol HX Edit speaks. Free, no account, no ads, no tracking.
-The source is closed: this repository is private ([LICENSE.md](LICENSE.md)).
+
+## Installing
+
+Download `hxpad.apk` from the [latest release](https://github.com/julianoAffonso/hxpad/releases/latest) on an Android 9+ phone or
+tablet with a USB host port, install it, and plug the HX Stomp in with a data cable. From then on the app offers each new
+version itself, with what it brings (About → Check for updates).
 
 ## What it does
 
-- Presets: the unit's list, selecting, saving to any slot under a name.
-- The signal chain on both rows, drawn as the signal's way: add a block, change its model, move it, remove it, switch it on and off.
+- Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the
+  unit's own `.hxp` and HX Edit's `.hlx`).
+- The signal chain on both rows, drawn as the signal's way: add a block, change its model, drag it, remove it, switch it on and
+  off; split and mixer with their types and positions; amp with cab and dual cab.
 - Every knob of a block, live, including the ones a customised firmware (HXtra) adds and HX Edit does not show.
-- Snapshots: recall and rename.
-- Global Settings, page by page as the unit's own menu has them.
-- The preset's DSP as the unit counts it.
+- Footswitches and controllers by preset: a block's on/off or a knob on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots; a
+  footswitch's own name and colour; the Command Center.
+- Snapshots: recall, rename, copy, paste, colour.
+- IRs and NAM captures: import a `.wav` or a `.nam` from the device or from TONE3000 (with your own account there), rename,
+  remove.
+- Global Settings, page by page as the unit's own menu has them, and the Global EQ.
+- A backup of every preset and setting in one zip, and its way back: one preset or everything.
+- The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
+
+## Privacy
+
+The app talks to the unit on the USB port. It reaches the internet for three things: a tone from TONE3000 when you ask for one;
+the check for a new version on GitHub; and, when the app itself fails, a short error report to its maker (the error, the screen
+it was on, the device model, the app version and the kind of firmware on the unit). Never a preset, an IR or a setting. A build
+made from this source without the report topic sends no report at all.
+
+## Problems and ideas
+
+[Open an issue](https://github.com/julianoAffonso/hxpad/issues/new/choose), in English or Portuguese. A security problem goes
+through [SECURITY.md](SECURITY.md) instead.
 
 ## Layout
 
@@ -23,13 +47,21 @@ The source is closed: this repository is private ([LICENSE.md](LICENSE.md)).
 - `tools/catalog.py` and `tools/settings.py`: make the model catalog and the Global Settings catalog the app ships
   (`app/src/main/assets`) from a firmware image.
 
-## Building
+## Building and contributing
 
-`./gradlew :app:assembleDebug`. The version comes from git (commit count). A release build is signed only when
-`~/.android/hxpad-release.properties` exists; the key stays out of the repository.
+`./gradlew :core:test :app:assembleDebug`. The version comes from git (commit count). A release build is signed only when
+`~/.android/hxpad-release.properties` exists; the key stays out of the repository. Pull requests, release notes and the
+checks they go through: [CONTRIBUTING.md](CONTRIBUTING.md). Translating the app: [docs/TRANSLATING.md](docs/TRANSLATING.md).
+Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Licence
+
+[PolyForm Shield 1.0.0](LICENSE.md): the source is open to read, change and use, except to make a product that competes with
+HXpad.
 
 ## Support
 
 HXpad is free. If it helps your rehearsals and gigs: [Buy Me a Coffee](https://buymeacoffee.com/julianoaffonso).
 
-HXpad is an independent project, not affiliated with Line 6 or Yamaha Guitar Group.
+HXpad is an independent project, not affiliated with Line 6 or Yamaha Guitar Group. HX Stomp, HX Edit, Helix and Line 6 are
+trademarks of their owners.

@@ -1,0 +1,35 @@
+# A pull request opened by someone else, on the maintainer's Telegram. Apart from telegram-notices.yml so a pull request
+# shows one check for it (that workflow's other jobs showed up as skipped on every pull request). Runs from main with
+# the secrets and never checks out the pull request: its title is data, passed through env and sent as plain text.
+name: Telegram PR notice
+on:
+  pull_request_target:
+    types: [opened]
+
+# No token permission by default; the one job asks for what it needs.
+permissions: {}
+
+jobs:
+  pr:
+    if: github.actor != github.repository_owner && !endsWith(github.actor, '[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read   # to fetch the script from the default branch, nothing else
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}   # only the script, never the pull request
+          sparse-checkout: tools/telegram-notify.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false   # the token is not left in .git for the next step
+      # Everything from the pull request is data: it reaches the script through env, never inside the run text.
+      # The two secrets exist only in this step.
+      - env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ACTOR: ${{ github.actor }}
+          TITLE: ${{ github.event.pull_request.title }}
+          URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          tools/telegram-notify.sh "Pull request opened by $ACTOR: $TITLE — $URL"

@@ -1,0 +1,58 @@
+# Contributing to HXpad
+
+**English** · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
+
+Kotlin and Jetpack Compose, in three modules: `core` (the HX Stomp's USB protocol and the preset format, plain Kotlin),
+`app` (the Android app) and `desk` (a command line that runs `core` against a unit from a computer).
+`./gradlew :app:assembleDebug` builds and `./gradlew :core:test` runs the tests (Java 21; the code is Java 17 level).
+Releases are published by GitHub Actions. Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md). Found a
+security problem? See the [security policy](SECURITY.md). Want to translate the app? See
+[Translating HXpad](docs/TRANSLATING.md).
+
+## Pull requests
+Day-to-day work is on `dev`. Pull requests go to `main`. They pass these checks:
+- **Check:** build, unit tests and lint, the release notes (`tools/release_notes.py`) and the translations
+  (`tools/translations_check.py`). A pull request that only changes documents skips the build.
+- **Privacy:** no session links, credentials or personal data (`tools/privacy-check.sh`). To run it on your own commits
+  before they leave your machine, once per clone: `git config core.hooksPath .githooks`.
+
+Each commit that changes something people notice ends with `Release-Note: English sentence · Frase em português`,
+short and in the musician's words; one nobody notices ends with `Release-Note: none`. A change to the app is anything
+under `app/` or `core/`. When a later commit changes again something an earlier one already described in the same pull
+request, it carries `Release-Note-Replaces: <commit>`, and only its own sentence goes into the version. The Check lists
+every sentence of the pull request, to read them against what it finally does.
+
+## On a real HX Stomp
+The tests run without a unit, and they don't replace one: where you can, check your change on a real HX Stomp and say
+in the pull request what you tried and on which firmware (stock or HXtra, and its version). If you have no unit, say so.
+- Test on an **empty preset**, and only in its **edit buffer**: never save to the unit during a test. Discard the
+  edits at the end, as `tools/smoke.sh` does.
+- Presets, IRs, captures and backups read from someone's unit are theirs. They **never go into the repository**, not
+  even as test data: a test that needs one reads it from a folder outside the repository and is skipped when the folder
+  isn't there (`core/build.gradle.kts`, `hxpad.presets`).
+
+## Hotfix
+A bug in a published version that people can't wait for (an update that doesn't install, a crash at a gig) doesn't wait
+for the work on `dev`:
+1. Branch `hotfix/<name>` from `main` (the last release) with only the fix and its test. Its commit carries a
+   `Release-Note` that tells people what to do, if anything (it shows in the update window).
+2. Open a pull request into `main`. The required checks are **Check** and **Privacy**.
+3. Merge it and run **Actions → Release** on `main` with "publish" ticked.
+4. Bring `main` back into `dev`, where the same fix is committed too.
+
+A published version with a bug that blocks people (for example, updating from the app) is deleted from Releases, tag
+included, so nobody new downloads it, and a pinned issue in both languages explains who is affected and how to get out
+of it. The next release counts its notes from the version before, so nobody misses a change.
+
+## Notices on Telegram
+The maintainer can get a Telegram message when a release is published or fails, when a check fails on a pull request or
+on `main`, on a security alert, and when someone else opens or comments on an issue, pull request or discussion (plus a
+daily summary, only when there is news). GitHub doesn't start workflows on security alerts, so those are checked by the
+scheduled runs, three times a day, not the moment they happen. To set it up on a fork:
+1. In Telegram, talk to `@BotFather`, send `/newbot` and copy the token. Send any message to the new bot.
+2. Get your chat id (for example from `https://api.telegram.org/bot<token>/getUpdates`, in `message.chat.id`).
+3. In the repository, Settings → Secrets and variables → Actions, add the secrets `TELEGRAM_BOT_TOKEN` and
+   `TELEGRAM_CHAT_ID`. Optional: the secret `SECURITY_ALERTS_TOKEN` (a token that can read Dependabot alerts).
+
+Without the secrets the workflow runs and skips. It never checks out or runs code from a pull request; titles and
+texts are only data, sent as plain text.

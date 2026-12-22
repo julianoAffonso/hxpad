@@ -1,0 +1,57 @@
+name: "Problema / Bug"
+description: "Algo não funcionou como deveria · Something didn't work as expected"
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: "O que aconteceu? · What happened?"
+      description: "Conte o que você fez e o que apareceu na tela · Tell us what you did and what you saw"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: "O que você esperava? · What did you expect?"
+  - type: input
+    id: version
+    attributes:
+      label: "Versão do app · App version"
+      description: "Sobre · About"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: "Aparelho e Android · Device and Android version"
+      placeholder: "ex.: Galaxy Tab S9, Android 15"
+  - type: input
+    id: firmware
+    attributes:
+      label: "Firmware do HX Stomp · HX Stomp firmware"
+      description: "Original da Line 6 ou HXtra, e a versão · Stock (Line 6) or HXtra, and its version"
+      placeholder: "ex.: original 3.80 · stock 3.80"
+    validations:
+      required: true
+  - type: input
+    id: connection
+    attributes:
+      label: "Como o HX Stomp está ligado? · How is the HX Stomp connected?"
+      description: "Cabo, adaptador ou hub · Cable, adapter or hub"
+      placeholder: "ex.: cabo USB-C para USB-B direto · USB-C to USB-B cable, no hub"
+  - type: dropdown
+    id: when
+    attributes:
+      label: "Onde? · Where?"
+      options:
+        - "Conexão USB · USB connection"
+        - "Cadeia e blocos · Chain and blocks"
+        - "Presets e snapshots"
+        - "Footswitches e controladores · Footswitches and controllers"
+        - "Command Center"
+        - "IRs e capturas NAM · IRs and NAM captures"
+        - "TONE3000"
+        - "Configurações globais · Global Settings"
+        - "Backup"
+        - "Atualização do app · App update"
+        - "Outro · Other"

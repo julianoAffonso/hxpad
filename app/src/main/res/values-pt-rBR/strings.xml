@@ -33,7 +33,7 @@
     <string name="about_what">Um editor do HX Stomp pelo cabo USB: presets, blocos, botões, snapshots e configurações globais, com os extras que um firmware customizado traz.</string>
     <string name="about_free">O HXpad é gratuito e sem propaganda. Se ele ajuda nos seus ensaios e shows, que tal me pagar um café?</string>
     <string name="donate">Me pague um café</string>
-    <string name="about_privacy">Sem conta, sem propaganda, sem rastreio. O app fala com o aparelho pela porta USB. Só usa a internet quando você pede um tone do TONE3000, com a sua própria conta de lá.</string>
+    <string name="about_privacy">Sem conta, sem propaganda, sem rastreio. O app fala com o aparelho pela porta USB. Ele usa a internet para três coisas: um tone do TONE3000 quando você pede, com a sua própria conta de lá; a consulta de versão nova do app no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, a tela em que estava, o modelo do aparelho, a versão do app e a versão do firmware do HX Stomp). Nunca um preset, um IR ou uma configuração sua.</string>
     <string name="about_disclaimer">O HXpad é um projeto independente. Não é afiliado, endossado nem suportado pela Line 6 ou pela Yamaha Guitar Group. HX Stomp, HX Edit, Helix e Line 6 são marcas de seus donos, citadas aqui só para dizer com o que o app funciona.</string>
     <string name="input">Entrada</string>
     <string name="output">Saída</string>
@@ -147,4 +147,21 @@
     <string name="restore_running">Restaurando o backup</string>
     <string name="restore_done">Backup restaurado.\n\nPresets: %1$d gravados, %2$d já estavam iguais.\nConfigurações globais: %3$d alteradas, %4$d já estavam iguais.</string>
     <string name="restore_refused">Não restaurado:</string>
+    <string name="update_offer_title">Nova versão do HXpad</string>
+    <string name="update_check">Procurar atualização</string>
+    <string name="update_checking">Procurando…</string>
+    <string name="update_version">Versão %1$s</string>
+    <string name="update_notes_title">Novidades</string>
+    <string name="update_offer_keeps">Nada muda no HX Stomp: a atualização é só deste app.</string>
+    <string name="update_offer_update">Atualizar</string>
+    <string name="update_offer_later">Agora não</string>
+    <string name="update_offer_retry">Tentar de novo</string>
+    <string name="update_downloading">Baixando… %1$d%%</string>
+    <string name="update_install">Instalar</string>
+    <string name="update_offer_ready">Baixado. Toque em Instalar e confirme na tela do Android.</string>
+    <string name="update_help">O Android sempre pede confirmação. Na primeira vez ele pede para permitir \"instalar apps desta fonte\". Permita e volte.</string>
+    <string name="update_failed">O download não terminou. Confira a internet e tente de novo.</string>
+    <string name="update_latest">Você já tem a versão mais recente.</string>
+    <string name="update_offline">Não deu para ver a versão publicada. Confira a internet e tente de novo.</string>
+    <string name="update_install_failed">O Android não instalou a atualização. Toque em Instalar de novo: a tela dele vai abrir.</string>
 </resources>

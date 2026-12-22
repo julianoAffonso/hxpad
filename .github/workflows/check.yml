@@ -1,0 +1,73 @@
+# Builds and runs the tests. Nothing is published or signed here (releases: release.yml).
+name: Check
+# Only on pull requests into main (day-to-day work is on the dev branch) or by hand (Actions → Check → Run workflow):
+# each run spends GitHub's Actions minutes. Not again after the merge: the PR already tested the same code.
+# Memory/docs and the button-only workflows don't touch the app: no build. The job is skipped, not the workflow: a
+# required check that never runs would hold the pull request forever (a skip passes)
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true   # a new push replaces the run of the old one
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # by hand there's no range: build
+          app=true
+          if [ -n "$BASE" ]; then
+            git diff --name-only "$BASE...$HEAD" \
+              | grep -vE '^(\.claude/|docs/|\.github/workflows/(privacy|release))|\.md$' \
+              | grep -q . || app=false
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0   # the version comes from the commit count
+      # first, it takes a second: a change to the app says what's new for the update window
+      - run: python3 -I tools/release_notes_test.py
+      # every language the app ships has every text of the base, with its placeholders (docs/TRANSLATING.md)
+      - run: python3 -I tools/translations_check_test.py
+      - run: python3 -I tools/translations_check.py
+      - if: github.event_name == 'pull_request'
+        run: python3 -I tools/release_notes.py check "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      # GitHub's Ubuntu already has the Android SDK (ANDROID_HOME)
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6
+      # the protocol's tests, the command-line tool, the app and its lint
+      - run: ./gradlew --build-cache :core:test :desk:assemble :app:assembleDebug :app:lintDebug
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: reports
+          path: |
+            core/build/reports/
+            app/build/reports/
