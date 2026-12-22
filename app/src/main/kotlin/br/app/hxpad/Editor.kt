@@ -233,7 +233,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = st.importing.isEmpty(), onClick = onPickFile) { Text(stringResource(if (kind == "nam") R.string.import_nam else R.string.import_wav)) }
-                        if (model.tone3000.available) OutlinedButton(enabled = st.importing.isEmpty(), onClick = { model.clearTone(); onTone(kind) }) { Text(stringResource(R.string.browse_tone3000)) }
                     }
                     // TONE3000 without a browser here: a code to type at their address on any device, then the user's own tones
                     if (model.tone3000.available) {
@@ -250,12 +249,15 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                                 TextButton(enabled = !st.toneSearching, onClick = { model.toneSearch(query, kind) }) { Text(stringResource(R.string.tone_search_go)) }
                                 TextButton(onClick = { model.toneSignOut() }) { Text(stringResource(R.string.tone_sign_out)) }
                             }
-                            Text("Powered by TONE3000", style = MaterialTheme.typography.labelSmall, modifier = Modifier.alpha(0.7f))
+                            Text(stringResource(if (kind == "nam") R.string.tone_kind_nam else R.string.tone_kind_ir) + "  ·  Powered by TONE3000", style = MaterialTheme.typography.labelSmall, modifier = Modifier.alpha(0.7f))
                             if (st.toneSearching) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
                         }
                         if (st.toneSigned && st.tone == null && st.toneMine.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().height(190.dp)) {
                             itemsIndexed(st.toneMine) { _, t ->
                                 Row(Modifier.fillMaxWidth().clickable(enabled = st.importing.isEmpty()) { model.tonePick(t) }.padding(horizontal = 8.dp, vertical = 9.dp)) {
+                                    // what it is, before its name: an IR or a NAM capture, and of what gear
+                                    Text((if (t.format == "nam") "NAM" else t.format.uppercase()) + (if (t.gear.isNotEmpty()) " · ${t.gear}" else ""), Modifier.width(110.dp),
+                                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                                     Text(t.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(t.creator, Modifier.alpha(0.7f), maxLines = 1)
                                 }
@@ -272,7 +274,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                             itemsIndexed(tone.models) { _, m ->
                                 Row(Modifier.fillMaxWidth().clickable(enabled = st.importing.isEmpty()) { model.toneModel(m) }.padding(horizontal = 8.dp, vertical = 9.dp)) {
                                     Text(m.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(m.size, Modifier.alpha(0.7f))
+                                    if (m.size.isNotEmpty() && m.size != "null") Text(m.size, Modifier.alpha(0.7f))
                                 }
                             }
                         }

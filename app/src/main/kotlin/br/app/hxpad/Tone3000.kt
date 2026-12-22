@@ -18,7 +18,7 @@ import java.security.SecureRandom
  */
 class Tone3000(context: Context) {
     data class Model(val id: String, val name: String, val size: String, val url: String)
-    data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>, val format: String = "")
+    data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>, val format: String = "", val gear: String = "")
     /** What the device flow shows the user: the code to type at the address, on any device they have at hand. */
     data class Pairing(val deviceCode: String, val userCode: String, val address: String, val expiresIn: Int, val interval: Int)
     class Failed(why: String) : Exception(why)
@@ -89,13 +89,13 @@ class Tone3000(context: Context) {
     fun tone(id: String): Tone {
         val t = JSONObject(get("$BASE/tones/$id"))
         val arr = JSONObject(get("$BASE/models?tone_id=$id&page_size=100")).optJSONArray("data") ?: JSONArray()
-        return tone(t, List(arr.length()) { arr.getJSONObject(it) }.map { Model(it.optString("id"), it.optString("name"), it.optString("size"), it.optString("model_url")) })
+        return tone(t, List(arr.length()) { arr.getJSONObject(it) }.map { Model(it.optString("id"), it.optString("name"), it.optString("size").takeIf { x -> x != "null" }.orEmpty(), it.optString("model_url")) })
     }
 
     private fun tone(t: JSONObject, models: List<Model>): Tone {
         val user = t.optJSONObject("user")
         val maker = user?.optString("display_name").orEmpty().takeIf { it.isNotEmpty() && it != "null" } ?: user?.optString("username").orEmpty()
-        return Tone(t.optString("id"), t.optString("title"), maker, t.optString("license"), models, t.optString("format"))
+        return Tone(t.optString("id"), t.optString("title"), maker, t.optString("license"), models, t.optString("format"), t.optString("gear").takeIf { it != "null" }.orEmpty())
     }
 
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)

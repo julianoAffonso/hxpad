@@ -92,4 +92,6 @@
     <string name="tone_search">Search TONE3000</string>
     <string name="tone_search_go">Search</string>
     <string name="tone_mine_none">Nothing to show: type what you look for, or mark a tone as a favourite at tone3000.com.</string>
+    <string name="tone_kind_nam">Showing NAM captures (A2, Lite): what this block plays</string>
+    <string name="tone_kind_ir">Showing IRs: what this block plays</string>
 </resources>
