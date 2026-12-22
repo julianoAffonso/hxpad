@@ -421,14 +421,15 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     var askSave: (String) -> Unit = {}
     var askOpen: () -> Unit = {}
     private var exporting = -1
+    private var exportingHlx = false
 
     fun clearNotice() = _state.update { it.copy(notice = "") }
 
     /** A preset of the list to a file, as the unit stores it (the format of the backup's presets). */
-    fun exportPreset(slot: Int) {
-        exporting = slot
+    fun exportPreset(slot: Int, hlx: Boolean = false) {
+        exporting = slot; exportingHlx = hlx
         val name = _state.value.names.getOrNull(slot).orEmpty().replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "preset" }
-        askSave("%03d %s.hxp".format(slot, name))
+        askSave("%03d %s.%s".format(slot, name, if (hlx) "hlx" else "hxp"))
     }
 
     fun exportTo(uri: android.net.Uri?) {
@@ -438,8 +439,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s ->
             val said = try {
                 val doc = s.stored(slot) ?: throw java.io.IOException("the unit gave no preset for position $slot")
-                Preset.decode(doc)                                  // what is written is a preset this app can read back
-                (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("the file could not be opened")).use { it.write(doc) }
+                val preset = Preset.decode(doc)                     // what is written is a preset this app can read back
+                val bytes = if (!exportingHlx) doc else Hlx.write(preset, _state.value.names.getOrNull(slot).orEmpty(), object : Hlx.Models {
+                    override fun symbol(id: Int) = catalog[id]?.symbol
+                    override fun category(id: Int) = catalog[id]?.category.orEmpty()
+                    override fun knobs(id: Int) = catalog[id]?.knobs?.map { it.id } ?: emptyList()
+                }, System.currentTimeMillis() / 1000).toByteArray(Charsets.UTF_8)
+                (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("the file could not be opened")).use { it.write(bytes) }
                 app.getString(R.string.export_done, slot)
             } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
             _state.update { it.copy(notice = said) }
@@ -504,6 +510,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             if (f.index !in 1..5) { left += "footswitch ${f.index} of ${f.label}"; continue }
             val m = catalog[q.blocks.firstOrNull { cell(it) == at }?.model ?: -1]
             q = runCatching { q.withBypass(at, f.index - 1, m?.name ?: f.label, Preset.switchColour(m?.category ?: ""), f.momentary) }.getOrElse { left += "footswitch ${f.index}: ${it.message}"; q }
+            // the name its owner gave the footswitch, when the file says it is one
+            if (f.customLabel && f.label.isNotBlank()) q = runCatching { q.withSwitchLook(f.index - 1, f.label, 0) }.getOrDefault(q)
         }
         plan.snapshots.forEachIndexed { i, snap -> if (snap.colour in Preset.COLOURS.indices && snap.colour != 0) q = q.withSnapshotColour(i, snap.colour) }
         s.write(q)

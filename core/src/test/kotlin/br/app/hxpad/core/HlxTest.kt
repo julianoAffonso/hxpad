@@ -69,4 +69,43 @@ class HlxTest {
         for (bad in listOf("", "l6-helix", "{}", """{"data": {}}""", "[1, 2]"))
             assertTrue(bad, runCatching { Hlx.read(bad) }.exceptionOrNull() is Hlx.Refused)
     }
+
+    /** The catalog the app ships, read as the app does not (no Android here): from its file in the app's assets. */
+    @Suppress("UNCHECKED_CAST")
+    private val catalog: Map<String, Map<String, Any?>> by lazy {
+        val f = listOf("../app/src/main/assets/catalog.json", "app/src/main/assets/catalog.json").map { java.io.File(it) }.first { it.exists() }
+        Json.parse(f.readText()) as Map<String, Map<String, Any?>>
+    }
+    @Suppress("UNCHECKED_CAST")
+    private val models = object : Hlx.Models {
+        override fun symbol(id: Int) = catalog[id.toString()]?.get("symbol") as? String
+        override fun category(id: Int) = catalog[id.toString()]?.get("category") as? String ?: ""
+        override fun knobs(id: Int) = (catalog[id.toString()]?.get("knobs") as? List<Map<String, Any?>>).orEmpty().map { it["id"] as String }
+    }
+
+    @Test fun `a unit's preset written as a file reads back with the same blocks, values, footswitch and snapshots`() {
+        val p = Preset.decode(javaClass.getResourceAsStream("/ltd12.hxp")!!.readBytes())
+        val back = Hlx.read(Hlx.write(p, "LTD 12", models))
+        assertEquals("LTD 12", back.name)
+        assertEquals(p.blocks.map { it.row to it.column }.sortedWith(compareBy({ it.first }, { it.second })), back.blocks.map { it.path to it.position })
+        for (b in p.blocks) {
+            val got = back.blocks.single { it.path == b.row && it.position == b.column }
+            val symbol = models.symbol(b.model)!!
+            assertEquals(symbol, got.model + when (got.stereo) { true -> "Stereo"; false -> "Mono"; null -> "" })
+            assertEquals(b.on, got.on)
+            for ((k, v) in models.knobs(b.model).zip(b.values)) when (v) {
+                is Mp.Bool -> assertEquals("$symbol $k", v.value, got.values[k])
+                is Mp.F32 -> assertEquals("$symbol $k", v.value.toDouble(), got.values[k] as Double, 1e-6)
+                is Mp.Int -> assertEquals("$symbol $k", v.value.toDouble(), got.values[k])
+                else -> {}
+            }
+        }
+        assertEquals("HD2_AppDSPFlowSplitXOver", back.split!!.model)
+        assertEquals(120.0, back.split!!.values["Frequency"])
+        assertEquals(-8.0407, back.join!!.values["B Level"] as Double, 1e-3)
+        assertEquals(listOf(Hlx.Switch(0, 6, 2, false, "Chorus", true, 0)), back.switches)       // the Analog Chorus on FS2, named by its owner
+        assertEquals(p.snapshots.map { it.name }, back.snapshots.map { it.name })
+        for ((i, snap) in back.snapshots.withIndex()) for (b in p.blocks)
+            assertEquals(p.snapshotStates(i)[(if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]], snap.states[b.row to b.column])
+    }
 }

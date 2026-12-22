@@ -140,4 +140,5 @@
     <string name="control_cc_how">Uma mensagem MIDI de controle com este número move o valor.</string>
     <string name="import_left">Não veio do arquivo:</string>
     <string name="restore_pick">Um preset do backup para carregar</string>
+    <string name="preset_export_hlx">Exportar para o HX Edit (.hlx)</string>
 </resources>

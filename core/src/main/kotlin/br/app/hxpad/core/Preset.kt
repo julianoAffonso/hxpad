@@ -336,6 +336,13 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             Snapshot((r.map?.get(4) as? Mp.Str)?.text?.substringBefore('\u0000') ?: "", (r.map?.get(0) as? Mp.Bool)?.value ?: false, r.map?.get(12)?.long?.toInt() ?: 0)
         } ?: emptyList()
 
+    /** Whether each grid cell's block is on in a snapshot (the record's key 3: one pair a cell, its second the state). */
+    fun snapshotStates(index: Int): List<Boolean> =
+        sections[10]?.map?.get(10)?.list?.getOrNull(index)?.map?.get(3)?.list.orEmpty().map { (it.list?.getOrNull(1) as? Mp.Bool)?.value ?: false }
+
+    /** The preset's tempo, in beats a minute. */
+    val tempo: Float get() = (sections[5]?.map?.get(16) as? Mp.F32)?.value ?: 120f
+
     val snapshot: Int get() = sections[10]?.map?.get(6)?.long?.toInt() ?: 0
 
     fun encode(): ByteArray {

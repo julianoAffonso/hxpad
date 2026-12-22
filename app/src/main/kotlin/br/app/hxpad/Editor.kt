@@ -856,7 +856,7 @@ fun shown(v: Float, lo: Float, hi: Float): String =
     if (lo == 0f && hi == 1f) String.format(Locale.ROOT, "%.1f", v * 10) else String.format(Locale.ROOT, if (hi - lo >= 1000) "%.0f" else if (hi - lo >= 20) "%.1f" else "%.2f", v)
 
 @Composable
-fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }, onExport: (Int) -> Unit = {}) {
+fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }, onExport: (Int) -> Unit = {}, onExportHlx: (Int) -> Unit = {}) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
     var held by remember { mutableStateOf(-1) }           // the row whose small menu is open
     var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed
@@ -892,6 +892,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
                     TextButton(onClick = { onCopy(i); held = -1 }) { Text(stringResource(R.string.preset_copy)) }
                     TextButton(onClick = { renaming = i; held = -1 }) { Text(stringResource(R.string.preset_rename)) }
                     TextButton(onClick = { onExport(i); held = -1 }) { Text(stringResource(R.string.preset_export)) }
+                    TextButton(onClick = { onExportHlx(i); held = -1 }) { Text(stringResource(R.string.preset_export_hlx)) }
                     if (st.copied >= 0 && st.copied != i) TextButton(onClick = { pasting = i; held = -1 }) {
                         Text(stringResource(R.string.preset_paste, st.copied, st.names.getOrNull(st.copied).orEmpty()))
                     }
