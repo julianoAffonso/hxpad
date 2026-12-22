@@ -84,4 +84,9 @@
     <string name="delete_ir_title">Apagar do aparelho?</string>
     <string name="delete_ir_text">Slot %1$d, “%2$s”. Os presets que o usam ficam sem som nesse bloco.</string>
     <string name="browse_tone3000">Procurar no TONE3000</string>
+    <string name="tone_pair">Entrar no TONE3000 com um código</string>
+    <string name="tone_pair_how">Em qualquer aparelho, abra tone3000.com/activate, entre na sua conta e digite:</string>
+    <string name="tone_mine">Seus favoritos e baixados no TONE3000 · Powered by TONE3000</string>
+    <string name="tone_sign_out">Sair</string>
+    <string name="tone_mine_none">Nenhum deste tipo ainda: marque um tone como favorito em tone3000.com e ele aparece aqui.</string>
 </resources>

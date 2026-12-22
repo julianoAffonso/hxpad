@@ -85,4 +85,9 @@
     <string name="delete_ir_title">Delete from the unit?</string>
     <string name="delete_ir_text">Slot %1$d, “%2$s”. Presets that use it will play nothing there.</string>
     <string name="browse_tone3000">Browse TONE3000</string>
+    <string name="tone_pair">Sign in to TONE3000 with a code</string>
+    <string name="tone_pair_how">On any device, open tone3000.com/activate, sign in and type:</string>
+    <string name="tone_mine">Your TONE3000 favourites and downloads · Powered by TONE3000</string>
+    <string name="tone_sign_out">Sign out</string>
+    <string name="tone_mine_none">None of this kind yet: mark a tone as a favourite at tone3000.com and it shows here.</string>
 </resources>

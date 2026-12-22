@@ -18,11 +18,72 @@ import java.security.SecureRandom
  */
 class Tone3000(context: Context) {
     data class Model(val id: String, val name: String, val size: String, val url: String)
-    data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>)
+    data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>, val format: String = "")
+    /** What the device flow shows the user: the code to type at the address, on any device they have at hand. */
+    data class Pairing(val deviceCode: String, val userCode: String, val address: String, val expiresIn: Int, val interval: Int)
     class Failed(why: String) : Exception(why)
 
     private val prefs = context.getSharedPreferences("tone3000", Context.MODE_PRIVATE)
     val available get() = BuildConfig.TONE3000_CLIENT_ID.isNotEmpty()
+    val signedIn get() = !prefs.getString("refresh", null).isNullOrEmpty() || !prefs.getString("access", null).isNullOrEmpty()
+
+    fun signOut() = prefs.edit().clear().apply()
+
+    /** The device flow's first step: a code for the user to type at tone3000.com/activate, signed in there on any device. */
+    fun pair(): Pairing {
+        val (code, body) = raw("$BASE/oauth/device_authorization", "client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
+        if (code !in 200..299) throw Failed("TONE3000 answered $code: ${body.take(160)}")
+        val j = JSONObject(body)
+        return Pairing(j.getString("device_code"), j.getString("user_code"), j.optString("verification_uri", "https://www.tone3000.com/activate"),
+            j.optInt("expires_in", 600), j.optInt("interval", 5))
+    }
+
+    /** Waits for the user to approve the pairing; true when the tokens came, false when `go` said to give up. */
+    fun awaitPairing(p: Pairing, go: () -> Boolean): Boolean {
+        var wait = p.interval
+        val end = System.currentTimeMillis() + p.expiresIn * 1000L
+        while (go() && System.currentTimeMillis() < end) {
+            Thread.sleep(wait * 1000L)
+            val (code, body) = raw("$BASE/oauth/token", "grant_type=${enc("urn:ietf:params:oauth:grant-type:device_code")}&device_code=${enc(p.deviceCode)}" +
+                "&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
+            val j = runCatching { JSONObject(body) }.getOrNull() ?: throw Failed("TONE3000 answered $code")
+            if (code in 200..299) { keep(j); return true }
+            when (j.optString("error")) {
+                "authorization_pending" -> {}
+                "slow_down" -> wait += 5
+                "access_denied" -> throw Failed("the sign-in was declined")
+                "expired_token" -> throw Failed("the code expired: ask for another")
+                else -> throw Failed("TONE3000 answered $code: ${j.optString("error")}")
+            }
+        }
+        return false
+    }
+
+    private fun keep(tokens: JSONObject) =
+        prefs.edit().putString("access", tokens.getString("access_token")).putString("refresh", tokens.optString("refresh_token")).apply()
+
+    /** The user's own lists: what they marked as a favourite and what they downloaded, each tone once, of the format asked for. */
+    fun mine(format: String): List<Tone> {
+        val seen = LinkedHashMap<String, Tone>()
+        for (list in listOf("favorited", "downloaded")) {
+            val arr = JSONObject(get("$BASE/tones/$list?page_size=100")).optJSONArray("data") ?: continue
+            for (i in 0 until arr.length()) tone(arr.getJSONObject(i), emptyList()).let { if (it.format == format) seen.putIfAbsent(it.id, it) }
+        }
+        return seen.values.toList()
+    }
+
+    /** A tone with its models (architecture A2 by default, as the API lists them). */
+    fun tone(id: String): Tone {
+        val t = JSONObject(get("$BASE/tones/$id"))
+        val arr = JSONObject(get("$BASE/models?tone_id=$id&page_size=100")).optJSONArray("data") ?: JSONArray()
+        return tone(t, List(arr.length()) { arr.getJSONObject(it) }.map { Model(it.optString("id"), it.optString("name"), it.optString("size"), it.optString("model_url")) })
+    }
+
+    private fun tone(t: JSONObject, models: List<Model>): Tone {
+        val user = t.optJSONObject("user")
+        val maker = user?.optString("display_name").orEmpty().takeIf { it.isNotEmpty() && it != "null" } ?: user?.optString("username").orEmpty()
+        return Tone(t.optString("id"), t.optString("title"), maker, t.optString("license"), models, t.optString("format"))
+    }
 
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -48,20 +109,39 @@ class Tone3000(context: Context) {
         val toneId = callback.getQueryParameter("tone_id") ?: throw Failed("no tone was picked")
         val t = JSONObject(post("$BASE/oauth/token", "grant_type=authorization_code&code=${enc(code)}&code_verifier=${enc(prefs.getString("verifier", "")!!)}" +
             "&redirect_uri=${enc(REDIRECT)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}"))
-        prefs.edit().putString("access", t.getString("access_token")).putString("refresh", t.optString("refresh_token")).remove("verifier").remove("state").apply()
-        val tone = JSONObject(get("$BASE/tones/$toneId"))
-        val listed = get("$BASE/models?tone_id=$toneId&page_size=100")
-        val arr = if (listed.trimStart().startsWith("[")) JSONArray(listed) else JSONObject(listed).optJSONArray("data") ?: JSONArray()
-        val models = List(arr.length()) { arr.getJSONObject(it) }.map { Model(it.optString("id"), it.optString("name"), it.optString("size"), it.optString("model_url")) }
-        val user = tone.optJSONObject("user")
-        return Tone(toneId, tone.optString("title").ifEmpty { tone.optString("name") }, user?.optString("username").orEmpty(), tone.optString("license"), models)
+        keep(t)
+        prefs.edit().remove("verifier").remove("state").apply()
+        return tone(toneId)
     }
 
     /** One model's file, fetched for the user who asked for it. */
-    fun download(m: Model): ByteArray = request(m.url, null) { it.inputStream.use { s -> s.readBytes() } }
+    fun download(m: Model): ByteArray = authorized { request(m.url, null) { it.inputStream.use { s -> s.readBytes() } } }
 
-    private fun get(url: String) = request(url, null) { it.inputStream.use { s -> s.readBytes().toString(Charsets.UTF_8) } }
+    private fun get(url: String) = authorized { request(url, null) { it.inputStream.use { s -> s.readBytes().toString(Charsets.UTF_8) } } }
     private fun post(url: String, form: String) = request(url, form) { it.inputStream.use { s -> s.readBytes().toString(Charsets.UTF_8) } }
+
+    private class Unauthorized : Exception()
+
+    /** Runs a call with the access token; when the server says it is no longer good, asks for another with the refresh token, once. */
+    private fun <T> authorized(call: () -> T): T = try { call() } catch (e: Unauthorized) {
+        val refresh = prefs.getString("refresh", null)?.takeIf { it.isNotEmpty() } ?: throw Failed("sign in to TONE3000 again")
+        val (code, body) = raw("$BASE/oauth/token", "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
+        if (code !in 200..299) { signOut(); throw Failed("sign in to TONE3000 again") }
+        keep(JSONObject(body))
+        try { call() } catch (e: Unauthorized) { throw Failed("TONE3000 refused the request") }
+    }
+
+    /** A form posted without a token: the status and the body, whatever the status. */
+    private fun raw(url: String, form: String): Pair<Int, String> {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 15000; c.readTimeout = 30000; c.requestMethod = "POST"; c.doOutput = true
+            c.setRequestProperty("Accept", "application/json"); c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            c.outputStream.use { it.write(form.toByteArray()) }
+            val code = c.responseCode
+            return code to ((if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: "")
+        } finally { c.disconnect() }
+    }
 
     private fun <T> request(url: String, form: String?, read: (HttpURLConnection) -> T): T {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -70,6 +150,7 @@ class Tone3000(context: Context) {
             c.setRequestProperty("Accept", "application/json")
             if (form == null) prefs.getString("access", null)?.let { c.setRequestProperty("Authorization", "Bearer $it") }
             else { c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded"); c.outputStream.use { it.write(form.toByteArray()) } }
+            if (c.responseCode == 401 && form == null) throw Unauthorized()
             if (c.responseCode !in 200..299) throw Failed("TONE3000 answered ${c.responseCode}: " + (c.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }?.take(160) ?: ""))
             return read(c)
         } finally { c.disconnect() }

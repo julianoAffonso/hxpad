@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -185,7 +186,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         else -> Knobs(model.catalog[block.model]?.name ?: "#${block.model}", block.on, block.values, model.catalog[block.model]?.knobs ?: emptyList(),
             onOn = { model.setOn(st.selected, it) }, onValue = { i, v -> model.setValue(st.selected, i, v) }, key = st.selected, locked = locked, onLock = { locked = it },
             slots = slotValues(block.model, model.catalog[block.model]), irs = st.irs,
-            onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); picking = Triple(st.selected, i, kind) }) {
+            onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) }) {
             OutlinedButton(onClick = { onBrowse(st.selected) }) { Text(stringResource(R.string.model)) }
             OutlinedButton(onClick = { model.startMove(st.selected) }) { Text(stringResource(R.string.move)) }
             OutlinedButton(onClick = { removing = st.selected }) { Text(stringResource(R.string.remove)) }
@@ -229,10 +230,30 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         AlertDialog(onDismissRequest = { picking = null },
             title = { Text(stringResource(if (kind == "nam") R.string.captures else R.string.irs)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = st.importing.isEmpty(), onClick = onPickFile) { Text(stringResource(if (kind == "nam") R.string.import_nam else R.string.import_wav)) }
                         if (model.tone3000.available) OutlinedButton(enabled = st.importing.isEmpty(), onClick = { model.clearTone(); onTone(kind) }) { Text(stringResource(R.string.browse_tone3000)) }
+                    }
+                    // TONE3000 without a browser here: a code to type at their address on any device, then the user's own tones
+                    if (model.tone3000.available) {
+                        if (st.toneCode.isNotEmpty()) {
+                            Text(stringResource(R.string.tone_pair_how), Modifier.padding(top = 10.dp))
+                            Text(st.toneCode, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        } else if (!st.toneSigned) TextButton(onClick = { model.tonePair(kind) }) { Text(stringResource(R.string.tone_pair)) }
+                        else Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.tone_mine), Modifier.weight(1f).padding(top = 6.dp), style = MaterialTheme.typography.labelLarge)
+                            TextButton(onClick = { model.toneSignOut() }) { Text(stringResource(R.string.tone_sign_out)) }
+                        }
+                        if (st.toneSigned && st.tone == null && st.toneMine.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().height(130.dp)) {
+                            itemsIndexed(st.toneMine) { _, t ->
+                                Row(Modifier.fillMaxWidth().clickable(enabled = st.importing.isEmpty()) { model.tonePick(t) }.padding(horizontal = 8.dp, vertical = 9.dp)) {
+                                    Text(t.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(t.creator, Modifier.alpha(0.7f), maxLines = 1)
+                                }
+                            }
+                        }
+                        if (st.toneSigned && st.toneMine.isEmpty() && st.tone == null) Text(stringResource(R.string.tone_mine_none), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
                     }
                     // the tone picked at TONE3000, with its maker and licence, and its models when there is more than one to choose from
                     st.tone?.let { tone ->
@@ -252,7 +273,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     if (st.importing.isNotEmpty()) { Text(stringResource(R.string.importing, st.importing), Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp)) }
                     if (st.message.isNotEmpty()) Text(st.message, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
                     if (st.irs.isEmpty() && st.importing.isEmpty()) Text(stringResource(R.string.no_irs), Modifier.padding(top = 12.dp).alpha(0.7f))
-                    LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(if (st.tone == null) 260.dp else 110.dp)) {
+                    LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(if (st.tone == null && st.toneMine.isEmpty()) 200.dp else 100.dp)) {
                         itemsIndexed(st.irs) { _, ir ->
                             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { model.pickIr(cell, index, ir.slot); picking = null }, onLongClick = { deleting = ir })
                                 .background(if (ir.slot + 1 == now) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(horizontal = 8.dp, vertical = 10.dp)) {

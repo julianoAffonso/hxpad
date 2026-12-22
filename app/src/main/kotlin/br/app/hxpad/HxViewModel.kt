@@ -66,6 +66,11 @@ data class UiState(
     val importing: String = "",
     /** the tone the user picked at TONE3000, while one of its models is to be chosen */
     val tone: Tone3000.Tone? = null,
+    /** the code to type at tone3000.com/activate while a pairing waits; empty otherwise */
+    val toneCode: String = "",
+    val toneSigned: Boolean = false,
+    /** the user's favourite and downloaded tones at TONE3000, of the kind the open list takes */
+    val toneMine: List<Tone3000.Tone> = emptyList(),
 
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
@@ -381,7 +386,54 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearTone() = _state.update { it.copy(tone = null) }
+    fun clearTone() { pairing = false; _state.update { it.copy(tone = null, toneCode = "") } }
+
+    @Volatile private var pairing = false
+
+    /** Whether the user is signed in to TONE3000 here, and their tones of this kind: asked when a list opens. */
+    fun toneOpen(kind: String) {
+        _state.update { it.copy(toneSigned = tone3000.signedIn, toneMine = emptyList()) }
+        if (tone3000.available && tone3000.signedIn) thread(name = "tone3000") { toneList(kind) }
+    }
+
+    private fun toneList(kind: String) = try {
+        val l = tone3000.mine(if (kind == "nam") "nam" else "ir")
+        _state.update { it.copy(toneMine = l, toneSigned = tone3000.signedIn) }
+    } catch (e: Exception) { _state.update { it.copy(message = "TONE3000: " + (e.message ?: e.toString()), toneSigned = tone3000.signedIn) } }
+
+    /** Signs in without a browser on this device: a code shows, the user types it at tone3000.com/activate wherever they are. */
+    fun tonePair(kind: String) {
+        if (pairing) return
+        pairing = true
+        _state.update { it.copy(message = "") }
+        thread(name = "tone3000") {
+            try {
+                val p = tone3000.pair()
+                _state.update { it.copy(toneCode = p.userCode) }
+                if (tone3000.awaitPairing(p) { pairing }) { _state.update { it.copy(toneCode = "", toneSigned = true) }; toneList(kind) }
+            } catch (e: Exception) {
+                _state.update { it.copy(message = "TONE3000: " + (e.message ?: e.toString())) }
+            } finally { pairing = false; _state.update { it.copy(toneCode = "") } }
+        }
+    }
+
+    fun toneSignOut() { tone3000.signOut(); _state.update { it.copy(toneSigned = false, toneMine = emptyList(), tone = null) } }
+
+    /** One of the user's own tones: its models are asked for; one model alone, or one Lite for a capture, is imported at once. */
+    fun tonePick(t: Tone3000.Tone) {
+        _state.update { it.copy(importing = t.title.take(24), message = "", tone = null) }
+        thread(name = "tone3000") {
+            try {
+                val tone = tone3000.tone(t.id)
+                if (tone.models.isEmpty()) throw Tone3000.Failed("this tone has no model the unit can take (architecture A2)")
+                _state.update { it.copy(tone = tone, importing = "") }
+                val lite = tone.models.filter { it.size == "lite" }
+                (tone.models.singleOrNull() ?: lite.singleOrNull()?.takeIf { importTarget?.third == "nam" })?.let { toneModel(it) }
+            } catch (e: Exception) {
+                _state.update { it.copy(importing = "", message = "TONE3000: " + (e.message ?: e.toString())) }
+            }
+        }
+    }
 
     /** Points a block's IR value at a slot (counted from 0; the value counts from 1), in the type the value has. */
     private fun pick(s: Session, cell: Int, index: Int, slot: Int) {
