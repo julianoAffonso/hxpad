@@ -70,6 +70,7 @@ private enum class Screen { Editor, Presets, Browser, Settings, About, Commands 
 @Composable
 private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit) {
     val st by model.state.collectAsStateWithLifecycle()
+    val favourites by model.blockPrefs.favourites.collectAsStateWithLifecycle()
     var screen by remember { mutableStateOf(Screen.Editor) }
     var browserCell by remember { mutableIntStateOf(0) }
     var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
@@ -104,9 +105,11 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
             // a negative cell asks for a cab for the block at that cell
             Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.secondModel?.takeIf { it >= 0 },
                 onPick = { screen = Screen.Editor; model.setCab(-browserCell, it) }, onClose = { screen = Screen.Editor },
-                only = if (model.catalog[st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.model ?: -1]?.category == "cab") setOf("cab") else setOf("cab_ir_interp", "cab"))
+                only = if (model.catalog[st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.model ?: -1]?.category == "cab") setOf("cab") else setOf("cab_ir_interp", "cab"),
+                favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
             else Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { HxViewModel.cell(it) == browserCell }?.model,
-                onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor })
+                onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor },
+                favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
             Screen.Commands -> CommandCenter(st, model.labels, onSet = model::setCommand, onClose = { screen = Screen.Editor },
                 holds = (1..5).mapNotNull { n -> settingText(model, st, 209 + n)?.let { n to it } }.toMap(),
                 virtuals = (6..10).mapNotNull { n -> settingText(model, st, 212 + n)?.let { n to it } }.toMap(),

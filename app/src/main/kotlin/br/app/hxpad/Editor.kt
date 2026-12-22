@@ -119,6 +119,12 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
+    // the copied block, the selected block's small menu, and the cell a paste was asked for (0 none)
+    val clip by model.clip.collectAsStateWithLifecycle()
+    val defaults by model.blockPrefs.defaults.collectAsStateWithLifecycle()
+    var blockMenu by remember(st.selected) { mutableStateOf(false) }
+    var pasteAt by remember { mutableStateOf(0) }
+    val clipName = clip?.let { model.catalog[it.model]?.name ?: "#${it.model}" }
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
@@ -181,7 +187,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     HorizontalDivider()
-    if (!(short && editing)) Chain(st, model.catalog, if (narrow) 4 else 8, onEnd = model::selectEnd, onDrop = model::drop) { cell, block ->
+    if (!(short && editing)) Chain(st, model.catalog, if (narrow) 4 else 8, onEnd = model::selectEnd, onDrop = model::drop,
+        onHold = { cell -> if (clip != null && st.moving == 0) pasteAt = cell }) { cell, block ->
         when {
             st.moving != 0 -> if (block == null) model.moveTo(cell) else model.startMove(st.moving)
             block != null -> model.select(cell)
@@ -192,6 +199,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (st.message.isNotEmpty()) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).clickable { model.clearMessage() }.padding(12.dp)) {
         Text(stringResource(R.string.refused, st.message), color = MaterialTheme.colorScheme.onErrorContainer)
     }
+    if (clipName != null && !(short && editing)) ClipBanner(clipName, model::forgetClip)
     HorizontalDivider()
     val block = st.blocks.firstOrNull { HxViewModel.cell(it) == st.selected }
     when {
@@ -246,7 +254,24 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             OutlinedButton(onClick = { onBrowse(st.selected) }) { Text(stringResource(R.string.model)) }
             OutlinedButton(onClick = { model.startMove(st.selected) }) { Text(stringResource(R.string.move)) }
             OutlinedButton(onClick = { removing = st.selected }) { Text(stringResource(R.string.remove)) }
+            // copy, paste over, and this model's starting values
+            val moreText = stringResource(R.string.block_more)
+            OutlinedButton(onClick = { blockMenu = true }, modifier = Modifier.semantics { contentDescription = moreText }) { Text("⋯") }
         }
+    }
+    if (blockMenu && block != null) {
+        // the half that shows (an amp, or its cab) is the one whose starting values are kept
+        val shownModel = if (part == 1 && block.secondModel >= 0) block.secondModel else block.model
+        val m = model.catalog[shownModel]
+        BlockMenu(title = model.catalog[block.model]?.name ?: "#${block.model}", model = m?.name ?: "#$shownModel", copied = clipName,
+            canDefault = !m?.symbol.isNullOrEmpty(), hasDefault = m != null && m.symbol in defaults,
+            onCopy = { model.copyBlock(st.selected) }, onPaste = { pasteAt = st.selected },
+            onSaveDefault = { model.saveDefault(st.selected, part) }, onClearDefault = { model.clearDefault(shownModel) }, onDismiss = { blockMenu = false })
+    }
+    if (pasteAt != 0 && clipName != null) {
+        val target = st.blocks.firstOrNull { HxViewModel.cell(it) == pasteAt }
+        PasteDialog(copied = clipName, replaced = target?.let { model.catalog[it.model]?.name ?: "#${it.model}" },
+            full = st.blocks.size >= st.maxBlocks, onPaste = { model.pasteBlock(pasteAt) }, onDismiss = { pasteAt = 0 })
     }
 
     st.backup?.let { (done, of) ->
@@ -576,7 +601,7 @@ fun colour(category: String) = when (category) {
  * it the second row, which leaves the first at the split and comes back at the merge when it holds a block.
  */
 @Composable
-private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> Unit, onDrop: (Int, Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
+private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
     val rail = MaterialTheme.colorScheme.outline
     val usesB = st.blocks.any { it.row == 1 }
     val whole = perLine >= 8
@@ -661,7 +686,7 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
                                         onDrag = { change, by -> change.consume(); drag += by },
                                         onDragEnd = { val to = under(); val from = dragged; dragged = 0; drag = Offset.Zero; if (to != 0 && to != from) onDrop(from, to) },
                                         onDragCancel = { dragged = 0; drag = Offset.Zero })
-                                })) { onCell(cell, block) }
+                                }), onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                 }
                 End(if (row == 0 && n == lines.lastIndex) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
@@ -696,12 +721,12 @@ private fun End(label: String, colour: Color, selected: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, onClick: () -> Unit) {
+private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, onHold: () -> Unit = {}, onClick: () -> Unit) {
     val m = block?.let { catalog[it.model] }
     val shape = RoundedCornerShape(12.dp)
     if (block == null) {
-        // a free cell is a bead on the rail; while a block is moving, the places it may go to light up
-        Box(modifier.aspectRatio(1.15f).clip(shape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        // a free cell is a bead on the rail; while a block is moving, the places it may go to light up. Held, it takes the copied block
+        Box(modifier.aspectRatio(1.15f).clip(shape).combinedClickable(onClick = onClick, onLongClick = onHold), contentAlignment = Alignment.Center) {
             val c = if (target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             // with every block the preset may hold in place, a free cell is a plain point of the rail: nothing to add there
             if (full && !target) Box(Modifier.size(8.dp).clip(CircleShape).background(c.copy(alpha = 0.6f)))

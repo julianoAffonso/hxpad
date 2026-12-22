@@ -10,6 +10,7 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
+import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Hlx
 import br.app.hxpad.core.Preset
@@ -319,7 +320,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** A model into a cell: a new block in an empty one, another model in a taken one. */
     fun setModel(cell: Int, model: Int) {
         _state.update { it.copy(selected = cell, moving = 0) }
-        jobs += { s -> s.setModel(cell, model); refresh(s) }
+        jobs += { s -> s.setModel(cell, model); startWithDefault(s, cell, model, 0); refresh(s) }
     }
 
     /** Takes the block out: the edit buffer goes back with its cell empty (and every other value as the unit gave it). */
@@ -391,7 +392,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */
     fun setCab(cell: Int, cab: Int) {
         val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
-        jobs += { s -> s.setModel(cell, b.model, cab); refresh(s) }
+        jobs += { s -> s.setModel(cell, b.model, cab); if (cab >= 0) startWithDefault(s, cell, cab, 1); refresh(s) }
     }
 
     /** A value of the pair's second model, live. */
@@ -405,6 +406,80 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setSwitchLook(switch: Int, label: String, colour: Int) = rewrite { it.withSwitchLook(switch, label, colour) }
     fun setSnapshotColour(index: Int, colour: Int) = rewrite { it.withSnapshotColour(index, colour) }
     fun setRoutingPosition(end: Int, position: Int) = rewrite { it.withRoutingPosition(if (end == SPLIT) Preset.SPLIT else Preset.MERGE, position) }
+
+    // ---- what the app keeps of blocks on its own: one copied, the favourites, the user's starting values of a model
+
+    val blockPrefs = BlockPrefs(app)
+    private val _clip = MutableStateFlow<Blocks.Clip?>(null)
+    /** The block copied to be pasted. It lives outside the preset (and the session): copied in one, pasted in another. */
+    val clip: StateFlow<Blocks.Clip?> = _clip
+
+    /** A model's knobs as a saved default names them. */
+    private fun knobKeys(model: Int) = Blocks.keys(catalog[model]?.knobs?.map { it.name } ?: emptyList())
+
+    /** Sets values one by one, as a turned knob does; returns the names of those the unit refused. */
+    private fun setEach(s: Session, cell: Int, model: Int, part: Int, changes: List<Pair<Int, Mp>>): List<String> = changes.mapNotNull { (i, v) ->
+        try { s.setValue(cell, i, v, part); null }
+        catch (e: RefusedException) { (catalog[model]?.name ?: "#$model") + ": " + (catalog[model]?.knobs?.getOrNull(i)?.name ?: "#${i + 1}") }
+    }
+
+    /** The block just put at the cell is given its model's saved default, when the user keeps one (part 1: the pair's cab). */
+    private fun startWithDefault(s: Session, cell: Int, model: Int, part: Int) {
+        val saved = blockPrefs.defaults.value[catalog[model]?.symbol.orEmpty()] ?: return
+        val b = s.preset().blocks.firstOrNull { cell(it) == cell } ?: return
+        if ((if (part == 0) b.model else b.secondModel) != model) return
+        val refused = setEach(s, cell, model, part, Blocks.apply(knobKeys(model), saved, if (part == 0) b.values else b.second))
+        if (refused.isNotEmpty()) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.default_refused) + "\n• " + refused.joinToString("\n• ")) }
+    }
+
+    /** Keeps the values the block has now (its cab's, for part 1) as what its model starts with from here on. */
+    fun saveDefault(cell: Int, part: Int) {
+        val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
+        val second = part == 1 && b.secondModel >= 0
+        val model = if (second) b.secondModel else b.model
+        val m = catalog[model] ?: return
+        blockPrefs.setDefault(m.symbol, Blocks.capture(knobKeys(model), if (second) b.second else b.values))
+        _state.update { it.copy(notice = getApplication<Application>().getString(R.string.default_saved, m.name)) }
+    }
+
+    fun clearDefault(model: Int) = blockPrefs.setDefault(catalog[model]?.symbol.orEmpty(), null)
+
+    fun copyBlock(cell: Int) { _clip.value = _state.value.blocks.firstOrNull { cell(it) == cell }?.let(Blocks.Clip::of) }
+    fun forgetClip() { _clip.value = null }
+
+    /**
+     * The copied block into the cell, free or taken: the model (and its cab) is asked for as when a block is added or its
+     * model changed, then each value that differs is set as a turned knob sets it, then on or off. When the unit refuses
+     * the model the cell stays as it was, and the screen says why it may have been.
+     */
+    fun pasteBlock(cell: Int) {
+        val clip = _clip.value ?: return
+        val app = getApplication<Application>()
+        _state.update { it.copy(selected = cell, moving = 0, end = 0) }
+        jobs += { s ->
+            fun at() = s.preset().blocks.firstOrNull { cell(it) == cell }
+            val name = catalog[clip.model]?.name ?: "#${clip.model}"
+            fun cost(model: Int, cab: Int) = (catalog[model]?.cost ?: 0) + (catalog[cab]?.cost ?: 0)
+            val before = at()
+            val refusal = try { if (!clip.sameModel(before)) s.setModel(cell, clip.model, clip.cab); null } catch (e: RefusedException) { e }
+            val b = if (refusal == null) at() else null
+            val said = when {
+                refusal != null -> {
+                    val room = Blocks.fits(_state.value.dsp, cost(clip.model, clip.cab), before?.let { cost(it.model, it.secondModel) } ?: 0)
+                    app.getString(if (room) R.string.block_paste_refused else R.string.block_paste_no_dsp, name) + "\n\n" + (refusal.message ?: refusal.toString())
+                }
+                b == null || !clip.sameModel(b) -> app.getString(R.string.block_paste_failed, name)
+                else -> {
+                    val refused = setEach(s, cell, clip.model, 0, Blocks.changes(b.values, clip.values)) +
+                        (if (clip.cab >= 0) setEach(s, cell, clip.cab, 1, Blocks.changes(b.second, clip.second)) else emptyList())
+                    if (b.on != clip.on) s.setOn(cell, clip.on)
+                    if (refused.isEmpty()) "" else app.getString(R.string.block_paste_values, name) + "\n• " + refused.joinToString("\n• ")
+                }
+            }
+            if (said.isNotEmpty()) _state.update { it.copy(notice = said) }
+            refresh(s)
+        }
+    }
 
     fun startMove(cell: Int) = _state.update { it.copy(moving = if (it.moving == cell) 0 else cell) }
 

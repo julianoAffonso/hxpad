@@ -165,4 +165,24 @@
     <string name="update_latest">Você já tem a versão mais recente.</string>
     <string name="update_offline">Não deu para ver a versão publicada. Confira a internet e tente de novo.</string>
     <string name="update_install_failed">O Android não instalou a atualização. Toque em Instalar de novo: a tela dele vai abrir.</string>
+    <string name="block_more">Mais para este bloco</string>
+    <string name="block_copy">Copiar este bloco</string>
+    <string name="block_copied">Copiado: “%1$s”. Segure uma posição livre, ou abra ⋯ em um bloco, para colar.</string>
+    <string name="block_paste">Colar “%1$s” por cima deste bloco</string>
+    <string name="block_paste_here">Colar “%1$s” aqui?</string>
+    <string name="block_paste_go">Colar</string>
+    <string name="block_replace_title">Substituir este bloco?</string>
+    <string name="block_replace_text">“%1$s” dá lugar a uma cópia de “%2$s”, com os valores da cópia.</string>
+    <string name="block_paste_full">Este preset já tem todos os blocos que pode ter: uma posição livre não recebe outro. Cole por cima de um bloco.</string>
+    <string name="block_paste_no_dsp">“%1$s” não foi colado: o aparelho recusou e, pela conta dele, não sobra DSP para este bloco aqui.</string>
+    <string name="block_paste_refused">“%1$s” não foi colado: o aparelho não aceita este bloco nesta posição.</string>
+    <string name="block_paste_failed">“%1$s” não foi colado: o aparelho não o colocou nesta posição.</string>
+    <string name="block_paste_values">“%1$s” foi colado, mas o aparelho recusou estes valores:</string>
+    <string name="default_save">Salvar estes valores como meu padrão para %1$s</string>
+    <string name="default_clear">Apagar meu padrão para %1$s</string>
+    <string name="default_saved">De agora em diante, %1$s começa com estes valores quando você o adiciona.</string>
+    <string name="default_refused">O aparelho recusou estes valores do seu padrão:</string>
+    <string name="favourites">Favoritos</string>
+    <string name="favourite_add">Adicionar aos favoritos</string>
+    <string name="favourite_remove">Tirar dos favoritos</string>
 </resources>

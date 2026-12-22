@@ -166,4 +166,24 @@
     <string name="update_latest">You already have the latest version.</string>
     <string name="update_offline">Couldn\'t check the published version. Check your internet and try again.</string>
     <string name="update_install_failed">Android did not install the update. Tap Install again: its own screen will open.</string>
+    <string name="block_more">More for this block</string>
+    <string name="block_copy">Copy this block</string>
+    <string name="block_copied">Copied: “%1$s”. Hold a free position, or open ⋯ on a block, to paste it.</string>
+    <string name="block_paste">Paste “%1$s” over this block</string>
+    <string name="block_paste_here">Paste “%1$s” here?</string>
+    <string name="block_paste_go">Paste</string>
+    <string name="block_replace_title">Replace this block?</string>
+    <string name="block_replace_text">“%1$s” gives its place to a copy of “%2$s”, with the copy\'s values.</string>
+    <string name="block_paste_full">This preset already holds every block it may: a free position takes no other. Paste over a block instead.</string>
+    <string name="block_paste_no_dsp">“%1$s” was not pasted: the unit refused it, and by its count there is no DSP left for this block here.</string>
+    <string name="block_paste_refused">“%1$s” was not pasted: the unit does not take this block in this position.</string>
+    <string name="block_paste_failed">“%1$s” was not pasted: the unit did not put it in this position.</string>
+    <string name="block_paste_values">“%1$s” was pasted, but the unit refused these values:</string>
+    <string name="default_save">Save these values as my default for %1$s</string>
+    <string name="default_clear">Clear my default for %1$s</string>
+    <string name="default_saved">From now on, %1$s starts with these values when you add it.</string>
+    <string name="default_refused">The unit refused these values of your default:</string>
+    <string name="favourites">Favourites</string>
+    <string name="favourite_add">Add to favourites</string>
+    <string name="favourite_remove">Remove from favourites</string>
 </resources>
