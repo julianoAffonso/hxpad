@@ -2,7 +2,12 @@ package br.app.hxpad.core
 
 /** A small JSON reader: maps as Map<String, Any?>, arrays as List<Any?>, numbers as Double, and true, false, null. */
 object Json {
-    fun parse(text: String): Any? = Reader(text).run { val v = value(); skip(); if (at != s.length) fail("text after the value"); v }
+    fun parse(text: String): Any? = Reader(text).run {
+        // a text cut short (a download that stopped) ends inside a value: said as that, with where, not as an index out of range
+        try { val v = value(); skip(); if (at != s.length) fail("text after the value"); v }
+        catch (e: IndexOutOfBoundsException) { fail("the text ends inside a value") }
+        catch (e: NumberFormatException) { fail("not a number") }
+    }
 
     private class Reader(val s: String) {
         var at = 0
