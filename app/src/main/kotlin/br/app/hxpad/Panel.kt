@@ -26,7 +26,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -174,7 +173,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         fun put(x: Float) { onValue(typing, if (v is Mp.Int) Mp.Int(Math.round(x).toLong(), v.format) else Mp.F32(x)); typing = -1 }
         // the model's own value for it, one tap away
         val default = knob?.default?.takeIf { it in lo..hi }
-        AlertDialog(onDismissRequest = { typing = -1 },
+        AppDialog(onDismissRequest = { typing = -1 },
             title = { Text(knob?.name ?: stringResource(R.string.extra_value, typing + 1)) },
             text = { SelectedField(text, { text = it.take(12) }, supportingText = { Text(range) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
@@ -266,7 +265,7 @@ private fun Tile(name: String, moves: String?, onName: (() -> Unit)?, height: Dp
 /** A choice's values by name, the one it has marked: a tap on another takes it. */
 @Composable
 private fun ChoiceDialog(title: String, options: List<Pair<Long, String>>, now: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) =
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
+    AppDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = {
             Column(Modifier.rolling().selectableGroup()) {
                 for ((value, text) in options) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).selectable(selected = value == now, role = Role.RadioButton) { onPick(value) }

@@ -82,15 +82,15 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name }
     st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate) }
-    if (st.notice.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = model::clearNotice, text = { androidx.compose.material3.Text(st.notice) },
+    if (st.notice.isNotEmpty()) AppDialog(onDismissRequest = model::clearNotice, text = { androidx.compose.material3.Text(st.notice) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = model::clearNotice) { androidx.compose.material3.Text("OK") } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
-    if (restoreAll) androidx.compose.material3.AlertDialog(onDismissRequest = { restoreAll = false },
+    if (restoreAll) AppDialog(onDismissRequest = { restoreAll = false },
         title = { androidx.compose.material3.Text(stringResource(R.string.restore_all)) },
         text = { androidx.compose.material3.Text(stringResource(R.string.restore_all_how, st.restore.size)) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = false; model.restoreAll() }) { androidx.compose.material3.Text(stringResource(R.string.restore_all_go)) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
-    else if (st.restore.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = { model.restorePreset(null) },
+    else if (st.restore.isNotEmpty()) AppDialog(onDismissRequest = { model.restorePreset(null) },
         title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.restore_pick)) },
         text = {
             androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp)) {
@@ -103,7 +103,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
         // the app's own backup can go back whole; a backup of HX Edit gives one preset at a time
         dismissButton = if (!st.restoreWhole) null else ({ androidx.compose.material3.TextButton(onClick = { restoreAll = true }) { androidx.compose.material3.Text(stringResource(R.string.restore_all)) } }))
     var trialAsked by remember { mutableStateOf(false) }      // a firmware run from RAM is entered knowingly
-    if (trialAsked) androidx.compose.material3.AlertDialog(onDismissRequest = { trialAsked = false },
+    if (trialAsked) AppDialog(onDismissRequest = { trialAsked = false },
         title = { androidx.compose.material3.Text(stringResource(R.string.ram_trial)) },
         text = { androidx.compose.material3.Text(stringResource(R.string.ram_trial_enter)) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false; screen = Screen.Trial }) { androidx.compose.material3.Text(stringResource(R.string.ram_trial_continue)) } },

@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -326,28 +325,28 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
 
     st.backup?.let { (done, of) ->
-        AlertDialog(onDismissRequest = {}, confirmButton = {},
+        AppDialog(onDismissRequest = {}, confirmButton = {},
             title = { Text(stringResource(if (st.restoring) R.string.restore_running else R.string.backup_running)) },
             text = { Column { Text(stringResource(R.string.backup_progress, done, of)); androidx.compose.material3.LinearProgressIndicator(progress = { if (of == 0) 0f else done / of.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) } })
     }
-    if (st.backupResult.isNotEmpty()) AlertDialog(onDismissRequest = { model.clearBackupResult() },
+    if (st.backupResult.isNotEmpty()) AppDialog(onDismissRequest = { model.clearBackupResult() },
         title = { Text(stringResource(R.string.backup)) },
         text = { Text(if (st.backupResult == "ok") stringResource(R.string.backup_done) else stringResource(R.string.backup_failed, st.backupResult)) },
         confirmButton = { TextButton(onClick = { model.clearBackupResult() }) { Text(stringResource(R.string.ok)) } })
     if (naming) {
         var name by remember { mutableStateOf(st.name) }
-        AlertDialog(onDismissRequest = { naming = false },
+        AppDialog(onDismissRequest = { naming = false },
             title = { Text(stringResource(R.string.rename_preset)) },
             text = { SelectedField(name, { name = it.take(NAME_MAX) }, supportingText = { Text("${name.length}/$NAME_MAX") }) },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { model.renamePreset(name.trim()); naming = false }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.cancel)) } })
     }
-    if (undoing) AlertDialog(onDismissRequest = { undoing = false },
+    if (undoing) AppDialog(onDismissRequest = { undoing = false },
         title = { Text(stringResource(R.string.undo_title)) },
         text = { Text(stringResource(R.string.undo_text)) },
         confirmButton = { TextButton(onClick = { undoing = false; model.selectPreset(st.preset) }) { Text(stringResource(R.string.undo)) } },
         dismissButton = { TextButton(onClick = { undoing = false }) { Text(stringResource(R.string.cancel)) } })
-    if (st.pendingPreset >= 0) AlertDialog(onDismissRequest = { model.answerPending(null) },
+    if (st.pendingPreset >= 0) AppDialog(onDismissRequest = { model.answerPending(null) },
         title = { Text(stringResource(R.string.leave_title)) },
         text = { Text(stringResource(R.string.leave_text, st.name)) },
         confirmButton = { TextButton(onClick = { model.answerPending(true) }) { Text(stringResource(R.string.save)) } },
@@ -359,7 +358,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         })
     picking?.let { (cell, index, kind) ->
         val now = st.blocks.firstOrNull { HxViewModel.cell(it) == cell }?.values?.getOrNull(index).let { (it as? Mp.F32)?.value?.toInt() ?: (it as? Mp.Int)?.value?.toInt() ?: 0 }
-        AlertDialog(onDismissRequest = { picking = null },
+        AppDialog(onDismissRequest = { picking = null },
             title = { Text(stringResource(if (kind == "nam") R.string.captures else R.string.irs)) },
             text = {
                 Column(Modifier.rolling()) {
@@ -442,7 +441,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var cc by remember(i) { mutableStateOf((now?.number?.takeIf { now.source == 8 } ?: 30).toString()) }
         fun end(x: Float): Mp = when (v) { is Mp.Bool -> Mp.Bool(x > (lo + hi) / 2); is Mp.Int -> Mp.Int(Math.round(x).toLong(), v.format); else -> Mp.F32(x) }
         fun said(x: Float) = if (v is Mp.Int) Math.round(x).let { knob?.label(it.toLong()) ?: it.toString() } else shown(x, lo, hi)
-        AlertDialog(onDismissRequest = { controlling = -1 },
+        AppDialog(onDismissRequest = { controlling = -1 },
             title = { Text(stringResource(R.string.control_title, knob?.name ?: stringResource(R.string.extra_value, i + 1))) },
             text = {
                 Column(Modifier.rolling()) {
@@ -472,7 +471,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { controlling = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
-    if (cabMenu) AlertDialog(onDismissRequest = { cabMenu = false },
+    if (cabMenu) AppDialog(onDismissRequest = { cabMenu = false },
         title = { Text("Cab") },
         text = {
             Column(Modifier.rolling()) {
@@ -481,7 +480,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { cabMenu = false }) { Text(stringResource(R.string.cancel)) } })
-    if (inputPick) AlertDialog(onDismissRequest = { inputPick = false },
+    if (inputPick) AppDialog(onDismissRequest = { inputPick = false },
         title = { Text(stringResource(R.string.input)) },
         text = {
             Column(Modifier.rolling()) {
@@ -497,7 +496,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         val first = st.switches.firstOrNull { it.switch == fs }
         var label by remember(fs) { mutableStateOf(first?.custom.orEmpty()) }
         var colour by remember(fs) { mutableStateOf(first?.colour ?: 0) }
-        AlertDialog(onDismissRequest = { fsLook = -1 },
+        AppDialog(onDismissRequest = { fsLook = -1 },
             title = { Text(stringResource(R.string.fs_look_title, fs + 1)) },
             text = {
                 Column(Modifier.rolling()) {
@@ -511,7 +510,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     if (snapMenu) {
         val i = st.snapshot
-        AlertDialog(onDismissRequest = { snapMenu = false },
+        AppDialog(onDismissRequest = { snapMenu = false },
             title = { Text(st.snapshots.getOrNull(i)?.name?.ifBlank { null } ?: stringResource(R.string.snapshot_n, i + 1)) },
             text = {
                 Column(Modifier.rolling()) {
@@ -533,7 +532,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (fsPanel > 0) FootswitchDialog(fsPanel, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), startHeld = true) { fsPanel = 0 }
     irNaming?.let { ir ->
         var name by remember(ir) { mutableStateOf(ir.name) }
-        AlertDialog(onDismissRequest = { irNaming = null },
+        AppDialog(onDismissRequest = { irNaming = null },
             title = { Text(stringResource(R.string.ir_slot, ir.slot + 1)) },
             text = { SelectedField(name, { name = it.take(HxViewModel.IR_NAME_MAX) }, label = { Text(stringResource(R.string.name)) },
                 supportingText = { Text("${name.length}/${HxViewModel.IR_NAME_MAX}") }) },
@@ -544,20 +543,20 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             } })
     }
     deleting?.let { ir ->
-        AlertDialog(onDismissRequest = { deleting = null },
+        AppDialog(onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.delete_ir_title)) },
             text = { Text(stringResource(R.string.delete_ir_text, ir.slot + 1, ir.name)) },
             confirmButton = { TextButton(onClick = { model.deleteIr(ir.slot); deleting = null }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
     }
     if (saving) SaveDialog(st, onDismiss = { saving = false }, onSave = { slot, name -> saving = false; model.save(slot, name) })
-    if (removing != 0) AlertDialog(onDismissRequest = { removing = 0 },
+    if (removing != 0) AppDialog(onDismissRequest = { removing = 0 },
         title = { Text(stringResource(R.string.remove_title)) },
         confirmButton = { TextButton(onClick = { model.remove(removing); removing = 0 }) { Text(stringResource(R.string.remove)) } },
         dismissButton = { TextButton(onClick = { removing = 0 }) { Text(stringResource(R.string.cancel)) } })
     if (renaming >= 0) {
         var name by remember(renaming) { mutableStateOf(st.snapshots.getOrNull(renaming)?.name ?: "") }
-        AlertDialog(onDismissRequest = { renaming = -1 },
+        AppDialog(onDismissRequest = { renaming = -1 },
             title = { Text(stringResource(R.string.rename_snapshot)) },
             text = { SelectedField(name, { name = it.take(10) }, supportingText = { Text("${name.length}/10") }) },
             confirmButton = { TextButton(onClick = { model.renameSnapshot(renaming, name); renaming = -1 }) { Text(stringResource(R.string.ok)) } },
@@ -574,7 +573,7 @@ private fun SaveDialog(st: UiState, onDismiss: () -> Unit, onSave: (Int, String)
     var slot by remember { mutableStateOf(st.preset.toString()) }
     val n = slot.toIntOrNull()
     val valid = n != null && n in st.names.indices && name.isNotBlank()
-    AlertDialog(onDismissRequest = onDismiss,
+    AppDialog(onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.save_title)) },
         text = {
             Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -930,7 +929,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
     if (renaming >= 0) {
         val i = renaming
         var name by remember(i) { mutableStateOf(st.names.getOrNull(i).orEmpty()) }
-        AlertDialog(onDismissRequest = { renaming = -1 },
+        AppDialog(onDismissRequest = { renaming = -1 },
             title = { Text(stringResource(R.string.rename_preset)) },
             text = { SelectedField(name, { name = it.take(NAME_MAX) }, supportingText = { Text("${name.length}/$NAME_MAX") }) },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onRename(i, name.trim()); renaming = -1 }) { Text(stringResource(R.string.ok)) } },
@@ -938,7 +937,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
     }
     if (pasting >= 0) {
         val i = pasting
-        AlertDialog(onDismissRequest = { pasting = -1 },
+        AppDialog(onDismissRequest = { pasting = -1 },
             title = { Text(stringResource(R.string.preset_paste_title)) },
             text = { Text(stringResource(R.string.preset_paste_text, i, st.names.getOrNull(i).orEmpty(), st.copied, st.names.getOrNull(st.copied).orEmpty()) +
                 if (st.modified) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "") },

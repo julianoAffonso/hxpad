@@ -28,7 +28,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -280,7 +279,7 @@ private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, 
  */
 @Composable
 internal fun HoldConfirm(a: Asked, labels: Labels, blocks: List<BlockRef>, onAsk: (Asked?) -> Unit, onApply: () -> Unit) =
-    AlertDialog(onDismissRequest = { onAsk(null) },
+    AppDialog(onDismissRequest = { onAsk(null) },
         title = { Text(stringResource(R.string.hold_confirm_title)) },
         text = {
             Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

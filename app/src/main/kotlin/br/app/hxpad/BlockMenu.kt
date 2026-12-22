@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +33,7 @@ fun ClipBanner(name: String, onForget: () -> Unit) = Row(Modifier.fillMaxWidth()
 @Composable
 fun ActionMenu(title: String, items: List<PanelAction>, onDismiss: () -> Unit) {
     val short = windowClass().compactHeight
-    AlertDialog(onDismissRequest = onDismiss,
+    AppDialog(onDismissRequest = onDismiss,
         title = { Text(title, maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = if (short) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall) },
         text = {
             Column(Modifier.rolling()) {
@@ -53,10 +52,10 @@ fun ActionMenu(title: String, items: List<PanelAction>, onDismiss: () -> Unit) {
  */
 @Composable
 fun PasteDialog(copied: String, replaced: String?, full: Boolean, onPaste: () -> Unit, onDismiss: () -> Unit) {
-    if (replaced == null && full) return AlertDialog(onDismissRequest = onDismiss,
+    if (replaced == null && full) return AppDialog(onDismissRequest = onDismiss,
         text = { Text(stringResource(R.string.block_paste_full)) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } })
-    AlertDialog(onDismissRequest = onDismiss,
+    AppDialog(onDismissRequest = onDismiss,
         title = { Text(if (replaced == null) stringResource(R.string.block_paste_here, copied) else stringResource(R.string.block_replace_title)) },
         text = if (replaced == null) null else ({ Text(stringResource(R.string.block_replace_text, replaced, copied)) }),
         confirmButton = { TextButton(onClick = { onPaste(); onDismiss() }) { Text(stringResource(if (replaced == null) R.string.block_paste_go else R.string.preset_paste_go)) } },

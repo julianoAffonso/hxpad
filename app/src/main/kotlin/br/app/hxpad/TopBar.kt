@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -79,7 +78,7 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
             MeterBar("OUT", levels?.output, levels != null, onMeters)
         }
     }
-    if (open) AlertDialog(onDismissRequest = { open = false },
+    if (open) AppDialog(onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.volume_title)) },
         text = {
             Column(Modifier.rolling()) {
