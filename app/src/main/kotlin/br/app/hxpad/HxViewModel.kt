@@ -82,6 +82,8 @@ data class UiState(
     val notice: String = "",
     /** the presets of a backup that was opened, for one to be picked: its name in the zip and its bytes */
     val restore: List<Pair<String, ByteArray>> = emptyList(),
+    /** the progress on the screen is a restore's, not a backup's */
+    val restoring: Boolean = false,
     val inputSource: Int = 1,
     val commands: List<Preset.Command> = emptyList(),
     val copied: Int = -1,
@@ -543,24 +545,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 val doc = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("the file could not be read")
                 // a backup made here is a zip of the unit's presets: its list is shown, and the one picked comes in
                 if (doc.size > 4 && doc[0] == 'P'.code.toByte() && doc[1] == 'K'.code.toByte()) {
-                    val files = ArrayList<Pair<String, ByteArray>>()
-                    var names = ""
-                    java.util.zip.ZipInputStream(doc.inputStream()).use { z ->
-                        while (true) {
-                            val e = z.nextEntry ?: break
-                            if (e.name.startsWith("presets/") && e.name.endsWith(".hxp")) files += e.name.substringAfterLast('/').removeSuffix(".hxp") to z.readBytes()
-                            else if (e.name == "presets.json") names = z.readBytes().toString(Charsets.UTF_8)
-                        }
-                    }
-                    // the zip numbers its presets; their names are in a list of its own
-                    val named = runCatching { org.json.JSONArray(names) }.getOrNull()
-                    val found = files.map { (n, bytes) ->
-                        val i = n.take(3).toIntOrNull()
-                        val name = i?.let { named?.optJSONObject(it)?.optString("name") ?: named?.optString(it) }.orEmpty()
-                        (if (name.isNotEmpty() && !name.startsWith("{")) "$n  $name" else n) to bytes
-                    }
-                    if (found.isEmpty()) throw java.io.IOException("the zip holds no presets of a backup")
-                    _state.update { it.copy(restore = found.sortedBy { f -> f.first }) }
+                    val got = Backup.open(doc)
+                    if (got.presets.isEmpty()) throw java.io.IOException("the zip holds no presets of a backup")
+                    opened = got
+                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to p.doc }) }
                     ""
                 } else
                 // HX Edit's files are text (JSON); the unit's own are its document
@@ -573,6 +561,31 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
             _state.update { it.copy(notice = said, selected = 0, end = 0) }
+            refresh(s)
+        }
+    }
+
+    /** the backup whose list is on the screen */
+    private var opened: Backup.Opened? = null
+
+    /**
+     * The whole opened backup back into the unit: presets into their slots, then the Global Settings. The VOLUME knob's level is
+     * left as it is (a level from another day could come back loud). The preset that was loaded is loaded again at the end,
+     * since its slot may have changed under it.
+     */
+    fun restoreAll() {
+        val backup = opened ?: return
+        val app = getApplication<Application>()
+        _state.update { it.copy(restore = emptyList(), backup = 0 to backup.presets.size + 1, restoring = true) }
+        jobs += { s ->
+            val said = try {
+                val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME)) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
+                runCatching { s.select(s.current().preset) }
+                app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame) +
+                    if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
+            } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            val names = runCatching { s.presetNames() }.getOrNull()
+            _state.update { it.copy(backup = null, restoring = false, notice = said, selected = 0, end = 0, names = names ?: it.names) }
             refresh(s)
         }
     }

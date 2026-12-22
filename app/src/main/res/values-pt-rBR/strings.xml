@@ -141,4 +141,10 @@
     <string name="import_left">Não veio do arquivo:</string>
     <string name="restore_pick">Um preset do backup para carregar</string>
     <string name="preset_export_hlx">Exportar para o HX Edit (.hlx)</string>
+    <string name="restore_all">Restaurar tudo…</string>
+    <string name="restore_all_how">Grava no aparelho cada um dos %1$d presets deste backup que estiver diferente lá, e depois as configurações globais. Os presets que estão hoje nessas posições são substituídos. O nível do VOLUME não é alterado. Não tire o cabo.</string>
+    <string name="restore_all_go">Restaurar</string>
+    <string name="restore_running">Restaurando o backup</string>
+    <string name="restore_done">Backup restaurado.\n\nPresets: %1$d gravados, %2$d já estavam iguais.\nConfigurações globais: %3$d alteradas, %4$d já estavam iguais.</string>
+    <string name="restore_refused">Não restaurado:</string>
 </resources>

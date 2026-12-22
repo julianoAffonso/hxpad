@@ -142,4 +142,10 @@
     <string name="import_left">Not carried over from the file:</string>
     <string name="restore_pick">A preset of the backup to load</string>
     <string name="preset_export_hlx">Export for HX Edit (.hlx)</string>
+    <string name="restore_all">Restore everything…</string>
+    <string name="restore_all_how">Writes into the unit every one of the %1$d presets of this backup that is different there, and then the Global Settings. The presets now in those positions are replaced. The VOLUME level is not changed. Do not pull the cable.</string>
+    <string name="restore_all_go">Restore</string>
+    <string name="restore_running">Restoring the backup</string>
+    <string name="restore_done">Backup restored.\n\nPresets: %1$d written, %2$d already the same.\nGlobal Settings: %3$d changed, %4$d already the same.</string>
+    <string name="restore_refused">Not restored:</string>
 </resources>

@@ -264,6 +264,26 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         else -> null
     }
 
+    /**
+     * Writes a document straight into a slot, without loading it (the librarian's setPreset, command 5: its parser at 0x28e168dc
+     * takes the setlist, the preset, the name, the document as a str16 and the three keys an IR write carries too). The preset
+     * in the edit buffer is not touched unless it is the slot written.
+     */
+    fun store(preset: Int, name: String, document: ByteArray, setlist: Int = 0) {
+        if (document.size > 0xffff) throw ProtocolException("a preset document of ${document.size} bytes does not fit a message")
+        librarianOpen = true
+        librarian.request(0x05, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000"),
+            BLOB to Mp.Str(document, 0xda), 123L to Mp.Bool(false), 124L to Mp.Bool(false), 125L to Mp.Int(0)), maxOf(timeoutMs, 15000), 4000)
+        settle(600)
+    }
+
+    /** A command not yet understood, sent as it is: its whole first answer and what the notify stream said after it. */
+    fun probe(librarianService: Boolean, command: Int, params: Mp): Pair<Mp, List<Mp>> {
+        if (librarianService) librarianOpen = true
+        val r = (if (librarianService) librarian else editor).raw(command, params, 15000)
+        return r to notify.drain(1500)
+    }
+
     /** Gives a stored preset another name (the librarian's setPresetName); its blocks stay as they are. */
     fun rename(preset: Int, name: String, setlist: Int = 0) {
         librarianOpen = true

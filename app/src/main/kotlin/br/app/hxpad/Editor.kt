@@ -114,6 +114,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var controlling by remember(st.selected) { mutableStateOf(-1) }      // the value whose controller is being chosen
     var part by remember(st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
     var cabMenu by remember { mutableStateOf(false) }
+    var inputPick by remember { mutableStateOf(false) }
     var fsLook by remember { mutableStateOf(-1) }         // the footswitch whose name and colour are being set
     var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
@@ -197,6 +198,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         st.moving != 0 -> Hint(stringResource(R.string.move_hint))
         st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
             { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }) {
+            OutlinedButton(onClick = { inputPick = true }) { Text(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) }
         }
         st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
             { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }) {}
@@ -249,7 +251,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
 
     st.backup?.let { (done, of) ->
         AlertDialog(onDismissRequest = {}, confirmButton = {},
-            title = { Text(stringResource(R.string.backup_running)) },
+            title = { Text(stringResource(if (st.restoring) R.string.restore_running else R.string.backup_running)) },
             text = { Column { Text(stringResource(R.string.backup_progress, done, of)); androidx.compose.material3.LinearProgressIndicator(progress = { if (of == 0) 0f else done / of.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) } })
     }
     if (st.backupResult.isNotEmpty()) AlertDialog(onDismissRequest = { model.clearBackupResult() },
@@ -403,6 +405,17 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { cabMenu = false }) { Text(stringResource(R.string.cancel)) } })
+    if (inputPick) AlertDialog(onDismissRequest = { inputPick = false },
+        title = { Text(stringResource(R.string.input)) },
+        text = {
+            Column {
+                for ((n, name) in Preset.INPUTS) Row(Modifier.fillMaxWidth().clickable { model.setInputSource(n); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected = st.inputSource == n, onClick = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+                    Text(name)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { inputPick = false }) { Text(stringResource(R.string.cancel)) } })
     if (fsLook >= 0) {
         val fs = fsLook
         val first = st.switches.firstOrNull { it.switch == fs }

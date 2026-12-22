@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
@@ -45,5 +46,84 @@ object Backup {
             entry("manifest.json", JSONObject().put("format", FORMAT).put("app", "hxpad").put("version", appVersion)
                 .put("device", "HX Stomp").put("presets", names.size).put("made", java.time.Instant.now().toString()).toString(1))
         }
+    }
+
+    /** A preset of an opened backup: the slot it came from, its name there and its document. */
+    class Entry(val slot: Int, val name: String, val doc: ByteArray)
+
+    /** An opened backup: its presets in slot order and its Global Settings by ID, typed as the unit gave them. */
+    class Opened(val presets: List<Entry>, val settings: Map<Int, Mp>)
+
+    /** How a whole restore went: what was written, what was already the same, and what the unit would not take. */
+    class Report(val presets: Int, val presetsSame: Int, val settings: Int, val settingsSame: Int, val refused: List<String>)
+
+    fun open(zip: ByteArray): Opened {
+        val docs = HashMap<Int, ByteArray>()
+        var names = ""; var settings = ""
+        ZipInputStream(zip.inputStream()).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                when {
+                    e.name.startsWith("presets/") && e.name.endsWith(".hxp") ->
+                        e.name.substringAfterLast('/').take(3).toIntOrNull()?.let { docs[it] = z.readBytes() }
+                    e.name == "presets.json" -> names = z.readBytes().toString(Charsets.UTF_8)
+                    e.name == "settings.json" -> settings = z.readBytes().toString(Charsets.UTF_8)
+                }
+            }
+        }
+        val named = runCatching { JSONArray(names) }.getOrNull()
+        val presets = docs.toSortedMap().map { (slot, doc) -> Entry(slot, named?.optJSONObject(slot)?.optString("name").orEmpty(), doc) }
+        val values = HashMap<Int, Mp>()
+        runCatching { JSONObject(settings) }.getOrNull()?.let { o ->
+            for (key in o.keys()) {
+                val id = key.toIntOrNull() ?: continue
+                val v = o.optJSONObject(key) ?: continue
+                when (v.optString("type")) {
+                    "bool" -> values[id] = Mp.Bool(v.getBoolean("value"))
+                    "int" -> values[id] = Mp.Int(v.getLong("value"))
+                    "float" -> values[id] = Mp.F32(v.getDouble("value").toFloat())
+                }
+            }
+        }
+        return Opened(presets, values)
+    }
+
+    /**
+     * Everything of a backup back into the unit: each preset whose stored document or name differs is written into its slot
+     * (the unit's own slot write, nothing is loaded), then each Global Setting that differs. What is already the same is left
+     * alone, so a restore over an unchanged unit writes nothing. The settings in `keep` are never written.
+     */
+    fun restore(s: Session, backup: Opened, names: List<String>, keep: Set<Int>, progress: (done: Int, of: Int) -> Unit): Report {
+        var written = 0; var same = 0; var set = 0; var setSame = 0
+        val refused = ArrayList<String>()
+        val of = backup.presets.size + 1
+        for ((i, p) in backup.presets.withIndex()) {
+            progress(i, of)
+            try {
+                val now = s.stored(p.slot)
+                val name = p.name.ifEmpty { names.getOrNull(p.slot).orEmpty() }
+                when {
+                    now == null || !now.contentEquals(p.doc) -> { s.store(p.slot, name, p.doc); written++ }
+                    name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }
+                    else -> same++
+                }
+            } catch (e: Exception) { refused += "preset %03d: %s".format(p.slot, e.message ?: e.toString()) }
+        }
+        progress(backup.presets.size, of)
+        for ((id, v) in backup.settings.toSortedMap()) {
+            if (id in keep) continue
+            val now = s.global(id) ?: continue          // a setting this unit's firmware does not have
+            val equal = when {
+                v is Mp.Bool && now is Mp.Bool -> v.value == now.value
+                v is Mp.Int && now is Mp.Int -> v.value == now.value
+                v is Mp.F32 && now is Mp.F32 -> Math.abs(v.value - now.value) <= 1e-4f * maxOf(1f, Math.abs(v.value))
+                else -> { refused += "setting $id: the unit holds another type"; continue }
+            }
+            if (equal) { setSame++; continue }
+            try { s.setGlobal(id, if (v is Mp.Int && now is Mp.Int) Mp.Int(v.value, now.format) else v); set++ }
+            catch (e: Exception) { refused += "setting $id: ${e.message ?: e}" }
+        }
+        progress(of, of)
+        return Report(written, same, set, setSame, refused)
     }
 }

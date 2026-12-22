@@ -72,7 +72,13 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
     if (st.notice.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = model::clearNotice, text = { androidx.compose.material3.Text(st.notice) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = model::clearNotice) { androidx.compose.material3.Text("OK") } })
-    if (st.restore.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = { model.restorePreset(null) },
+    var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
+    if (restoreAll) androidx.compose.material3.AlertDialog(onDismissRequest = { restoreAll = false },
+        title = { androidx.compose.material3.Text(stringResource(R.string.restore_all)) },
+        text = { androidx.compose.material3.Text(stringResource(R.string.restore_all_how, st.restore.size)) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = false; model.restoreAll() }) { androidx.compose.material3.Text(stringResource(R.string.restore_all_go)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
+    else if (st.restore.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = { model.restorePreset(null) },
         title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.restore_pick)) },
         text = {
             androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp)) {
@@ -81,7 +87,8 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
                 }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { model.restorePreset(null) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } })
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { model.restorePreset(null) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = true }) { androidx.compose.material3.Text(stringResource(R.string.restore_all)) } })
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }
