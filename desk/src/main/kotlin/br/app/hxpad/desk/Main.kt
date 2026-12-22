@@ -58,9 +58,13 @@ class UsbLink(product: Int = 0x4246) : Link {
 fun main(args: Array<String>) {
     if (args.firstOrNull() in setOf("ramplan", "ramrun")) return ramCommand(args)       // these open the devices themselves
     if (args.firstOrNull() == "bridge") return Bridge.run(args.drop(1))     // serves the unit to the app over the network; opens it only then
+    // a unit held against the catalog of its firmware (StockRun.kt); sweep --files opens no unit
+    if (args.firstOrNull() == "sweep") return StockRun.sweep(args.toList()) { Session(UsbLink()) }
+    if (args.firstOrNull() == "smoke") return StockRun.smoke(args.toList()) { Session(UsbLink()) }
     val s = Session(UsbLink())
     try {
         when (args.firstOrNull() ?: "status") {
+            "firmware" -> println(StockRun.describe(StockRun.firmware(s)))
             "status" -> {
                 val c = s.current()
                 println("setlist ${c.setlist} preset ${c.preset} \"${c.name}\"")
@@ -168,7 +172,7 @@ fun main(args: Array<String>) {
                 val (r, n) = s.probe(args[1] == "l", args[2].toInt(16), params)
                 println(show(r)); n.forEach { println("  notify ${show(it)}") }
             }
-            else -> println("usage: bridge [--port N] | buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
+            else -> println("usage: bridge [--port N] | firmware | sweep [--files DIR [--as KIND]] | smoke N | buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
         }
     } finally {
         s.close()

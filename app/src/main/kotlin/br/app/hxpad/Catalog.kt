@@ -1,6 +1,8 @@
 package br.app.hxpad
 
 import android.content.Context
+import br.app.hxpad.core.Firmware
+import br.app.hxpad.core.Mp
 import org.json.JSONObject
 
 /**
@@ -8,13 +10,39 @@ import org.json.JSONObject
  * the unit runs (tools/catalog.py), so the knobs a build adds are named too. Without the file every block shows its number and
  * plain values.
  */
-class Catalog(private val models: Map<Int, Model>) {
+class Catalog(private val models: Map<Int, Model>,
+              /** the same model numbers as other catalogs have them (Line 6's, a customised firmware's): what a block may turn out to be */
+              private val others: List<Map<Int, Model>> = emptyList()) {
     data class Knob(val name: String, val type: String, val min: Float, val max: Float, val display: String, val default: Float = 0f,
                     /** the knob's own name in the firmware, the one a preset file of HX Edit calls it by */
                     val id: String = "")
     data class Model(val name: String, val category: String, val cost: Int, val knobs: List<Knob>, val symbol: String = "")
 
     operator fun get(id: Int): Model? = models[id]
+
+    /**
+     * This catalog (Line 6's) as a unit on that firmware has it, with a customised firmware's catalog for what such a unit
+     * adds: core's `Firmware` says which knobs, which model and which cost, feature by feature.
+     */
+    fun on(firmware: Firmware, custom: Catalog): Catalog = Catalog((models.keys + custom.models.keys).mapNotNull { id ->
+        val s = models[id]
+        val c = custom.models[id]
+        id to when {
+            c == null -> s!!
+            s == null -> if (firmware.kind == Firmware.Kind.HXTRA_UNTOLD) c else return@mapNotNull null
+            s.symbol != c.symbol -> if (Firmware.replaced(c.symbol, firmware)) c else s
+            else -> s.copy(cost = Firmware.cost(s.cost, c.cost, firmware), knobs = Firmware.knobs(s.knobs, c.knobs, Knob::id, firmware))
+        }
+    }.toMap(), listOf(models, custom.models))
+
+    /**
+     * The knobs of a block as the unit sent it: this catalog's for its model when the values are that model's (as many, and
+     * of the knobs' types: `Firmware.agrees`), else those of the catalog they do agree with (a customised build that did not
+     * say what it has, or said less), else none. With none the values show plain: a name is never put on a value that may
+     * be another.
+     */
+    fun knobs(id: Int, kind: Int, sent: List<Mp>, second: Boolean = false): List<Knob> =
+        (listOf(models) + others).firstNotNullOfOrNull { l -> l[id]?.takeIf { m -> Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) } }?.knobs ?: emptyList()
 
     private val bySymbol: Map<String, Int> by lazy { models.entries.associate { it.value.symbol to it.key } }
 
@@ -34,8 +62,13 @@ class Catalog(private val models: Map<Int, Model>) {
         private val NOT_BLOCKS = setOf("input", "output", "split", "join")
         private val ORDER = listOf("nam", "distortion", "dynamics", "eq", "modulation", "delay", "reverb", "pitch", "synth", "filter", "wah",
             "amp", "preamp", "cab", "cab_ir_interp", "ir", "volume", "send", "return", "fxloop", "looper")
-        fun load(context: Context): Catalog = runCatching {
-            val root = JSONObject(context.assets.open("catalog.json").bufferedReader().use { it.readText() })
+        /** Line 6's catalog, read from its firmware as it is. */
+        const val STOCK = "catalog-stock.json"
+        /** The catalog of a customised firmware (HXtra) with every feature that changes a model. */
+        const val CUSTOM = "catalog.json"
+
+        fun load(context: Context, file: String = STOCK): Catalog = runCatching {
+            val root = JSONObject(context.assets.open(file).bufferedReader().use { it.readText() })
             Catalog(root.keys().asSequence().associate { id ->
                 val m = root.getJSONObject(id)
                 val knobs = m.getJSONArray("knobs")

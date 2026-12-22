@@ -308,7 +308,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 if (!half?.symbol.isNullOrEmpty()) add(PanelAction(stringResource(R.string.default_save, half?.name ?: "#$shownModel")) { model.saveDefault(st.selected, part) })
                 if (half != null && half.symbol in defaults) add(PanelAction(stringResource(R.string.default_clear, half.name)) { model.clearDefault(shownModel) })
             }
-            Knobs(half?.name ?: "#${block.model}", block.on, if (second) block.second else block.values, half?.knobs ?: emptyList(),
+            // the knobs are named only when the values the unit sent are that model's: see Catalog.knobs
+            val sent = if (second) block.second else block.values
+            Knobs(half?.name ?: "#${block.model}", block.on, sent, model.catalog.knobs(shownModel, block.kind, sent, second),
                 onOn = { model.setOn(st.selected, it) },
                 onValue = { i, v -> if (second) model.setSecondValue(st.selected, i, v) else model.setValue(st.selected, i, v) },
                 key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
@@ -430,7 +432,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     if (controlling >= 0 && block != null) {
         val i = controlling
-        val knob = model.catalog[block.model]?.knobs?.getOrNull(i)
+        val knob = model.catalog.knobs(block.model, block.kind, block.values).getOrNull(i)
         val v = block.values.getOrNull(i)
         val now = st.controllers.firstOrNull { it.cell == st.selected && it.param == i && !it.bypass }
         val lo = knob?.min ?: 0f
@@ -882,7 +884,7 @@ private const val OUTPUT_MODEL = 517
 
 /** Which of a model's values pick a User IR slot, and the kind of file each takes: NAM A2 Lite's Model, an IR block's IR Select. */
 private fun slotValues(model: Int, m: Catalog.Model?): Map<Int, String> = when {
-    model == NAM_MODEL -> m?.knobs?.indexOfFirst { it.name == "Model" }?.takeIf { it >= 0 }?.let { mapOf(it to "nam") } ?: emptyMap()
+    model == NAM_MODEL && m?.symbol?.contains("NAM") == true -> m.knobs.indexOfFirst { it.name == "Model" }?.takeIf { it >= 0 }?.let { mapOf(it to "nam") } ?: emptyMap()
     m?.category == "ir" -> m.knobs.withIndex().filter { it.value.name.startsWith("IR Select") }.associate { it.index to "wav" }
     else -> emptyMap()
 }

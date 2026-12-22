@@ -115,10 +115,12 @@ internal fun holdSentence(res: Resources, labels: Labels, holds: Holds, n: Int, 
 internal fun FootswitchPanel(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, blocks: List<BlockRef>, actions: FsActions, modifier: Modifier = Modifier, startHeld: Boolean = false) {
     val res = LocalResources.current
     val holds = remember(defs, st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(defs, st) }
-    var held by rememberSaveable(n) { mutableStateOf(startHeld) }
+    // a hold does something only on a customised firmware with the held footswitches: without them there is the press alone
+    val holdable = st.runs.has(br.app.hxpad.core.Firmware.LONG_PRESS)
+    var held by rememberSaveable(n, holdable) { mutableStateOf(startHeld && holdable) }
     val usbMidi = (st.settings[11] as? br.app.hxpad.core.Mp.Bool)?.value
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (holdable) Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HalfTab(stringResource(R.string.commands_press), "press", pressShort(res, labels, holds, n, blocks).ifEmpty { "—" }, !held, Modifier.weight(1f)) { held = false }
             HalfTab(stringResource(R.string.commands_hold), "hold", holdShort(res, labels, holds, n, blocks)?.ifEmpty { "—" } ?: if (st.settingsLoading) "…" else "—", held, Modifier.weight(1f)) { held = true }
 

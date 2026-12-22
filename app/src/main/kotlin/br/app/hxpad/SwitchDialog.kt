@@ -104,7 +104,7 @@ internal fun SwitchDialog(st: UiState, defs: List<Settings.Def>, labels: Labels,
                             Text("›", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
                         }
                     }
-                } else if (!holds.known && !st.settingsLoading) Text(stringResource(R.string.hold_needs_firmware), Modifier.padding(top = 10.dp).alpha(0.7f), style = MaterialTheme.typography.bodySmall)
+                } else if (!holds.known && !st.settingsLoading && st.runs.has(br.app.hxpad.core.Firmware.LONG_PRESS)) Text(stringResource(R.string.hold_needs_firmware), Modifier.padding(top = 10.dp).alpha(0.7f), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })

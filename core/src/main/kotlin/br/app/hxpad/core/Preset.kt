@@ -501,6 +501,14 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     /** The firmware that last saved the preset, as it names its own build. */
     val savedBy: String get() = text(sections[7]?.map?.get(37))
 
+    /**
+     * The version of the firmware that wrote the document, one byte a part (0x03800000 is 3.80.0), and its device ("P33" is an
+     * HX Stomp). In the edit buffer they are the running firmware's own, whatever saved the preset; a stored preset keeps
+     * those of the firmware that saved it. Null and empty in a document without them.
+     */
+    val firmwareVersion: Int? get() = sections[7]?.map?.get(35)?.long?.toInt()
+    val device: String get() = text(sections[7]?.map?.get(36))
+
     fun encode(): ByteArray {
         val head = Mp.encode(magic)
         val mapOff = head.size + 3 + TABLE

@@ -10,6 +10,7 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import br.app.hxpad.core.Blocks
+import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Hlx
 import br.app.hxpad.core.Hxb
@@ -60,6 +61,11 @@ data class UiState(
     val writesOwnSettings: Boolean = false,
     /** what the unit's customised firmware says it has; null on one that does not tell (stock, or an older build) */
     val firmware: br.app.hxpad.core.BuildInfo? = null,
+    /**
+     * the firmware the unit runs, as the session's first answers tell it: Line 6's own until a unit proves otherwise. It
+     * decides the catalogs and what is offered; see core's Firmware.
+     */
+    val runs: Firmware = Firmware(Firmware.Kind.STOCK, version = Firmware.KNOWN_VERSION, device = Firmware.KNOWN_DEVICE),
     /** a backup being written: presets read so far of how many; null when none runs */
     /** how many blocks a preset may hold: 8, or 16 with a customised firmware's More Blocks on */
     val maxBlocks: Int = 8,
@@ -117,8 +123,38 @@ data class UiState(
  */
 class HxViewModel(app: Application) : AndroidViewModel(app) {
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
-    val catalog = Catalog.load(app)
-    val settingDefs = Settings.load(app)
+    /** Line 6's catalogs and a customised firmware's, as the tools read them from each image */
+    private val stockCatalog = Catalog.load(app, Catalog.STOCK)
+    private val customCatalog = Catalog.load(app, Catalog.CUSTOM)
+    private val stockSettings = Settings.load(app, Settings.STOCK)
+    private val customSettings = Settings.load(app, Settings.CUSTOM)
+    /** the models and the Global Settings of the unit in the session: Line 6's own until the unit proves it runs something else */
+    @Volatile var catalog = stockCatalog.on(UiState().runs, customCatalog)
+        private set
+    @Volatile var settingDefs = stockSettings
+        private set
+
+    /**
+     * Takes the catalogs of that firmware. The session does it once, from the unit's first answers, before anything of the
+     * unit is on the screen; the settings read for another firmware are dropped with it.
+     */
+    internal fun use(firmware: Firmware) {
+        catalog = stockCatalog.on(firmware, customCatalog)
+        settingDefs = Settings.on(firmware, stockSettings, customSettings)
+        _state.update { it.copy(runs = firmware, settings = if (it.runs == firmware) it.settings else emptyMap()) }
+    }
+
+    /**
+     * True, with the reason on the screen, on a firmware the catalogs were not read from (another version, another device):
+     * there the app does not know the unit's models or its settings, so it writes nothing it would have to take from them
+     * (a model by its number, a setting by its ID, a file's values by their place).
+     */
+    private fun unknownFirmware(): Boolean {
+        val f = _state.value.runs
+        if (f.known) return false
+        _state.update { it.copy(notice = getApplication<Application>().getString(R.string.firmware_unknown_write, f.versionText.ifEmpty { "?" })) }
+        return true
+    }
     val meter = Meter(app)
     val labels = Labels.load(app)
     private val _state = MutableStateFlow(UiState())
@@ -210,9 +246,18 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 link = open()
                 session = Session(link)
                 val s = session
-                refresh(s)
+                // what the unit runs, before anything of it is shown: its catalogs depend on it
                 val built = runCatching { s.buildInfo() }.getOrNull()
                 firmwareSays = built?.let { "HXtra build: " + it.features.joinToString(" ") }
+                extras(s)
+                val runs = Firmware.of(built, extras, s.preset())
+                use(runs)
+                if (!runs.known) {
+                    firmwareSays = (firmwareSays ?: if (extras) "HXtra" else "stock") + ", unknown version ${runs.versionText} ${runs.device}"
+                    ErrorReports.unit = firmwareSays!!
+                    _state.update { it.copy(notice = getApplication<Application>().getString(R.string.firmware_unknown, runs.versionText.ifEmpty { "?" }, runs.device.ifEmpty { "?" })) }
+                }
+                refresh(s)
                 _state.update { it.copy(firmware = built) }
                 val names = s.presetNames()
                 _state.update { it.copy(link = Link.Connected, names = names) }
@@ -274,14 +319,17 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         volumeRead = System.currentTimeMillis()
         if (latest.containsKey(-1 to VOLUME)) return
         val level = (s.global(VOLUME) as? Mp.F32)?.value ?: return
-        // a customised firmware has a third choice, Off, in a setting of its own; the stock one then reads Phones
-        val custom = s.global(VOLUME_CONTROLS_CUSTOM)?.long?.toInt()
+        // a customised firmware has a third choice, Off, in a setting of its own; the stock one then reads Phones. Line 6's
+        // firmware is not asked for a setting it does not have, nor a build for one of a feature it said it lacks
+        val runs = _state.value.runs
+        val custom = if (runs.has(Firmware.VOLUME_OFF)) s.global(VOLUME_CONTROLS_CUSTOM)?.long?.toInt() else null
         val controls = custom ?: when (s.global(VOLUME_CONTROLS)?.long?.toInt()) { 1 -> 0; 2 -> 1; else -> -1 }
-        val more = s.global(MORE_BLOCKS)?.long == 1L
+        val more = runs.has(Firmware.MORE_BLOCKS) && s.global(MORE_BLOCKS)?.long == 1L
         _state.update { it.copy(volume = level, volumeControls = controls, maxBlocks = if (more) 16 else 8) }
     }
 
     fun setVolume(level: Float) {
+        if (unknownFirmware()) return
         val v = level.coerceIn(0f, 1f)
         _state.update { it.copy(volume = v) }
         val key = -1 to VOLUME
@@ -294,8 +342,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * firmware answers for its own settings takes all three, in the setting it keeps for this.
      */
     fun setVolumeControls(choice: Int) {
+        if (unknownFirmware()) return
         jobs += { s ->
-            val own = (s.global(VOLUME_CONTROLS_CUSTOM) as? Mp.Int)?.takeIf { _state.value.writesOwnSettings }
+            val own = (if (_state.value.runs.has(Firmware.VOLUME_OFF)) s.global(VOLUME_CONTROLS_CUSTOM) as? Mp.Int else null)?.takeIf { _state.value.writesOwnSettings }
             if (own != null) s.setGlobal(VOLUME_CONTROLS_CUSTOM, Mp.Int(choice.toLong(), own.format))
             else if (choice < 2) s.setGlobal(VOLUME_CONTROLS, Mp.Int(if (choice == 0) 1 else 2))
             volume(s)
@@ -371,6 +420,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A model into a cell: a new block in an empty one, another model in a taken one. */
     fun setModel(cell: Int, model: Int) {
+        if (unknownFirmware()) return
         _state.update { it.copy(selected = cell, moving = 0) }
         jobs += { s -> s.setModel(cell, model); startWithDefault(s, cell, model, 0); refresh(s) }
     }
@@ -394,6 +444,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Another kind of split (Y, A/B, crossover, dynamic), with that kind's own starting values. The whole preset is written back. */
     fun setSplitModel(model: Int) {
+        if (unknownFirmware()) return
         val knobs = catalog[model]?.knobs ?: return
         val values = knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
         jobs += { s ->
@@ -409,7 +460,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setController(cell: Int, index: Int, source: Int, min: Mp, max: Mp) {
         val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
         val current = b.values.getOrNull(index) ?: return
-        val label = catalog[b.model]?.knobs?.getOrNull(index)?.name ?: "Value"
+        val label = catalog.knobs(b.model, b.kind, b.values).getOrNull(index)?.name ?: "Value"
         jobs += { s ->
             try { s.write(s.preset().withController(cell, index, source, min, max, current, label)) }
             catch (e: ProtocolException) { _state.update { it.copy(message = e.message ?: e.toString()) } }
@@ -443,6 +494,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */
     fun setCab(cell: Int, cab: Int) {
+        if (unknownFirmware()) return
         val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
         jobs += { s -> s.setModel(cell, b.model, cab); if (cab >= 0) startWithDefault(s, cell, cab, 1); refresh(s) }
     }
@@ -596,6 +648,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun pasteBlock(cell: Int) {
         val clip = _clip.value ?: return
+        if (unknownFirmware()) return
         val app = getApplication<Application>()
         _state.update { it.copy(selected = cell, moving = 0, end = 0) }
         jobs += { s ->
@@ -804,7 +857,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A preset file into the edit buffer: it sounds at once and is not saved anywhere until the user saves it. */
     fun importPreset(uri: android.net.Uri?) {
-        if (uri == null) return
+        if (uri == null || unknownFirmware()) return
         val app = getApplication<Application>()
         jobs += { s ->
             val said = try {
@@ -867,6 +920,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restoreAll() {
         val backup = opened ?: return
+        if (unknownFirmware()) return
         val app = getApplication<Application>()
         _state.update { it.copy(restore = emptyList(), backup = 0 to backup.presets.size + 1, restoring = true) }
         jobs += { s ->
@@ -1010,7 +1064,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val file = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null } ?: "file"
-        import(target, file.substringBeforeLast('.'), target.third == "nam" || file.endsWith(".nam", true)) {
+        val capture = target.third == "nam" || file.endsWith(".nam", true)
+        // a capture plays only in NAM A2 Lite, a customised firmware's block: without it the file is not stored as an IR that is none
+        if (capture && !_state.value.runs.nam) return _state.update { it.copy(notice = app.getString(R.string.nam_needs_firmware)) }
+        import(target, file.substringBeforeLast('.'), capture) {
             app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("the file could not be read")
         }
     }
@@ -1172,6 +1229,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSetting(id: Int, value: Mp) {
+        if (unknownFirmware()) return
         val before = _state.value.settings[id]
         _state.update { it.copy(settings = it.settings + (id to value)) }
         val key = -1 to id
