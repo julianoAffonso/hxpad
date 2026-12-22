@@ -56,8 +56,8 @@ Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Licence
 
-[PolyForm Shield 1.0.0](LICENSE.md): the source is open to read, change and use, except to make a product that competes with
-HXpad.
+[GPL-3.0-or-later](LICENSE): free to use, study, change and share; what is shared, changed or not, stays under the same
+licence, with its source. HXpad builds on [HXtra](https://github.com/wisemandenny/hxtra), which is under it too: see [NOTICE](NOTICE).
 
 ## Support
 

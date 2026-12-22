@@ -57,8 +57,9 @@ verificações por que passam: [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md). T
 
 ## Licença
 
-[PolyForm Shield 1.0.0](LICENSE.md): o código é aberto para ler, mudar e usar, menos para fazer um produto que concorra com o
-HXpad.
+[GPL-3.0-or-later](LICENSE): livre para usar, estudar, mudar e compartilhar; o que for compartilhado, mudado ou não,
+continua sob a mesma licença, com o código. O HXpad se apoia no [HXtra](https://github.com/wisemandenny/hxtra), que também
+está sob ela: veja o [NOTICE](NOTICE).
 
 ## Apoio
 
