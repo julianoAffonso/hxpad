@@ -199,4 +199,36 @@ class PresetTest {
         assertEquals(1, without.controllers.count { it.bypass })
         assertEquals(0, without.controllers.count { it.cell == 5 && !it.bypass })
     }
+
+    @Test fun `each snapshot keeps its own value for a controller, and the preset counts its controllers and commands`() {
+        val count = { p: Preset -> p.sections[10]!!.map!![8]!!.long to p.sections[10]!!.map!![7]!!.long }
+        assertEquals(ltd12().controllers.size.toLong() to 0L, count(ltd12()))
+        val p = ltd12().withController(6, 0, 9, Mp.F32(-40f), Mp.F32(0f), Mp.F32(-35f), "Threshold").withCommand(0, 19, listOf(0, 0, 0, 1))
+        val index = p.controllers.single { it.source == 9 }.index
+        val q = Preset.decode(p.withSnapshotValue(1, index, Mp.F32(-20f), true).withSnapshotCommand(1, 0, listOf(0, 0, 0, 5)).encode())
+        assertEquals(listOf(Mp.F32(-35f) to false, Mp.F32(-20f) to true, Mp.F32(-35f) to false), (0..2).map { q.snapshotValue(it, index) })
+        assertEquals(listOf(listOf(0, 0, 0, 1, 0, 0), listOf(0, 0, 0, 5, 0, 0)), (0..1).map { q.snapshotCommand(it, 0) })
+        assertEquals((ltd12().controllers.size + 1).toLong() to 1L, count(q))
+        // a value of another type, a controller that is not there, a slot without a command: refused
+        assertTrue(runCatching { p.withSnapshotValue(1, index, Mp.Bool(true)) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { p.withSnapshotValue(1, 40, Mp.F32(0f)) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { p.withSnapshotCommand(1, 3, listOf(1)) }.exceptionOrNull() is ProtocolException)
+        assertEquals(null, p.snapshotValue(0, 40))
+        // taken away again, the preset is what it was
+        assertArrayEquals(ltd12().encode(), q.withController(6, 0, 0, Mp.Nil, Mp.Nil, Mp.Nil, "").withCommand(0, 0, emptyList()).encode())
+    }
+
+    @Test fun `the tempo, each snapshot's own, and the input's settings are written`() {
+        val p = Preset.decode(ltd12().withTempo(98.5f, listOf(98.5f, 140f)).withInput(2, true).withEndValues(0, listOf(Mp.Bool(true), Mp.F32(-50f), Mp.F32(0.25f)))
+            .withEndValues(9, listOf(Mp.F32(0.5f), Mp.F32(-3f))).encode())
+        assertEquals(98.5f, p.tempo)
+        assertEquals(listOf(98.5f, 140f, ltd12().snapshots[2].tempo), p.snapshots.take(3).map { it.tempo })
+        assertEquals(2 to true, p.inputImpedance to p.inputPad)
+        assertEquals(listOf(Mp.Bool(true), Mp.F32(-50f), Mp.F32(0.25f)), p.endValues(0))
+        assertEquals(Mp.F32(-3f), p.endValues(9)[1])
+        assertEquals(ltd12().blocks, p.blocks)
+        assertTrue(runCatching { ltd12().withTempo(900f) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { ltd12().withEndValues(0, listOf(Mp.F32(1f))) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { ltd12().withEndValues(3, emptyList()) }.exceptionOrNull() is ProtocolException)
+    }
 }
