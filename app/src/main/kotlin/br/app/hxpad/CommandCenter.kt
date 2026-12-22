@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -70,6 +71,9 @@ private val TYPES: Map<Int, Pair<String, List<Field>>> = mapOf(
     19 to ("Bank/Prog" to listOf(CHANNEL, bank("Bank CC00"), bank("Bank CC32"), bank("Program"), WAIT)),
     20 to ("MMC" to listOf(Field("Message", 0, 7), WAIT)),
 )
+
+/** The width a field has in a dialog on a phone: the platform's dialog there is 320 dp wide, with 24 dp either side of what it holds. */
+private val FIELD_WIDTH = 272.dp
 
 /** What each kind of slot may hold, in the order of the unit's Command knob. */
 private fun offered(slot: Int) = when (slot) { in 0..5 -> listOf(0, 18, 19, 20, 13, 17); in 6..10 -> listOf(0, 1, 2, 4, 5, 6, 12, 14, 15, 16); else -> listOf(0, 3) }
@@ -159,7 +163,9 @@ fun CommandCenter(st: UiState, labels: Labels, onSet: (Int, Int, List<Int>) -> U
                         for (t in offered(c.slot)) FilterChip(selected = type == t, onClick = { type = t; TYPES[t]?.second?.forEachIndexed { i, f -> values[i] = f.start.toString() } },
                             label = { Text(labels(TYPES[t]?.first ?: "#$t")) })
                     }
-                    for ((i, n) in names.withIndex()) OutlinedTextField(values[i], { values[i] = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 6.dp),
+                    // no wider than a phone's dialog leaves a field: a window measured at two widths (as the picture test's is) then finds
+                    // each field the same both times, and settles
+                    for ((i, n) in names.withIndex()) OutlinedTextField(values[i], { values[i] = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 6.dp).widthIn(max = FIELD_WIDTH),
                         label = { Text(n.name) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         supportingText = if (n.max >= 0) ({ Text("${n.min} – ${n.max}" + if (n.zero.isNotEmpty()) "  ·  0 = ${n.zero}" else "") }) else null)
                 }

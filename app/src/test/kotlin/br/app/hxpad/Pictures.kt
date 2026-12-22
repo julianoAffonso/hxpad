@@ -196,16 +196,11 @@ class Pictures {
     @Config(qualifiers = PHONE_LYING) @Test fun commandsPhoneLying() = commands("command-center-phone-lying")
     @Test fun commandsTablet() = commands("command-center-tablet")
 
-    /**
-     * A command's window, opened by a tap on its line. The clock is stepped by hand: with its text fields in a window as narrow
-     * as a phone's the test's wait for the screen to settle never ends (seen with this window as it was before the phone
-     * layout too, and not with a tablet's width), so the picture is taken a second after the tap.
-     */
+    /** A command's window, opened by a tap on its line. */
     private fun command(name: String) {
-        compose.mainClock.autoAdvance = false
         compose.setContent { Themed { CommandCenter(preset(chain), model.labels, { _, _, _ -> }, {}) } }
         compose.onAllNodesWithText("MIDI CC")[0].performClick()
-        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
         captureScreenRoboImage("$dir/$name.png")
     }
     @Config(qualifiers = PHONE) @Test fun commandPhone() = command("command-phone-standing")
