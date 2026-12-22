@@ -108,9 +108,82 @@ fun main(args: Array<String>) {
                 println(runCatching { s.setGlobal(id, v); "written" }.getOrElse { it.message })
                 println("global $id = ${s.global(id)}")
             }
-            else -> println("usage: status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE")
+            "stored" -> {           // stored N [FILE]: a slot's document as the unit keeps it, without loading it
+                val doc = s.stored(args[1].toInt())
+                println(if (doc == null) "slot ${args[1]} has no document" else "slot ${args[1]}: ${doc.size} bytes, md5 ${md5(doc)}")
+                if (doc != null && args.size > 2) java.io.File(args[2]).writeBytes(doc)
+            }
+            "restore" -> {          // restore N FILE: a document back into slot N, under the name the slot has
+                val n = args[1].toInt()
+                s.restore(n, s.presetNames()[n].trim(), java.io.File(args[2]).readBytes())
+                println("slot $n: ${s.stored(n)?.size} bytes stored; loaded ${s.current()}")
+            }
+            "audit" -> {            // audit DIR: every slot against its backup file by what a player set, not byte by byte
+                val names = s.presetNames()
+                var same = 0; var exact = 0
+                for (n in names.indices) {
+                    val f = java.io.File(args[1], "%03d.hxp".format(n))
+                    val raw = s.stored(n)
+                    if (raw == null) { println("%03d \"%s\": NO DOCUMENT".format(n, names[n])); continue }
+                    if (!f.exists()) { val e = br.app.hxpad.core.Preset.decode(raw); println("%03d \"%s\": no backup file; %d blocks on the unit".format(n, names[n], e.blocks.size)); continue }
+                    if (raw.contentEquals(f.readBytes())) { exact++; same++; continue }
+                    val got = br.app.hxpad.core.Preset.decode(raw); val want = br.app.hxpad.core.Preset.decode(f.readBytes())
+                    val bad = ArrayList<String>()
+                    // a firmware that adds knobs to a model gives them their defaults on load: the file's values lead the unit's
+                    fun same(a: br.app.hxpad.core.Preset.Block, b: br.app.hxpad.core.Preset.Block) = a.row == b.row && a.column == b.column && a.model == b.model &&
+                        a.secondModel == b.secondModel && a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
+                    if (got.blocks.size != want.blocks.size || got.blocks.zip(want.blocks).any { !same(it.first, it.second) }) bad += "blocks"
+                    if (got.switches.map { it.copy(label = "") } != want.switches.map { it.copy(label = "") }) bad += "footswitches"
+                    if (got.controllers.toSet() != want.controllers.toSet()) bad += "controllers"
+                    if (got.commands != want.commands) bad += "commands"
+                    if (got.snapshots.map { it.name to it.colour } != want.snapshots.map { it.name to it.colour }) bad += "snapshot names"
+                    for (i in want.snapshots.indices) if (want.snapshots[i].valid && got.snapshotStates(i) != want.snapshotStates(i)) bad += "snapshot ${i + 1} states"
+                    if (got.inputSource != want.inputSource || got.tempo != want.tempo) bad += "input ${got.inputSource}/${want.inputSource} tempo ${got.tempo}/${want.tempo}"
+                    for (c in listOf(br.app.hxpad.core.Preset.SPLIT, br.app.hxpad.core.Preset.MERGE)) if (got.routing(c) != want.routing(c)) bad += "routing $c"
+                    if (bad.isEmpty()) same++ else println("%03d \"%s\": %s".format(n, names[n], bad.joinToString(", ")))
+                }
+                println("$same of ${names.size} slots as their backup files in everything a player set ($exact of them byte for byte)")
+            }
+            "globals" -> {          // globals: every Global Setting the unit answers, one "id value" a line
+                for (id in 0..255) when (val v = s.global(id)) {
+                    is br.app.hxpad.core.Mp.Bool -> println("$id ${v.value}")
+                    is br.app.hxpad.core.Mp.Int -> println("$id ${v.value}")
+                    is br.app.hxpad.core.Mp.F32 -> println("$id ${v.value}")
+                    else -> {}
+                }
+            }
+            "irs" -> println(s.irs().joinToString("\n").ifEmpty { "no IRs" })
+            "irput" -> {            // irput SLOT: a known ramp, to read back
+                val b = java.nio.ByteBuffer.allocate(4 * 2048).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                for (i in 0 until 2048) b.putFloat(if (i == 0) 0.5f else (2048 - i) / 409600f)
+                s.sendIr(args[1].toInt(), "probe-ir", b.array())
+                println("sent, md5 ${md5(b.array())}; ${s.irs()}")
+            }
+            "irdel" -> { s.deleteIr(args[1].toInt()); println(s.irs().joinToString("\n").ifEmpty { "no IRs" }) }
+            "probe" -> {            // probe e|l CMDHEX [PARAMS as MessagePack hex]: a command as it is, its answer and the notices after it
+                val params = if (args.size > 3) br.app.hxpad.core.Mp.decode(args.drop(3).joinToString("").chunked(2).map { it.toInt(16).toByte() }.toByteArray()) else br.app.hxpad.core.Mp.Nil
+                val (r, n) = s.probe(args[1] == "l", args[2].toInt(16), params)
+                println(show(r)); n.forEach { println("  notify ${show(it)}") }
+            }
+            else -> println("usage: status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX]")
         }
     } finally {
         s.close()
     }
+}
+
+private fun md5(b: ByteArray) = java.security.MessageDigest.getInstance("MD5").digest(b).joinToString("") { "%02x".format(it) }
+
+/** A MessagePack value on one line, long byte strings as their length and first bytes. */
+private fun show(v: br.app.hxpad.core.Mp): String = when (v) {
+    is br.app.hxpad.core.Mp.Str -> if (v.bytes.size > 48) "str[${v.bytes.size}:" + v.bytes.take(32).joinToString("") { "%02x".format(it) } + "…]"
+        else "\"" + v.bytes.joinToString("") { val c = it.toInt().toChar(); if (c in ' '..'~') c.toString() else "\\x%02x".format(it) } + "\""
+    is br.app.hxpad.core.Mp.Bin -> "bin[${v.bytes.size}:" + v.bytes.take(32).joinToString("") { "%02x".format(it) } + "…]"
+    is br.app.hxpad.core.Mp.Map -> "{" + v.entries.joinToString(", ") { (k, x) -> show(k) + ": " + show(x) } + "}"
+    is br.app.hxpad.core.Mp.Arr -> "[" + v.items.take(40).joinToString(", ") { show(it) } + (if (v.items.size > 40) ", …${v.items.size}" else "") + "]"
+    is br.app.hxpad.core.Mp.Int -> if (v.value > 9) "0x%x".format(v.value) else v.value.toString()
+    is br.app.hxpad.core.Mp.Bool -> v.value.toString()
+    is br.app.hxpad.core.Mp.F32 -> v.value.toString()
+    is br.app.hxpad.core.Mp.F64 -> v.value.toString()
+    else -> "nil"
 }

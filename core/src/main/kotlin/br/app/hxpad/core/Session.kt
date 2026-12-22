@@ -265,16 +265,22 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
     }
 
     /**
-     * Writes a document straight into a slot, without loading it (the librarian's setPreset, command 5: its parser at 0x28e168dc
-     * takes the setlist, the preset, the name, the document as a str16 and the three keys an IR write carries too). The preset
-     * in the edit buffer is not touched unless it is the slot written.
+     * A document into a slot, the way a paste goes: into the edit buffer, then saved there, the unit staying on that slot. The
+     * unit saves its own running tempo, not the document's, so the document's is given to it first (Global Setting 16, put back
+     * after). What comes back differs from the document only in what the unit rewrites on any load: a footswitch's default
+     * label, snapshots never visited marked as visited, and the values of knobs its firmware adds to a model.
+     *
+     * NEVER the librarian's command 5 for this. It was tried once on a unit (2026-12-22), with the keys its parser at 0x28e168dc
+     * reads: the unit stopped answering on USB, and after a power cycle every slot from 28 up had no document left. They were
+     * put back from a backup with this routine.
      */
-    fun store(preset: Int, name: String, document: ByteArray, setlist: Int = 0) {
-        if (document.size > 0xffff) throw ProtocolException("a preset document of ${document.size} bytes does not fit a message")
-        librarianOpen = true
-        librarian.request(0x05, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000"),
-            BLOB to Mp.Str(document, 0xda), 123L to Mp.Bool(false), 124L to Mp.Bool(false), 125L to Mp.Int(0)), maxOf(timeoutMs, 15000), 4000)
-        settle(600)
+    fun restore(preset: Int, name: String, document: ByteArray, setlist: Int = current().setlist) {
+        val doc = Preset.decode(document)
+        val before = global(TEMPO)
+        write(doc)
+        if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
+        try { save(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
+        settle(500)
     }
 
     /** A command not yet understood, sent as it is: its whole first answer and what the notify stream said after it. */
@@ -390,6 +396,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
     }
 
     private companion object {
+        /** the Global Setting that holds the tempo a save writes into the preset */
+        const val TEMPO = 16
         const val SETLIST = 0x6bL
         const val PRESET = 0x6cL
         const val NAME = 0x6dL

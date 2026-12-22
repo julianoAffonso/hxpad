@@ -1,6 +1,7 @@
 package br.app.hxpad
 
 import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Preset
 import br.app.hxpad.core.Session
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,7 +91,7 @@ object Backup {
 
     /**
      * Everything of a backup back into the unit: each preset whose stored document or name differs is written into its slot
-     * (the unit's own slot write, nothing is loaded), then each Global Setting that differs. What is already the same is left
+     * (loaded and saved there, as a paste goes: the unit ends on the last slot written), then each Global Setting that differs. What is already the same is left
      * alone, so a restore over an unchanged unit writes nothing. The settings in `keep` are never written.
      */
     fun restore(s: Session, backup: Opened, names: List<String>, keep: Set<Int>, progress: (done: Int, of: Int) -> Unit): Report {
@@ -103,7 +104,7 @@ object Backup {
                 val now = s.stored(p.slot)
                 val name = p.name.ifEmpty { names.getOrNull(p.slot).orEmpty() }
                 when {
-                    now == null || !now.contentEquals(p.doc) -> { s.store(p.slot, name, p.doc); written++ }
+                    now == null || !sameForAPlayer(now, p.doc) -> { s.restore(p.slot, name, p.doc); written++ }
                     name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }
                     else -> same++
                 }
@@ -125,5 +126,24 @@ object Backup {
         }
         progress(of, of)
         return Report(written, same, set, setSame, refused)
+    }
+
+    /**
+     * Whether a stored document is the backup's in everything a player set. Byte for byte it rarely is: the unit rewrites a
+     * footswitch's default label, the visited mark of snapshots, and adds the values of knobs its firmware gives a model.
+     */
+    fun sameForAPlayer(stored: ByteArray, backup: ByteArray): Boolean {
+        if (stored.contentEquals(backup)) return true
+        val got = runCatching { Preset.decode(stored) }.getOrNull() ?: return false
+        val want = runCatching { Preset.decode(backup) }.getOrNull() ?: return false
+        fun same(a: Preset.Block, b: Preset.Block) = a.row == b.row && a.column == b.column && a.model == b.model && a.secondModel == b.secondModel &&
+            a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
+        return got.blocks.size == want.blocks.size && got.blocks.zip(want.blocks).all { same(it.first, it.second) } &&
+            got.switches.map { it.copy(label = "") } == want.switches.map { it.copy(label = "") } &&
+            got.controllers.toSet() == want.controllers.toSet() && got.commands == want.commands &&
+            got.snapshots.map { it.name to it.colour } == want.snapshots.map { it.name to it.colour } &&
+            want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshotStates(it) == want.snapshotStates(it) } &&
+            got.inputSource == want.inputSource && got.tempo == want.tempo &&
+            listOf(Preset.SPLIT, Preset.MERGE).all { got.routing(it) == want.routing(it) }
     }
 }
