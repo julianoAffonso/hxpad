@@ -109,4 +109,5 @@
     <string name="fs_held">segurar: %1$s</string>
     <string name="fs_holds">Mudar o que segurar faz (vale para todos os presets)</string>
     <string name="preset_rename">Renomear</string>
+    <string name="snapshot_paste">Colar “%1$s” por cima deste</string>
 </resources>

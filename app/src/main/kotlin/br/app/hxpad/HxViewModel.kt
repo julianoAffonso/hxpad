@@ -70,6 +70,8 @@ data class UiState(
     /** the code to type at tone3000.com/activate while a pairing waits; empty otherwise */
     /** the preset picked to be copied (its number), or -1 */
     val copied: Int = -1,
+    /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
+    val snapCopied: Int = -1,
     /** what the footswitches do in this preset */
     val switches: List<Preset.Switch> = emptyList(),
     val toneCode: String = "",
@@ -517,6 +519,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s -> s.recallSnapshot(index); refresh(s) }
     }
 
+    /** The selected snapshot is copied in the unit, and pasted over the one that is selected then. */
+    fun copySnapshot() { val i = _state.value.snapshot; jobs += { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) } } }
+    fun pasteSnapshot() { jobs += { s -> s.pasteSnapshot(); refresh(s) } }
+
     fun renameSnapshot(index: Int, name: String) {
         jobs += { s -> s.renameSnapshot(index, name); refresh(s) }
     }
@@ -573,7 +579,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectPreset(n: Int) {
-        _state.update { it.copy(selected = 0) }
+        _state.update { it.copy(selected = 0, snapCopied = -1) }
         jobs += { s -> s.select(n); refresh(s) }
     }
 
