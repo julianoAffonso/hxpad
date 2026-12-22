@@ -1,0 +1,621 @@
+package br.app.hxpad
+
+import android.app.Application
+import android.net.Uri
+import br.app.hxpad.core.Blocks
+import br.app.hxpad.core.BridgeServer
+import br.app.hxpad.core.FakeUnit
+import br.app.hxpad.core.Mp
+import br.app.hxpad.core.NetLink
+import br.app.hxpad.core.PairingCode
+import br.app.hxpad.core.Preset
+import br.app.hxpad.core.Session
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+
+/**
+ * The app's own session with the unit, run against the fake one (core's FakeUnit): each thing a screen asks of the view
+ * model, down to the commands the unit gets and back up to what the screen is then told. No device, no unit.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
+class HxViewModelTest {
+    private val app: Application = RuntimeEnvironment.getApplication()
+    private val unit = FakeUnit()
+    private val vm = HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) } }
+    private val st get() = vm.state.value
+    private val sample = FakeUnit.sample()
+
+    init {
+        // every model of the catalog starts with its knobs' defaults; the sample's own models with as many values as the sample holds
+        for ((_, shelf) in vm.catalog.browser) for ((id, m) in shelf) unit.models[id] = m.knobs.map { k ->
+            when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+        for (b in sample.blocks) {
+            unit.models[b.model] = b.values.map { if (it is Mp.F32) Mp.F32(0f) else it }
+            if (b.secondModel >= 0) unit.models[b.secondModel] = b.second.map { if (it is Mp.F32) Mp.F32(0f) else it }
+        }
+        unit.store(7, "Sample", sample)
+    }
+
+    @After fun end() {
+        vm.lend()               // ends the session and waits for its thread
+        assertEquals("what a unit must never be sent", emptyList<String>(), unit.violations.toList())
+    }
+
+    private fun until(what: String, ms: Long = 20000, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (!condition()) { if (System.currentTimeMillis() > end) fail("never happened: $what (message \"${st.message}\", notice \"${st.notice}\", error \"${st.error}\")"); Thread.sleep(10) }
+    }
+
+    private fun connect() { vm.connectTo { unit }; until("connected") { st.link == Link.Connected } }
+
+    /** Everything asked of the view model so far is done: a last job is put behind it and waited for. */
+    private fun done() {
+        val mark = "done-${System.nanoTime()}".take(16)
+        val at = unit.names.lastIndex
+        vm.renamePresetAt(at, mark)
+        until("the jobs before $mark") { unit.names[at] == mark && st.names.getOrNull(at) == mark }
+    }
+
+    private fun cells() = unit.buffer.blocks.map { HxViewModel.cell(it) }
+    private fun count(command: Int) = unit.commands().count { it == command }
+    private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
+
+    // --- connecting
+
+    @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {
+        unit.store(0, "First", sample)
+        unit.current = 0; unit.buffer = sample; unit.bufferName = "First"
+        connect()
+        assertEquals("First", st.name)
+        assertEquals(126, st.names.size)
+        assertEquals(sample.blocks, st.blocks)
+        assertEquals(sample.switches, st.switches)
+        assertEquals(1800, st.dsp)
+        assertNull(st.firmware)
+        until("the extras were asked once") { count(0x36) >= 1 }
+        Thread.sleep(600)
+        assertEquals("a firmware without the extras is asked once, not ten times a second", 1, count(0x36))
+        assertEquals(1, count(0x50))
+        assertEquals(-1, st.load)
+    }
+
+    @Test fun `a customised unit tells its features, its load and that it takes its own settings`() {
+        unit.buildInfo = Mp.map(0L to Mp.Int(1), 1L to Mp.Arr(listOf(Mp.Str("more_blocks\u0000"))), 2L to Mp.Int(2), 3L to Mp.map())
+        unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(5), 2L to Mp.Int(84), 5L to Mp.Int(40))
+        unit.globals[245] = Mp.Int(1); unit.globals[157] = Mp.F32(0.5f); unit.globals[244] = Mp.Int(2)
+        connect()
+        until("load and volume") { st.load == 84 && st.volume == 0.5f }
+        assertEquals(listOf("more_blocks"), st.firmware?.features)
+        assertTrue(st.writesOwnSettings)
+        assertEquals(16, st.maxBlocks)
+        assertEquals(2, st.volumeControls)
+    }
+
+    @Test fun `a link that cannot be opened is said, and nothing is left running`() {
+        vm.connectTo { throw java.io.IOException("no unit there") }
+        until("failed") { st.link == Link.Failed }
+        assertEquals("no unit there", st.error)
+    }
+
+    @Test fun `a change made on the unit itself reaches the screen`() {
+        connect()
+        unit.buffer = sample; unit.modified = true
+        unit.tell()
+        until("the unit's own change") { st.blocks == sample.blocks && st.modified }
+    }
+
+    @Test fun `the session goes through a bridge as through the cable`() {
+        val code = PairingCode.random()
+        val server = BridgeServer(code, { unit.again(); unit }, { })
+        try {
+            val port = server.listen(listOf(InetAddress.getLoopbackAddress()), 0)
+            vm.connectTo { NetLink("127.0.0.1", port, code, "test") }
+            until("connected through the bridge") { st.link == Link.Connected }
+            vm.selectPreset(7)
+            until("the preset came through") { st.preset == 7 && st.blocks == sample.blocks }
+            vm.lend()
+            until("the bridge let the unit go") { unit.closed }
+        } finally { server.close() }
+    }
+
+    // --- blocks
+
+    @Test fun `a block is added, turned, switched off, moved and removed`() {
+        connect()
+        val (id, model) = vm.catalog.browser.first { it.first == "distortion" }.second.first { it.second.knobs.firstOrNull()?.type == "float" }
+        vm.setModel(2, id)
+        until("the block") { st.blocks.singleOrNull()?.model == id }
+        assertEquals(2, st.selected)
+        assertEquals(model.knobs.size, st.blocks.single().values.size)
+        vm.setValue(2, 0, Mp.F32(0.9f)); vm.setOn(2, false)
+        done()
+        assertEquals(Mp.F32(0.9f), unit.buffer.blocks.single().values[0])
+        assertFalse(unit.buffer.blocks.single().on)
+        assertTrue(st.modified)
+        vm.startMove(2); vm.moveTo(13)
+        until("moved") { cells() == listOf(13) && st.selected == 13 }
+        vm.remove(13)
+        until("removed") { st.blocks.isEmpty() }
+        assertEquals(1, count(0x15))
+    }
+
+    @Test fun `of the values waiting for one knob only the last is sent`() {
+        connect()
+        vm.selectPreset(7); done()
+        val b = sample.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        val cell = HxViewModel.cell(b)
+        unit.slow[FakeUnit.EDITOR to 0x1e] = 150
+        for (i in 1..40) vm.setValue(cell, 0, Mp.F32(i / 100f))
+        done()
+        val sent = unit.calls.filter { it.command == 0x1e }
+        assertTrue("${sent.size} writes for 40 moves of one knob", sent.size < 10)
+        assertEquals(Mp.F32(0.4f), sent.last().params.map!![0x77])
+    }
+
+    @Test fun `a move onto a taken cell is not sent`() {
+        connect()
+        vm.selectPreset(7); done()
+        val (a, b) = sample.blocks.map { HxViewModel.cell(it) }
+        vm.startMove(a); vm.moveTo(b)
+        vm.drop(a, b)
+        done()
+        assertEquals(0, count(0x2b))
+    }
+
+    @Test fun `a refusal is told once and the screen shows what the unit holds`() {
+        connect()
+        unit.maxBlocks = 0
+        val id = vm.catalog.browser.first { it.first == "delay" }.second.first().first
+        vm.setModel(1, id)
+        until("the refusal") { st.message.contains("0x28") }
+        assertTrue(st.blocks.isEmpty())
+        vm.clearMessage()
+        vm.selectPreset(7)
+        until("the session went on") { st.preset == 7 }
+    }
+
+    // --- the whole preset written and dropped
+
+    @Test fun `a block's removal the unit drops is sent again and holds`() {
+        connect()
+        vm.selectPreset(7); done()
+        unit.dropWrites = 1
+        val cell = HxViewModel.cell(sample.blocks.first())
+        vm.remove(cell)
+        until("removed") { st.blocks.size == sample.blocks.size - 1 }
+        assertEquals(2, count(0x15))
+        assertEquals("", st.message)
+    }
+
+    @Test fun `a preset the unit keeps dropping is said in the user's words, and the screen shows the empty buffer`() {
+        connect()
+        vm.selectPreset(7); done()
+        unit.dropWrites = 9
+        vm.remove(HxViewModel.cell(sample.blocks.first()))
+        until("the user is told") { st.message == text(R.string.not_taken) }
+        until("the screen is the unit's") { st.blocks.isEmpty() }
+        assertEquals(2, count(0x15))
+        assertArrayEquals("the stored preset is untouched", sample.encode(), unit.stored[7])
+    }
+
+    // --- footswitches, controllers, commands
+
+    @Test fun `a block's on and off goes to a footswitch and leaves it`() {
+        connect()
+        val id = vm.catalog.browser.first { it.first == "distortion" }.second.first().first
+        vm.setModel(1, id); done()
+        vm.setBypassSwitch(1, 2, momentary = true)
+        until("FS3") { st.switches.any { it.switch == 2 && it.kind == 1 && it.cell == 1 && it.momentary } }
+        assertEquals(vm.catalog[id]!!.name.take(16), st.switches.single().label)
+        vm.setSwitchLook(2, "Dirty", 2)
+        until("its own name and colour") { st.switches.single().let { it.custom == "Dirty" && it.colour == 2 } }
+        vm.setBypassSwitch(1, -1)
+        until("none") { st.switches.isEmpty() }
+    }
+
+    @Test fun `a value goes to a pedal with its two ends, to a MIDI CC by the unit's command, and to nothing`() {
+        connect()
+        val id = vm.catalog.browser.first { it.first == "distortion" }.second.first { it.second.knobs.firstOrNull()?.type == "float" }.first
+        vm.setModel(1, id); done()
+        vm.setController(1, 0, 1, Mp.F32(0.1f), Mp.F32(0.8f))
+        until("EXP 1") { st.controllers.singleOrNull()?.let { it.source == 1 && it.min == Mp.F32(0.1f) && it.max == Mp.F32(0.8f) } == true }
+        vm.setMidiController(1, 0, 11)
+        until("CC 11") { st.controllers.singleOrNull()?.let { it.source == Preset.MIDI_CC && it.number == 11 } == true }
+        assertEquals(1, count(0x25))
+        vm.setController(1, 0, 0, Mp.F32(0f), Mp.F32(1f))
+        until("nothing") { st.controllers.isEmpty() }
+    }
+
+    @Test fun `a command set by the unit's own command marks the preset as edited`() {
+        connect()
+        assertFalse(st.modified)
+        vm.setCommand(6, 3, listOf(1, 2))
+        until("the command") { st.commands.getOrNull(6)?.type == 3 }
+        assertTrue("the unit does not mark it: the app must remember", st.modified)
+        vm.selectPreset(7)
+        until("another preset is not edited") { st.preset == 7 && !st.modified }
+    }
+
+    @Test fun `a held footswitch's block goes by MIDI CC and marks the preset as edited`() {
+        connect()
+        val id = vm.catalog.browser.first { it.first == "delay" }.second.first().first
+        vm.setModel(3, id); done()
+        unit.modified = false
+        vm.setBypassCc(3, 20)
+        until("CC 20") { st.controllers.any { it.bypass && it.cell == 3 && it.number == 20 } }
+        assertTrue(st.modified)
+        vm.setBypassCc(3, 0)
+        until("no CC") { st.controllers.isEmpty() }
+    }
+
+    // --- copy and paste of a block
+
+    @Test fun `a copied block is pasted into another preset with its values and what was assigned to it`() {
+        connect()
+        vm.selectPreset(7); done()
+        val b = sample.blocks.first { blk -> sample.bypassSwitch(HxViewModel.cell(blk)) >= 0 }
+        val from = HxViewModel.cell(b)
+        val fs = sample.bypassSwitch(from)
+        val moved = sample.controllers.filter { it.cell == from && !it.bypass }
+        vm.copyBlock(from); done()
+        assertEquals(b.model, vm.clip.value?.model)
+        vm.selectPreset(20); done()
+        vm.pasteBlock(4)
+        until("pasted") { st.blocks.singleOrNull()?.model == b.model }
+        done()
+        val got = unit.buffer.blocks.single()
+        assertEquals(b.values, got.values)
+        assertEquals(b.second, got.second)
+        assertEquals(b.on, got.on)
+        assertEquals(fs, unit.buffer.bypassSwitch(4))
+        assertEquals(moved.map { listOf(it.source, it.param, it.part, it.min, it.max) }.toSet(),
+            unit.buffer.controllers.filter { it.cell == 4 && !it.bypass }.map { listOf(it.source, it.param, it.part, it.min, it.max) }.toSet())
+        assertEquals("", st.notice)
+    }
+
+    @Test fun `a paste whose footswitch is taken there says what did not come`() {
+        connect()
+        vm.selectPreset(7); done()
+        val b = sample.blocks.first { blk -> sample.bypassSwitch(HxViewModel.cell(blk)) >= 0 }
+        val fs = sample.bypassSwitch(HxViewModel.cell(b))
+        vm.copyBlock(HxViewModel.cell(b)); done()
+        vm.selectPreset(20); done()
+        val other = vm.catalog.browser.first { it.first == "delay" }.second.first().first
+        vm.setModel(1, other); done()
+        vm.setBypassSwitch(1, fs); done()
+        vm.pasteBlock(4)
+        until("the notice") { st.notice.startsWith(text(R.string.block_paste_not_carried, vm.catalog[b.model]!!.name)) }
+        assertEquals(-1, unit.buffer.bypassSwitch(4))
+        assertEquals(fs, unit.buffer.bypassSwitch(1))
+    }
+
+    @Test fun `a paste the unit refuses says whether its DSP count leaves room for the block`() {
+        connect()
+        vm.selectPreset(7); done()
+        val b = sample.blocks.maxBy { vm.catalog[it.model]?.cost ?: 0 }
+        val name = vm.catalog[b.model]!!.name
+        val cost = (vm.catalog[b.model]?.cost ?: 0) + (vm.catalog[b.secondModel]?.cost ?: 0)
+        assertTrue("the sample has a block that costs DSP", cost > 100)
+        vm.copyBlock(HxViewModel.cell(b)); done()
+        unit.refuse[FakeUnit.EDITOR to 0x28] = 2L to -28L
+        unit.dsp = 9500 - cost + 1                  // one hundredth short of room for it
+        vm.selectPreset(20); done()
+        vm.pasteBlock(4)
+        until("the notice") { st.notice.isNotEmpty() }
+        assertTrue(st.notice, st.notice.startsWith(text(R.string.block_paste_no_dsp, name)))
+        assertTrue(unit.buffer.blocks.isEmpty())
+        vm.clearNotice()
+        unit.dsp = 9500 - cost
+        vm.selectPreset(21); done()
+        vm.pasteBlock(4)
+        until("the notice") { st.notice.isNotEmpty() }
+        assertTrue(st.notice, st.notice.startsWith(text(R.string.block_paste_refused, name)))
+    }
+
+    @Test fun `a model's saved default is applied to a new block of it`() {
+        connect()
+        val (id, m) = vm.catalog.browser.first { it.first == "distortion" }.second.first { it.second.knobs.firstOrNull()?.type == "float" }
+        vm.clearDefault(id)
+        vm.setModel(1, id); done()
+        vm.setValue(1, 0, Mp.F32(0.33f)); done()
+        until("the screen has it") { st.blocks.single().values[0] == Mp.F32(0.33f) }
+        vm.saveDefault(1, 0)
+        assertEquals(text(R.string.default_saved, m.name), st.notice)
+        vm.setModel(5, id); done()
+        assertEquals(Mp.F32(0.33f), unit.buffer.blocks.first { HxViewModel.cell(it) == 5 }.values[0])
+        vm.clearDefault(id)
+        vm.setModel(6, id); done()
+        assertEquals(Mp.F32(m.knobs[0].default), unit.buffer.blocks.first { HxViewModel.cell(it) == 6 }.values[0])
+    }
+
+    // --- presets: save, copy and paste, rename, leaving one with edits
+
+    @Test fun `a save writes the slot, renews the list and clears the edited mark`() {
+        connect()
+        vm.selectPreset(7); done()
+        vm.setOn(HxViewModel.cell(sample.blocks.first()), !sample.blocks.first().on); done()
+        vm.save(30, "Kept")
+        until("saved") { st.preset == 30 && st.names[30] == "Kept" && !st.modified }
+        assertEquals(!sample.blocks.first().on, Preset.decode(unit.stored[30]!!).blocks.first().on)
+        assertArrayEquals(sample.encode(), unit.stored[7])
+    }
+
+    @Test fun `a copied preset is pasted over another position under its own name`() {
+        connect()
+        vm.copyPreset(7)
+        vm.pastePreset(50)
+        until("pasted") { st.names[50] == "Sample" && st.preset == 50 }
+        assertEquals(sample.blocks, Preset.decode(unit.stored[50]!!).blocks)
+        assertEquals(sample.tempo, Preset.decode(unit.stored[50]!!).tempo)
+        assertEquals(-1, st.copied)
+        assertTrue(unit.commands(FakeUnit.LIBRARIAN).none { it == 0x05 })
+    }
+
+    @Test fun `a preset is renamed in the list without being loaded, and the loaded one where it is`() {
+        connect()
+        vm.renamePresetAt(7, "Other name")
+        until("renamed") { st.names[7] == "Other name" }
+        assertEquals(0, st.preset)
+        vm.renamePreset("Here")
+        until("the loaded one") { st.name == "Here" && st.names[0] == "Here" }
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `leaving a preset with edits asks first, and each answer does what it says`() {
+        connect()
+        vm.selectPreset(7); done()
+        val cell = HxViewModel.cell(sample.blocks.first())
+        vm.setOn(cell, !sample.blocks.first().on); done()
+        vm.changePreset(9)
+        assertEquals(9, st.pendingPreset)
+        vm.answerPending(null); done()
+        assertEquals(7, st.preset); assertEquals(0, count(0x47))
+        vm.changePreset(9); vm.answerPending(false)
+        until("left without saving") { st.preset == 9 }
+        assertArrayEquals(sample.encode(), unit.stored[7])
+        vm.selectPreset(7); done()
+        vm.setOn(cell, !sample.blocks.first().on); done()
+        vm.changePreset(9); vm.answerPending(true)
+        until("saved and left") { st.preset == 9 }
+        assertEquals(!sample.blocks.first().on, Preset.decode(unit.stored[7]!!).blocks.first().on)
+        assertEquals("Sample", unit.names[7])
+    }
+
+    // --- snapshots
+
+    @Test fun `snapshots are recalled, named, coloured, copied and pasted`() {
+        connect()
+        vm.selectPreset(7); done()
+        vm.recallSnapshot(1)
+        until("snapshot 2") { st.snapshot == 1 && unit.snapshot == 1 }
+        vm.renameSnapshot(1, "Solo")
+        vm.setSnapshotColour(1, 6)
+        until("named and coloured") { st.snapshots[1].let { it.name == "Solo" && it.colour == 6 } }
+        vm.copySnapshot()
+        until("copied") { st.snapCopied == 1 }
+        vm.recallSnapshot(2); vm.pasteSnapshot()
+        until("pasted") { st.snapshots[2].name == "Solo" }
+    }
+
+    // --- Global Settings
+
+    @Test fun `a setting is written in the type given, and a refused one goes back on the screen`() {
+        unit.globals[30] = Mp.Int(2, 0xcc); unit.globals[31] = Mp.Bool(false)
+        connect()
+        vm.setSetting(30, Mp.Int(1, 0xcc)); done()
+        assertEquals(Mp.Int(1, 0xcc), unit.globals[30])
+        assertEquals(Mp.Int(1, 0xcc), st.settings[30])
+        vm.setSetting(31, Mp.Int(1))             // not the type the unit holds
+        until("refused") { st.message.contains("0x19") }
+        assertNull("it was not on the screen before, and is not after", st.settings[31])
+        assertEquals(Mp.Bool(false), unit.globals[31])
+    }
+
+    @Test fun `the VOLUME knob's choices go to the setting the firmware keeps them in`() {
+        unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1)
+        connect()
+        vm.setVolumeControls(1); done()
+        assertEquals(Mp.Int(2), unit.globals[156])
+        vm.setVolumeControls(2); done()
+        assertEquals("a stock unit has no third choice: nothing is written", Mp.Int(2), unit.globals[156])
+        vm.setVolume(0.25f); done()
+        assertEquals(Mp.F32(0.25f), unit.globals[157])
+    }
+
+    // --- files and backups
+
+    private fun into(uri: Uri): ByteArrayOutputStream = ByteArrayOutputStream().also { shadowOf(app.contentResolver).registerOutputStream(uri, it) }
+    private fun from(uri: Uri, bytes: ByteArray) = shadowOf(app.contentResolver).registerInputStream(uri, bytes.inputStream())
+
+    @Test fun `a preset goes out as the unit stores it and comes back into the edit buffer, unsaved`() {
+        connect()
+        val uri = Uri.parse("content://test/out.hxp")
+        val out = into(uri)
+        var asked = ""
+        vm.askSave = { asked = it }
+        vm.exportPreset(7)
+        assertEquals("007 Sample.hxp", asked)
+        vm.exportTo(uri)
+        until("exported") { st.notice == text(R.string.export_done, 7) }
+        assertArrayEquals(sample.encode(), out.toByteArray())
+        from(uri, out.toByteArray())
+        vm.selectPreset(20); done()
+        vm.importPreset(uri)
+        until("imported") { st.notice == text(R.string.import_done) && st.blocks == sample.blocks }
+        assertEquals(20, st.preset)
+        assertNull(unit.stored[20])
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `a file that is no preset is refused before anything is sent`() {
+        connect()
+        val uri = Uri.parse("content://test/bad.hxp")
+        from(uri, ByteArray(300) { 7 })
+        vm.importPreset(uri)
+        until("refused") { st.notice.startsWith(text(R.string.file_failed, "").trim().take(10)) }
+        assertEquals(0, count(0x15))
+    }
+
+    @Test fun `a preset out as HX Edit's file comes back block for block`() {
+        connect()
+        val uri = Uri.parse("content://test/out.hlx")
+        val out = into(uri)
+        vm.exportPreset(7, hlx = true)
+        vm.exportTo(uri)
+        until("exported") { st.notice == text(R.string.export_done, 7) }
+        assertTrue(out.toString("UTF-8").trimStart().startsWith("{"))
+        from(uri, out.toByteArray())
+        vm.selectPreset(20); done()
+        vm.importPreset(uri)
+        until("imported", 60000) { st.notice.startsWith(text(R.string.import_done)) }
+        done()
+        val got = unit.buffer
+        assertEquals(sample.blocks.map { listOf(it.row, it.column, it.model, it.secondModel, it.on) }, got.blocks.map { listOf(it.row, it.column, it.model, it.secondModel, it.on) })
+        for ((a, b) in sample.blocks.zip(got.blocks)) for (i in a.values.indices) (a.values[i] as? Mp.F32)?.let { want ->
+            assertEquals("block ${a.model} value $i", want.value, (b.values[i] as Mp.F32).value, 1e-4f) }
+        assertEquals(sample.switches.map { listOf(it.switch, it.kind, it.cell, it.param) }.toSet(), got.switches.map { listOf(it.switch, it.kind, it.cell, it.param) }.toSet())
+        assertEquals(sample.tempo, got.tempo)
+        assertEquals(0, count(0x47))
+    }
+
+    /** A backup of the fake unit as the app writes one. */
+    private fun backedUp(): ByteArray {
+        val uri = Uri.parse("content://test/backup.zip")
+        val out = into(uri)
+        vm.backup(uri)
+        until("backed up", 60000) { st.backupResult == "ok" }
+        vm.clearBackupResult()
+        return out.toByteArray()
+    }
+
+    private fun openBackup(zip: ByteArray) {
+        val uri = Uri.parse("content://test/backup-in.zip")
+        from(uri, zip)
+        vm.importPreset(uri)
+        until("the backup's list") { st.restore.isNotEmpty() }
+    }
+
+    @Test fun `a backup holds every stored preset and setting, and reading it changes nothing on the unit`() {
+        unit.store(3, "Three", sample.withTempo(90f)); unit.globals[30] = Mp.Int(2); unit.globals[31] = Mp.Bool(true)
+        connect()
+        val zip = backedUp()
+        val got = Backup.open(zip)
+        assertEquals(listOf(3 to "Three", 7 to "Sample"), got.presets.map { it.slot to it.name })
+        assertArrayEquals(unit.stored[3], got.presets[0].doc)
+        assertEquals(Mp.Int(2), got.settings[30]); assertEquals(Mp.Bool(true), got.settings[31]); assertEquals(Mp.F32(120f), got.settings[16])
+        assertEquals(0, count(0x14) + count(0x15) + count(0x19) + count(0x47))
+    }
+
+    @Test fun `one preset of a backup comes into the edit buffer and is not saved`() {
+        connect()
+        val zip = backedUp()
+        vm.selectPreset(20); done()
+        openBackup(zip)
+        assertEquals(listOf("007  Sample"), st.restore.map { it.first })
+        assertTrue(st.restoreWhole)
+        vm.pickRestore(0)
+        until("loaded") { st.blocks == sample.blocks && st.notice == text(R.string.import_done) }
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `a whole restore writes only what differs, each preset with its own tempo, and never the VOLUME level`() {
+        unit.store(3, "Three", sample.withTempo(90f)); unit.store(4, "Four", sample)
+        unit.globals[30] = Mp.Int(2); unit.globals[157] = Mp.F32(0.5f)
+        connect()
+        val zip = backedUp()
+        // since the backup: a preset changed, one renamed, one emptied, a setting changed, the knob turned
+        unit.store(3, "Three", FakeUnit.empty()); unit.names[4] = "Renamed"; unit.stored[7] = null
+        unit.globals[30] = Mp.Int(0); unit.globals[157] = Mp.F32(0.9f); unit.globals[16] = Mp.F32(140f)
+        unit.calls.clear()
+        openBackup(zip)
+        vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        // the two settings: 30, and the tempo (16), which was 120 in the backup; the VOLUME level (157) is not counted
+        assertEquals(st.notice, text(R.string.restore_done, 3, 0, 2, 0), st.notice)
+        assertEquals(90f, Preset.decode(unit.stored[3]!!).tempo)
+        assertEquals(sample.blocks, Preset.decode(unit.stored[3]!!).blocks)
+        assertEquals(sample.blocks, Preset.decode(unit.stored[7]!!).blocks)
+        assertEquals("Four", unit.names[4])
+        assertEquals(Mp.Int(2), unit.globals[30])
+        assertEquals("the level of another day could come back loud", Mp.F32(0.9f), unit.globals[157])
+        // the tempo: each preset's own while it is saved, the unit's put back after each, and at the end the backup's
+        assertEquals(listOf(90f, 140f, sample.tempo, 140f, 120f), unit.globalWrites.filter { it.first == 16 }.map { (it.second as Mp.F32).value })
+        assertEquals(2, count(0x47))
+        assertTrue(unit.commands(FakeUnit.LIBRARIAN).none { it == 0x05 })
+        assertEquals("Three" to "Sample", st.names[3] to st.names[7])
+    }
+
+    @Test fun `a restore over a unit that is as its backup writes nothing`() {
+        unit.store(3, "Three", sample)
+        connect()
+        val zip = backedUp()
+        unit.calls.clear()
+        openBackup(zip)
+        vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertEquals(text(R.string.restore_done, 0, 2, 0, 1), st.notice)
+        assertEquals(0, count(0x15) + count(0x47) + count(0x19))
+    }
+
+    @Test fun `a whole restore whose preset the unit drops saves no empty preset and says which one`() {
+        unit.store(3, "Three", sample)
+        connect()
+        val zip = backedUp()
+        unit.store(3, "Three", sample.withTempo(60f)); unit.stored[7] = null
+        unit.globals[16] = Mp.F32(140f)
+        unit.dropWrites = 2          // both writes of the first preset
+        openBackup(zip)
+        vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertTrue(st.notice, st.notice.contains(text(R.string.restore_refused)) && st.notice.contains("preset 003"))
+        assertEquals("the slot the unit dropped is as it was", 60f, Preset.decode(unit.stored[3]!!).tempo)
+        assertEquals("the next one went through", sample.blocks, Preset.decode(unit.stored[7]!!).blocks)
+        assertEquals(1, count(0x47))
+    }
+
+    // --- IRs
+
+    private fun wav(): ByteArray {
+        val n = 2048
+        val b = java.nio.ByteBuffer.allocate(44 + 2 * n).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36 + 2 * n).put("WAVE".toByteArray()).put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+            .putInt(48000).putInt(96000).putShort(2).putShort(16).put("data".toByteArray()).putInt(2 * n)
+        repeat(n) { b.putShort((if (it == 0) 16000 else 0).toShort()) }
+        return b.array()
+    }
+
+    @Test fun `a wav goes to the first free IR slot and the block is pointed at it`() {
+        unit.irs[0] = "taken" to ByteArray(4 * 2048)
+        connect()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        val index = m.knobs.indexOfFirst { it.display == "dynamicList" }
+        vm.setModel(1, id); done()
+        val uri = Uri.parse("content://test/cab.wav")
+        from(uri, wav())
+        vm.importInto(1, index, "ir")
+        vm.importPicked(uri)
+        until("imported") { st.irs.size == 2 && st.importing.isEmpty() }
+        done()
+        assertEquals(listOf(0, 1), st.irs.map { it.slot })
+        assertEquals(4 * 2048, unit.irs[1]!!.second.size)
+        val v = unit.buffer.blocks.single().values[index]
+        assertEquals("the value counts slots from 1", 2f, (v as? Mp.F32)?.value ?: (v as Mp.Int).value.toFloat())
+        vm.renameIr(1, "Mine"); vm.deleteIr(0)
+        until("renamed and deleted") { st.irs == listOf(Session.Ir(1, "Mine")) }
+    }
+}

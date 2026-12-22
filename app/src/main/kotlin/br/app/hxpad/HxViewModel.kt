@@ -198,6 +198,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         disconnect(Link.NoUnit)
     }
 
+    /** How a session is made over a link; a test gives one that does not wait on a unit that is none. */
+    internal var newSession: (br.app.hxpad.core.Link) -> Session = { Session(it) }
+
+    /** A session over whatever link is given: what a test connects its fake unit with. */
+    internal fun connectTo(open: () -> br.app.hxpad.core.Link) {
+        if (running || lent) return
+        bridge = null
+        start(open)
+    }
+
     private fun start(open: () -> br.app.hxpad.core.Link) {
         running = true
         extras = true
@@ -208,7 +218,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             var link: br.app.hxpad.core.Link? = null
             try {
                 link = open()
-                session = Session(link)
+                session = newSession(link)
                 val s = session
                 refresh(s)
                 val built = runCatching { s.buildInfo() }.getOrNull()

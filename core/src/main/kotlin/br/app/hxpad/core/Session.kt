@@ -101,7 +101,9 @@ class RefusedException(val command: Int, val status: Long?, val error: Long?) :
  * A session with a running HX Stomp, as HX Edit holds one: the editor service, the notify service (the unit hangs after some
  * thirty preset writes when nobody reads its notifications) and, when asked for, the librarian.
  */
-class Session(link: Link, private val timeoutMs: Long = 3000) {
+class Session(link: Link, private val timeoutMs: Long = 3000,
+              /** how long the notify stream is read after a command that makes the unit talk; null: as long as each command asks, a second at least */
+              private val settleMs: Long? = null) {
     private val streams = Streams(link)
     private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
     private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
@@ -110,7 +112,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
 
     data class Current(val setlist: Int, val preset: Int, val name: String)
 
-    private fun settle(ms: Long) { notify.drain(maxOf(ms, 1000)) }
+    private fun settle(ms: Long) { notify.drain(settleMs ?: maxOf(ms, 1000)) }
 
     fun current(): Current {
         val r = editor.request(0x17)?.map ?: throw ProtocolException("no current preset")

@@ -1,0 +1,379 @@
+package br.app.hxpad.core
+
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/** A session run end to end against the fake unit: what is sent, in which order, and what is made of each answer. */
+class SessionTest {
+    private val unit = FakeUnit().apply {
+        models[500] = listOf(Mp.F32(0.5f), Mp.F32(0.25f), Mp.Bool(true), Mp.Int(2))
+        models[501] = listOf(Mp.F32(1f), Mp.Int(1))
+        store(7, "Sample", FakeUnit.sample())
+    }
+    private var session: Session? = null
+    private fun open() = Session(unit, timeoutMs = 3000, settleMs = 20).also { session = it }
+
+    @After fun end() {
+        session?.close()
+        assertEquals("what a unit must never be sent", emptyList<String>(), unit.violations.toList())
+    }
+
+    private fun writes() = unit.commands().count { it == 0x15 }
+    private inline fun <reified T : Throwable> thrown(block: () -> Unit): T {
+        try { block() } catch (e: Throwable) { if (e is T) return e; throw e }
+        fail("nothing was thrown"); throw AssertionError()
+    }
+
+    // --- opening, reading, closing
+
+    @Test fun `a session opens the editor and the notify service, and the librarian only when asked`() {
+        val s = open()
+        assertEquals(2, unit.openStreams)
+        assertEquals(Session.Current(0, 0, "New Preset"), s.current())
+        assertEquals(126, s.presetNames().size)
+        assertEquals(3, unit.openStreams)
+        assertEquals("Sample", s.presetNames()[7])
+        s.close(); session = null
+        assertEquals(0, unit.openStreams)
+        assertTrue(unit.closed)
+    }
+
+    @Test fun `selecting a preset loads its stored document into the edit buffer`() {
+        val s = open()
+        assertEquals(Session.Current(0, 7, "Sample"), s.select(7))
+        assertArrayEquals(FakeUnit.sample().encode(), s.preset().encode())
+        assertArrayEquals(unit.stored[7], s.stored(7))
+        assertNull(s.stored(8))
+    }
+
+    @Test fun `a refusal carries the command, the status and the error the unit gave`() {
+        unit.refuse[FakeUnit.EDITOR to 0x14] = 2L to -22L
+        val e = thrown<RefusedException> { open().select(3) }
+        assertEquals(0x14, e.command); assertEquals(2L, e.status); assertEquals(-22L, e.error)
+    }
+
+    @Test fun `a session goes on after a refusal`() {
+        val s = open()
+        thrown<RefusedException> { s.setModel(1, 999) }
+        s.setModel(1, 500)
+        assertEquals(500, s.preset().blocks.single().model)
+    }
+
+    @Test fun `the streams are kept alive while a command takes long to answer`() {
+        unit.slow[FakeUnit.EDITOR to 0x14] = 3500
+        val s = open()
+        s.select(7)
+        assertTrue("a stream was silent for ${unit.longestSilenceMs} ms: the unit drops one at 4000", unit.longestSilenceMs < 2500)
+    }
+
+    // --- the whole-preset write and its guard
+
+    @Test fun `a whole preset the unit keeps is written once and read back once`() {
+        val s = open()
+        s.write(FakeUnit.sample())
+        assertEquals(listOf(0x15, 0x16), unit.commands())
+        assertArrayEquals(FakeUnit.sample().encode(), unit.buffer.encode())
+    }
+
+    @Test fun `the preset travels as a string of 16 or 32 bit length, never as a bin`() {
+        open().write(FakeUnit.sample())
+        val blob = unit.calls.first { it.command == 0x15 }.params.map!![0x6e]
+        assertTrue(blob is Mp.Str && (blob.format == 0xda || blob.format == 0xdb))
+    }
+
+    @Test fun `a whole preset accepted and dropped is sent once more, and kept`() {
+        unit.dropWrites = 1
+        val s = open()
+        s.write(FakeUnit.sample())
+        assertEquals(2, writes())
+        assertEquals(FakeUnit.sample().blocks, unit.buffer.blocks)
+    }
+
+    @Test fun `dropped twice it is not sent a third time, and the caller is told`() {
+        unit.dropWrites = 5
+        val s = open()
+        val e = thrown<NotTakenException> { s.write(FakeUnit.sample()) }
+        assertEquals(FakeUnit.sample().blocks.size, e.blocks)
+        assertEquals(2, writes())
+        assertTrue(unit.buffer.blocks.isEmpty())
+    }
+
+    @Test fun `an empty preset written is not taken for a dropped one`() {
+        val s = open()
+        s.select(7)
+        s.write(FakeUnit.empty())
+        assertEquals(1, writes())
+    }
+
+    // --- restore: load and save, with the document's own tempo
+
+    private fun slow() = FakeUnit.sample().withTempo(87.5f)
+
+    @Test fun `a restore saves the document under its own tempo and puts the unit's tempo back`() {
+        unit.globals[FakeUnit.TEMPO] = Mp.F32(133f)
+        val s = open()
+        s.restore(40, "Back again", slow().encode())
+        assertEquals(listOf(FakeUnit.TEMPO to Mp.F32(87.5f), FakeUnit.TEMPO to Mp.F32(133f)), unit.globalWrites.toList())
+        assertEquals(Mp.F32(133f), unit.globals[FakeUnit.TEMPO])
+        val saved = Preset.decode(unit.stored[40]!!)
+        assertEquals(87.5f, saved.tempo)
+        assertEquals(slow().blocks, saved.blocks)
+        assertEquals("Back again", unit.names[40])
+        // the order: the buffer written and read back, the tempo given, the save, the tempo put back
+        assertEquals(listOf(0x18, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
+        assertTrue(unit.commands(FakeUnit.LIBRARIAN).isEmpty())
+    }
+
+    @Test fun `a restore whose preset the unit drops saves nothing and leaves the tempo alone`() {
+        unit.dropWrites = 5
+        unit.store(40, "Mine", FakeUnit.sample())
+        val s = open()
+        thrown<NotTakenException> { s.restore(40, "Mine", slow().encode()) }
+        assertTrue(unit.saves.isEmpty())
+        assertTrue(unit.globalWrites.isEmpty())
+        assertArrayEquals(FakeUnit.sample().encode(), unit.stored[40])
+    }
+
+    @Test fun `a restore dropped once goes through on the second write`() {
+        unit.dropWrites = 1
+        open().restore(40, "Mine", slow().encode())
+        assertEquals(slow().blocks, Preset.decode(unit.stored[40]!!).blocks)
+    }
+
+    @Test fun `the tempo is put back when the save is refused`() {
+        unit.globals[FakeUnit.TEMPO] = Mp.F32(133f)
+        unit.refuse[FakeUnit.EDITOR to 0x47] = 2L to -5L
+        thrown<RefusedException> { open().restore(40, "Mine", slow().encode()) }
+        assertEquals(Mp.F32(133f), unit.globals[FakeUnit.TEMPO])
+        assertNull(unit.stored[40])
+    }
+
+    @Test fun `a save's name is cut to the unit's sixteen characters`() {
+        val s = open()
+        s.save(3, "A name much longer than the unit takes")
+        assertEquals("A name much long", unit.names[3])
+    }
+
+    @Test fun `a save the unit only acknowledges is still a save`() {
+        unit.savePending = true
+        val s = Session(unit, timeoutMs = 3000, settleMs = 20).also { session = it }
+        s.write(FakeUnit.sample())
+        s.save(3, "Kept")
+        assertEquals("Kept", unit.names[3])
+        assertEquals(Session.Current(0, 3, "Kept"), s.current())      // and the session reads on after it
+    }
+
+    @Test fun `a stored preset is renamed by the librarian without being loaded`() {
+        val s = open()
+        s.rename(7, "Renamed")
+        assertEquals("Renamed", unit.names[7])
+        assertEquals(0, unit.current)
+        assertFalse(0x14 in unit.commands())
+    }
+
+    // --- blocks and values, live
+
+    @Test fun `a model in a free cell makes a block, a value and its on and off follow`() {
+        val s = open()
+        s.setModel(3, 500)
+        s.setValue(3, 1, Mp.F32(0.75f))
+        s.setOn(3, false)
+        val b = s.preset().blocks.single()
+        assertEquals(listOf(0, 2, 500, -1), listOf(b.row, b.column, b.model, b.secondModel))
+        assertEquals(Mp.F32(0.75f), b.values[1])
+        assertFalse(b.on)
+    }
+
+    @Test fun `a value of another type than the unit holds is refused and nothing changes`() {
+        val s = open()
+        s.setModel(3, 500)
+        val e = thrown<RefusedException> { s.setValue(3, 1, Mp.Int(1)) }
+        assertEquals(-3L, e.error)
+        assertEquals(Mp.F32(0.25f), s.preset().blocks.single().values[1])
+    }
+
+    @Test fun `an amp takes a cab and a value of the cab goes to the second model`() {
+        val s = open()
+        s.setModel(1, 500, 501)
+        s.setValue(1, 0, Mp.F32(0.5f), part = 1)
+        val b = s.preset().blocks.single()
+        assertEquals(501, b.secondModel)
+        assertEquals(listOf(Mp.F32(0.5f), Mp.Int(1)), b.second)
+        assertEquals(Mp.F32(0.5f), b.values[0])
+    }
+
+    @Test fun `a block moves to a free cell of the other row`() {
+        val s = open()
+        s.setModel(2, 500)
+        s.move(2, 14)
+        assertEquals(listOf(1 to 3), s.preset().blocks.map { it.row to it.column })
+    }
+
+    @Test fun `a ninth block is refused by a unit that takes eight`() {
+        val s = open()
+        for (c in 1..8) s.setModel(c, 500)
+        thrown<RefusedException> { s.setModel(11, 500) }
+        unit.maxBlocks = 16
+        s.setModel(11, 500)
+        assertEquals(9, s.preset().blocks.size)
+    }
+
+    // --- what the unit makes by its own commands
+
+    @Test fun `a command is sent as its type and seven numbers, and read back from the preset`() {
+        val s = open()
+        s.setCommand(6, 3, listOf(1, 2))
+        val p = unit.calls.first { it.command == 0x31 }.params.map!!
+        assertEquals(6L, p[0x18]?.long); assertEquals(3L, p[0x4d]?.long)
+        assertEquals(listOf(3L, 1L, 2L, 0L, 0L, 0L, 0L), p[0x4e]?.list?.map { it.long })
+        assertEquals(Preset.Command(6, 3, listOf(1, 2, 0, 0, 0, 0)), s.preset().commands[6])
+        s.setCommand(6, 0, emptyList())
+        assertEquals(0, s.preset().commands[6].type)
+    }
+
+    @Test fun `a block's on and off goes to a MIDI CC and comes away from it`() {
+        val s = open()
+        s.setModel(1, 500)
+        s.setBypassCc(1, 21)
+        assertEquals(listOf(true to 21), s.preset().controllers.filter { it.cell == 1 }.map { it.bypass to it.number })
+        val p = unit.calls.last { it.command == 0x3f }.params.map!!
+        assertEquals(listOf(1L, 8L, 21L), listOf(p[0x62]?.long, p[0x4a]?.long, p[0x47]?.long))
+        s.setBypassCc(1, 0)
+        assertEquals(0L, unit.calls.last { it.command == 0x3f }.params.map!![0x4a]?.long)
+        assertTrue(s.preset().controllers.none { it.cell == 1 })
+    }
+
+    @Test fun `a value goes to a MIDI CC by the unit's own command`() {
+        val s = open()
+        s.setModel(1, 500)
+        s.assignController(1, 1, Preset.MIDI_CC, 11)
+        val c = s.preset().controllers.single()
+        assertEquals(listOf(Preset.MIDI_CC, 1, 1, 11), listOf(c.source, c.cell, c.param, c.number))
+        assertFalse(c.bypass)
+        s.assignController(1, 1, 0)
+        assertTrue(s.preset().controllers.isEmpty())
+    }
+
+    @Test fun `snapshots are recalled, named, copied and pasted by the unit`() {
+        val s = open()
+        s.setModel(1, 500)
+        s.recallSnapshot(1)
+        s.setOn(1, false)
+        s.renameSnapshot(1, "A name too long")
+        s.recallSnapshot(0)
+        assertTrue(s.preset().blocks.single().on)
+        s.copySnapshot()
+        s.recallSnapshot(1)
+        assertFalse(s.preset().blocks.single().on)
+        assertEquals("A name too", s.preset().snapshots[1].name)
+        s.pasteSnapshot()
+        assertTrue(s.preset().blocks.single().on)
+    }
+
+    // --- Global Settings
+
+    @Test fun `a setting the unit does not have reads as none, and one it has is written in its type`() {
+        unit.globals[30] = Mp.Int(2, 0xcc)
+        val s = open()
+        assertNull(s.global(99))
+        assertEquals(Mp.Int(2, 0xcc), s.global(30))
+        s.setGlobal(30, Mp.Int(1, 0xcc))
+        assertEquals(Mp.Int(1, 0xcc), unit.globals[30])
+        thrown<RefusedException> { s.setGlobal(30, Mp.F32(1f)) }
+        thrown<RefusedException> { s.setGlobal(99, Mp.Int(1)) }
+    }
+
+    // --- a customised firmware's own commands
+
+    @Test fun `a stock firmware has no build info and no extras, and the session goes on`() {
+        val s = open()
+        assertNull(s.buildInfo())
+        assertNull(s.extras())
+        assertEquals(0, s.current().preset)
+    }
+
+    @Test fun `a customised firmware tells what it has and what it measures`() {
+        unit.buildInfo = Mp.map(0L to Mp.Int(1), 1L to Mp.Arr(listOf(Mp.Str("more_blocks\u0000"), Mp.Str("edit_keep\u0000"))), 2L to Mp.Int(2), 3L to Mp.map())
+        unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(7), 2L to Mp.Int(84), 3L to Mp.F32(0.5f), 4L to Mp.F32(0.25f), 5L to Mp.Int(40))
+        val s = open()
+        val info = s.buildInfo()!!
+        assertEquals(listOf("more_blocks", "edit_keep"), info.features)
+        assertEquals(2, info.namSlots)
+        assertEquals(Session.Extras(1, 84, 0.5f, 0.25f, 40, true), s.extras())
+    }
+
+    @Test fun `extras without the load or the peaks say so`() {
+        unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(0), 2L to Mp.Int(84), 3L to Mp.F32(0.5f), 4L to Mp.F32(0.25f), 5L to Mp.Int(40))
+        assertEquals(Session.Extras(1, null, null, null, 40, false), open().extras())
+    }
+
+    // --- IRs
+
+    private fun ramp() = java.nio.ByteBuffer.allocate(4 * 2048).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> repeat(2048) { b.putFloat(it / 4096f) } }.array()
+
+    @Test fun `an IR is sent inside a transfer, with its sum, and is listed`() {
+        val s = open()
+        s.sendIr(4, "  my ir  ", ramp())
+        assertEquals(listOf(Session.Ir(4, "my ir")), s.irs())
+        assertArrayEquals(ramp(), unit.irs[4]!!.second)
+        val l = unit.commands(FakeUnit.LIBRARIAN)
+        assertTrue(l.indexOf(0xff) < l.indexOf(0x09) && l.indexOf(0x09) < l.lastIndexOf(0xfe))
+        assertEquals(3L, unit.calls.first { it.command == 0x09 }.params.map!![0x73]?.long)
+    }
+
+    @Test fun `an IR of another length is not sent at all`() {
+        val s = open()
+        thrown<ProtocolException> { s.sendIr(4, "short", ByteArray(4 * 100)) }
+        assertTrue(unit.commands(FakeUnit.LIBRARIAN).isEmpty())
+    }
+
+    @Test fun `an IR over one of the same name takes the old one out first`() {
+        unit.irs[4] = "my ir" to ByteArray(4 * 2048)
+        val s = open()
+        s.sendIr(4, "my ir", ramp())
+        val l = unit.commands(FakeUnit.LIBRARIAN)
+        assertTrue(l.indexOf(0x0f) in 0 until l.indexOf(0x09))
+        assertArrayEquals(ramp(), unit.irs[4]!!.second)
+    }
+
+    @Test fun `an IR is renamed and deleted inside a transfer`() {
+        unit.irs[2] = "old" to ByteArray(4 * 2048)
+        val s = open()
+        s.renameIr(2, "new name")
+        assertEquals("new name", unit.irs[2]!!.first)
+        s.deleteIr(2)
+        assertTrue(s.irs().isEmpty())
+        assertNotNull(unit.calls.firstOrNull { it.command == 0xfe })
+    }
+
+    @Test fun `a session through the bridge reads and writes the unit as one on the cable does`() {
+        val code = PairingCode.random()
+        val server = BridgeServer(code, { unit }, { })
+        try {
+            val port = server.listen(listOf(java.net.InetAddress.getLoopbackAddress()), 0)
+            val s = Session(NetLink("127.0.0.1", port, code, "test"), timeoutMs = 3000, settleMs = 20).also { session = it }
+            assertEquals("Sample", s.select(7).name)
+            s.write(FakeUnit.sample().withTempo(99f))
+            assertEquals(99f, unit.buffer.tempo)
+            assertEquals(126, s.presetNames().size)
+            s.close(); session = null
+            val end = System.currentTimeMillis() + 5000         // the bridge lets the unit go once the app has left
+            while (!unit.closed && System.currentTimeMillis() < end) Thread.sleep(10)
+            assertTrue(unit.closed)
+        } finally { server.close() }
+    }
+
+    @Test fun `a knob turned on the unit is heard on the notify stream`() {
+        val s = open()
+        assertTrue(s.notifications(50).isEmpty())
+        unit.tell()
+        assertEquals(1, s.notifications(200).size)
+    }
+}
