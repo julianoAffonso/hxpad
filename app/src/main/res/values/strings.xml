@@ -363,7 +363,7 @@
     <string name="cmd_legend_load">The six lightning slots are sent as the preset loads.</string>
     <string name="cmd_legend_fs">A footswitch sends its command when pressed. Tap one to see what a press and what a hold do.</string>
     <string name="cmd_legend_jack">FS4, FS5 and the two pedals are what is plugged in the EXP 1/2 · FS 4/5 jack.</string>
-    <string name="cmd_legend_line">A line goes from each command to the jack it leaves by, or into the screen for one the unit obeys itself.</string>
+    <string name="cmd_legend_line">A thin line goes from each command to the jack it leaves by, or into the screen for one the unit obeys itself. Touch a place and its line lights up.</string>
     <string name="cmd_ch">ch %1$s</string>
     <string name="cmd_s_cc">CC %1$d = %2$d · %3$s</string>
     <string name="cmd_s_toggle">CC %1$d: %2$d ⇄ %3$d · %4$s</string>

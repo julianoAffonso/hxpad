@@ -361,7 +361,7 @@
     <string name="cmd_legend_load">Os seis raios são enviados ao carregar o preset.</string>
     <string name="cmd_legend_fs">Um footswitch envia o comando dele ao pisar. Toque num deles para ver o que pisar e o que segurar fazem.</string>
     <string name="cmd_legend_jack">FS4, FS5 e os dois pedais são o que está ligado no conector EXP 1/2 · FS 4/5.</string>
-    <string name="cmd_legend_line">Uma linha vai de cada comando até o conector por onde ele sai, ou até a tela quando é o próprio aparelho que obedece.</string>
+    <string name="cmd_legend_line">Uma linha fina vai de cada comando até o conector por onde ele sai, ou até a tela quando é o próprio aparelho que obedece. Toque num lugar e a linha dele acende.</string>
     <string name="cmd_ch">can. %1$s</string>
     <string name="cmd_s_cc">CC %1$d = %2$d · %3$s</string>
     <string name="cmd_s_toggle">CC %1$d: %2$d ⇄ %3$d · %4$s</string>

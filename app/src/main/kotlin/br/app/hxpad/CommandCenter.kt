@@ -57,6 +57,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import br.app.hxpad.core.Mp
@@ -72,17 +76,32 @@ private class Scene(val st: UiState, val labels: Labels, val holds: Holds, val b
     val usbMidi = (st.settings[11] as? Mp.Bool)?.value
     val empty = st.commands.none { it.type != 0 }
     /** the jacks commands of this preset go out by, each in the app's own colour */
-    fun lit(tint: Color): Map<Jack, Color> = buildMap {
-        val targets = st.commands.map { Commands.target(it.type) }
-        if (Commands.Target.MIDI in targets) put(Jack.MIDI_OUT, tint)
-        if (Commands.Target.USB in targets || (Commands.Target.MIDI in targets && usbMidi == true)) put(Jack.USB, tint)
-        if ((9..12).any { has(it) }) put(Jack.EXP, tint)
-    }
+    fun lit(tint: Color): Map<Jack, Color> = jackLights(st.commands, usbMidi, -1, tint)
+}
+
+/** The jacks a command of that kind leaves by: the MIDI jack (and USB, where the unit sends its MIDI there too), USB for a keystroke, none for what the unit obeys itself. */
+internal fun jacksOf(type: Int, usbMidi: Boolean?): List<Jack> = when (Commands.target(type)) {
+    Commands.Target.MIDI -> if (usbMidi == true) listOf(Jack.MIDI_OUT, Jack.USB) else listOf(Jack.MIDI_OUT)
+    Commands.Target.USB -> listOf(Jack.USB)
+    else -> emptyList()
+}
+
+/**
+ * The jacks to light on the drawing: every jack a command of this preset goes out by, and the jack the pedals and FS4/FS5 are
+ * plugged in, ringed in [inUse]; and the jacks of the place in [focus] (the one open, or under a finger; -1 for none) in its
+ * command's own colour, so the eye goes from the place along its line to where it leaves.
+ */
+internal fun jackLights(commands: List<Preset.Command>, usbMidi: Boolean?, focus: Int, inUse: Color): Map<Jack, Color> = buildMap {
+    for (c in commands) if (c.type != 0) for (j in jacksOf(c.type, usbMidi)) put(j, inUse)
+    if (commands.any { it.slot in 9..12 && it.type != 0 }) put(Jack.EXP, inUse)
+    commands.firstOrNull { it.slot == focus && it.type != 0 }?.let { c -> for (j in jacksOf(c.type, usbMidi)) put(j, Commands.colour(c.type)) }
 }
 
 /**
  * The preset's Command Center, laid out on a drawing of the unit: each thing that fires a command is a place on it, lit in its
- * command's colour and saying in a few letters what it sends, with a line to the jack the command goes out by. The six Instant
+ * command's colour and saying in a few letters what it sends, with a line to the jack the command goes out by. At rest the lines
+ * are thin and dim, so a preset with a command in every place still reads as the unit and its places; the line of the place that
+ * is open, or under a finger, is drawn bright over the others, and its jack lights in the command's colour. The six Instant
  * commands (sent as the preset loads) are lightning slots beside the screen, FS1 to FS3 are the unit's own footswitches, and
  * FS4, FS5, EXP 1 and EXP 2 hang from the EXP 1/2 · FS 4/5 jack's tip and ring. A tap on one opens it: a footswitch by what a
  * press and what a hold do ([FootswitchPanel]), the others as their command ([CommandEditor]).
@@ -179,7 +198,7 @@ private fun Heading(glyph: String, text: String, modifier: Modifier = Modifier) 
  * line is drawn to show it.
  */
 @Composable
-private fun SourceChip(scene: Scene, slot: Int, modifier: Modifier = Modifier, target: Boolean = false, tall: Boolean = false) {
+private fun SourceChip(scene: Scene, slot: Int, modifier: Modifier = Modifier, target: Boolean = false, tall: Boolean = false, touch: MutableInteractionSource? = null) {
     val n = slot - 5
     val fs = slot in 6..10
     val tint = scene.colour(slot)
@@ -198,7 +217,7 @@ private fun SourceChip(scene: Scene, slot: Int, modifier: Modifier = Modifier, t
     Row(modifier.heightIn(min = 44.dp).height(IntrinsicSize.Min).shadow(if (chosen) 10.dp else 0.dp, shape, ambientColor = edge, spotColor = edge).clip(shape)
         .background(Brush.verticalGradient(if (lit) listOf(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.surfaceContainerHigh) else listOf(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.surfaceContainerLow)))
         .border(if (chosen) 2.dp else 1.dp, if (chosen) (tint ?: MaterialTheme.colorScheme.primary) else edge.copy(alpha = if (tint != null) 0.6f else 0.45f), shape)
-        .clickable(role = Role.Button) { scene.onPick(slot, false) }.semantics(mergeDescendants = true) { contentDescription = said },
+        .clickable(interactionSource = touch, indication = LocalIndication.current, role = Role.Button) { scene.onPick(slot, false) }.semantics(mergeDescendants = true) { contentDescription = said },
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(5.dp).fillMaxHeight().background(tint ?: MaterialTheme.colorScheme.outline.copy(alpha = if (lit) 0.7f else 0.3f)))
         Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp).clearAndSetSemantics {}) {
@@ -248,6 +267,10 @@ private fun rings(scene: Scene) = (1..3).map { n -> scene.colour(n + 5) ?: scene
  * The drawing, where the window is a tablet's: the jacks along the top, the unit under them with its footswitches named below
  * it, the lightning slots and the jack's four places in a column beside the screen, and a line from each command to the jack
  * it leaves by (or into the screen, for one the unit obeys itself). Everything is placed by measure, so the lines meet their ends.
+ *
+ * The lines rest thin and dim, all one grey: with a command in every place they are a loom of thirteen, and in thirteen colours
+ * they were what the eye saw first. The one of the place in focus (open, or with a finger or a pointer on it) is drawn last,
+ * thick and in its command's colour, and the jack strip lights that command's jack in the same colour over the ones in use.
  */
 @Composable
 private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -265,10 +288,15 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val height = maxOf(jackY + 46.dp + row * 4, chipsY + 118.dp)
     val centres = JackStrip.centres(PANELS, w)
     val tint = MaterialTheme.colorScheme.primary
+    val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
     val jackSources = listOf(9, 11, 10, 12)          // the tip's two, then the ring's
+    // the place a finger (or a pointer) is on, while it is: its line shows before the place opens
+    val touches = remember { List(Commands.SLOTS) { MutableInteractionSource() } }
+    val touched = touches.map { it.collectIsPressedAsState().value || it.collectIsHoveredAsState().value }.indexOf(true)
+    val focus = if (touched >= 0) touched else scene.selected
     fun columnY(slot: Int): Dp = if (slot < 6) y0 + 20.dp + row * slot + 22.dp else jackY + 46.dp + row * jackSources.indexOf(slot) + 22.dp
     Box(Modifier.width(w).height(height)) {
-        JackStrip(PANELS, Modifier.width(w), faces(), scene.lit(tint), stringResource(R.string.cmd_jacks_said))
+        JackStrip(PANELS, Modifier.width(w), faces(), jackLights(scene.st.commands, scene.usbMidi, focus, tint.copy(alpha = 0.55f)), stringResource(R.string.cmd_jacks_said))
         // the unit
         Box(Modifier.offset(unitX, y0).width(unitW)) { UnitTop(rings = rings(scene), chosen = scene.selected - 6) }
         // the lines, over the unit and under the cells
@@ -279,9 +307,22 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
             val screen = UnitShape.screen(u)
             val end = (strip - 7.dp).toPx()
             var lane = 0
+            // every line is laid first, in its lane, then drawn: the dim ones, and over them the one in focus
+            val wires = mutableListOf<Triple<Int, Path, Offset>>()
+            fun draw(slot: Int, path: Path, dot: Offset) {
+                val colour = Commands.colour(scene.command(slot)!!.type)
+                val corners = PathEffect.cornerPathEffect(7.dp.toPx())
+                if (slot != focus) {
+                    drawPath(path, rest, style = Stroke(1.dp.toPx(), cap = StrokeCap.Round, pathEffect = corners))
+                    drawCircle(rest, 2.dp.toPx(), dot)
+                } else {
+                    drawPath(path, colour.copy(alpha = 0.25f), style = Stroke(8.dp.toPx(), cap = StrokeCap.Round, pathEffect = corners))
+                    drawPath(path, colour, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = corners))
+                    drawCircle(colour, 4.dp.toPx(), dot)
+                }
+            }
             fun wire(slot: Int, from: Offset, up: Float, screenAt: Offset) {
                 val c = scene.command(slot)?.takeIf { it.type != 0 } ?: return
-                val colour = Commands.colour(c.type)
                 val jack = when (Commands.target(c.type)) { Commands.Target.MIDI -> Jack.MIDI_OUT; Commands.Target.USB -> Jack.USB; else -> null }
                 val k = lane++
                 val path = Path().apply {
@@ -292,11 +333,7 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
                         lineTo(up, from.y); lineTo(up, ty); lineTo(jx, ty); lineTo(jx, end)
                     } else { lineTo(up, from.y); lineTo(up, screenAt.y); lineTo(screenAt.x, screenAt.y) }
                 }
-                val strong = scene.selected == slot
-                drawPath(path, colour.copy(alpha = if (strong) 1f else if (scene.selected >= 0) 0.4f else 0.8f),
-                    style = Stroke((if (strong) 3.dp else 1.75.dp).toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.cornerPathEffect(7.dp.toPx())))
-                val dot = if (jack != null) Offset(centres.getValue(jack).toPx() + (k - 3) * 1.5.dp.toPx(), end) else screenAt
-                drawCircle(colour, 3.dp.toPx(), dot)
+                wires += Triple(slot, path, if (jack != null) Offset(centres.getValue(jack).toPx() + (k - 3) * 1.5.dp.toPx(), end) else screenAt)
             }
             // from the column: out by the gutter between it and the unit
             for (slot in (0..5) + jackSources) {
@@ -308,7 +345,6 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val fs = UnitShape.footswitch(i, u, false)
                 val from = Offset(ux + fs.x, uy + fs.y - UnitShape.FS_R * u)
                 val c = scene.command(i + 6)?.takeIf { it.type != 0 } ?: continue
-                val colour = Commands.colour(c.type)
                 val jack = when (Commands.target(c.type)) { Commands.Target.MIDI -> Jack.MIDI_OUT; Commands.Target.USB -> Jack.USB; else -> null }
                 val k = lane++
                 val up = ux + listOf(0.07f, 0.502f, 0.965f)[i] * u
@@ -323,15 +359,14 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
 
                     } else { val under = uy + (UnitShape.SCREEN.bottom + 0.019f) * u; lineTo(up, under); lineTo(foot.x, under); lineTo(foot.x, foot.y) }
                 }
-                val strong = scene.selected == i + 6
-                drawPath(path, colour.copy(alpha = if (strong) 1f else if (scene.selected >= 0) 0.4f else 0.8f),
-                    style = Stroke((if (strong) 3.dp else 1.75.dp).toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.cornerPathEffect(7.dp.toPx())))
-                drawCircle(colour, 3.dp.toPx(), if (jack != null) Offset(centres.getValue(jack).toPx() + (k - 3) * 1.5.dp.toPx(), end) else foot)
+                wires += Triple(i + 6, path, if (jack != null) Offset(centres.getValue(jack).toPx() + (k - 3) * 1.5.dp.toPx(), end) else foot)
             }
+            for ((slot, path, dot) in wires) if (slot != focus) draw(slot, path, dot)
+            for ((slot, path, dot) in wires) if (slot == focus) draw(slot, path, dot)
         }
         // the column: the lightning slots, then the jack's tip and ring
         Heading("bolt", stringResource(R.string.cmd_on_load), Modifier.offset(0.dp, y0).width(column))
-        for (slot in 0..5) SourceChip(scene, slot, Modifier.offset(0.dp, columnY(slot) - 22.dp).width(column).height(44.dp))
+        for (slot in 0..5) SourceChip(scene, slot, Modifier.offset(0.dp, columnY(slot) - 22.dp).width(column).height(44.dp), touch = touches[slot])
         Column(Modifier.offset(0.dp, jackY).width(column).height(46.dp)) {
             Heading("EXP Pedals", stringResource(R.string.cmd_jack))
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -339,14 +374,14 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
                 Caps(stringResource(R.string.fs_tip) + " · " + stringResource(R.string.fs_ring), Modifier.padding(start = 8.dp))
             }
         }
-        for (slot in jackSources) SourceChip(scene, slot, Modifier.offset(0.dp, columnY(slot) - 22.dp).width(column).height(44.dp))
+        for (slot in jackSources) SourceChip(scene, slot, Modifier.offset(0.dp, columnY(slot) - 22.dp).width(column).height(44.dp), touch = touches[slot])
         // the unit's footswitches: each a place to tap, and its cell under it
         val cell = minOf(unitW / 3 - 6.dp, 176.dp)
         for (i in 0..2) {
             val centre = unitX + unitW * UnitShape.FS_X[i]
             val reach = maxOf(48.dp, unitW * UnitShape.FS_R * 2)
-            Box(Modifier.offset(centre - reach / 2, y0 + unitW * UnitShape.FS_Y - reach / 2).size(reach).clip(RoundedCornerShape(50)).clickable { scene.onPick(i + 6, false) }.clearAndSetSemantics {})
-            SourceChip(scene, i + 6, Modifier.offset((centre - cell / 2).coerceIn(unitX, unitX + unitW - cell), chipsY).width(cell), tall = true)
+            Box(Modifier.offset(centre - reach / 2, y0 + unitW * UnitShape.FS_Y - reach / 2).size(reach).clip(RoundedCornerShape(50)).clickable(interactionSource = touches[i + 6], indication = LocalIndication.current) { scene.onPick(i + 6, false) }.clearAndSetSemantics {})
+            SourceChip(scene, i + 6, Modifier.offset((centre - cell / 2).coerceIn(unitX, unitX + unitW - cell), chipsY).width(cell), tall = true, touch = touches[i + 6])
         }
     }
 }
