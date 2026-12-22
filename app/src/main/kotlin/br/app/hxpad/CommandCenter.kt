@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,7 +31,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,22 +91,36 @@ fun CommandCenter(st: UiState, labels: Labels, onSet: (Int, Int, List<Int>) -> U
     @Composable
     fun Title(text: String) = Text(text, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp),
         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    // only a tablet lying down has room for four columns. In less: what fires the command and the command on a line, its values under it
+    val narrow = !windowClass().expandedWidth
     @Composable
-    fun Line(head: String, what: String, c: Preset.Command?, onClick: () -> Unit, plain: String = "") = Row(Modifier.fillMaxWidth().clickable(onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 11.dp)) {
-        Text(head, Modifier.width(96.dp), fontWeight = FontWeight.Bold)
-        Text(what, Modifier.width(96.dp).alpha(0.7f))
-        if (c == null) Text(plain, Modifier.alpha(0.85f), maxLines = 1)
-        else {
-            val (name, names) = TYPES[c.type] ?: ("#${c.type}" to emptyList())
-            Text(labels(name), Modifier.width(120.dp).alpha(if (c.type == 0) 0.45f else 1f))
-            Text(names.mapIndexed { i, f -> val v = c.values.getOrElse(i) { 0 }; f.name + " " + if (v == 0 && f.zero.isNotEmpty()) f.zero else v.toString() }.joinToString("  ·  "), Modifier.alpha(0.75f), maxLines = 1)
+    fun Line(head: String, what: String, c: Preset.Command?, onClick: () -> Unit, plain: String = "") {
+        val (name, names) = c?.let { TYPES[it.type] ?: ("#${it.type}" to emptyList()) } ?: ("" to emptyList())
+        val values = if (c == null) "" else names.mapIndexed { i, f -> val v = c.values.getOrElse(i) { 0 }; f.name + " " + if (v == 0 && f.zero.isNotEmpty()) f.zero else v.toString() }.joinToString("  ·  ")
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = if (narrow) 6.dp else 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (narrow) {
+                Text(head, Modifier.width(48.dp), fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f)) {
+                    Row {
+                        if (what.isNotEmpty()) Text("$what  ·  ", Modifier.alpha(0.7f), maxLines = 1, softWrap = false)
+                        if (c == null) Text(plain, Modifier.alpha(0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else Text(labels(name), Modifier.alpha(if (c.type == 0) 0.45f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (values.isNotEmpty()) Text(values, Modifier.alpha(0.75f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                Text(head, Modifier.width(96.dp), fontWeight = FontWeight.Bold)
+                Text(what, Modifier.width(96.dp).alpha(0.7f))
+                if (c == null) Text(plain, Modifier.alpha(0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else {
+                    Text(labels(name), Modifier.width(120.dp).alpha(if (c.type == 0) 0.45f else 1f))
+                    Text(values, Modifier.alpha(0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
-            Text("‹  Command Center", style = MaterialTheme.typography.headlineSmall)
-        }
+        ScreenTitle("Command Center", onClose)
         HorizontalDivider()
         LazyColumn(Modifier.fillMaxSize()) {
             item { Title(stringResource(R.string.commands_on_load)) }
@@ -136,7 +153,7 @@ fun CommandCenter(st: UiState, labels: Labels, onSet: (Int, Int, List<Int>) -> U
         AlertDialog(onDismissRequest = { editing = -1 },
             title = { Text(slotName(c.slot)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.rolling()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         // another type starts at the unit's own values for it
                         for (t in offered(c.slot)) FilterChip(selected = type == t, onClick = { type = t; TYPES[t]?.second?.forEachIndexed { i, f -> values[i] = f.start.toString() } },

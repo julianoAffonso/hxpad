@@ -16,13 +16,19 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,14 +41,16 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val PHONE = "w360dp-h740dp-xhdpi"
 private const val PHONE_SMALL = "w360dp-h640dp-xhdpi"
-private const val PHONE_LYING = "w760dp-h360dp-xhdpi"
+private const val PHONE_LYING = "w640dp-h360dp-xhdpi"
+private const val PHONE_LONG_LYING = "w760dp-h360dp-xhdpi"
 private const val TABLET = "w1280dp-h800dp-mdpi"
+private const val TABLET_STANDING = "w800dp-h1280dp-mdpi"
 
 /**
- * The knob, a block's panel and the editor drawn with no device and no unit, at a phone standing, a phone lying down and a
- * tablet: `./gradlew :app:testDebugUnitTest` writes them as pictures (see app/build.gradle.kts for where). The editor's are
- * of a preset made up here from the catalog's own models. With them, what a picture cannot show: that a knob turns under a
- * finger and tells the accessibility services what it is.
+ * Every screen drawn with no device and no unit, at a phone standing, a phone lying down and a tablet (lying down and
+ * standing): `./gradlew :app:testDebugUnitTest` writes them as pictures (see app/build.gradle.kts for where). The editor's
+ * are of a preset made up here from the catalog's own models. With them, what a picture cannot show: that a knob turns
+ * under a finger and tells the accessibility services what it is, and that an action the line has no room for is in the menu.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -56,46 +64,181 @@ class Pictures {
         compose.onRoot().captureRoboImage("$dir/$name.png")
     }
 
+    /** A whole screen, as the app's own theme draws it. */
+    private fun screen(name: String, content: @Composable () -> Unit) = shoot(name) { Themed(content) }
+
+    /** A window over the screen (a dialog): the picture is of the whole display, the window on what is under it. */
+    private fun window(name: String, content: @Composable () -> Unit) {
+        compose.setContent { Themed(content) }
+        compose.waitForIdle()
+        captureScreenRoboImage("$dir/$name.png")
+    }
+
     @Test fun knob() = shoot("knob") { PreviewKnobs() }
 
     @Config(qualifiers = PHONE) @Test fun panelPhone() = shoot("panel-phone-standing") { PreviewPanel() }
     @Config(qualifiers = PHONE) @Test fun panelPhoneLocked() = shoot("panel-phone-standing-locked") { PreviewPanel(locked = true) }
     @Config(qualifiers = PHONE_LYING) @Test fun panelPhoneLying() = shoot("panel-phone-lying") { PreviewPanel() }
+    @Config(qualifiers = TABLET_STANDING) @Test fun panelTabletStanding() = shoot("panel-tablet-standing") { PreviewPanel() }
     @Test fun panelTablet() = shoot("panel-tablet") { PreviewPanel() }
 
+    private val model by lazy { HxViewModel(RuntimeEnvironment.getApplication()) }
+
     /** A preset of the catalog's own models: [first] on the first row, [second] on the second, the block at [selected] open. */
-    private fun editor(name: String, first: List<String>, second: List<String> = emptyList(), selected: Int = 0, max: Int = 8) {
-        val model = HxViewModel(RuntimeEnvironment.getApplication())
+    private fun preset(first: List<String>, second: List<String> = emptyList(), selected: Int = 0, max: Int = 8, moving: Int = 0, from: Int = 2, split: Int = 3, merge: Int = 7): UiState {
         val ids = model.catalog.browser.flatMap { it.second }.associate { it.second.name to it.first }
         fun block(row: Int, column: Int, what: String): Preset.Block {
             val id = ids.getValue(what)
             val values = model.catalog[id]!!.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
             return Preset.Block(row, column, id, -1, 0, column != 2, values, values.size)
         }
-        val st = UiState(link = Link.Connected, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, load = 58, volume = 0.75f, volumeControls = 1,
-            names = List(126) { "Preset $it" }, maxBlocks = max, selected = selected,
-            blocks = first.mapIndexed { i, n -> block(0, i, n) } + second.mapIndexed { i, n -> block(1, i + 2, n) },
+        return UiState(link = Link.Connected, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, load = 58, volume = 0.75f, volumeControls = 1,
+            names = List(126) { if (it == 12) "Sweet Child Lead" else if (it % 5 == 0) "WWWWWWWWWWWWWWWW" else "Preset $it" }, maxBlocks = max, selected = selected, moving = moving,
+            blocks = first.mapIndexed { i, n -> block(0, i, n) } + second.mapIndexed { i, n -> block(1, i + from, n) },
             snapshots = listOf("Clean", "Crunch", "Lead", "Ambient").map { Preset.Snapshot(it, true) }, snapshot = 2,
-            split = if (second.isEmpty()) null else Preset.Routing(257, emptyList()), merge = if (second.isEmpty()) null else Preset.Routing(151, emptyList()), splitAt = 3, mergeAt = 7)
-        shoot(name) {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { Editor(st, model, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
-            }
-        }
+            split = if (second.isEmpty()) null else Preset.Routing(257, emptyList()), merge = if (second.isEmpty()) null else Preset.Routing(151, emptyList()),
+            splitAt = if (second.isEmpty()) 0 else split, mergeAt = if (second.isEmpty()) 9 else merge,
+            switches = listOf(Preset.Switch(0, 0, 1, 1, "Scream 808", "", false), Preset.Switch(1, 1, 1, 3, "Cali 400 Ch1", "Lead amp", false), Preset.Switch(1, 1, 1, 4, "Chorus", "", false)),
+            commands = List(13) { Preset.Command(it, when (it) { 0 -> 18; 1 -> 19; 6 -> 1; 7 -> 2; 8 -> 4; 11 -> 3; else -> 0 }, when (it) { 0 -> listOf(1, 64, 127, 0); 1 -> listOf(0, 1, 2, 12, 0); 6 -> listOf(1, 20, 127); 7 -> listOf(16, 80, 0, 127, 1); 8 -> listOf(0, 1, 0, 99); 11 -> listOf(0, 11, 0, 127); else -> emptyList() }) },
+            settings = model.settingDefs.associate { d -> d.id to when { d.options.isNotEmpty() -> Mp.Int(d.options[d.options.size / 2].first.toLong()); d.type == "bool" -> Mp.Bool(true); d.type == "float" -> Mp.F32(((d.min ?: 0f) + (d.max ?: 1f)) / 2); else -> Mp.Int((d.min ?: 0f).toLong()) } })
     }
+
+    @Composable
+    private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private fun editor(name: String, st: UiState) = screen(name) { EditorOf(st) }
 
     private val chain = listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus", "Transistor Tape", "Plate")
     private val full = listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus", "Transistor Tape", "Plate", "Simple Pitch", "Parametric")
     private val under = listOf("Minotaur", "Glitz", "Ducked Delay", "Hall")
+    private val eight = listOf("Minotaur", "Glitz", "Ducked Delay", "Hall", "Teemah!", "Ganymede", "Optical Trem", "Simple Delay")
 
-    @Config(qualifiers = PHONE) @Test fun editorPhone() = editor("editor-phone-standing", chain, selected = 3)
-    @Config(qualifiers = PHONE) @Test fun editorPhoneSixteen() = editor("editor-phone-standing-two-rows", full, under, selected = 13, max = 16)
-    @Config(qualifiers = PHONE) @Test fun editorPhoneChain() = editor("editor-phone-standing-chain", chain)
-    @Config(qualifiers = PHONE_SMALL) @Test fun editorPhoneSmall() = editor("editor-phone-small-standing", chain, selected = 3)
-    @Config(qualifiers = PHONE_LYING) @Test fun editorPhoneLying() = editor("editor-phone-lying", chain, selected = 3)
-    @Config(qualifiers = PHONE_LYING) @Test fun editorPhoneLyingChain() = editor("editor-phone-lying-chain", full, under, max = 16)
-    @Test fun editorTablet() = editor("editor-tablet", chain, selected = 3)
-    @Test fun editorTabletSixteen() = editor("editor-tablet-two-rows", full, under, selected = 5, max = 16)
+    // the chain: one path, two paths with the split and the merge in the middle, and every position taken
+    @Config(qualifiers = PHONE) @Test fun editorPhone() = editor("editor-phone-standing", preset(chain, selected = 3))
+    @Config(qualifiers = PHONE) @Test fun editorPhoneChain() = editor("editor-phone-standing-chain", preset(chain))
+    @Config(qualifiers = PHONE) @Test fun editorPhoneTwo() = editor("editor-phone-standing-two-paths", preset(full, under, selected = 13, max = 16))
+    @Config(qualifiers = PHONE) @Test fun editorPhoneSixteen() = editor("editor-phone-standing-sixteen", preset(full, eight, max = 16, from = 0, split = 1, merge = 9))
+    @Config(qualifiers = PHONE) @Test fun editorPhoneOneBand() = editor("editor-phone-standing-split-in-first-line", preset(chain, under.take(2), max = 16, from = 1, split = 2, merge = 4))
+    @Config(qualifiers = PHONE) @Test fun editorPhoneMoving() = editor("editor-phone-standing-moving", preset(chain, moving = 3))
+    @Config(qualifiers = PHONE_SMALL) @Test fun editorPhoneSmall() = editor("editor-phone-small-standing", preset(chain, selected = 3))
+    @Config(qualifiers = PHONE_LYING) @Test fun editorPhoneLying() = editor("editor-phone-lying", preset(chain, selected = 3))
+    @Config(qualifiers = PHONE_LYING) @Test fun editorPhoneLyingChain() = editor("editor-phone-lying-chain", preset(chain))
+    @Config(qualifiers = PHONE_LYING) @Test fun editorPhoneLyingTwo() = editor("editor-phone-lying-two-paths", preset(full, under, max = 16))
+    @Config(qualifiers = PHONE_LYING) @Test fun editorPhoneLyingSixteen() = editor("editor-phone-lying-sixteen", preset(full, eight, max = 16, from = 0, split = 1, merge = 9))
+    @Config(qualifiers = PHONE_LONG_LYING) @Test fun editorPhoneLongLying() = editor("editor-phone-long-lying", preset(chain, selected = 3))
+    @Config(qualifiers = PHONE_LONG_LYING) @Test fun editorPhoneLongLyingTwo() = editor("editor-phone-long-lying-two-paths", preset(full, under, max = 16))
+    @Test fun editorTablet() = editor("editor-tablet", preset(chain, selected = 3))
+    @Test fun editorTabletTwo() = editor("editor-tablet-two-rows", preset(full, under, selected = 5, max = 16))
+    @Test fun editorTabletSixteen() = editor("editor-tablet-sixteen", preset(full, eight, max = 16, from = 0, split = 1, merge = 9))
+    @Config(qualifiers = TABLET_STANDING) @Test fun editorTabletStanding() = editor("editor-tablet-standing", preset(chain, selected = 3))
+    @Config(qualifiers = TABLET_STANDING) @Test fun editorTabletStandingTwo() = editor("editor-tablet-standing-two-paths", preset(full, under, selected = 5, max = 16))
+    @Config(qualifiers = TABLET_STANDING) @Test fun editorTabletStandingSixteen() = editor("editor-tablet-standing-sixteen", preset(full, eight, max = 16, from = 0, split = 1, merge = 9))
+
+    /** On a phone standing the arrow before a block's name gives its values the chain's place. */
+    @Config(qualifiers = PHONE_SMALL) @Test fun editorPhoneValuesAlone() {
+        compose.setContent { Themed { EditorOf(preset(chain, selected = 3)) } }
+        compose.onNodeWithContentDescription("Give the values the whole screen").performClick()
+        compose.onRoot().captureRoboImage("$dir/editor-phone-small-standing-values-alone.png")
+    }
+
+    /** A path B that holds nothing is one line on a phone; a tap opens it, and every one of its positions is there to tap. */
+    @Config(qualifiers = PHONE) @Test fun pathBOpens() {
+        compose.setContent { Themed { EditorOf(preset(chain)) } }
+        compose.onNodeWithText("+ Path B").performClick()
+        compose.onNodeWithText("Hide path B").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("$dir/editor-phone-standing-path-b-open.png")
+    }
+
+    /** What a block's line has no room for is in its "⋯" menu, with the copy and the defaults: nothing is out of reach. */
+    private fun blockMenu(name: String) {
+        compose.setContent { Themed { EditorOf(preset(chain, selected = 3)) } }
+        compose.onNodeWithContentDescription("More for this block").performClick()
+        compose.waitForIdle()
+        for (action in listOf("FS2", "Model", "Move", "Remove", "Copy this block")) assertTrue("$action is on the line or in the menu", compose.onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty())
+        captureScreenRoboImage("$dir/$name.png")
+    }
+    @Config(qualifiers = PHONE) @Test fun blockMenuPhone() = blockMenu("block-menu-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun blockMenuPhoneLying() = blockMenu("block-menu-phone-lying")
+    @Test fun blockMenuTablet() = blockMenu("block-menu-tablet")
+
+    private fun paste(name: String) = window(name) { EditorOf(preset(chain, selected = 3)); PasteDialog("Transistor Tape", "Cali 400 Ch1", false, {}, {}) }
+    @Config(qualifiers = PHONE) @Test fun pastePhone() = paste("paste-over-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun pastePhoneLying() = paste("paste-over-phone-lying")
+    @Test fun pasteTablet() = paste("paste-over-tablet")
+
+    private fun pasteHere(name: String, full: Boolean) = window(name) { EditorOf(preset(chain)); ClipBanner("Transistor Tape") {}; PasteDialog("Transistor Tape", null, full, {}, {}) }
+    @Config(qualifiers = PHONE) @Test fun pasteHerePhone() = pasteHere("paste-here-phone-standing", false)
+    @Config(qualifiers = PHONE_LYING) @Test fun pasteHerePhoneLying() = pasteHere("paste-here-phone-lying", false)
+    @Test fun pasteHereTablet() = pasteHere("paste-here-tablet", false)
+    @Config(qualifiers = PHONE) @Test fun pasteFullPhone() = pasteHere("paste-full-phone-standing", true)
+    @Config(qualifiers = PHONE_LYING) @Test fun pasteFullPhoneLying() = pasteHere("paste-full-phone-lying", true)
+    @Test fun pasteFullTablet() = pasteHere("paste-full-tablet", true)
+
+    private fun switches(name: String) = window(name) {
+        val st = preset(chain, selected = 3).copy(writesOwnSettings = true)
+        EditorOf(st); SwitchDialog(st, model.settingDefs, model.labels, 3, { _, _ -> }, {}, {}, {}, {})
+    }
+    @Config(qualifiers = PHONE) @Test fun switchesPhone() = switches("footswitch-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun switchesPhoneLying() = switches("footswitch-phone-lying")
+    @Test fun switchesTablet() = switches("footswitch-tablet")
+
+    private fun settings(name: String, page: String = "") = screen(name) { SettingsScreen(preset(chain).copy(writesOwnSettings = true), model, {}, page) }
+    @Config(qualifiers = PHONE) @Test fun settingsPhone() = settings("settings-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun settingsPhoneLying() = settings("settings-phone-lying")
+    @Test fun settingsTablet() = settings("settings-tablet")
+    @Config(qualifiers = PHONE) @Test fun settingsSwitchesPhone() = settings("settings-footswitches-phone-standing", "Footswitches")
+    @Config(qualifiers = PHONE_LYING) @Test fun settingsSwitchesPhoneLying() = settings("settings-footswitches-phone-lying", "Footswitches")
+    @Test fun settingsSwitchesTablet() = settings("settings-footswitches-tablet", "Footswitches")
+
+    private fun commands(name: String) = screen(name) {
+        CommandCenter(preset(chain), model.labels, { _, _, _ -> }, {}, holds = mapOf(1 to "FS6", 2 to "FS4", 3 to "FS8"), virtuals = mapOf(6 to "Preset Down", 8 to "Preset Up"))
+    }
+    @Config(qualifiers = PHONE) @Test fun commandsPhone() = commands("command-center-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun commandsPhoneLying() = commands("command-center-phone-lying")
+    @Test fun commandsTablet() = commands("command-center-tablet")
+
+    /**
+     * A command's window, opened by a tap on its line. The clock is stepped by hand: with its text fields in a window as narrow
+     * as a phone's the test's wait for the screen to settle never ends (seen with this window as it was before the phone
+     * layout too, and not with a tablet's width), so the picture is taken a second after the tap.
+     */
+    private fun command(name: String) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Themed { CommandCenter(preset(chain), model.labels, { _, _, _ -> }, {}) } }
+        compose.onAllNodesWithText("MIDI CC")[0].performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        captureScreenRoboImage("$dir/$name.png")
+    }
+    @Config(qualifiers = PHONE) @Test fun commandPhone() = command("command-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun commandPhoneLying() = command("command-phone-lying")
+    @Test fun commandTablet() = command("command-tablet")
+
+    private fun browser(name: String) = screen(name) {
+        val amp = model.catalog.browser.flatMap { it.second }.first { it.second.name == "Cali 400 Ch1" }
+        val starred = model.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
+        Browser(model.catalog, model.labels, 6140, amp.first, {}, {}, favourites = starred + amp.second.symbol)
+    }
+    @Config(qualifiers = PHONE) @Test fun browserPhone() = browser("models-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun browserPhoneLying() = browser("models-phone-lying")
+    @Test fun browserTablet() = browser("models-tablet")
+
+    private fun presets(name: String) = screen(name) { PresetList(preset(chain).copy(copied = 10), {}, {}) }
+    @Config(qualifiers = PHONE) @Test fun presetsPhone() = presets("presets-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun presetsPhoneLying() = presets("presets-phone-lying")
+    @Test fun presetsTablet() = presets("presets-tablet")
+
+    private fun presetMenu(name: String) {
+        compose.setContent { Themed { PresetList(preset(chain).copy(copied = 10), {}, {}) } }
+        compose.onNodeWithText("Sweet Child Lead").performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Export for HX Edit (.hlx)").assertExists()
+        captureScreenRoboImage("$dir/$name.png")
+    }
+    @Config(qualifiers = PHONE) @Test fun presetMenuPhone() = presetMenu("preset-menu-phone-standing")
+    @Config(qualifiers = PHONE_LYING) @Test fun presetMenuPhoneLying() = presetMenu("preset-menu-phone-lying")
+    @Test fun presetMenuTablet() = presetMenu("preset-menu-tablet")
+
+    /** The longest name the unit takes, of its widest letter: written whole at a phone's width, smaller rather than cut. */
+    @Config(qualifiers = PHONE_SMALL) @Test fun wideName() = editor("editor-phone-small-standing-widest-name", preset(chain).copy(name = "WWWWWWWWWWWWWWWW"))
 
     /** A drag up turns a knob up and a drag down turns it down; a locked one stays; it is a seek bar to the accessibility services. */
     @Test fun knobTurnsAndTells() {
@@ -125,11 +268,16 @@ class Pictures {
 }
 
 @Composable
+private fun Themed(content: @Composable () -> Unit) = MaterialTheme(colorScheme = darkColorScheme()) {
+    Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { content() } }
+}
+
+@Composable
 private fun PreviewPanelOf(values: () -> List<Mp>, onValues: (List<Mp>) -> Unit) {
     var now by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(values()) }
     MaterialTheme(colorScheme = darkColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
-            Knobs("Cali 400 Ch1", true, now, PREVIEW_KNOBS, {}, { i, v -> now = now.toMutableList().also { it[i] = v }; onValues(now) }, tint = colour("amp")) {}
+            Knobs("Cali 400 Ch1", true, now, PREVIEW_KNOBS, {}, { i, v -> now = now.toMutableList().also { it[i] = v }; onValues(now) }, tint = colour("amp"))
         }
     }
 }

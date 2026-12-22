@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
@@ -54,7 +57,9 @@ fun volumeDb(level: Float): Float {
  * bar opens what the physical knob controls.
  */
 @Composable
-fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, onControls: (Int) -> Unit, onMeters: () -> Unit, modifier: Modifier = Modifier) {
+fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, onControls: (Int) -> Unit, onMeters: () -> Unit, modifier: Modifier = Modifier,
+               /** in a line with little room (a phone standing): the meters take what the line leaves, down to a short bar */
+               tight: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val off = st.volumeControls == 2
     fun text(level: Float) = when {
@@ -62,14 +67,14 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
         level <= 0.001f -> "−∞ dB"
         else -> String.format(Locale.ROOT, "%.1f dB", volumeDb(level))
     }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tight) 4.dp else 10.dp)) {
         // the level as a text: a tap opens its small window
-        Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = true }.padding(horizontal = 10.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = true }.heightIn(min = 44.dp).padding(horizontal = if (tight) 6.dp else 10.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("VOL", fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp, modifier = Modifier.alpha(0.7f))
-            Text(if (off) stringResource(R.string.volume_off_short) else text(st.volume), style = MaterialTheme.typography.labelLarge)
+            Text(if (off) stringResource(R.string.volume_off_short) else text(st.volume), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
         // the two meters, the input over the output
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(if (tight) Modifier.weight(1f) else Modifier.width(132.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             MeterBar("IN", levels?.input, levels != null, onMeters)
             MeterBar("OUT", levels?.output, levels != null, onMeters)
         }
@@ -77,7 +82,7 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
     if (open) AlertDialog(onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.volume_title)) },
         text = {
-            Column {
+            Column(Modifier.rolling()) {
                 Row { Text(stringResource(R.string.volume_level), Modifier.weight(1f)); Text(if (off) stringResource(R.string.volume_off_short) else text(st.volume)) }
                 Slider(value = st.volume.coerceIn(0f, 1f), enabled = !off && st.volume >= 0f, onValueChange = onVolume)
                 Text(stringResource(R.string.volume_knob_what), Modifier.padding(top = 12.dp, bottom = 4.dp).alpha(0.8f))
@@ -101,7 +106,7 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
 /** A peak meter from -60 to 0 dBFS: green, yellow from -18, red from -3. Dim, and a tap away from being on, while nothing is heard. */
 @Composable
 private fun MeterBar(label: String, db: Float?, running: Boolean, onEnable: () -> Unit) {
-    Row(Modifier.width(132.dp).clickable(enabled = !running, onClick = onEnable).alpha(if (running && db != null) 1f else 0.4f),
+    Row(Modifier.fillMaxWidth().clickable(enabled = !running, onClick = onEnable).alpha(if (running && db != null) 1f else 0.4f),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(30.dp), fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp)
         Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {

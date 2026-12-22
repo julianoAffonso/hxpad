@@ -210,4 +210,7 @@
     <string name="value_default">Padrão: %1$s</string>
     <string name="back_to_chain">Voltar para a cadeia</string>
     <string name="values_alone">Dar a tela inteira aos valores</string>
+    <string name="menu">Menu</string>
+    <string name="path_b_open">+ Caminho B</string>
+    <string name="path_b_close">Esconder o caminho B</string>
 </resources>

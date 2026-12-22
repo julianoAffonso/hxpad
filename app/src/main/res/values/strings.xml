@@ -211,4 +211,7 @@
     <string name="value_default">Default: %1$s</string>
     <string name="back_to_chain">Back to the chain</string>
     <string name="values_alone">Give the values the whole screen</string>
+    <string name="menu">Menu</string>
+    <string name="path_b_open">+ Path B</string>
+    <string name="path_b_close">Hide path B</string>
 </resources>
