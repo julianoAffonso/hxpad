@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         model.checkUpdate()
         model.askSave = { name -> saveHxp.launch(name) }
         model.askOpen = { openHxp.launch(arrayOf("*/*")) }
+        if (savedInstanceState == null) intent?.data?.let(Bridges::fromLink)?.let { model.bridgeOffer.value = it }      // opened by a bridge's QR code
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) },
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         val data = intent.data
         if (data?.scheme == "hxpad" && data.host == "tone3000") model.toneCallback(data)       // back from TONE3000's page
+        else if (data?.scheme == "hxpad" && data.host == "bridge") model.bridgeOffer.value = Bridges.fromLink(data)       // a bridge's QR code
         else model.connect()          // opened by plugging the unit in
     }
 }
@@ -104,11 +106,16 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
         text = { androidx.compose.material3.Text(stringResource(R.string.ram_trial_enter)) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false; screen = Screen.Trial }) { androidx.compose.material3.Text(stringResource(R.string.ram_trial_continue)) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
+    var net by remember { mutableStateOf(false) }             // "Connect over the network" is open
+    val offer by model.bridgeOffer.collectAsStateWithLifecycle()
+    offer?.let { b -> BridgeOffer(b, onAccept = { model.bridgeOffer.value = null; model.connectBridge(b) }, onClose = { model.bridgeOffer.value = null }) }
+    if (net && st.link != Link.Connected && st.link != Link.Connecting) NetConnect(model, onClose = { net = false })
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         // shown whatever the link is: during the run the unit is other USB devices, and it may start from update mode
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
-        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { trialAsked = true }, onClose = { screen = Screen.Editor }); return@Column }
-        if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }
+        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { trialAsked = true }, onClose = { screen = Screen.Editor },
+            bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }); return@Column }
+        if (st.link != Link.Connected) { Waiting(st, model::connect, onNet = { net = true }, onAbout = { screen = Screen.About }); return@Column }
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {
             Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) })
@@ -134,10 +141,10 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
 }
 
 @Composable
-private fun Waiting(st: UiState, retry: () -> Unit, onAbout: () -> Unit) {
+private fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(when (st.link) {
-            Link.NoUnit -> stringResource(R.string.no_unit)
+            Link.NoUnit -> st.error.ifEmpty { stringResource(R.string.no_unit) }      // a bridge's session that ended says why
             Link.NeedsPermission -> stringResource(R.string.needs_permission)
             Link.Connecting -> stringResource(R.string.connecting)
             else -> st.error
@@ -145,6 +152,8 @@ private fun Waiting(st: UiState, retry: () -> Unit, onAbout: () -> Unit) {
         if (st.link != Link.Connecting) {
             Spacer(Modifier.height(16.dp))
             Button(onClick = retry) { Text(stringResource(R.string.retry)) }
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.OutlinedButton(onClick = onNet) { Text(stringResource(R.string.net_connect)) }
         }
         Spacer(Modifier.height(24.dp))
         androidx.compose.material3.TextButton(onClick = onAbout) { Text(stringResource(R.string.about)) }

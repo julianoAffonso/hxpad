@@ -1,0 +1,116 @@
+package br.app.hxpad
+
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.app.hxpad.core.PairingCode
+
+/**
+ * "Connect over the network": the unit on a computer's USB, through the bridge running there. The bridges already paired are
+ * one tap away; one found on the network, or typed, asks for the pairing code its screen shows, once.
+ */
+@Composable
+fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
+    val saved by model.bridges.saved.collectAsStateWithLifecycle()
+    val found by model.bridgeFinder.found.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // what was typed last comes back: a code refused for one wrong letter is mended, not typed again
+    var address by remember { mutableStateOf(model.bridge?.address.orEmpty()) }
+    var code by remember { mutableStateOf(model.bridge?.code.orEmpty()) }
+    var name by remember { mutableStateOf(model.bridge?.name.orEmpty()) }
+
+    // Android 17 asks the user before an app talks to anything on the local network
+    fun allowed() = Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(Bridges.LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+    var refused by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> refused = !granted; if (granted) model.bridgeFinder.start() }
+    LaunchedEffect(Unit) { if (allowed()) model.bridgeFinder.start() else ask.launch(Bridges.LOCAL_NETWORK) }
+    DisposableEffect(Unit) { onDispose { model.bridgeFinder.stop() } }
+
+    val target = Bridges.address(address)
+    val parsed = PairingCode.parse(code)
+    fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
+
+    AlertDialog(onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.net_connect)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.net_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (refused) Text(stringResource(R.string.net_no_permission), color = MaterialTheme.colorScheme.error)
+                if (saved.isNotEmpty()) {
+                    Text(stringResource(R.string.net_saved), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    saved.forEach { b ->
+                        // a paired bridge that the network announces at another address now is reached there
+                        val now = found.firstOrNull { it.id.isNotEmpty() && it.id == b.id }?.let { b.copy(host = it.host, port = it.port) } ?: b
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).clickable { go(now) }.padding(vertical = 8.dp)) {
+                                Text(b.name.ifEmpty { b.host })
+                                Text(now.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { model.bridges.forget(b) }) { Text(stringResource(R.string.net_forget)) }
+                        }
+                    }
+                }
+                val fresh = found.filter { f -> saved.none { it.id == f.id && f.id.isNotEmpty() } }
+                Text(stringResource(if (fresh.isEmpty()) R.string.net_searching else R.string.net_found), style = MaterialTheme.typography.titleSmall,
+                    color = if (fresh.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                fresh.forEach { f ->
+                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name }.padding(vertical = 8.dp)) {
+                        Text(f.name)
+                        Text(f.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedTextField(address, { address = it.trim(); name = "" }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.net_address)) },
+                    placeholder = { Text("192.168.0.10") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+                OutlinedTextField(code, { code = it.uppercase().take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.net_code)) },
+                    supportingText = { Text(stringResource(R.string.net_code_hint)) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = target != null && parsed != null, onClick = {
+                if (target != null && parsed != null) go(Bridges.Bridge(name.ifEmpty { target.first }, target.first, target.second, parsed.text))
+            }) { Text(stringResource(R.string.net_go)) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
+}
+
+/** A link asked to pair with a bridge (the bridge's QR code, read by the camera): asked first, as whoever made the link chose the bridge. */
+@Composable
+fun BridgeOffer(offer: Bridges.Bridge, onAccept: () -> Unit, onClose: () -> Unit) {
+    AlertDialog(onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.net_connect)) },
+        text = { Text(stringResource(R.string.net_offer, offer.address)) },
+        confirmButton = { TextButton(onClick = onAccept) { Text(stringResource(R.string.net_go)) } },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
+}
