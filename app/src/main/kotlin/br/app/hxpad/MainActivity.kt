@@ -33,6 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 class MainActivity : ComponentActivity() {
     private val model: HxViewModel by viewModels()
     private val pickBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri -> if (uri != null) model.backup(uri) }
+    private val saveHxp = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> model.exportTo(uri) }
+    private val openHxp = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> model.importPreset(uri) }
     private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> model.importPicked(uri) }
     private val askMicrophone = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) model.meter.start() }
 
@@ -40,6 +42,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // an editor sits beside the unit while its owner plays: the screen stays on
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        model.askSave = { name -> saveHxp.launch(name) }
+        model.askOpen = { openHxp.launch(arrayOf("*/*")) }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) },
@@ -64,12 +68,14 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     var screen by remember { mutableStateOf(Screen.Editor) }
     var browserCell by remember { mutableIntStateOf(0) }
     var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
+    if (st.notice.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = model::clearNotice, text = { androidx.compose.material3.Text(st.notice) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = model::clearNotice) { androidx.compose.material3.Text("OK") } })
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {
-            Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt)
+            Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = model::exportPreset)
             // a negative cell asks for a cab for the block at that cell
             Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.secondModel?.takeIf { it >= 0 },
                 onPick = { screen = Screen.Editor; model.setCab(-browserCell, it) }, onClose = { screen = Screen.Editor },

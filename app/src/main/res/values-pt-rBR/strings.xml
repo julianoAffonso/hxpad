@@ -131,4 +131,9 @@
     <string name="commands_press">Pisar</string>
     <string name="commands_hold">Segurar</string>
     <string name="commands_pedals">Pedais de expressão</string>
+    <string name="preset_export">Exportar para arquivo</string>
+    <string name="preset_import">Abrir preset de arquivo…</string>
+    <string name="export_done">Preset %1$03d gravado no arquivo.</string>
+    <string name="import_done">O preset do arquivo está carregado. Ele só fica no aparelho quando você salvar.</string>
+    <string name="file_failed">Não deu certo: %1$s</string>
 </resources>

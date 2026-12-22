@@ -132,4 +132,9 @@
     <string name="commands_press">Pressed</string>
     <string name="commands_hold">Held</string>
     <string name="commands_pedals">Expression pedals</string>
+    <string name="preset_export">Export to a file</string>
+    <string name="preset_import">Open a preset file…</string>
+    <string name="export_done">Preset %1$03d saved to the file.</string>
+    <string name="import_done">The preset from the file is loaded. It is not saved on the unit until you save it.</string>
+    <string name="file_failed">It did not work: %1$s</string>
 </resources>

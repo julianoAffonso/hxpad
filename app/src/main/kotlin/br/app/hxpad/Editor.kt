@@ -165,6 +165,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             TextButton(onClick = { menu = true }) { Text("⋮", fontSize = 22.sp) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = true })
                 DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
@@ -848,7 +849,7 @@ fun shown(v: Float, lo: Float, hi: Float): String =
     if (lo == 0f && hi == 1f) String.format(Locale.ROOT, "%.1f", v * 10) else String.format(Locale.ROOT, if (hi - lo >= 1000) "%.0f" else if (hi - lo >= 20) "%.1f" else "%.2f", v)
 
 @Composable
-fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }) {
+fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }, onExport: (Int) -> Unit = {}) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
     var held by remember { mutableStateOf(-1) }           // the row whose small menu is open
     var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed
@@ -883,6 +884,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
                 Column {
                     TextButton(onClick = { onCopy(i); held = -1 }) { Text(stringResource(R.string.preset_copy)) }
                     TextButton(onClick = { renaming = i; held = -1 }) { Text(stringResource(R.string.preset_rename)) }
+                    TextButton(onClick = { onExport(i); held = -1 }) { Text(stringResource(R.string.preset_export)) }
                     if (st.copied >= 0 && st.copied != i) TextButton(onClick = { pasting = i; held = -1 }) {
                         Text(stringResource(R.string.preset_paste, st.copied, st.names.getOrNull(st.copied).orEmpty()))
                     }

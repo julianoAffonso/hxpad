@@ -77,6 +77,8 @@ data class UiState(
     /** where the split leaves the first row and the merge comes back (before the cell of that number; 9 after the last) */
     val splitAt: Int = 0,
     val mergeAt: Int = 9,
+    /** something done that the user should be told, once */
+    val notice: String = "",
     val inputSource: Int = 1,
     val commands: List<Preset.Command> = emptyList(),
     val copied: Int = -1,
@@ -404,6 +406,50 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun renamePresetAt(slot: Int, name: String) {
         if (slot == _state.value.preset) return renamePreset(name)
         jobs += { s -> s.rename(slot, name); val names = s.presetNames(); _state.update { it.copy(names = names) } }
+    }
+
+    /** Set by the screen that owns the file pickers: asks where to save a file of this name, and which file to open. */
+    var askSave: (String) -> Unit = {}
+    var askOpen: () -> Unit = {}
+    private var exporting = -1
+
+    fun clearNotice() = _state.update { it.copy(notice = "") }
+
+    /** A preset of the list to a file, as the unit stores it (the format of the backup's presets). */
+    fun exportPreset(slot: Int) {
+        exporting = slot
+        val name = _state.value.names.getOrNull(slot).orEmpty().replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "preset" }
+        askSave("%03d %s.hxp".format(slot, name))
+    }
+
+    fun exportTo(uri: android.net.Uri?) {
+        val slot = exporting
+        if (uri == null || slot < 0) return
+        val app = getApplication<Application>()
+        jobs += { s ->
+            val said = try {
+                val doc = s.stored(slot) ?: throw java.io.IOException("the unit gave no preset for position $slot")
+                Preset.decode(doc)                                  // what is written is a preset this app can read back
+                (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("the file could not be opened")).use { it.write(doc) }
+                app.getString(R.string.export_done, slot)
+            } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            _state.update { it.copy(notice = said) }
+        }
+    }
+
+    /** A preset file into the edit buffer: it sounds at once and is not saved anywhere until the user saves it. */
+    fun importPreset(uri: android.net.Uri?) {
+        if (uri == null) return
+        val app = getApplication<Application>()
+        jobs += { s ->
+            val said = try {
+                val doc = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException("the file could not be read")
+                s.write(Preset.decode(doc))
+                app.getString(R.string.import_done)
+            } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            _state.update { it.copy(notice = said, selected = 0, end = 0) }
+            refresh(s)
+        }
     }
 
     fun copyPreset(n: Int) = _state.update { it.copy(copied = n) }
