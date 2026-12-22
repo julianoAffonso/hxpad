@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 private const val DONATE = "https://buymeacoffee.com/julianoaffonso"
 
 @Composable
-fun About(checking: Boolean = false, onUpdate: () -> Unit = {}, onClose: () -> Unit) {
+fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = null, onUpdate: () -> Unit = {}, onClose: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
@@ -36,6 +36,7 @@ fun About(checking: Boolean = false, onUpdate: () -> Unit = {}, onClose: () -> U
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), Modifier.alpha(0.7f))
             androidx.compose.material3.OutlinedButton(onClick = onUpdate, enabled = !checking) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check)) }
+            if (firmware != null) Text(stringResource(R.string.about_firmware, firmware.features.joinToString(", ")), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.about_what))
             Text(stringResource(R.string.about_free))
             Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DONATE))) } }) { Text(stringResource(R.string.donate)) }

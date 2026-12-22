@@ -245,6 +245,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
             (r[3] as? Mp.F32)?.value?.takeIf { peaks }, (r[4] as? Mp.F32)?.value?.takeIf { peaks }, r[5]?.long ?: 0, flags and 4 != 0)
     }
 
+    /** What the unit's customised firmware says it has (HXtra's build info, command 0x50); null on a firmware without the command. */
+    fun buildInfo(): BuildInfo? = BuildInfo.parse(try { editor.request(0x50) } catch (e: RefusedException) { null })
+
     /**
      * A preset as it is stored in a slot, without loading it (the librarian's getPreset), or null for a slot with no document
      * (a deleted one). The bytes are the same document the edit buffer travels as.

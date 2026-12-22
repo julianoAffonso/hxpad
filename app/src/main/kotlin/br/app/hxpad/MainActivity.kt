@@ -96,7 +96,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
         confirmButton = { androidx.compose.material3.TextButton(onClick = { model.restorePreset(null) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = true }) { androidx.compose.material3.Text(stringResource(R.string.restore_all)) } })
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, onUpdate = { model.checkUpdate(byHand = true) }, onClose = { screen = Screen.Editor }); return@Column }
+        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, onUpdate = { model.checkUpdate(byHand = true) }, onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {

@@ -95,6 +95,7 @@ fun main(args: Array<String>) {
                 println(s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == args[1].toInt() }.let { "cell ${args[1]} is ${if (it.on) "on" else "off"}" })
             }
             "extras" -> repeat(args.getOrNull(1)?.toInt() ?: 1) { println(s.extras()); Thread.sleep(200) }
+            "buildinfo" -> println(s.buildInfo() ?: "this firmware does not tell what it has")
             "global" -> println("global ${args[1]} = ${s.global(args[1].toInt())}")
             "setglobal" -> {        // setglobal ID VALUE: in the type the unit holds for it
                 val id = args[1].toInt()
@@ -165,7 +166,7 @@ fun main(args: Array<String>) {
                 val (r, n) = s.probe(args[1] == "l", args[2].toInt(16), params)
                 println(show(r)); n.forEach { println("  notify ${show(it)}") }
             }
-            else -> println("usage: status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX]")
+            else -> println("usage: buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX]")
         }
     } finally {
         s.close()

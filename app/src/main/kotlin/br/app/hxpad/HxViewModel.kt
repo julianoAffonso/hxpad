@@ -57,6 +57,8 @@ data class UiState(
     val load: Int = -1,
     /** the unit takes writes of its customised firmware's own settings */
     val writesOwnSettings: Boolean = false,
+    /** what the unit's customised firmware says it has; null on one that does not tell (stock, or an older build) */
+    val firmware: br.app.hxpad.core.BuildInfo? = null,
     /** a backup being written: presets read so far of how many; null when none runs */
     /** how many blocks a preset may hold: 8, or 16 with a customised firmware's More Blocks on */
     val maxBlocks: Int = 8,
@@ -163,6 +165,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 session = Session(AndroidLink(usb, device))
                 val s = session
                 refresh(s)
+                val built = runCatching { s.buildInfo() }.getOrNull()
+                firmwareSays = built?.let { "HXtra build: " + it.features.joinToString(" ") }
+                _state.update { it.copy(firmware = built) }
                 val names = s.presetNames()
                 _state.update { it.copy(link = Link.Connected, names = names) }
                 runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
@@ -197,13 +202,15 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     @Volatile private var volumeRead = 0L
     @Volatile private var extrasRead = 0L
+    /** the features the firmware named when the session opened, for an error report; null when it did not tell */
+    @Volatile private var firmwareSays: String? = null
     /** false once the unit said it has no such command: a stock firmware is asked once */
     @Volatile private var extras = true
 
     private fun extras(s: Session) {
         extrasRead = System.currentTimeMillis()
-        val e = s.extras() ?: run { extras = false; ErrorReports.unit = "no editor extras (stock, or a build without them)"; return }
-        ErrorReports.unit = "HXtra editor extras ${e.version}"
+        val e = s.extras() ?: run { extras = false; ErrorReports.unit = firmwareSays ?: "no editor extras (stock, or a build without them)"; return }
+        ErrorReports.unit = firmwareSays ?: "HXtra editor extras ${e.version}"
         if (e.input != null || e.output != null) meter.feed(e.input, e.output)
         val load = e.load ?: -1
         if (_state.value.load != load || _state.value.writesOwnSettings != e.writesOwnSettings) _state.update { it.copy(load = load, writesOwnSettings = e.writesOwnSettings) }

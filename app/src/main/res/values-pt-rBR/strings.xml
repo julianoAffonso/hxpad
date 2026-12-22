@@ -30,6 +30,7 @@
     <string name="pick_model">Escolha um modelo</string>
     <string name="no_settings">Esta versão não tem o catálogo de configurações.</string>
     <string name="version">Versão %1$s</string>
+    <string name="about_firmware">O aparelho roda um firmware modificado com: %1$s</string>
     <string name="about_what">Um editor do HX Stomp pelo cabo USB: presets, blocos, botões, snapshots e configurações globais, com os extras que um firmware customizado traz.</string>
     <string name="about_free">O HXpad é gratuito e sem propaganda. Se ele ajuda nos seus ensaios e shows, que tal me pagar um café?</string>
     <string name="donate">Me pague um café</string>
