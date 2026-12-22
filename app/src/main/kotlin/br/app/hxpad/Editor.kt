@@ -71,13 +71,13 @@ import java.util.Locale
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit) {
     val levels by model.meter.levels.collectAsStateWithLifecycle()
-    val wide = LocalConfiguration.current.screenWidthDp >= 840
+    val narrow = LocalConfiguration.current.screenWidthDp < 600      // a phone: the chain wraps, four cells a line
     var saving by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(0) }
     var renaming by remember { mutableStateOf(-1) }
 
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clickable(onClick = onPresets).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("%03d".format(st.preset), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(12.dp))
@@ -85,14 +85,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Text(st.name, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (st.modified) Text(stringResource(R.string.modified), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
             }
-        }
-        if (wide) LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.width(420.dp).padding(horizontal = 12.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text("${stringResource(R.string.dsp)} ${st.dsp / 100}%", style = MaterialTheme.typography.titleMedium,
-                color = if (st.dsp > 9000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-            // what the DSP measures as it runs, beside what the unit counts for the preset
-            if (st.load >= 0) Text(stringResource(R.string.measured, st.load), style = MaterialTheme.typography.labelSmall,
-                color = if (st.load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
         }
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = { saving = true }) { Text(stringResource(R.string.save)) }
@@ -105,7 +97,15 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         }
     }
-    if (!wide) LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        // one number: what the DSP measures as it runs when the firmware tells it, else what the unit counts for the preset
+        // (the count is what admits a block: the model browser shows it)
+        val load = if (st.load >= 0) st.load else st.dsp / 100
+        Text("${stringResource(R.string.dsp)} $load%", style = MaterialTheme.typography.titleMedium,
+            color = if (load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+    }
     if (st.snapshots.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         st.snapshots.forEachIndexed { i, snap ->
@@ -114,7 +114,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     HorizontalDivider()
-    Chain(st, model.catalog, onEnd = model::selectEnd) { cell, block ->
+    Chain(st, model.catalog, if (narrow) 4 else 8, onEnd = model::selectEnd) { cell, block ->
         when {
             st.moving != 0 -> if (block == null) model.moveTo(cell) else model.startMove(st.moving)
             block != null -> model.select(cell)
@@ -209,11 +209,13 @@ fun colour(category: String) = when (category) {
  * it the second row, which leaves the first at the split and comes back at the merge when it holds a block.
  */
 @Composable
-private fun Chain(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
+private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
     val rail = MaterialTheme.colorScheme.outline
     val usesB = st.blocks.any { it.row == 1 }
+    val whole = perLine >= 8
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 8.dp, vertical = 12.dp)
         .drawBehind {
+            if (!whole) return@drawBehind
             // both rows are equally tall: their rails run at a quarter and at three quarters of the height
             val ya = size.height * 0.25f
             val yb = size.height * 0.75f
@@ -230,16 +232,26 @@ private fun Chain(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onCell: (
                 pathEffect = if (usesB) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx()))))
         },
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((row, cells) in listOf(Preset.ROW_A, Preset.ROW_B).withIndex()) Row(verticalAlignment = Alignment.CenterVertically) {
-            End(if (row == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
-            Row(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (cell in cells) {
-                    val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
-                    Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell, target = st.moving != 0 && block == null,
-                        modifier = Modifier.weight(1f)) { onCell(cell, block) }
+        for ((row, cells) in listOf(Preset.ROW_A, Preset.ROW_B).withIndex()) {
+            val lines = cells.chunked(perLine)
+            // wrapped (a phone): each line has its own rail, the second row's dashed while it holds nothing
+            if (!whole && row == 1) Text("B", Modifier.padding(start = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = rail)
+            for ((n, line) in lines.withIndex()) Row(Modifier.fillMaxWidth().drawBehind {
+                if (whole) return@drawBehind
+                val dim = rail.copy(alpha = if (row == 0 || usesB) 1f else 0.3f)
+                drawLine(dim, Offset(20.dp.toPx(), size.height / 2), Offset(size.width - 20.dp.toPx(), size.height / 2), 3.dp.toPx(), StrokeCap.Round,
+                    pathEffect = if (row == 0 || usesB) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())))
+            }, verticalAlignment = Alignment.CenterVertically) {
+                End(if (row == 0 && n == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
+                Row(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (cell in line) {
+                        val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
+                        Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell, target = st.moving != 0 && block == null,
+                            modifier = Modifier.weight(1f)) { onCell(cell, block) }
+                    }
                 }
+                End(if (row == 0 && n == lines.lastIndex) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
             }
-            End(if (row == 0) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
         }
     }
 }
@@ -297,12 +309,14 @@ private fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Cat
     val list = rememberLazyListState()
     LaunchedEffect(key, title) { list.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
+        val narrow = LocalConfiguration.current.screenWidthDp < 600
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            actions()
+            if (!narrow) actions()
             if (on != null) Switch(checked = on, onCheckedChange = onOn)
         }
+        if (narrow) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             itemsIndexed(values) { i, v ->
                 val knob = knobs.getOrNull(i)

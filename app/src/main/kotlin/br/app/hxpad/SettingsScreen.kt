@@ -173,7 +173,7 @@ private fun Footswitches(defs: List<Settings.Def>, values: Map<Int, Mp>, onChang
     fun Group(title: String, switches: List<Triple<Int, Int?, Int?>>) {
         if (switches.none { (_, p, h) -> byId[p] != null || byId[h] != null }) return
         Text(title, Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        val perRow = if (LocalConfiguration.current.screenWidthDp >= 840) switches.size.coerceAtMost(5) else 1
+        val perRow = (LocalConfiguration.current.screenWidthDp / 250).coerceIn(1, switches.size.coerceAtMost(5))
         switches.chunked(perRow).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (n, p, h) -> Switch(n, p, h, Modifier.weight(1f)) }

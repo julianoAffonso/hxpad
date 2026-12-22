@@ -34,17 +34,21 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 
 /** The models a cell may take, by category; each with the DSP it costs as the unit counts it. */
+private const val LIMIT = 95
+
 @Composable
-fun Browser(catalog: Catalog, labels: Labels, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit) {
+fun Browser(catalog: Catalog, labels: Labels, counted: Int, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit) {
     val groups = catalog.browser
     var category by rememberSaveable { mutableStateOf(current?.let { catalog[it]?.category } ?: groups.firstOrNull()?.first ?: "") }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
-            Text("‹  " + stringResource(R.string.pick_model), style = MaterialTheme.typography.headlineSmall)
+            Text("‹  " + stringResource(R.string.pick_model), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // what admits a block: the preset's counted total against the unit's limit
+            Text(stringResource(R.string.counted, counted / 100, LIMIT), Modifier.alpha(0.8f))
         }
         HorizontalDivider()
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.width(200.dp).fillMaxHeight()) {
+            LazyColumn(Modifier.width(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600) 132.dp else 200.dp).fillMaxHeight()) {
                 items(groups) { (c, _) ->
                     Row(Modifier.fillMaxWidth().clickable { category = c }
                         .background(if (c == category) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
