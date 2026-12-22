@@ -91,12 +91,13 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
         text = {
             androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp)) {
                 items(st.restore.size) { i ->
-                    androidx.compose.material3.Text(st.restore[i].first, Modifier.fillMaxWidth().clickable { model.restorePreset(st.restore[i].second) }.padding(horizontal = 8.dp, vertical = 11.dp))
+                    androidx.compose.material3.Text(st.restore[i].first, Modifier.fillMaxWidth().clickable { model.pickRestore(i) }.padding(horizontal = 8.dp, vertical = 11.dp))
                 }
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { model.restorePreset(null) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = true }) { androidx.compose.material3.Text(stringResource(R.string.restore_all)) } })
+        // the app's own backup can go back whole; a backup of HX Edit gives one preset at a time
+        dismissButton = if (!st.restoreWhole) null else ({ androidx.compose.material3.TextButton(onClick = { restoreAll = true }) { androidx.compose.material3.Text(stringResource(R.string.restore_all)) } }))
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, onUpdate = { model.checkUpdate(byHand = true) }, onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }

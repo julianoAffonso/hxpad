@@ -90,6 +90,22 @@ object HlxFixtures {
             given(b.model, 0), models.knobs(b.model).size, if (b.cab >= 0) given(b.cab, 1) else emptyList(), b.block.on)
     }
 
+    /**
+     * What the unit holds once it was asked, by its own command, for a MIDI CC to move a value: an entry like any other
+     * controller's in the list of source 8, the CC's number under key 1 (as the one entry a unit was seen to write for a
+     * MIDI CC, a block's on/off, has it), every snapshot starting with the value the block has.
+     */
+    fun withMidiCc(p: Preset, cell: Int, param: Int, cc: Int, min: Mp, max: Mp, now: Mp): Preset {
+        val q = p.withController(cell, param, 9, min, max, now, "")
+        val lists = q.sections[4] as Mp.Arr
+        val mine = lists.items[9].list!!.first { e -> e.map!![1]!!.map!!.let { it[5]?.long == cell.toLong() && it[6]?.map?.get(29)?.long == param.toLong() } }
+        val made = mine.map!!.with(1, mine.map!![1]!!.map!!.with(0, Mp.Int(8)).with(1, Mp.Int(cc.toLong())))
+        val items = lists.items.toMutableList()
+        items[9] = lists.items[9].list!!.filter { it !== mine }.let { if (it.isEmpty()) Mp.Nil else Mp.Arr(it) }
+        items[8] = Mp.Arr(lists.items[8].list.orEmpty() + made)
+        return Preset(q.magic, q.sections.with(4, lists.copy(items = items)))
+    }
+
     /** A preset's footswitches and controllers as what they do, whatever place each took. */
     fun looks(p: Preset) = p.switches.map { it.copy(place = 0) }.sortedBy { it.toString() }
     fun moves(p: Preset) = p.controllers.map { c -> c.copy(index = 0) to (0 until p.snapshots.size).map { p.snapshotValue(it, c.index) } }.sortedBy { it.first.toString() }

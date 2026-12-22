@@ -231,4 +231,57 @@ class PresetTest {
         assertTrue(runCatching { ltd12().withEndValues(0, listOf(Mp.F32(1f))) }.exceptionOrNull() is ProtocolException)
         assertTrue(runCatching { ltd12().withEndValues(3, emptyList()) }.exceptionOrNull() is ProtocolException)
     }
+
+    @Test fun `a block is on or off in a snapshot by the second of its cell's pair, and nothing else changes`() {
+        val p0 = ltd12()
+        val was = p0.snapshotStates(1)[7]
+        val p = Preset.decode(p0.withSnapshotState(1, 7, !was).encode())
+        assertEquals(!was, p.snapshotStates(1)[7])
+        assertEquals(p0.snapshotStates(1).filterIndexed { i, _ -> i != 7 }, p.snapshotStates(1).filterIndexed { i, _ -> i != 7 })
+        assertEquals(listOf(p0.snapshotStates(0), p0.snapshotStates(2)), listOf(p.snapshotStates(0), p.snapshotStates(2)))
+        // the first of the pair, which is not this, stays as the unit wrote it
+        val pair = { q: Preset -> q.sections[10]!!.map!![10]!!.list!![1].map!![3]!!.list!![7].list!! }
+        assertEquals(pair(p0)[0], pair(p)[0])
+        assertEquals(p0.blocks, p.blocks)
+        assertArrayEquals(p0.encode(), p.withSnapshotState(1, 7, was).encode())
+        assertTrue(runCatching { p0.withSnapshotState(1, 25, true) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { p0.withSnapshotState(40, 7, true) }.exceptionOrNull() is ProtocolException)
+    }
+
+    @Test fun `all that is assigned to a block is taken away at once, and what is another block's stays`() {
+        // cell 7's on/off is FS2's; given a value on the pedal, one by the snapshots and one on a footswitch of its own
+        val p = ltd12().withController(7, 1, 1, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Depth").withController(7, 2, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Mix")
+            .withController(7, 0, 7, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Speed")
+        assertEquals(3, p.controllers.count { it.cell == 7 })
+        val q = Preset.decode(p.withoutAssignments(7).encode())
+        assertEquals(-1, q.bypassSwitch(7))
+        assertEquals(ltd12().controllers, q.controllers)
+        assertEquals(ltd12().switches.filter { it.cell != 7 }, q.switches)
+        assertEquals(ltd12().controllers.size.toLong(), q.sections[10]!!.map!![8]!!.long)
+        assertEquals(p.blocks, q.blocks)
+        // a block with nothing assigned: the preset as it is, not a copy
+        val bare = ltd12()
+        assertTrue(bare.withoutAssignments(6) === bare)
+    }
+
+    @Test fun `a controller the unit made keeps all but its two ends when they are set`() {
+        val p0 = HlxFixtures.withMidiCc(ltd12(), 6, 0, 11, Mp.F32(-60f), Mp.F32(0f), Mp.F32(-35f))
+        val p = Preset.decode(p0.withControllerRange(6, 0, 0, Mp.F32(-40f), Mp.F32(-10f)).encode())
+        val c = p.controllers.single { it.source == 8 }
+        assertEquals(p0.controllers.single { it.source == 8 }.copy(min = Mp.F32(-40f), max = Mp.F32(-10f)), c)
+        assertEquals(p0.controllers.filter { it.source != 8 }, p.controllers.filter { it.source != 8 })
+        assertEquals((0..2).map { p0.snapshotValue(it, c.index) }, (0..2).map { p.snapshotValue(it, c.index) })
+        assertTrue(runCatching { p0.withControllerRange(6, 1, 0, Mp.F32(0f), Mp.F32(1f)) }.exceptionOrNull() is ProtocolException)
+    }
+
+    @Test fun `a snapshot keeps whether a command's footswitch is lit`() {
+        val p = ltd12().withCommand(7, 1, listOf(1, 20, 127))
+        assertEquals(listOf(false, false), (0..1).map { p.snapshotCommandLit(it, 7) })
+        val q = Preset.decode(p.withSnapshotCommand(1, 7, listOf(1, 20, 64), lit = true).encode())
+        assertEquals(listOf(false, true), (0..1).map { q.snapshotCommandLit(it, 7) })
+        assertEquals(listOf(1, 20, 64, 0, 0, 0), q.snapshotCommand(1, 7))
+        // values alone leave the footswitch as it was
+        assertEquals(true, q.withSnapshotCommand(1, 7, listOf(1, 20, 0)).snapshotCommandLit(1, 7))
+        assertEquals(false, q.snapshotCommandLit(1, 3))
+    }
 }

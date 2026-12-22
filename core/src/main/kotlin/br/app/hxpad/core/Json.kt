@@ -1,7 +1,27 @@
 package br.app.hxpad.core
 
-/** A small JSON reader: maps as Map<String, Any?>, arrays as List<Any?>, numbers as Double, and true, false, null. */
+/** A small JSON reader: maps as Map<String, Any?>, arrays as List<Any?>, numbers as Double, and true, false, null. And its writer. */
 object Json {
+    /**
+     * A value as JSON text, numbers as HX Edit writes its own: a whole one without a point, whatever it is a value of; any
+     * other by the text that reads back as the same number.
+     */
+    fun write(v: Any?): String = StringBuilder().also { write(v, it) }.toString()
+
+    private fun write(v: Any?, out: StringBuilder) {
+        when (v) {
+            null -> out.append("null")
+            is Boolean -> out.append(v)
+            is Double -> out.append(if (!v.isFinite()) "0" else if (v == Math.rint(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString())
+            is Float -> write(v.toDouble(), out)
+            is Number -> out.append(v.toLong())
+            is String -> { out.append('"'); for (c in v) when { c == '"' || c == '\\' -> out.append('\\').append(c); c < ' ' -> out.append("\\u%04x".format(c.code)); else -> out.append(c) }; out.append('"') }
+            is Map<*, *> -> { out.append('{'); var first = true; for ((k, x) in v) { if (!first) out.append(','); first = false; write(k.toString(), out); out.append(':'); write(x, out) }; out.append('}') }
+            is Iterable<*> -> { out.append('['); var first = true; for (x in v) { if (!first) out.append(','); first = false; write(x, out) }; out.append(']') }
+            else -> write(v.toString(), out)
+        }
+    }
+
     fun parse(text: String): Any? = Reader(text).run {
         // a text cut short (a download that stopped) ends inside a value: said as that, with where, not as an index out of range
         try { val v = value(); skip(); if (at != s.length) fail("text after the value"); v }

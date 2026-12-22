@@ -309,6 +309,35 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(4, lists).with(3, s3.with(8, nodes)).with(10, counted.with(10, snaps)))
     }
 
+    /**
+     * This preset with other ends for a controller it already has (one the unit made itself, as it does for a MIDI CC): only
+     * the two ends change, each of the type the entry holds or the value has.
+     */
+    fun withControllerRange(cell: Int, param: Int, part: Int, min: Mp, max: Mp): Preset {
+        val lists = sections[4] as? Mp.Arr ?: throw ProtocolException("the preset has no controllers section")
+        var found = false
+        val out = lists.items.map { l ->
+            if (l !is Mp.Arr) l else l.copy(items = l.items.map { e ->
+                val c = e.map?.get(1)?.map
+                if (c == null || c[4]?.long == 2L || c[5]?.long != cell.toLong() || c[6]?.map?.get(29)?.long != param.toLong() || (c[6]?.map?.get(28)?.long ?: 0L) != part.toLong()) e
+                else { found = true; e.map!!.with(1, c.with(2, min).with(3, max)) }
+            })
+        }
+        if (!found) throw ProtocolException("nothing moves value $param of cell $cell")
+        return Preset(magic, sections.with(4, lists.copy(items = out)))
+    }
+
+    /**
+     * This preset with nothing assigned to the block at `cell`: its on/off taken from its footswitch, and every value of it
+     * from what moved it. An on/off by MIDI CC is the unit's own to take away (it made it by a command of its own).
+     */
+    fun withoutAssignments(cell: Int): Preset {
+        var q = this
+        if (q.bypassSwitch(cell) >= 0) q = q.withBypass(cell, -1, "", 0 to 0)
+        for (c in controllers.filter { it.cell == cell && !it.bypass }) q = q.withController(cell, c.param, 0, c.min, c.max, c.min, "", c.part)
+        return q
+    }
+
     /** What a snapshot keeps for the controller of that `index`: its value, and whether its footswitch is lit. Null for a place not in use. */
     fun snapshotValue(snapshot: Int, index: Int): Pair<Mp, Boolean>? {
         val slot = sections[10]?.map?.get(10)?.list?.getOrNull(snapshot)?.map?.get(2)?.list?.getOrNull(index)?.list ?: return null
@@ -385,8 +414,12 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         sections[10]?.map?.get(10)?.list?.getOrNull(snapshot)?.map?.get(1)?.list?.firstOrNull { it.list?.getOrNull(0)?.long == slot.toLong() }
             ?.list?.getOrNull(2)?.list?.drop(1)?.map { it.long?.toInt() ?: 0 }
 
-    /** This preset with a snapshot's own values for a slot `withCommand` gave a command. */
-    fun withSnapshotCommand(snapshot: Int, slot: Int, values: List<Int>): Preset {
+    /** Whether a snapshot keeps a slot's footswitch lit (the entry's second place, HX Edit's "@fs_enabled" of a snapshot's command). */
+    fun snapshotCommandLit(snapshot: Int, slot: Int): Boolean =
+        (sections[10]?.map?.get(10)?.list?.getOrNull(snapshot)?.map?.get(1)?.list?.firstOrNull { it.list?.getOrNull(0)?.long == slot.toLong() }?.list?.getOrNull(1) as? Mp.Bool)?.value ?: false
+
+    /** This preset with a snapshot's own values for a slot that holds a command, and (when given) whether the slot's footswitch is lit there. */
+    fun withSnapshotCommand(snapshot: Int, slot: Int, values: List<Int>, lit: Boolean? = null): Preset {
         val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
         val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
         val r = snaps.items.getOrNull(snapshot)?.map ?: throw ProtocolException("no snapshot ${snapshot + 1}")
@@ -396,7 +429,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val e = table.items[at] as Mp.Arr
         val row = e.items[2] as Mp.Arr
         val numbers = listOf(row.items[0]) + row.items.drop(1).mapIndexed { i, o -> Mp.Int((values.getOrNull(i) ?: 0).toLong(), (o as? Mp.Int)?.format ?: 0) }
-        val entry = e.copy(items = listOf(e.items[0], e.items[1], row.copy(items = numbers)))
+        val entry = e.copy(items = listOf(e.items[0], if (lit != null && e.items[1] is Mp.Bool) Mp.Bool(lit) else e.items[1], row.copy(items = numbers)))
         return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also {
             it[snapshot] = r.with(1, table.copy(items = table.items.toMutableList().also { t -> t[at] = entry })) }))))
     }
@@ -419,6 +452,22 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     /** Whether each grid cell's block is on in a snapshot (the record's key 3: one pair a cell, its second the state). */
     fun snapshotStates(index: Int): List<Boolean> =
         sections[10]?.map?.get(10)?.list?.getOrNull(index)?.map?.get(3)?.list.orEmpty().map { (it.list?.getOrNull(1) as? Mp.Bool)?.value ?: false }
+
+    /**
+     * This preset with the block of a grid cell on or off in a snapshot: the second of the cell's pair in the record's key 3
+     * (the first is not touched). The snapshot that is loaded shows the block's own state, which is set live, not here.
+     */
+    fun withSnapshotState(index: Int, cell: Int, on: Boolean): Preset {
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
+        val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
+        val r = snaps.items.getOrNull(index)?.map ?: throw ProtocolException("no snapshot ${index + 1}")
+        val states = r[3] as? Mp.Arr ?: throw ProtocolException("the snapshot has no table of blocks")
+        val pair = states.items.getOrNull(cell) as? Mp.Arr ?: throw ProtocolException("the snapshot has no place for cell $cell")
+        if (pair.items.size != 2 || pair.items[1] !is Mp.Bool) throw ProtocolException("the snapshot keeps cell $cell another way")
+        val now = pair.copy(items = listOf(pair.items[0], Mp.Bool(on)))
+        return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also {
+            it[index] = r.with(3, states.copy(items = states.items.toMutableList().also { t -> t[cell] = now })) }))))
+    }
 
     /** The preset's tempo, in beats a minute. */
     val tempo: Float get() = (sections[5]?.map?.get(16) as? Mp.F32)?.value ?: 120f
@@ -486,6 +535,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val COLOURS = listOf("Auto", "White", "Red", "Dark Orange", "Light Orange", "Yellow", "Green", "Turquoise", "Blue", "Violet", "Pink", "Off")
         /** the controller sources this writes: EXP 1 and 2, FS1..FS5, the snapshots */
         val SOURCES = listOf(1, 2, 3, 4, 5, 6, 7, 9)
+        /** the source that is a MIDI CC: the unit makes such a controller itself, by a command of its own */
+        const val MIDI_CC = 8
         /** a snapshot's table has this many places; an unused one carries this number */
         const val UNUSED = 64L
         const val MERGE = 19
