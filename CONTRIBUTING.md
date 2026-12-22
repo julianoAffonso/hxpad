@@ -12,6 +12,19 @@ Releases are published by GitHub Actions. Everyone here follows the [Code of Con
 security problem? See the [security policy](SECURITY.md). Want to translate the app? See
 [Translating HXpad](docs/TRANSLATING.md).
 
+## What is covered, and how to see it
+[docs/COVERAGE.md](docs/COVERAGE.md) lists every capability of the app with the code that does it, the commands it sends
+the unit, the tests that check it and whether it ever ran on a real unit. Bring it up to date in the pull request that
+adds or changes a capability.
+- **A fake unit** (`core/src/testFixtures/.../FakeUnit.kt`) speaks enough of the protocol for the real session and the
+  real view model to run in a test, end to end: `SessionTest` in `core`, `HxViewModelTest` in `app`. Anything that writes
+  a whole preset, saves, restores or writes a Global Setting gets its test there, with the answers a unit has been seen to
+  give: a refusal, a preset accepted and dropped, a command the firmware does not have. Break the code on purpose once
+  and see the test fail.
+- **Line coverage**: `./gradlew :core:koverXmlReport :app:koverXmlReportDebug && tools/coverage.py` prints, file by file,
+  how many lines the tests ran (`--save FILE` and `--against FILE` compare two runs). It is for finding code that talks to
+  the unit and that no test runs, not a number to raise.
+
 ## Pull requests
 Day-to-day work is on `dev`. Pull requests go to `main`. They pass these checks:
 - **Check:** build, unit tests and lint, the release notes (`tools/release_notes.py`) and the translations
@@ -30,6 +43,12 @@ The tests run without a unit, and they don't replace one: where you can, check y
 in the pull request what you tried and on which firmware (stock or HXtra, and its version). If you have no unit, say so.
 - Test on an **empty preset**, and only in its **edit buffer**: never save to the unit during a test. Discard the
   edits at the end, as `tools/smoke.sh` does.
+- `tools/unit-check.sh <empty preset>` walks every way the app talks to the unit from a computer with the unit on its
+  USB port, by the cable and through a bridge on the loopback, each step read back from the unit, and compares the unit's
+  state before and after. It keeps to the same rule: the edit buffer of an empty preset, nothing saved. A command the unit
+  refuses ends that part: switch the unit off and on before going on, and never send the refused command again changed.
+- What only a person with the unit in hand can check is listed, in order, in
+  [docs/DEVICE-CHECKLIST.md](docs/DEVICE-CHECKLIST.md).
 - Presets, IRs, captures and backups read from someone's unit are theirs. They **never go into the repository**, not
   even as test data: a test that needs one reads it from a folder outside the repository and is skipped when the folder
   isn't there (`core/build.gradle.kts`, `hxpad.presets`).
