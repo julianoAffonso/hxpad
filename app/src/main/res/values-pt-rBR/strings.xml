@@ -126,4 +126,9 @@
     <string name="add_cab">+ Cab</string>
     <string name="cab_other">Outro cab</string>
     <string name="cab_none">Sem cab</string>
+    <string name="commands_on_load">Ao carregar o preset (Instant 1–6)</string>
+    <string name="commands_switches">Footswitches</string>
+    <string name="commands_press">Pisar</string>
+    <string name="commands_hold">Segurar</string>
+    <string name="commands_pedals">Pedais de expressão</string>
 </resources>

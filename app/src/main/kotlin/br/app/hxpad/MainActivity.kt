@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { Editor, Presets, Browser, Settings, About }
+private enum class Screen { Editor, Presets, Browser, Settings, About, Commands }
 
 @Composable
 private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit) {
@@ -76,9 +76,14 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
                 only = if (model.catalog[st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.model ?: -1]?.category == "cab") setOf("cab") else setOf("cab_ir_interp", "cab"))
             else Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { HxViewModel.cell(it) == browserCell }?.model,
                 onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor })
+            Screen.Commands -> CommandCenter(st, model.labels, onSet = model::setCommand, onClose = { screen = Screen.Editor },
+                holds = (1..5).mapNotNull { n -> settingText(model, st, 209 + n)?.let { n to it } }.toMap(),
+                virtuals = (6..10).mapNotNull { n -> settingText(model, st, 212 + n)?.let { n to it } }.toMap(),
+                onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings })
             Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor }, start = settingsPage)
             else -> Editor(st, model, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; screen = Screen.Browser },
                 onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
+                onCommands = { model.loadSettings(); screen = Screen.Commands },
                 onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
         }
     }
@@ -100,4 +105,11 @@ private fun Waiting(st: UiState, retry: () -> Unit, onAbout: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         androidx.compose.material3.TextButton(onClick = onAbout) { Text(stringResource(R.string.about)) }
     }
+}
+
+/** The text of an enumerated setting's value as the unit shows it, when both the setting and its value are known. */
+private fun settingText(model: HxViewModel, st: UiState, id: Int): String? {
+    val d = model.settingDefs.firstOrNull { it.id == id } ?: return null
+    val v = st.settings[id]?.let { (it as? br.app.hxpad.core.Mp.Bool)?.let { b -> if (b.value) 1 else 0 } ?: it.long?.toInt() } ?: return null
+    return d.options.firstOrNull { it.first == v }?.second
 }

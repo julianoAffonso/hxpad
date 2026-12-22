@@ -78,6 +78,7 @@ data class UiState(
     val splitAt: Int = 0,
     val mergeAt: Int = 9,
     val inputSource: Int = 1,
+    val commands: List<Preset.Command> = emptyList(),
     val copied: Int = -1,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
@@ -278,6 +279,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 switches = preset.switches,
                 controllers = preset.controllers,
                 inputSource = preset.inputSource,
+                commands = preset.commands,
                 splitAt = preset.routingPosition(Preset.SPLIT),
                 mergeAt = preset.routingPosition(Preset.MERGE),
                 split = preset.routing(Preset.SPLIT).takeIf { blocks.any { it.row == 1 } },
@@ -350,6 +352,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setCommand(slot: Int, type: Int, values: List<Int>) = rewrite { it.withCommand(slot, type, values) }
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
 
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */

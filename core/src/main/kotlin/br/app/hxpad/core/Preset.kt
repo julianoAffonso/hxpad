@@ -275,6 +275,53 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(4, lists).with(3, s3.with(8, nodes)).with(10, s10.with(10, snaps)))
     }
 
+    /**
+     * A Command Center slot (section 2): 0..5 the six Instant commands, sent as the preset loads; 6..10 FS1..FS5; 11 and 12
+     * EXP 1 and 2. `type` 0 is none; the six numbers are the type's own values, as the unit keeps them.
+     */
+    data class Command(val slot: Int, val type: Int, val values: List<Int>)
+
+    val commands: List<Command>
+        get() {
+            val s2 = sections[2]?.map ?: return emptyList()
+            val types = s2[0]?.list ?: return emptyList()
+            val params = s2[1]?.list ?: return emptyList()
+            return types.mapIndexed { i, t -> Command(i, t.long?.toInt() ?: 0, params.getOrNull(i)?.list.orEmpty().drop(1).map { it.long?.toInt() ?: 0 }) }
+        }
+
+    /**
+     * This preset with a slot's command (type 0 clears it). Every snapshot keeps its own copy of a used slot's values in a
+     * table whose used places come first; the slot's copy is put there, or taken out.
+     */
+    fun withCommand(slot: Int, type: Int, values: List<Int>): Preset {
+        val s2 = sections[2]?.map ?: throw ProtocolException("the preset has no commands section")
+        val types = s2[0] as? Mp.Arr ?: throw ProtocolException("the preset has no commands")
+        val params = s2[1] as? Mp.Arr ?: throw ProtocolException("the preset has no commands")
+        if (slot !in types.items.indices || type !in 0..21 || values.size > 6) throw ProtocolException("no such command")
+        val none = types.items.size.toLong()
+        // a number written as wide as the one it replaces, so a command put and taken away leaves the preset byte for byte
+        fun like(old: Mp?, v: Long) = Mp.Int(v, (old as? Mp.Int)?.format ?: 0)
+        val oldRow = params.items[slot].list.orEmpty()
+        val six = (if (type == 0) emptyList() else values).let { it + List(6 - it.size) { 0 } }.mapIndexed { i, v -> like(oldRow.getOrNull(i + 1), v.toLong()) }
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
+        val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
+        val newSnaps = snaps.copy(items = snaps.items.map { r ->
+            val table = r.map?.get(1) as? Mp.Arr ?: return@map r
+            val used = table.items.filter { e -> e.list?.getOrNull(0)?.long.let { it != null && it != none && it != slot.toLong() } }
+            val empty = table.items.firstOrNull { it.list?.getOrNull(0)?.long == none } ?: Mp.Arr(listOf(Mp.Int(none), Mp.Bool(false), Mp.Arr(List(7) { Mp.Int(0) })))
+            val shape = empty.list!!
+            val numbers = listOf(0L) + six.map { it.value }
+            val mine = if (type == 0) emptyList() else listOf((empty as Mp.Arr).copy(items = listOf(like(shape[0], slot.toLong()), Mp.Bool(false),
+                (shape[2] as Mp.Arr).copy(items = shape[2].list!!.mapIndexed { i, o -> like(o, numbers[i]) }))))
+            val all = (used + mine).sortedBy { it.list!![0].long }
+            if (all.size > table.items.size) throw ProtocolException("the snapshots hold no more commands")
+            r.map!!.with(1, table.copy(items = all + List(table.items.size - all.size) { empty }))
+        })
+        val newS2 = s2.with(0, types.copy(items = types.items.toMutableList().also { it[slot] = like(types.items[slot], type.toLong()) }))
+            .with(1, params.copy(items = params.items.toMutableList().also { it[slot] = (params.items[slot] as? Mp.Arr ?: Mp.Arr(emptyList())).copy(items = listOf<Mp>(like(oldRow.getOrNull(0), type.toLong())) + six) }))
+        return Preset(magic, sections.with(2, newS2).with(10, s10.with(10, newSnaps)))
+    }
+
     private fun text(v: Mp?) = (v as? Mp.Str)?.text?.substringBefore('\u0000') ?: ""
 
     data class Snapshot(val name: String, val valid: Boolean, val colour: Int = 0)

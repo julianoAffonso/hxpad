@@ -165,4 +165,22 @@ class PresetTest {
         assertEquals(ltd12().routingPosition(Preset.MERGE), p.routingPosition(Preset.MERGE))
         assertEquals(ltd12().blocks, p.blocks)
     }
+
+    @Test fun `a command is written into its slot and into every snapshot, and cleared again`() {
+        assertTrue(ltd12().commands.all { it.type == 0 })
+        assertEquals(13, ltd12().commands.size)
+        val p = Preset.decode(ltd12().withCommand(0, 19, listOf(0, 0, 0, 1)).withCommand(11, 3, listOf(1, 7, 0, 127)).encode())
+        assertEquals(Preset.Command(0, 19, listOf(0, 0, 0, 1, 0, 0)), p.commands[0])
+        assertEquals(Preset.Command(11, 3, listOf(1, 7, 0, 127, 0, 0)), p.commands[11])
+        for (r in p.sections[10]!!.map!![10]!!.list!!) {
+            val t = r.map!![1]!!.list!!
+            assertEquals(ltd12().sections[10]!!.map!![10]!!.list!![0].map!![1]!!.list!!.size, t.size)
+            assertEquals(listOf(0L, 11L), t.take(2).map { it.list!![0].long })
+            assertEquals(listOf(0L, 0L, 0L, 0L, 1L, 0L, 0L), t[0].list!![2].list!!.map { it.long })
+            assertEquals(13L, t[2].list!![0].long)
+        }
+        val back = Preset.decode(p.withCommand(0, 0, emptyList()).withCommand(11, 0, emptyList()).encode())
+        assertEquals(ltd12().commands, back.commands)
+        assertArrayEquals(ltd12().encode(), back.encode())
+    }
 }
