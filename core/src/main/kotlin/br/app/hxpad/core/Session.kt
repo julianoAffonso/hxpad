@@ -191,6 +191,31 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         editor.request(0x59, Mp.map(0x5cL to Mp.Int(index.toLong()), NAME to Mp.Str(name.take(10) + "\u0000")), maxOf(timeoutMs, 5000))
     }
 
+    /**
+     * A Command Center slot (0..5 Instant, 6..10 FS1..FS5, 11..12 EXP) given a command: HX Edit's command 0x31, found in the
+     * stock firmware's registration table (its parser at 0x28e187dc reads the slot under key 0x18, the type under 0x4d and
+     * the values under 0x4e; its worker stores the type and then each value from place 0, which is the type again). The unit
+     * refuses a type its slot does not offer, and makes the footswitch's own node for an FS slot.
+     */
+    fun setCommand(slot: Int, type: Int, values: List<Int>) {
+        val seven = listOf(type) + values.take(6) + List(6 - minOf(6, values.size)) { 0 }
+        editor.request(0x31, Mp.map(0x18L to Mp.Int(slot.toLong()), 0x4dL to Mp.Int(type.toLong()), 0x4eL to Mp.Arr(seven.map { Mp.Int(it.toLong()) })),
+            maxOf(timeoutMs, 5000))
+        settle(400)
+    }
+
+    /**
+     * The MIDI CC that turns the block at a cell on and off, or none (0): HX Edit's bypass assignment, command 0x3f. In the
+     * stock firmware its worker (0x28e1dd10, shared with 0x25) reads the cell under key 0x62, the controller under 0x4a
+     * (8 is MIDI CC, 0 takes the assignment away) and its number under 0x47, and makes or removes the controller itself.
+     * (Command 0x40 with the same keys only renumbers an assignment that exists: it does nothing for a block without one.)
+     * A customised firmware presses its footswitches FS6..FS10, the ones a held footswitch acts as, through CC 20..24.
+     */
+    fun setBypassCc(cell: Int, cc: Int) {
+        editor.request(0x3f, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x4aL to Mp.Int(if (cc > 0) 8 else 0), 0x47L to Mp.Int(cc.toLong())), maxOf(timeoutMs, 5000))
+        settle(400)
+    }
+
     fun copySnapshot() { editor.request(0x5a, Mp.map(), maxOf(timeoutMs, 5000)) }
     fun pasteSnapshot() { editor.request(0x5b, Mp.map(), maxOf(timeoutMs, 5000)); settle(400) }
 

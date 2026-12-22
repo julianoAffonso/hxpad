@@ -227,7 +227,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
             slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
             onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
-            controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected }.associate { it.param to sourceTag(it.source) },
+            controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected && !it.bypass }.associate { it.param to sourceTag(it.source) },
             onControl = if (part == 1) null else ({ controlling = it })) {
             // an amp takes a cab, a cab a second one: the pair is one block, each half with its own values
             val family = model.catalog[block.model]?.category
@@ -239,7 +239,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
             // the footswitch that turns this block on and off in this preset
             val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
-            OutlinedButton(onClick = { switching = st.selected; model.loadSettings() }) { Text(if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") }
+            val heldAs = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == st.selected && it.number in 20..24 }?.number
+            OutlinedButton(onClick = { switching = st.selected; model.loadSettings() }) {
+                Text((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""))
+            }
             OutlinedButton(onClick = { onBrowse(st.selected) }) { Text(stringResource(R.string.model)) }
             OutlinedButton(onClick = { model.startMove(st.selected) }) { Text(stringResource(R.string.move)) }
             OutlinedButton(onClick = { removing = st.selected }) { Text(stringResource(R.string.remove)) }
@@ -353,7 +356,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         val i = controlling
         val knob = model.catalog[block.model]?.knobs?.getOrNull(i)
         val v = block.values.getOrNull(i)
-        val now = st.controllers.firstOrNull { it.cell == st.selected && it.param == i }
+        val now = st.controllers.firstOrNull { it.cell == st.selected && it.param == i && !it.bypass }
         val lo = knob?.min ?: 0f
         val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
         fun num(m: Mp?, or: Float) = (m as? Mp.F32)?.value ?: (m as? Mp.Int)?.value?.toFloat() ?: or
@@ -472,6 +475,19 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     Row(Modifier.fillMaxWidth().clickable { momentary = !momentary }, verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.Checkbox(checked = momentary, onCheckedChange = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                         Text(stringResource(R.string.fs_momentary))
+                    }
+                    // held, a footswitch acts as one of FS6..FS10, which this firmware presses through MIDI CC 20..24
+                    if (st.writesOwnSettings) {
+                        Text(stringResource(R.string.fs_hold_block), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val held = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == cell }?.number ?: 0
+                            for (n in listOf(0, 6, 7, 8, 9, 10)) {
+                                // which footswitch, held, acts as this one on this unit
+                                val by = (1..5).filter { k -> model.settingDefs.firstOrNull { it.id == 209 + k }?.options?.firstOrNull { o -> o.first == st.settings[209 + k]?.long?.toInt() }?.second == "FS$n" }
+                                FilterChip(selected = if (n == 0) held !in 20..24 else held == 14 + n, onClick = { model.setBypassCc(cell, if (n == 0) 0 else 14 + n); switching = 0 },
+                                    label = { Text(if (n == 0) stringResource(R.string.control_none) else "FS$n" + (if (by.isNotEmpty()) "  (" + by.joinToString(", ") { "FS$it" } + ")" else "")) })
+                            }
+                        }
                     }
                     if (st.writesOwnSettings) TextButton(onClick = { switching = 0; onHolds() }) { Text(stringResource(R.string.fs_holds)) }
                 }

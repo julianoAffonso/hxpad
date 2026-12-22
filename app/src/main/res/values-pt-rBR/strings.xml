@@ -136,4 +136,5 @@
     <string name="export_done">Preset %1$03d gravado no arquivo.</string>
     <string name="import_done">O preset do arquivo está carregado. Ele só fica no aparelho quando você salvar.</string>
     <string name="file_failed">Não deu certo: %1$s</string>
+    <string name="fs_hold_block">Ao segurar: ligar e desligar este bloco como (entre parênteses, o footswitch a segurar):</string>
 </resources>

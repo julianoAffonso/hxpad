@@ -200,14 +200,18 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      * between the two ends (3..7 for FS1..FS5, each with a node of its own on the footswitch) or the snapshots (9). `index`
      * numbers the preset's controllers from 0 with no gap; each snapshot keeps a value at that place of its table.
      */
-    data class Controller(val source: Int, val index: Int, val cell: Int, val param: Int, val min: Mp, val max: Mp)
+    data class Controller(val source: Int, val index: Int, val cell: Int, val param: Int, val min: Mp, val max: Mp,
+                          /** true when it turns the block on and off instead of moving a value (the entry's key 4 is 2) */
+                          val bypass: Boolean = false,
+                          /** the source's own number: a MIDI CC's (source 8) */
+                          val number: Int = 0)
 
     val controllers: List<Controller>
         get() = sections[4]?.list.orEmpty().flatMapIndexed { source, l ->
             l.list.orEmpty().mapNotNull { e ->
                 val c = e.map?.get(1)?.map ?: return@mapNotNull null
                 Controller(source, e.map?.get(0)?.long?.toInt() ?: return@mapNotNull null, c[5]?.long?.toInt() ?: 0,
-                    c[6]?.map?.get(29)?.long?.toInt() ?: 0, c[2] ?: Mp.Nil, c[3] ?: Mp.Nil)
+                    c[6]?.map?.get(29)?.long?.toInt() ?: 0, c[2] ?: Mp.Nil, c[3] ?: Mp.Nil, c[4]?.long == 2L, c[1]?.long?.toInt() ?: 0)
             }
         }
 
@@ -223,9 +227,9 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         var nodes = s3[8] as? Mp.Arr ?: throw ProtocolException("the preset has no footswitch lists")
         val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
         var snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
-        fun isIt(c: Mp.Map?) = c != null && c[5]?.long == cell.toLong() && c[6]?.map?.get(29)?.long == param.toLong()
+        fun isIt(c: Mp.Map?) = c != null && c[4]?.long != 2L && c[5]?.long == cell.toLong() && c[6]?.map?.get(29)?.long == param.toLong()
 
-        controllers.firstOrNull { it.cell == cell && it.param == param }?.let { old ->
+        controllers.firstOrNull { it.cell == cell && it.param == param && !it.bypass }?.let { old ->
             lists = lists.copy(items = lists.items.map { l ->
                 val kept = l.list.orEmpty().filterNot { isIt(it.map?.get(1)?.map) }.map { e ->
                     val i = e.map!![0]!!.long!!

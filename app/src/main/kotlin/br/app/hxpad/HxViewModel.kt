@@ -354,7 +354,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setCommand(slot: Int, type: Int, values: List<Int>) = rewrite { it.withCommand(slot, type, values) }
+    /** A Command Center slot's command, by the unit's own command for it: the unit checks it and makes a footswitch's node itself. */
+    fun setBypassCc(cell: Int, cc: Int) { jobs += { s -> s.setBypassCc(cell, cc); refresh(s) } }
+
+    fun setCommand(slot: Int, type: Int, values: List<Int>) { jobs += { s -> s.setCommand(slot, type, values); refresh(s) } }
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
 
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */

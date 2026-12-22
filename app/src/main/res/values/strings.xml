@@ -137,4 +137,5 @@
     <string name="export_done">Preset %1$03d saved to the file.</string>
     <string name="import_done">The preset from the file is loaded. It is not saved on the unit until you save it.</string>
     <string name="file_failed">It did not work: %1$s</string>
+    <string name="fs_hold_block">Held: turn this block on and off as (in brackets, the footswitch to hold):</string>
 </resources>

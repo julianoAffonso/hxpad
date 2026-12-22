@@ -117,7 +117,7 @@ class PresetTest {
     @Test fun `a value given to the expression pedal takes the next place in every snapshot`() {
         val p = Preset.decode(ltd12().withController(6, 0, 1, Mp.F32(-40f), Mp.F32(0f), Mp.F32(-35f), "Threshold").encode())
         val c = p.controllers.single { it.source == 1 }
-        assertEquals(Preset.Controller(1, 2, 6, 0, Mp.F32(-40f), Mp.F32(0f)), c)
+        assertEquals(Preset.Controller(1, 2, 6, 0, Mp.F32(-40f), Mp.F32(0f)), c.copy(number = 0))
         for (t in tables(p)) {
             assertEquals(64, t.size)
             assertEquals(Mp.Arr(listOf(Mp.Bool(false), Mp.Int(2), Mp.F32(-35f))), t[2])
@@ -182,5 +182,21 @@ class PresetTest {
         val back = Preset.decode(p.withCommand(0, 0, emptyList()).withCommand(11, 0, emptyList()).encode())
         assertEquals(ltd12().commands, back.commands)
         assertArrayEquals(ltd12().encode(), back.encode())
+    }
+
+    @Test fun `a block turned on and off by a MIDI CC is read as that, and a value's controller beside it is its own`() {
+        // the entry a unit wrote for command 0x3f (cell 5, CC 20): source 8, its number under key 1, key 4 saying on/off
+        val p0 = ltd12()
+        val lists = p0.sections[4] as Mp.Arr
+        val entry = Mp.map(0L to Mp.Int(2), 1L to Mp.map(0L to Mp.Int(8), 1L to Mp.Int(20), 2L to Mp.Nil, 3L to Mp.Nil, 4L to Mp.Int(2), 5L to Mp.Int(5),
+            9L to Mp.Int(5), 10L to Mp.Int(300), 11L to Mp.Bool(true), 12L to Mp.Int(0)))
+        val p = Preset.decode(Preset(p0.magic, p0.sections.with(4, lists.copy(items = lists.items.toMutableList().also { it[8] = Mp.Arr(listOf(entry)) }))).encode())
+        val held = p.controllers.single { it.bypass }
+        assertEquals(listOf(8, 5, 20), listOf(held.source, held.cell, held.number))
+        // the Gain of the same block is still FS3's, and taking that away leaves the on/off entry alone
+        assertEquals(5, p.controllers.single { it.cell == 5 && !it.bypass }.source)
+        val without = Preset.decode(p.withController(5, 0, 0, Mp.Nil, Mp.Nil, Mp.Nil, "").encode())
+        assertEquals(1, without.controllers.count { it.bypass })
+        assertEquals(0, without.controllers.count { it.cell == 5 && !it.bypass })
     }
 }
