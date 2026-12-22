@@ -121,6 +121,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     val settingDefs = Settings.load(app)
     val meter = Meter(app)
     val labels = Labels.load(app)
+    // this object outlives the screen: when the reader changes the language with the app alive, the unit's texts change with it
+    private val languageFollower = object : android.content.ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = labels.use(newConfig)
+        @Deprecated("the interface still asks for it") override fun onLowMemory() {}
+    }.also { app.registerComponentCallbacks(it) }
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
@@ -1235,6 +1240,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         running = false
         runCatching { getApplication<Application>().unregisterReceiver(receiver) }
+        getApplication<Application>().unregisterComponentCallbacks(languageFollower)
     }
 
     companion object {

@@ -81,7 +81,7 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: 
     val window = windowClass()
     val wide = !window.compactWidth
     // the settings with their names and their values' texts in full, in the reader's language
-    val shown = remember(defs, st.writesOwnSettings) { defs.map { it.shown(model.labels, st.writesOwnSettings) } }
+    val shown = remember(defs, st.writesOwnSettings, model.labels.language) { defs.map { it.shown(model.labels, st.writesOwnSettings) } }
     val on = remember(defs) { defs.mapNotNull { d -> onValue(d)?.let { d.id to it } }.toMap() }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(stringResource(R.string.settings), onClose) { if (wide && defs.isNotEmpty()) SearchField(query, { query = it }, Modifier.width(if (window.expandedWidth) 300.dp else 220.dp)) }

@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // a screen made again after a change of language (the device's, or this app's alone): the unit's texts in the language its own texts are in
+        model.labels.use(resources.configuration)
         // an editor sits beside the unit while its owner plays: the screen stays on
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // no orientation is asked for: a phone and a tablet are held either way, and the screens lay themselves out by the window
