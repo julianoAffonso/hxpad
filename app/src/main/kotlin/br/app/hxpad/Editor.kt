@@ -2,7 +2,10 @@ package br.app.hxpad
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -118,10 +121,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
-    // the copied block, the selected block's small menu, and the cell a paste was asked for (0 none)
+    // the copied block, and the cell a paste was asked for (0 none)
     val clip by model.clip.collectAsStateWithLifecycle()
     val defaults by model.blockPrefs.defaults.collectAsStateWithLifecycle()
-    var blockMenu by remember(st.selected) { mutableStateOf(false) }
     var pasteAt by remember { mutableStateOf(0) }
     val clipName = clip?.let { model.catalog[it.model]?.name ?: "#${it.model}" }
     // the values are locked until asked for: a finger that scrolls them must not turn them
@@ -131,90 +133,105 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val nextText = stringResource(R.string.next_preset)
     val count = st.names.size
     val saveText = stringResource(R.string.save)
+    val menuText = stringResource(R.string.menu)
 
     // the preset before and the one after, each in its place on a side of the name; the name itself opens the whole list
     val arrow = if (count > 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
     @Composable
     fun Step(kind: String, text: String, to: Int) = Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset(to) }
         .semantics { contentDescription = text }, contentAlignment = Alignment.Center) { ActionIcon(kind, arrow, Modifier.size(22.dp)) }
-    // a tap opens the list; held, the name can be written again. A name longer than its place rolls by
+    // a tap opens the list; held, the name can be written again. A name longer than its place is written smaller, down to a
+    // size still read at arm's length, and past that it ends in "…": never cut through a letter. The number keeps its size
     @Composable
     fun Name(modifier: Modifier) = Row(modifier.combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        // on a phone standing the name has about half the line: smaller, so most of its sixteen characters show before it rolls
-        val style = if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall
-        Text("%03d".format(st.preset), style = style, fontWeight = FontWeight.Bold)
+        val style = if (narrow) MaterialTheme.typography.titleMedium else if (window.expandedWidth) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
+        Text("%03d".format(st.preset), style = style, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         Spacer(Modifier.width(if (narrow) 6.dp else 10.dp))
-        Text(st.name.take(NAME_MAX), Modifier.weight(1f).basicMarquee(iterations = Int.MAX_VALUE), style = style, maxLines = 1)
-        Text("▾", Modifier.padding(start = 4.dp).alpha(0.7f), style = if (narrow) style else MaterialTheme.typography.titleLarge)      // it opens the list
+        Text(st.name.take(NAME_MAX), Modifier.weight(1f, fill = false), style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize, stepSize = 1.sp))
+        Text("▾", Modifier.padding(start = 4.dp).alpha(0.7f), style = if (narrow) style else MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)      // it opens the list
     }
     // both, one under the other: what the unit counts for the preset (it admits a block by this) and what the DSP
     // measures as it runs, when the firmware tells it
     @Composable
     fun Dsp() = Column(horizontalAlignment = Alignment.End) {
-        Text(stringResource(R.string.counted_short, st.dsp / 100), style = MaterialTheme.typography.labelLarge,
+        Text(stringResource(R.string.counted_short, st.dsp / 100), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
             color = if (st.dsp > 9500) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-        if (st.load >= 0) Text(stringResource(R.string.measured, st.load), style = MaterialTheme.typography.labelLarge,
+        if (st.load >= 0) Text(stringResource(R.string.measured, st.load), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
             color = if (st.load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }
+    // taking the edits back and saving them: both alive only while the preset has edits
     @Composable
-    fun Tools() {
+    fun Edits() {
         val tint = if (st.modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-        // taking the edits back and saving them: both alive only while the preset has edits
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { undoing = true }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
             ActionIcon("undo", tint, Modifier.size(24.dp))
         }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { saving = true }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
             ActionIcon("save", tint, Modifier.size(24.dp))
         }
-        Box {
-            TextButton(onClick = { menu = true }) { Text("⋮", fontSize = 22.sp) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = true })
-                DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
-            }
+    }
+    @Composable
+    fun Menu() = Box {
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = menuText }, contentAlignment = Alignment.Center) {
+            Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = true })
+            DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
     }
-    val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-    // a window too narrow for all of it on one line: the preset and its tools on the first, the levels and the DSP on a second,
-    // which gives its place to the values while they have the screen
-    if (window.width < TOP_ONE_LINE) {
-        Row(bar, verticalAlignment = Alignment.CenterVertically) {
-            Step("prev", prevText, (st.preset - 1 + count) % count)
-            Name(Modifier.weight(1f))
-            Step("next", nextText, (st.preset + 1) % count)
-            Tools()
-        }
-        if (!alone) Row(bar, verticalAlignment = Alignment.CenterVertically) {
-            LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
-            Spacer(Modifier.weight(1f))
-            Dsp()
-            Spacer(Modifier.width(8.dp))
-        }
-    } else Row(bar, verticalAlignment = Alignment.CenterVertically) {
-        Step("prev", prevText, (st.preset - 1 + count) % count)
-        // on a tablet the name keeps the room of the unit's sixteen characters; in less, it takes what the rest leaves
-        Name(if (window.expandedWidth) Modifier.width(250.dp) else Modifier.weight(1f))
-        Step("next", nextText, (st.preset + 1) % count)
-        if (window.expandedWidth) Spacer(Modifier.weight(1f))
-        LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
-        Dsp()
-        Spacer(Modifier.width(8.dp))
-        Tools()
-    }
-    if (st.snapshots.isNotEmpty() && !alone) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    @Composable
+    fun Snapshots(modifier: Modifier) = Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         st.snapshots.forEachIndexed { i, snap ->
             FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
                 label = { Text(snap.name.ifBlank { stringResource(R.string.snapshot_n, i + 1) }) })
         }
     }
+    val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty()
+    val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+    // a window too narrow for all of it on one line: the preset on the first, the levels and the DSP on a second, which
+    // gives its place to the values while they have the screen
+    if (window.width < TOP_ONE_LINE) {
+        // on a phone standing the first line is the name's: undo and save go down to the second. While the values have the
+        // screen there is no second line, and the two take the place of the arrows (the name still opens the list)
+        val roomy = window.width >= TOP_TOOLS_UP
+        Row(bar, verticalAlignment = Alignment.CenterVertically) {
+            if (roomy || !alone) Step("prev", prevText, (st.preset - 1 + count) % count)
+            Name(Modifier.weight(1f))
+            if (roomy || !alone) Step("next", nextText, (st.preset + 1) % count)
+            if (roomy || alone) Edits()
+            Menu()
+        }
+        if (!alone) Row(bar, verticalAlignment = Alignment.CenterVertically) {
+            LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, if (roomy) Modifier.padding(horizontal = 8.dp) else Modifier.weight(1f).padding(start = 4.dp), tight = !roomy)
+            // a phone lying down has no height to give the snapshots a line of their own: they roll between the levels and the DSP
+            if (snapshotsInBar) Snapshots(Modifier.weight(1f)) else if (roomy) Spacer(Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Dsp()
+            if (roomy) Spacer(Modifier.width(8.dp)) else { Spacer(Modifier.width(4.dp)); Edits() }
+        }
+    } else Row(bar, verticalAlignment = Alignment.CenterVertically) {
+        Step("prev", prevText, (st.preset - 1 + count) % count)
+        // on a tablet the name keeps the room of the unit's sixteen characters; in less, it takes what the rest leaves
+        Name(if (window.expandedWidth) Modifier.width(310.dp) else Modifier.weight(1f))
+        Step("next", nextText, (st.preset + 1) % count)
+        if (window.expandedWidth) Spacer(Modifier.weight(1f))
+        LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
+        Dsp()
+        Spacer(Modifier.width(8.dp))
+        Edits()
+        Menu()
+    }
+    if (st.snapshots.isNotEmpty() && !alone && !snapshotsInBar) Snapshots(Modifier.fillMaxWidth())
     HorizontalDivider()
-    if (!alone) Chain(st, model.catalog, if (narrow) 4 else 8, onEnd = model::selectEnd, onDrop = model::drop,
+    if (!alone) Chain(st, model.catalog, window, onEnd = model::selectEnd, onDrop = model::drop,
         onHold = { cell -> if (clip != null && st.moving == 0) pasteAt = cell }) { cell, block ->
         when {
             st.moving != 0 -> if (block == null) model.moveTo(cell) else model.startMove(st.moving)
@@ -242,69 +259,64 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     when {
         st.moving != 0 -> Hint(stringResource(R.string.move_hint))
         st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
-            { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }, lead = lead) {
-            OutlinedButton(onClick = { inputPick = true }) { Text(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) }
-        }
+            { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }, lead = lead,
+            actions = listOf(PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }))
         st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
-            { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }, lead = lead) {}
+            { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }, lead = lead)
         st.end == HxViewModel.SPLIT && st.split != null -> {
             val m = model.catalog[st.split.model]
             // the last value is the split's own off switch, which the unit's screen does not show either
             Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead) {
-                Place(st.splitAt, 0..minOf(8, st.mergeAt)) { model.setRoutingPosition(HxViewModel.SPLIT, it) }
-                for (id in SPLITS) if (id != st.split.model) OutlinedButton(onClick = { model.setSplitModel(id) }) { Text(model.catalog[id]?.name ?: "#$id") }
-            }
+                { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
+                actions = SPLITS.filter { it != st.split.model }.map { id -> PanelAction(model.catalog[id]?.name ?: "#$id") { model.setSplitModel(id) } },
+                before = { Place(st.splitAt, 0..minOf(8, st.mergeAt)) { model.setRoutingPosition(HxViewModel.SPLIT, it) } })
         }
         st.end == HxViewModel.MERGE && st.merge != null -> {
             val m = model.catalog[st.merge.model]
             Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.MERGE, i, v) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead) {
-                Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) }
-            }
+                { i, v -> model.setEndValue(HxViewModel.MERGE, i, v) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
+                before = { Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) } })
         }
         block == null -> Hint(stringResource(R.string.no_block))
-        else -> Knobs(model.catalog[if (part == 1 && block.secondModel >= 0) block.secondModel else block.model]?.name ?: "#${block.model}", block.on,
-            if (part == 1 && block.secondModel >= 0) block.second else block.values,
-            model.catalog[if (part == 1 && block.secondModel >= 0) block.secondModel else block.model]?.knobs ?: emptyList(),
-            onOn = { model.setOn(st.selected, it) },
-            onValue = { i, v -> if (part == 1 && block.secondModel >= 0) model.setSecondValue(st.selected, i, v) else model.setValue(st.selected, i, v) },
-            key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
-            slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
-            onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
-            controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected && !it.bypass }.associate { it.param to sourceTag(it.source) },
-            onControl = if (part == 1) null else ({ controlling = it }),
-            tint = colour(model.catalog[block.model]?.category ?: ""), lead = lead) {
-            // an amp takes a cab, a cab a second one: the pair is one block, each half with its own values
-            val family = model.catalog[block.model]?.category
-            if (family == "amp" || family == "cab" || family == "cab_ir_interp") {
-                if (block.secondModel >= 0) {
-                    OutlinedButton(onClick = { part = 1 - part }) { Text(if (part == 0) (model.catalog[block.secondModel]?.name ?: "Cab") + "  ▸" else "◂  " + (model.catalog[block.model]?.name ?: "Amp")) }
-                    OutlinedButton(onClick = { cabMenu = true }) { Text("Cab…") }
-                } else OutlinedButton(onClick = { onBrowse(-st.selected) }) { Text(stringResource(R.string.add_cab)) }
+        else -> {
+            // the half that shows (an amp, or its cab): its values, and the model whose starting values are kept
+            val second = part == 1 && block.secondModel >= 0
+            val shownModel = if (second) block.secondModel else block.model
+            val half = model.catalog[shownModel]
+            val actions = buildList {
+                // an amp takes a cab, a cab a second one: the pair is one block, each half with its own values
+                val family = model.catalog[block.model]?.category
+                if (family == "amp" || family == "cab" || family == "cab_ir_interp") {
+                    if (block.secondModel >= 0) {
+                        add(PanelAction(if (part == 0) (model.catalog[block.secondModel]?.name ?: "Cab") + "  ▸" else "◂  " + (model.catalog[block.model]?.name ?: "Amp"), keep = 6) { part = 1 - part })
+                        add(PanelAction("Cab…", keep = 1) { cabMenu = true })
+                    } else add(PanelAction(stringResource(R.string.add_cab), keep = 1) { onBrowse(-st.selected) })
+                }
+                // the footswitch that turns this block on and off in this preset
+                val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
+                val heldAs = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == st.selected && it.number in 20..24 }?.number
+                add(PanelAction((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""), keep = 3) { switching = st.selected; model.loadSettings() })
+                add(PanelAction(stringResource(R.string.model), keep = 5) { onBrowse(st.selected) })
+                add(PanelAction(stringResource(R.string.move), keep = 4) { model.startMove(st.selected) })
+                add(PanelAction(stringResource(R.string.remove), keep = 2) { removing = st.selected })
             }
-            // the footswitch that turns this block on and off in this preset
-            val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
-            val heldAs = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == st.selected && it.number in 20..24 }?.number
-            OutlinedButton(onClick = { switching = st.selected; model.loadSettings() }) {
-                Text((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""))
+            // copy, paste over, and this model's starting values: always in the "⋯" menu
+            val more = buildList {
+                add(PanelAction(stringResource(R.string.block_copy)) { model.copyBlock(st.selected) })
+                if (clipName != null) add(PanelAction(stringResource(R.string.block_paste, clipName)) { pasteAt = st.selected })
+                if (!half?.symbol.isNullOrEmpty()) add(PanelAction(stringResource(R.string.default_save, half?.name ?: "#$shownModel")) { model.saveDefault(st.selected, part) })
+                if (half != null && half.symbol in defaults) add(PanelAction(stringResource(R.string.default_clear, half.name)) { model.clearDefault(shownModel) })
             }
-            OutlinedButton(onClick = { onBrowse(st.selected) }) { Text(stringResource(R.string.model)) }
-            OutlinedButton(onClick = { model.startMove(st.selected) }) { Text(stringResource(R.string.move)) }
-            OutlinedButton(onClick = { removing = st.selected }) { Text(stringResource(R.string.remove)) }
-            // copy, paste over, and this model's starting values
-            val moreText = stringResource(R.string.block_more)
-            OutlinedButton(onClick = { blockMenu = true }, modifier = Modifier.semantics { contentDescription = moreText }) { Text("⋯") }
+            Knobs(half?.name ?: "#${block.model}", block.on, if (second) block.second else block.values, half?.knobs ?: emptyList(),
+                onOn = { model.setOn(st.selected, it) },
+                onValue = { i, v -> if (second) model.setSecondValue(st.selected, i, v) else model.setValue(st.selected, i, v) },
+                key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
+                slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
+                onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
+                controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected && !it.bypass }.associate { it.param to sourceTag(it.source) },
+                onControl = if (part == 1) null else ({ controlling = it }),
+                tint = colour(model.catalog[block.model]?.category ?: ""), lead = lead, actions = actions, more = more)
         }
-    }
-    if (blockMenu && block != null) {
-        // the half that shows (an amp, or its cab) is the one whose starting values are kept
-        val shownModel = if (part == 1 && block.secondModel >= 0) block.secondModel else block.model
-        val m = model.catalog[shownModel]
-        BlockMenu(title = model.catalog[block.model]?.name ?: "#${block.model}", model = m?.name ?: "#$shownModel", copied = clipName,
-            canDefault = !m?.symbol.isNullOrEmpty(), hasDefault = m != null && m.symbol in defaults,
-            onCopy = { model.copyBlock(st.selected) }, onPaste = { pasteAt = st.selected },
-            onSaveDefault = { model.saveDefault(st.selected, part) }, onClearDefault = { model.clearDefault(shownModel) }, onDismiss = { blockMenu = false })
     }
     if (pasteAt != 0 && clipName != null) {
         val target = st.blocks.firstOrNull { HxViewModel.cell(it) == pasteAt }
@@ -349,7 +361,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         AlertDialog(onDismissRequest = { picking = null },
             title = { Text(stringResource(if (kind == "nam") R.string.captures else R.string.irs)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.rolling()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = st.importing.isEmpty(), onClick = onPickFile) { Text(stringResource(if (kind == "nam") R.string.import_nam else R.string.import_wav)) }
                     }
@@ -432,7 +444,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         AlertDialog(onDismissRequest = { controlling = -1 },
             title = { Text(stringResource(R.string.control_title, knob?.name ?: stringResource(R.string.extra_value, i + 1))) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.rolling()) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (src in listOf(0) + Preset.SOURCES + 8) FilterChip(selected = source == src, onClick = { source = src },
                             label = { Text(if (src == 0) stringResource(R.string.control_none) else sourceTag(src)) })
@@ -462,7 +474,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (cabMenu) AlertDialog(onDismissRequest = { cabMenu = false },
         title = { Text("Cab") },
         text = {
-            Column {
+            Column(Modifier.rolling()) {
                 TextButton(onClick = { cabMenu = false; onBrowse(-st.selected) }) { Text(stringResource(R.string.cab_other)) }
                 TextButton(onClick = { cabMenu = false; part = 0; model.setCab(st.selected, -1) }) { Text(stringResource(R.string.cab_none)) }
             }
@@ -471,9 +483,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (inputPick) AlertDialog(onDismissRequest = { inputPick = false },
         title = { Text(stringResource(R.string.input)) },
         text = {
-            Column {
-                for ((n, name) in Preset.INPUTS) Row(Modifier.fillMaxWidth().clickable { model.setInputSource(n); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.RadioButton(selected = st.inputSource == n, onClick = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
+            Column(Modifier.rolling()) {
+                for ((n, name) in Preset.INPUTS) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { model.setInputSource(n); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected = st.inputSource == n, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
                     Text(name)
                 }
             }
@@ -487,7 +499,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         AlertDialog(onDismissRequest = { fsLook = -1 },
             title = { Text(stringResource(R.string.fs_look_title, fs + 1)) },
             text = {
-                Column {
+                Column(Modifier.rolling()) {
                     SelectedField(label, { label = it.take(16) }, label = { Text(stringResource(R.string.fs_label)) },
                         supportingText = { Text(stringResource(R.string.fs_label_how, first?.label.orEmpty())) })
                     Colours(colour, model.labels) { colour = it }
@@ -501,7 +513,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         AlertDialog(onDismissRequest = { snapMenu = false },
             title = { Text(st.snapshots.getOrNull(i)?.name?.ifBlank { null } ?: stringResource(R.string.snapshot_n, i + 1)) },
             text = {
-                Column {
+                Column(Modifier.rolling()) {
                     TextButton(onClick = { renaming = i; snapMenu = false }) { Text(stringResource(R.string.preset_rename)) }
                     TextButton(onClick = { model.copySnapshot(); snapMenu = false }) { Text(stringResource(R.string.preset_copy)) }
                     Colours(st.snapshots.getOrNull(i)?.colour ?: 0, model.labels) { model.setSnapshotColour(i, it); snapMenu = false }
@@ -514,52 +526,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     if (switching != 0) {
         val cell = switching
-        val now = st.switches.firstOrNull { it.kind == 1 && it.cell == cell }
-        var momentary by remember(cell) { mutableStateOf(now?.momentary ?: false) }
-        AlertDialog(onDismissRequest = { switching = 0 },
-            title = { Text(stringResource(R.string.fs_title)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (i in -1..4) {
-                        // what else the footswitch already does here, so the choice is made knowing it
-                        val others = st.switches.filter { it.switch == i && !(it.kind == 1 && it.cell == cell) }.joinToString(", ") { it.custom.ifEmpty { it.label } }
-                        Row(Modifier.fillMaxWidth().clickable { model.setBypassSwitch(cell, i, momentary && i >= 0); switching = 0 }.padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.RadioButton(selected = (now?.switch ?: -1) == i, onClick = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                            Text(if (i < 0) stringResource(R.string.fs_none) else "FS${i + 1}", fontWeight = FontWeight.Bold)
-                            if (others.isNotEmpty()) Text("  ·  $others", Modifier.alpha(0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (i >= 3) Text("  " + stringResource(R.string.fs_external), Modifier.alpha(0.6f), style = MaterialTheme.typography.bodySmall)
-                            if (i >= 0 && st.switches.any { it.switch == i }) Text("  ✎", Modifier.clip(CircleShape).clickable { fsLook = i; switching = 0 }.padding(horizontal = 8.dp, vertical = 2.dp),
-                                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-                            // what the firmware does when this footswitch is held: one choice for the whole unit, shown here to be seen together
-                            if (i >= 0) model.settingDefs.firstOrNull { it.id == 210 + i }?.let { d ->
-                                val v = st.settings[d.id]?.long?.toInt()
-                                val label = d.options.firstOrNull { it.first == v }?.second
-                                if (label != null) { Spacer(Modifier.weight(1f)); Text(stringResource(R.string.fs_held, model.labels(label)), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall) }
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().clickable { momentary = !momentary }, verticalAlignment = Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(checked = momentary, onCheckedChange = null, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                        Text(stringResource(R.string.fs_momentary))
-                    }
-                    // held, a footswitch acts as one of FS6..FS10, which this firmware presses through MIDI CC 20..24
-                    if (st.writesOwnSettings) {
-                        Text(stringResource(R.string.fs_hold_block), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val held = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == cell }?.number ?: 0
-                            for (n in listOf(0, 6, 7, 8, 9, 10)) {
-                                // which footswitch, held, acts as this one on this unit
-                                val by = (1..5).filter { k -> model.settingDefs.firstOrNull { it.id == 209 + k }?.options?.firstOrNull { o -> o.first == st.settings[209 + k]?.long?.toInt() }?.second == "FS$n" }
-                                FilterChip(selected = if (n == 0) held !in 20..24 else held == 14 + n, onClick = { model.setBypassCc(cell, if (n == 0) 0 else 14 + n); switching = 0 },
-                                    label = { Text(if (n == 0) stringResource(R.string.control_none) else "FS$n" + (if (by.isNotEmpty()) "  (" + by.joinToString(", ") { "FS$it" } + ")" else "")) })
-                            }
-                        }
-                    }
-                    if (st.writesOwnSettings) TextButton(onClick = { switching = 0; onHolds() }) { Text(stringResource(R.string.fs_holds)) }
-                }
-            },
-            confirmButton = { TextButton(onClick = { switching = 0 }) { Text(stringResource(R.string.cancel)) } })
+        SwitchDialog(st, model.settingDefs, model.labels, cell, onSwitch = { i, momentary -> model.setBypassSwitch(cell, i, momentary) },
+            onHeldAs = { model.setBypassCc(cell, it) }, onLook = { fsLook = it }, onHolds = onHolds, onDismiss = { switching = 0 })
     }
     irNaming?.let { ir ->
         var name by remember(ir) { mutableStateOf(ir.name) }
@@ -607,7 +575,7 @@ private fun SaveDialog(st: UiState, onDismiss: () -> Unit, onSave: (Int, String)
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.save_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SelectedField(name, { name = it.take(16) }, label = { Text(stringResource(R.string.name)) }, supportingText = { Text("${name.length}/16") })
                 OutlinedTextField(slot, { slot = it.filter(Char::isDigit).take(3) }, label = { Text(stringResource(R.string.slot)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -636,81 +604,123 @@ fun colour(category: String) = when (category) {
 
 /**
  * The signal chain as a drawing of the signal's way: a rail from the input to the output with the blocks sitting on it, and under
- * it the second row, which leaves the first at the split and comes back at the merge when it holds a block.
+ * it the second row (path B), which leaves the first at the split and comes back at the merge when it holds a block.
+ *
+ * In a window too narrow for eight cells on a line (a phone standing) the chain is cut in two bands of four, each band the first
+ * row's cells over the second row's, and the rail goes on from the end of a band to the start of the next: out by the right,
+ * down, back along the gap between the bands and in by the left, so it reads as one way from IN to OUT. Path B crosses the same
+ * gap on a lane of its own, inside the first row's on the right and outside it on the left, so the two never cross.
+ *
+ * Where room is short (a phone, standing or lying down) a path B that holds nothing is one line under the chain, dashed from the
+ * input to the output as its way would go, that opens it; it is whole while a block is being moved, so every free position shows.
  */
 @Composable
-private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
+private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
     val rail = MaterialTheme.colorScheme.outline
     val usesB = st.blocks.any { it.row == 1 }
-    val whole = perLine >= 8
+    val perLine = if (window.compactWidth) 4 else 8
+    val bands = 8 / perLine
     val full = st.blocks.size >= st.maxBlocks
+    val folds = window.compactWidth || window.compactHeight
+    var openB by rememberSaveable { mutableStateOf(false) }
+    val showB = !folds || usesB || openB || st.moving != 0
     // a block held and dragged: where each cell is on the screen, which one is carried, and how far the finger went
     val bounds = remember { mutableStateMapOf<Int, Rect>() }
     var dragged by remember { mutableStateOf(0) }
     var drag by remember { mutableStateOf(Offset.Zero) }
-    fun under(): Int = bounds[dragged]?.center?.plus(drag)?.let { at -> bounds.entries.firstOrNull { it.value.contains(at) }?.key } ?: 0
+    fun under(): Int = bounds[dragged]?.center?.plus(drag)?.let { at -> bounds.entries.firstOrNull { it.key != dragged && it.value.contains(at) }?.key } ?: 0
     val over = if (dragged != 0) under() else 0
-    var inner by remember { mutableStateOf(IntSize.Zero) }
-    // with the whole chain on one line the blocks stand apart, so the split's and the merge's lines and nodes have room between them
-    val cellGap = if (whole) 26.dp else 6.dp
-    val rowGap = if (whole) 30.dp else 10.dp
-    val density = LocalDensity.current
-    // where the split leaves the first row and the merge comes back: the gap before the cell of that number (9: after the last)
-    fun junction(p: Int, width: Float): Float = with(density) {
-        val gapX = cellGap.toPx(); val left = 40.dp.toPx() + gapX
-        val cellW = (width - 2 * left - 7 * gapX) / 8
-        left + (p.coerceIn(1, 9) - 1) * (cellW + gapX) - gapX / 2
-    }
-    Box {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 8.dp, vertical = 12.dp)
-        .onSizeChanged { inner = it }
-        .drawBehind {
-            if (!whole) return@drawBehind
-            // both rows are equally tall: each rail runs through its row's middle, where the free cells' points are
-            val gap = rowGap.toPx()                // this is drawn inside the padding: the height is the two rows and their gap
-            val h = (size.height - gap) / 2
-            val ya = h / 2
-            val yb = h + gap + h / 2
-            val w = 3.dp.toPx()
-            val end = 40.dp.toPx()
-            drawLine(rail, Offset(end / 2, ya), Offset(size.width - end / 2, ya), w, StrokeCap.Round)
-            val dim = rail.copy(alpha = if (usesB) 1f else 0.3f)
-            val path = Path()
-            if (!usesB) path.apply {
-                moveTo(end, ya); cubicTo(end, yb, end, yb, end * 1.9f, yb)
-                lineTo(size.width - end * 1.9f, yb)
-                cubicTo(size.width - end, yb, size.width - end, yb, size.width - end, ya)
-            } else {
-                // a plain elbow down from the first row at the split, along the second row, and up again at the merge
-                val xs = junction(st.splitAt, size.width)
-                val xm = junction(st.mergeAt, size.width).coerceAtLeast(xs + 40.dp.toPx())
-                val r = 14.dp.toPx()
-                path.apply {
-                    moveTo(xs, ya); lineTo(xs, yb - r); quadraticBezierTo(xs, yb, xs + r, yb)
-                    lineTo(xm - r, yb); quadraticBezierTo(xm, yb, xm, yb - r); lineTo(xm, ya)
+    // on a tablet lying down the blocks stand well apart; in less room the gaps are what the lines between the cells need
+    val gap = if (window.expandedWidth) 26.dp else if (bands > 1) 8.dp else 14.dp
+    val inner = if (window.expandedWidth) 30.dp else 26.dp       // between a band's two rows: the split's and the merge's nodes sit there
+    val between = if (showB) 26.dp else 14.dp                    // between two bands: the lanes the rails go back by
+    val node = if (window.expandedWidth) 30.dp else 26.dp
+    val end = 40.dp
+    val padX = 8.dp
+    val padY = 12.dp
+    val foldHeight = 44.dp
+    val splitText = "Split"
+    val mergeText = "Mixer"
+    BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        val width = maxWidth - padX * 2
+        val cellWidth = (width - end * 2 - gap * (perLine + 1)) / perLine
+        val lineHeight = maxOf(cellWidth / 1.15f, end)
+        val bandHeight = if (showB) lineHeight * 2 + inner else lineHeight
+        // the middle of the first and of the second row of a band, and the gap before a column of it (after its last: perLine)
+        fun yA(band: Int): Dp = (bandHeight + between) * band + lineHeight / 2
+        fun yB(band: Int): Dp = yA(band) + lineHeight + inner
+        fun before(column: Int): Dp = end + gap / 2 + (cellWidth + gap) * column
+        // where the split leaves the first row and the merge comes back: the gap before the cell of that number (9: after the last)
+        val splitCell = st.splitAt.coerceIn(1, 8)
+        val mergeCell = st.mergeAt.coerceIn(1, 9)
+        val splitBand = (splitCell - 1) / perLine
+        val splitX = before((splitCell - 1) % perLine)
+        var mergeBand = if (mergeCell == 1) 0 else (mergeCell - 2) / perLine
+        var mergeX = if (mergeCell == 1) before(0) else before((mergeCell - 2) % perLine + 1)
+        if (mergeBand < splitBand || (mergeBand == splitBand && mergeX < splitX + 40.dp)) { mergeBand = splitBand; mergeX = splitX + 40.dp }
+
+        Column(Modifier.fillMaxWidth().padding(horizontal = padX, vertical = padY).drawBehind {
+            val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val dashes = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx()))
+            val turn = (if (window.expandedWidth) 14.dp else 8.dp).toPx()
+            val w = size.width
+            fun at(x: Dp, y: Dp) = Offset(x.toPx(), y.toPx())
+            fun bottom(band: Int): Dp = (bandHeight + between) * band + bandHeight
+            // the first row, from the input to the output: at the end of a band it goes down the right, back along the gap and
+            // down the left to the next. With path B in sight it keeps the outer lane on the right and the inner one on the left
+            val rightA = width - (if (showB) 12.dp else 20.dp)
+            val leftA = 28.dp
+            fun laneA(band: Int) = bottom(band) + (if (showB) 17.dp else 7.dp)
+            drawPath(route(buildList {
+                add(at(end / 2, yA(0)))
+                for (band in 0 until bands - 1) { add(at(rightA, yA(band))); add(at(rightA, laneA(band))); add(at(leftA, laneA(band))); add(at(leftA, yA(band + 1))) }
+                add(Offset(w - (end / 2).toPx(), yA(bands - 1).toPx()))
+            }, turn), rail, style = stroke)
+            // path B from a band to the next: the inner lane on the right, the upper one of the gap, the outer one on the left
+            val rightB = width - 28.dp
+            val leftB = if (bands > 1) 12.dp else end / 2
+            fun wrapB(band: Int) = listOf(at(rightB, yB(band)), at(rightB, bottom(band) + 9.dp), at(leftB, bottom(band) + 9.dp), at(leftB, yB(band + 1)))
+            val last = bands - 1
+            val faint = rail.copy(alpha = 0.3f)
+            when {
+                // folded to its one line under the chain: from the input, along that line, to the output
+                !showB -> {
+                    val y = bottom(last) + foldHeight / 2
+                    val x = if (bands > 1) 10.dp else end / 2
+                    drawPath(route(listOf(at(x, yA(0)), at(x, y), at(width - end / 2, y), at(width - end / 2, yA(last))), turn), faint, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashes))
                 }
-                // the second row's cells outside that stretch stay on a faint rail: nothing flows there
-                val faint = rail.copy(alpha = 0.25f)
-                drawLine(faint, Offset(end, yb), Offset(xs, yb), w, StrokeCap.Round)
-                drawLine(faint, Offset(xm, yb), Offset(size.width - end, yb), w, StrokeCap.Round)
+                // open and holding nothing: its whole way, dashed
+                !usesB -> drawPath(route(buildList {
+                    add(at(leftB, yA(0))); add(at(leftB, yB(0)))
+                    for (band in 0 until last) addAll(wrapB(band))
+                    add(at(width - end / 2, yB(last))); add(at(width - end / 2, yA(last)))
+                }, turn), faint, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashes))
+                else -> {
+                    // down from the first row at the split, along the second, and up again at the merge
+                    drawPath(route(buildList {
+                        add(at(splitX, yA(splitBand))); add(at(splitX, yB(splitBand)))
+                        for (band in splitBand until mergeBand) addAll(wrapB(band))
+                        add(at(mergeX, yB(mergeBand))); add(at(mergeX, yA(mergeBand)))
+                    }, turn), rail, style = stroke)
+                    // the second row's cells outside that stretch stay on a faint rail: nothing flows there
+                    val dim = rail.copy(alpha = 0.25f)
+                    for (band in 0 until bands) {
+                        val from = if (band == mergeBand) mergeX else end
+                        val to = if (band == splitBand) splitX else width - end
+                        if (band < splitBand || band > mergeBand) drawLine(dim, at(end, yB(band)), at(width - end, yB(band)), 3.dp.toPx(), StrokeCap.Round)
+                        else {
+                            if (band == splitBand && splitX > end + gap) drawLine(dim, at(end, yB(band)), at(to, yB(band)), 3.dp.toPx(), StrokeCap.Round)
+                            if (band == mergeBand && mergeX < width - end - gap) drawLine(dim, at(from, yB(band)), at(width - end, yB(band)), 3.dp.toPx(), StrokeCap.Round)
+                        }
+                    }
+                }
             }
-            drawPath(path, dim, style = Stroke(w, cap = StrokeCap.Round,
-                pathEffect = if (usesB) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx()))))
-        },
-        verticalArrangement = Arrangement.spacedBy(rowGap)) {
-        for ((row, cells) in listOf(Preset.ROW_A, Preset.ROW_B).withIndex()) {
-            val lines = cells.chunked(perLine)
-            // wrapped (a phone): each line has its own rail, the second row's dashed while it holds nothing
-            if (!whole && row == 1) Text("B", Modifier.padding(start = 6.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = rail)
-            for ((n, line) in lines.withIndex()) Row(Modifier.fillMaxWidth().drawBehind {
-                if (whole) return@drawBehind
-                val dim = rail.copy(alpha = if (row == 0 || usesB) 1f else 0.3f)
-                drawLine(dim, Offset(20.dp.toPx(), size.height / 2), Offset(size.width - 20.dp.toPx(), size.height / 2), 3.dp.toPx(), StrokeCap.Round,
-                    pathEffect = if (row == 0 || usesB) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())))
-            }, verticalAlignment = Alignment.CenterVertically) {
-                End(if (row == 0 && n == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
-                Row(Modifier.weight(1f).padding(horizontal = cellGap), horizontalArrangement = Arrangement.spacedBy(cellGap)) {
-                    for (cell in line) {
+        }) {
+            @Composable
+            fun Line(row: Int, cells: List<Int>, first: Boolean, last: Boolean) = Row(Modifier.fillMaxWidth().height(lineHeight), verticalAlignment = Alignment.CenterVertically) {
+                End(if (row == 0 && first) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
+                Row(Modifier.weight(1f).padding(horizontal = gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (cell in cells) {
                         val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
                         val carried = dragged == cell
                         Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
@@ -727,26 +737,57 @@ private fun Chain(st: UiState, catalog: Catalog, perLine: Int, onEnd: (Int) -> U
                                 }), onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                 }
-                End(if (row == 0 && n == lines.lastIndex) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
+                End(if (row == 0 && last) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
+            }
+            val a = Preset.ROW_A.chunked(perLine)
+            val b = Preset.ROW_B.chunked(perLine)
+            for (band in 0 until bands) {
+                if (band > 0) Spacer(Modifier.height(between))
+                Line(0, a[band], band == 0, band == bands - 1)
+                if (showB) { Spacer(Modifier.height(inner)); Line(1, b[band], false, false) }
+            }
+            // path B folded: the line that opens it, on its dashed way
+            if (!showB) Box(Modifier.fillMaxWidth().height(foldHeight).clip(RoundedCornerShape(12.dp)).clickable { openB = true }, contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.path_b_open), Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 10.dp),
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+            // opened by hand and still holding nothing: the way to fold it again
+            else if (folds && !usesB && openB && st.moving == 0) Box(Modifier.fillMaxWidth().height(foldHeight).clip(RoundedCornerShape(12.dp)).clickable { openB = false }, contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.path_b_close), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
+        if (usesB && st.split != null && st.merge != null) {
+            for ((x, band, what) in listOf(Triple(splitX, splitBand, HxViewModel.SPLIT), Triple(mergeX, mergeBand, HxViewModel.MERGE))) {
+                val on = st.end == what
+                val text = if (what == HxViewModel.SPLIT) splitText else mergeText
+                Box(Modifier.offset(padX + x - 22.dp, padY + (yA(band) + yB(band)) / 2 - 22.dp).size(44.dp).clip(CircleShape).clickable { onEnd(what) }
+                    .semantics { contentDescription = text }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(node).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .border(2.dp, if (on) MaterialTheme.colorScheme.primary else rail, CircleShape), contentAlignment = Alignment.Center) {
+                        Text(text.take(1), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }
-    // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
-    if (usesB && whole && inner != IntSize.Zero && st.split != null && st.merge != null) {
-        val (padX, padY, half) = with(density) { listOf(8.dp.toPx(), 12.dp.toPx(), 15.dp.toPx()) }
-        val y = padY + inner.height / 2f                       // midway between the two rows (the size is the rows' own, inside the padding)
-        val w = inner.width.toFloat()
-        val xs = junction(st.splitAt, w)
-        val xm = junction(st.mergeAt, w).coerceAtLeast(xs + with(density) { 40.dp.toPx() })
-        for ((x, label, end) in listOf(Triple(xs, "S", HxViewModel.SPLIT), Triple(xm, "M", HxViewModel.MERGE))) {
-            val on = st.end == end
-            Box(Modifier.offset { IntOffset((padX + x - half).toInt(), (y - half).toInt()) }.size(30.dp).clip(CircleShape)
-                .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
-                .border(2.dp, if (on) MaterialTheme.colorScheme.primary else rail, CircleShape).clickable { onEnd(end) },
-                contentAlignment = Alignment.Center) { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-        }
+}
+
+/** A line through [points] with its corners rounded, each by [radius] or by what the shorter of its two sides allows. */
+private fun route(points: List<Offset>, radius: Float) = Path().apply {
+    moveTo(points.first().x, points.first().y)
+    for (i in 1 until points.lastIndex) {
+        val corner = points[i]
+        val back = points[i - 1] - corner
+        val on = points[i + 1] - corner
+        val r = minOf(radius, back.getDistance() / 2, on.getDistance() / 2)
+        if (r <= 0f) { lineTo(corner.x, corner.y); continue }
+        val from = corner + back / back.getDistance() * r
+        val to = corner + on / on.getDistance() * r
+        lineTo(from.x, from.y)
+        quadraticTo(corner.x, corner.y, to.x, to.y)
     }
-    }
+    lineTo(points.last().x, points.last().y)
 }
 
 /** The input and the output: the two ends of the rail, each opening its own values. */
@@ -788,13 +829,28 @@ private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, movi
         Box(Modifier.fillMaxWidth().height(7.dp).background(if (lit) tint else tint.copy(alpha = 0.18f)))
         Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(m?.category ?: "", tint.copy(alpha = if (lit) 1f else 0.4f), Modifier.weight(1f).aspectRatio(1f))
-            Text(m?.name ?: "#${block.model}", fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (lit) 1f else 0.45f), fontWeight = FontWeight.SemiBold)
+            WholeWords(m?.name ?: "#${block.model}", MaterialTheme.colorScheme.onSurface.copy(alpha = if (lit) 1f else 0.45f))
         }
     }
 }
 
+/**
+ * A block's name under its drawing, on up to two lines. A word longer than the cell is wide is written smaller rather than cut
+ * in two ("Transisto" over "r Tape"); at the smallest size it ends in "…".
+ */
+@Composable
+private fun WholeWords(text: String, color: Color) {
+    var size by remember(text) { mutableStateOf(11f) }
+    Text(text, fontSize = size.sp, lineHeight = (size + 1).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, color = color, fontWeight = FontWeight.SemiBold,
+        onTextLayout = { r ->
+            val cutWord = (0 until r.lineCount - 1).any { line -> r.getLineEnd(line).let { it in 1 until text.length && !text[it - 1].isWhitespace() && !text[it].isWhitespace() } }
+            if ((cutWord || r.hasVisualOverflow) && size > 8f) size -= 0.5f
+        })
+}
+
 private const val NAME_MAX = 16
+/** From this width undo and save sit on the name's line of a top bar of two; in less they go to the second. */
+private val TOP_TOOLS_UP = 480.dp
 /** From this width the top bar is one line; in less, the levels and the DSP go to a second. */
 private val TOP_ONE_LINE = 720.dp
 private const val NAM_MODEL = 555
@@ -840,9 +896,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
     var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed
     var renaming by remember { mutableStateOf(-1) }       // the row whose name is being written
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
-            Text("‹  " + stringResource(R.string.presets), style = MaterialTheme.typography.headlineSmall)
-        }
+        ScreenTitle(stringResource(R.string.presets), onClose)
         // what is copied, and how to paste it: said for as long as it waits
         if (st.copied >= 0) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -854,7 +908,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
             itemsIndexed(st.names) { i, name ->
                 Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onPick(i) }, onLongClick = { held = i })
                     .background(when (i) { st.copied -> MaterialTheme.colorScheme.secondaryContainer; st.preset -> MaterialTheme.colorScheme.primaryContainer; else -> Color.Transparent })
-                    .padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("%03d".format(i), Modifier.width(56.dp), fontWeight = FontWeight.Bold)
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -863,20 +917,13 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
     }
     if (held >= 0) {
         val i = held
-        AlertDialog(onDismissRequest = { held = -1 },
-            title = { Text("%03d  %s".format(i, st.names.getOrNull(i).orEmpty())) },
-            text = {
-                Column {
-                    TextButton(onClick = { onCopy(i); held = -1 }) { Text(stringResource(R.string.preset_copy)) }
-                    TextButton(onClick = { renaming = i; held = -1 }) { Text(stringResource(R.string.preset_rename)) }
-                    TextButton(onClick = { onExport(i); held = -1 }) { Text(stringResource(R.string.preset_export)) }
-                    TextButton(onClick = { onExportHlx(i); held = -1 }) { Text(stringResource(R.string.preset_export_hlx)) }
-                    if (st.copied >= 0 && st.copied != i) TextButton(onClick = { pasting = i; held = -1 }) {
-                        Text(stringResource(R.string.preset_paste, st.copied, st.names.getOrNull(st.copied).orEmpty()))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { held = -1 }) { Text(stringResource(R.string.cancel)) } })
+        ActionMenu("%03d  %s".format(i, st.names.getOrNull(i).orEmpty()), buildList {
+            add(PanelAction(stringResource(R.string.preset_copy)) { onCopy(i) })
+            add(PanelAction(stringResource(R.string.preset_rename)) { renaming = i })
+            add(PanelAction(stringResource(R.string.preset_export)) { onExport(i) })
+            add(PanelAction(stringResource(R.string.preset_export_hlx)) { onExportHlx(i) })
+            if (st.copied >= 0 && st.copied != i) add(PanelAction(stringResource(R.string.preset_paste, st.copied, st.names.getOrNull(st.copied).orEmpty())) { pasting = i })
+        }) { held = -1 }
     }
     if (renaming >= 0) {
         val i = renaming

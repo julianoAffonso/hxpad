@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,9 +50,7 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: 
     val pages = remember(defs) { defs.map { it.page }.distinct() }
     var page by rememberSaveable { mutableStateOf(start.takeIf { it in pages } ?: pages.firstOrNull() ?: "") }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
-            Text("‹  " + stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall)
-        }
+        ScreenTitle(stringResource(R.string.settings), onClose)
         if (st.settingsLoading) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         if (defs.isEmpty()) { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_settings)) }; return@Column }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -177,7 +174,7 @@ private fun Footswitches(defs: List<Settings.Def>, values: Map<Int, Mp>, onChang
     fun Group(title: String, switches: List<Triple<Int, Int?, Int?>>) {
         if (switches.none { (_, p, h) -> byId[p] != null || byId[h] != null }) return
         Text(title, Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-        val perRow = (LocalConfiguration.current.screenWidthDp / 250).coerceIn(1, switches.size.coerceAtMost(5))
+        val perRow = (windowClass().width / 250.dp).toInt().coerceIn(1, switches.size.coerceAtMost(5))
         switches.chunked(perRow).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (n, p, h) -> Switch(n, p, h, Modifier.weight(1f)) }

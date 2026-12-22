@@ -3,6 +3,9 @@ package br.app.hxpad
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -25,23 +28,24 @@ fun ClipBanner(name: String, onForget: () -> Unit) = Row(Modifier.fillMaxWidth()
 }
 
 /**
- * A block's small menu: copy it, paste the copied one over it, and keep its values as what its model starts with.
- * `model` is the half that shows (an amp, or its cab): the default is that model's.
+ * A short list of things to do, each one tap: what a panel's line had no room for, a block's copy and paste, a preset's own
+ * menu. It rolls when the window is shorter than the list, and lying down on a phone the choices sit two side by side.
  */
 @Composable
-fun BlockMenu(title: String, model: String, copied: String?, canDefault: Boolean, hasDefault: Boolean,
-              onCopy: () -> Unit, onPaste: () -> Unit, onSaveDefault: () -> Unit, onClearDefault: () -> Unit, onDismiss: () -> Unit) =
+fun ActionMenu(title: String, items: List<PanelAction>, onDismiss: () -> Unit) {
+    val short = windowClass().compactHeight
     AlertDialog(onDismissRequest = onDismiss,
-        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(title, maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = if (short) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall) },
         text = {
-            Column {
-                TextButton(onClick = { onCopy(); onDismiss() }) { Text(stringResource(R.string.block_copy)) }
-                if (copied != null) TextButton(onClick = { onDismiss(); onPaste() }) { Text(stringResource(R.string.block_paste, copied)) }
-                if (canDefault) TextButton(onClick = { onSaveDefault(); onDismiss() }) { Text(stringResource(R.string.default_save, model)) }
-                if (hasDefault) TextButton(onClick = { onClearDefault(); onDismiss() }) { Text(stringResource(R.string.default_clear, model)) }
+            Column(Modifier.rolling()) {
+                for (row in items.chunked(if (short) 2 else 1)) Row {
+                    for (a in row) TextButton(onClick = { onDismiss(); a.onClick() }, modifier = Modifier.weight(1f)) { Text(a.text, Modifier.fillMaxWidth()) }
+                    if (short && row.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+}
 
 /**
  * The paste asked for at a cell: over a block (`replaced` is its name) it is confirmed as a replacement; at a free cell it

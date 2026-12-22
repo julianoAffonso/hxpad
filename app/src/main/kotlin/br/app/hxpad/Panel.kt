@@ -3,14 +3,14 @@ package br.app.hxpad
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,13 +21,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,8 +64,9 @@ import br.app.hxpad.core.Mp
  * its list.
  *
  * It lays itself out by the width it is given, at the size classes' own limits ([WindowClass]): narrow (a phone standing), the
- * actions take a line of their own under the name and four knobs fit a line at 360 dp; in between (a phone lying down), they roll
- * beside the name, so the values keep the height; wide (a tablet), everything is on the name's line and the knobs are larger.
+ * actions take a line of their own under the name and four knobs fit a line at 360 dp; in between (a phone lying down, a tablet
+ * standing), they sit beside the name, so the values keep the height; wide (a tablet lying down), the knobs are larger. At any
+ * width the actions the line has no room for are in the "⋯" menu at its end: none rolls out of sight.
  *
  * [tint] is the colour the knobs light in: the block's category, as the chain shows it. [lead] is drawn before the name: the way
  * back to the chain, where the values have taken its place.
@@ -73,7 +75,8 @@ import br.app.hxpad.core.Mp
 internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Catalog.Knob>, onOn: (Boolean) -> Unit, onValue: (Int, Mp) -> Unit,
                    key: Int = 0, locked: Boolean = false, onLock: (Boolean) -> Unit = {}, slots: Map<Int, String> = emptyMap(), irs: List<br.app.hxpad.core.Session.Ir> = emptyList(),
                    onSlot: (Int, String) -> Unit = { _, _ -> }, controls: Map<Int, String> = emptyMap(), onControl: ((Int) -> Unit)? = null,
-                   tint: Color = Color.Unspecified, lead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit) {
+                   tint: Color = Color.Unspecified, lead: (@Composable () -> Unit)? = null, actions: List<PanelAction> = emptyList(), more: List<PanelAction> = emptyList(),
+                   before: (@Composable () -> Unit)? = null) {
     // the value being typed in: its index
     var typing by remember(key, title) { mutableStateOf(-1) }
     val list = rememberLazyGridState()
@@ -84,12 +87,17 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         val wide = maxWidth >= WindowClass.EXPANDED_WIDTH
         val ring = if (narrow) 60.dp else if (wide) 88.dp else 64.dp
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = if (narrow) 8.dp else 16.dp, vertical = if (wide) 6.dp else 2.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val any = actions.isNotEmpty() || more.isNotEmpty() || before != null
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (wide) 16.dp else 8.dp, vertical = if (wide) 6.dp else 2.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 6.dp)) {
                 lead?.invoke()
-                Text(title, Modifier.weight(1f), style = if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (wide) actions()
-                else if (!narrow) Row(Modifier.weight(2f, fill = false).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+                val style = if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
+                // beside the actions the name keeps its own width, up to a share of the line; the actions have the rest
+                if (narrow) Text(title, Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else {
+                    Text(title, Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * (if (wide) 0.4f else 0.3f)), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (any) Actions(title, actions, more, before, tight = !wide, toEnd = true, modifier = Modifier.weight(1f)) else Box(Modifier.weight(1f))
+                }
                 val lockText = stringResource(if (locked) R.string.unlock_values else R.string.lock_values)
                 Box(Modifier.size(44.dp).clip(CircleShape).background(if (locked) Color.Transparent else MaterialTheme.colorScheme.primaryContainer)
                     .clickable { onLock(!locked) }.semantics { contentDescription = lockText }, contentAlignment = Alignment.Center) {
@@ -97,7 +105,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                 }
                 if (on != null) Switch(checked = on, onCheckedChange = onOn)
             }
-            if (narrow) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+            if (narrow && any) Actions(title, actions, more, before, tight = true, toEnd = false, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
             // as many knobs a line as fit: four on a phone standing, the whole of most models on one screen of a tablet
             LazyVerticalGrid(GridCells.Adaptive(if (narrow) 84.dp else if (wide) 136.dp else 100.dp), Modifier.fillMaxSize(), state = list,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
@@ -170,6 +178,59 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                 }
             })
     }
+}
+
+/**
+ * One thing a panel offers to do with what it shows. [keep] says how long it stays in sight as the line gets short: the
+ * higher, the later it goes into the "⋯" menu.
+ */
+class PanelAction(val text: String, val keep: Int = 0, val onClick: () -> Unit)
+
+/**
+ * A panel's actions on one line, never rolling: the ones that fit as buttons, in their order, and a "⋯" at the end that opens
+ * the others as a list, so every one is a tap or two away at any width. [more] are always in that list (a block's copy and
+ * paste, its model's starting values). [before] is drawn first and always in sight (the split's and the merge's place).
+ */
+@Composable
+private fun Actions(title: String, actions: List<PanelAction>, more: List<PanelAction>, before: (@Composable () -> Unit)?, tight: Boolean, toEnd: Boolean, modifier: Modifier) {
+    // which of the actions the line had room for, as the layout found
+    var shown by remember { mutableStateOf(emptySet<Int>()) }
+    var open by remember(title) { mutableStateOf(false) }
+    val moreText = stringResource(R.string.block_more)
+    // where room is short a button is as wide as its text asks, down to a finger's width
+    val padding = if (tight) PaddingValues(horizontal = 10.dp) else ButtonDefaults.ContentPadding
+    val least = if (tight) Modifier.defaultMinSize(minWidth = 40.dp) else Modifier
+    Layout(modifier = modifier, content = {
+        Box { before?.invoke() }
+        for (a in actions) OutlinedButton(onClick = a.onClick, modifier = least, contentPadding = padding) { Text(a.text, maxLines = 1) }
+        OutlinedButton(onClick = { open = true }, contentPadding = padding, modifier = least.semantics { contentDescription = moreText }) { Text("⋯") }
+    }) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val gap = (if (tight) 6.dp else 8.dp).roundToPx()
+        val first = placeables.first()
+        val dots = placeables.last()
+        val buttons = placeables.subList(1, placeables.size - 1)
+        val room = constraints.maxWidth - (if (first.width > 0) first.width + gap else 0)
+        val all = buttons.sumOf { it.width + gap } - (if (buttons.isEmpty()) 0 else gap)
+        val every = all + (if (more.isEmpty()) 0 else dots.width + (if (buttons.isEmpty()) 0 else gap)) <= room
+        val seen = if (every) buttons.indices.toSet() else buildSet {
+            // the ones to keep longest first, for as long as each fits beside the "⋯"
+            var left = room - dots.width
+            for (i in buttons.indices.sortedByDescending { actions[it].keep }) { if (buttons[i].width + gap > left) break; left -= buttons[i].width + gap; add(i) }
+        }
+        val menu = !every || more.isNotEmpty()
+        if (seen != shown) shown = seen
+        val line = listOfNotNull(first.takeIf { it.width > 0 }) + buttons.filterIndexed { i, _ -> i in seen } + listOfNotNull(dots.takeIf { menu })
+        val used = line.sumOf { it.width + gap } - (if (line.isEmpty()) 0 else gap)
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else used
+        val height = line.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            var x = if (toEnd) width - used else 0
+            for (p in line) { p.placeRelative(x, (height - p.height) / 2); x += p.width + gap }
+        }
+    }
+    if (open) ActionMenu(title, actions.filterIndexed { i, _ -> i !in shown } + more) { open = false }
 }
 
 /** A value that rests in the middle of its range and goes to either side: its knob lights from the middle. */

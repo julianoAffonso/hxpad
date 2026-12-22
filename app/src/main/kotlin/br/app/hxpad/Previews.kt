@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,13 +48,9 @@ internal fun PreviewPanel(locked: Boolean = false, lead: (@Composable () -> Unit
         Surface(Modifier.fillMaxSize()) {
             Knobs("Cali 400 Ch1", on, values, PREVIEW_KNOBS, { on = it }, { i, v -> values = values.toMutableList().also { it[i] = v } },
                 locked = lock, onLock = { lock = it }, slots = mapOf(14 to "wav"), irs = listOf(br.app.hxpad.core.Session.Ir(2, "Mesa 4x12 SM57")),
-                controls = mapOf(0 to "EXP 1", 6 to "SNAP"), onControl = {}, tint = colour("amp"), lead = lead) {
-                OutlinedButton(onClick = {}) { Text("+ Cab") }
-                OutlinedButton(onClick = {}) { Text("FS1") }
-                OutlinedButton(onClick = {}) { Text("Model") }
-                OutlinedButton(onClick = {}) { Text("Move") }
-                OutlinedButton(onClick = {}) { Text("Remove") }
-            }
+                controls = mapOf(0 to "EXP 1", 6 to "SNAP"), onControl = {}, tint = colour("amp"), lead = lead,
+                actions = listOf(PanelAction("+ Cab", keep = 1) {}, PanelAction("FS1", keep = 3) {}, PanelAction("Model", keep = 5) {}, PanelAction("Move", keep = 4) {}, PanelAction("Remove", keep = 2) {}),
+                more = listOf(PanelAction("Copy this block") {}))
         }
     }
 }

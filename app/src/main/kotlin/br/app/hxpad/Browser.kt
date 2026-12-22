@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,23 +55,26 @@ fun Browser(catalog: Catalog, labels: Labels, counted: Int, current: Int?, onPic
     val category = if (groups.any { it.first == picked }) picked else groups.firstOrNull()?.first ?: ""
     val addText = stringResource(R.string.favourite_add)
     val removeText = stringResource(R.string.favourite_remove)
+    // a phone standing: a narrower list of shelves, and each model on two lines, so its name has the line
+    val narrow = windowClass().compactWidth
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
-            Text("‹  " + stringResource(R.string.pick_model), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ScreenTitle(stringResource(R.string.pick_model), onClose) {
             // what admits a block: the preset's counted total against the unit's limit
-            Text(stringResource(R.string.counted, counted / 100, LIMIT), Modifier.alpha(0.8f))
+            Text(stringResource(R.string.counted, counted / 100, LIMIT), Modifier.padding(start = 8.dp).alpha(0.8f), maxLines = 1, softWrap = false,
+                style = if (narrow) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge)
         }
         HorizontalDivider()
         Row(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.width(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600) 132.dp else 200.dp).fillMaxHeight()) {
+            LazyColumn(Modifier.width(if (narrow) 128.dp else 200.dp).fillMaxHeight()) {
                 items(groups) { (c, _) ->
                     Row(Modifier.fillMaxWidth().clickable { picked = c }
                         .background(if (c == category) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                        .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        .heightIn(min = 48.dp).padding(horizontal = if (narrow) 10.dp else 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (c == FAVOURITES) Text("\u2605", Modifier.width(12.dp), color = MaterialTheme.colorScheme.primary, maxLines = 1, style = MaterialTheme.typography.labelMedium)
                         else Box(Modifier.size(12.dp).clip(CircleShape).background(colour(c)))
-                        Spacer(Modifier.width(10.dp))
-                        Text(if (c == FAVOURITES) stringResource(R.string.favourites) else labels(c))
+                        Spacer(Modifier.width(if (narrow) 8.dp else 10.dp))
+                        Text(if (c == FAVOURITES) stringResource(R.string.favourites) else labels(c), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            style = if (narrow) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
@@ -79,10 +83,16 @@ fun Browser(catalog: Catalog, labels: Labels, counted: Int, current: Int?, onPic
                     val stereo = m.symbol.endsWith("Stereo")
                     Row(Modifier.fillMaxWidth().clickable { onPick(id) }
                         .background(if (id == current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                        .padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.name + if (stereo) "  ·  Stereo" else if (m.symbol.endsWith("Mono")) "  ·  Mono" else "",
-                            Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(String.format(Locale.ROOT, "%.1f%%", m.cost / 100f), Modifier.alpha(0.7f))
+                        .heightIn(min = 48.dp).padding(start = if (narrow) 12.dp else 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val ways = if (stereo) "Stereo" else if (m.symbol.endsWith("Mono")) "Mono" else ""
+                        val cost = String.format(Locale.ROOT, "%.1f%%", m.cost / 100f)
+                        if (narrow) Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                            Text(m.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(ways, cost).filter { it.isNotEmpty() }.joinToString("  ·  "), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        } else {
+                            Text(m.name + if (ways.isNotEmpty()) "  ·  $ways" else "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(cost, Modifier.alpha(0.7f))
+                        }
                         // the star: this model on the favourites' shelf, or off it
                         val on = m.symbol in favourites
                         if (m.symbol.isEmpty()) Spacer(Modifier.size(44.dp))
