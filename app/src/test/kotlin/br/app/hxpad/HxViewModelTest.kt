@@ -558,6 +558,8 @@ class HxViewModelTest {
         assertEquals(2, count(0x47))
         assertTrue(unit.commands(FakeUnit.LIBRARIAN).none { it == 0x05 })
         assertEquals("Three" to "Sample", st.names[3] to st.names[7])
+        assertEquals("back on the preset that was loaded, not on the last one written", 0, st.preset)
+        assertEquals(0, unit.current)
     }
 
     @Test fun `a restore over a unit that is as its backup writes nothing`() {

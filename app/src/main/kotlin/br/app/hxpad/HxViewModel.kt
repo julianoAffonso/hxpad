@@ -880,12 +880,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         _state.update { it.copy(restore = emptyList(), backup = 0 to backup.presets.size + 1, restoring = true) }
         jobs += { s ->
+            val was = runCatching { s.current().preset }.getOrNull()
             val said = try {
                 val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME)) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
-                runCatching { s.select(s.current().preset) }
                 app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame) +
                     if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
             } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            // each preset written leaves the unit on its slot: back to the one that was loaded, however the restore ended
+            runCatching { s.select(was ?: s.current().preset) }
             val names = runCatching { s.presetNames() }.getOrNull()
             _state.update { it.copy(backup = null, restoring = false, notice = said, selected = 0, end = 0, names = names ?: it.names) }
             refresh(s)
