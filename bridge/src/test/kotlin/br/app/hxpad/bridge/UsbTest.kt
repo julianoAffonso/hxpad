@@ -68,13 +68,14 @@ class UsbTest {
         val none = { _: String -> null }
         val all = { _: String -> true }
         val mac = LibUsbLocator.candidates(Os.MAC, "aarch64", none, none, all)
-        assertEquals("/opt/homebrew/lib/libusb-1.0.dylib", mac.first())
-        assertTrue("/usr/local/lib/libusb-1.0.dylib" in mac)
+        fun at(path: String) = File(path).path       // with the separators of the system the test runs on
+        assertEquals(at("/opt/homebrew/lib/libusb-1.0.dylib"), mac.first())
+        assertTrue(at("/usr/local/lib/libusb-1.0.dylib") in mac)
         val arm = LibUsbLocator.candidates(Os.LINUX, "aarch64", none, none, all)
-        assertEquals("/usr/lib/aarch64-linux-gnu/libusb-1.0.so.0", arm.first())
+        assertEquals(at("/usr/lib/aarch64-linux-gnu/libusb-1.0.so.0"), arm.first())
         assertFalse(arm.any { "x86_64" in it })
         val x64 = LibUsbLocator.candidates(Os.LINUX, "amd64", none, none, all)
-        assertEquals("/usr/lib/x86_64-linux-gnu/libusb-1.0.so.0", x64.first())
+        assertEquals(at("/usr/lib/x86_64-linux-gnu/libusb-1.0.so.0"), x64.first())
         val win = LibUsbLocator.candidates(Os.WINDOWS, "amd64", none, none, all)
         assertEquals(listOf("usb-1.0", "libusb-1.0"), win)       // the DLL comes with the package: its folder is the first place
     }

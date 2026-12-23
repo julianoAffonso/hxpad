@@ -69,6 +69,7 @@ val jpackageBridge by tasks.registering(Exec::class) {
     val launcher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
     val appName = if (isMac) "HXpad Bridge" else "hxpad-bridge"
     inputs.dir(packageInput)
+    inputs.property("type", type)        // the same program as another kind of package is made again
     outputs.dir(packageOut)
     doFirst {
         val out = packageOut.get().asFile

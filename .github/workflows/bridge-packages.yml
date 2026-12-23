@@ -68,7 +68,9 @@ jobs:
           app="bridge/build/jpackage/out/HXpad Bridge.app/Contents/MacOS/HXpad Bridge"
           "$app" --version
           "$app" --check-libusb
-          timeout 8 "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" || test $? -eq 124
+          # still serving after 8 s (macOS has no `timeout`)
+          "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" & p=$!
+          sleep 8; kill -0 $p; kill $p
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: hxpad-bridge-mac-${{ matrix.arch }}
@@ -103,9 +105,17 @@ jobs:
           app=bridge/build/jpackage/out/hxpad-bridge/bin/hxpad-bridge
           "$app" --version
           "$app" --check-libusb
-          timeout 8 "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" || test $? -eq 124
+          # still serving after 8 s (macOS has no `timeout`)
+          "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" & p=$!
+          sleep 8; kill -0 $p; kill $p
       - run: mkdir -p upload && cp bridge/build/jpackage/dist/* upload/
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:jpackageBridge -Phxpad.type=deb && cp bridge/build/jpackage/out/*.deb upload/
+      - name: Install the .deb and try it
+        run: |
+          sudo apt-get install -y ./upload/*.deb
+          hxpad-bridge --version
+          hxpad-bridge --check-libusb
+          test -f /etc/udev/rules.d/60-hxpad-bridge.rules
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: hxpad-bridge-linux-${{ matrix.arch }}
