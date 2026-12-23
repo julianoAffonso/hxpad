@@ -1,12 +1,2 @@
 #!/bin/sh
-# Before the package goes: stop the service if it runs.
-set -e
-case "$1" in
-remove|upgrade|deconfigure)
-    if [ -d /run/systemd/system ]; then
-        systemctl stop hxpad-bridge.service 2>/dev/null || true
-        if [ "$1" = remove ]; then systemctl disable hxpad-bridge.service 2>/dev/null || true; fi
-    fi
-    ;;
-esac
 exit 0

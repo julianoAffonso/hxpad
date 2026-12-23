@@ -1,19 +1,15 @@
 #!/bin/sh
-# After the package is unpacked: the user the service runs as, the udev rule, the service's file, a short command name.
+# After the package is unpacked: the udev rule (so no root is needed) and a short command name.
 set -e
 APP=/opt/hxpad-bridge/lib/app/linux
 case "$1" in
 configure)
     getent group plugdev >/dev/null || addgroup --system plugdev
-    getent passwd hxpad-bridge >/dev/null || adduser --system --group --home /var/lib/hxpad-bridge --no-create-home --gecos "HXpad Bridge" hxpad-bridge
-    adduser --quiet hxpad-bridge plugdev || true
     install -m 0644 "$APP/60-hxpad-bridge.rules" /etc/udev/rules.d/60-hxpad-bridge.rules
-    install -m 0644 "$APP/hxpad-bridge.service" /lib/systemd/system/hxpad-bridge.service
     ln -sf /opt/hxpad-bridge/bin/hxpad-bridge /usr/bin/hxpad-bridge
     if command -v udevadm >/dev/null 2>&1; then udevadm control --reload || true; udevadm trigger --subsystem-match=usb --attr-match=idVendor=0e41 || true; fi
-    if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
-    echo "HXpad Bridge installed. To run it at every start: sudo systemctl enable --now hxpad-bridge"
-    echo "The pairing code: sudo hxpad-bridge code --config /var/lib/hxpad-bridge"
+    echo "HXpad Bridge installed. Unplug the HX Stomp and plug it in again, then run: hxpad-bridge"
+    echo "(Your user must be in the group plugdev, or be the one sitting at the computer; see docs/BRIDGE.md.)"
     ;;
 esac
 exit 0

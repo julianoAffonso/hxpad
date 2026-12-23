@@ -20,7 +20,7 @@ mac)
     ;;
 linux)
     cp -R "$build/out/hxpad-bridge" "$build/stage/$name/"
-    cp "$here/linux/60-hxpad-bridge.rules" "$here/linux/hxpad-bridge.service" "$build/stage/$name/"
+    cp "$here/linux/60-hxpad-bridge.rules" "$build/stage/$name/"
     tar -C "$build/stage" -czf "$build/dist/$name.tar.gz" "$name"
     ;;
 *) echo "unknown system $os" >&2; exit 2 ;;
