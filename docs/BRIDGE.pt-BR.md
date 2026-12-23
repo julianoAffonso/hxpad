@@ -24,13 +24,12 @@ Vale saber antes de instalar: os pacotes são novos.
 
 | | Montado | Rodado |
 |---|---|---|
-| macOS, Apple silicon | sim | sim: abre, acha a libusb, atende um aparelho simulado, para direito. **Ainda não com um aparelho de verdade** |
+| macOS, Apple silicon | sim | sim: abre, acha a libusb, atende um aparelho simulado, para direito. E com um HX Stomp de verdade (23/12/2026): conectou, leu e ficou 12 s parado sem cair |
 | macOS, Intel | pelo workflow | não rodado |
 | Linux x64 e arm64 | pelo workflow | não rodado |
 | Windows x64 | pelo workflow | não rodado |
 
-"Com um aparelho de verdade" quer dizer que a parte da USB em si (abrir o HX Stomp pela libusb do pacote) ainda precisa ser
-testada em cada sistema. O pareamento, a rede e o protocolo são o mesmo código que já rodou com o `desk bridge`.
+Nos outros sistemas, a parte da USB em si (abrir o HX Stomp pela libusb do pacote) ainda precisa ser testada com um aparelho. O pareamento, a rede e o protocolo são o mesmo código que já rodou com o `desk bridge`.
 
 ## Instalando
 

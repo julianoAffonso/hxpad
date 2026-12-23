@@ -24,13 +24,12 @@ Be clear about this before you install anything: the packages are new.
 
 | | Built | Run |
 |---|---|---|
-| macOS, Apple silicon | yes | yes: starts, finds its libusb, serves a simulated unit to a client, stops cleanly. **Not yet against a real unit** |
+| macOS, Apple silicon | yes | yes: starts, finds its libusb, serves a simulated unit to a client, stops cleanly. And with a real HX Stomp (2026-12-23): connected, read, and held for 12 s idle |
 | macOS, Intel | by the workflow | not run |
 | Linux x64 and arm64 | by the workflow | not run |
 | Windows x64 | by the workflow | not run |
 
-"Against a real unit" means the USB part itself (opening the HX Stomp through libusb in the package) is still to be tried
-on each system. The pairing, the network and the protocol are the same code that has run before with `desk bridge`.
+On the other systems the USB part itself (opening the HX Stomp through the package's libusb) is still to be tried with a unit. The pairing, the network and the protocol are the same code that has run before with `desk bridge`.
 
 ## Installing
 
