@@ -1,3 +1,5 @@
+<p align="center"><a href="README.md"><b>Read in English</b></a> &nbsp;|&nbsp; <b>Português</b></p>
+
 <p align="center"><img src="docs/readme/banner-pt.png" alt="HXpad. Seu HX Stomp, fora do chão."></p>
 
 <h1 align="center">HXpad</h1>
@@ -10,8 +12,6 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/Licen%C3%A7a-GPL--3.0-2F7BF5?style=for-the-badge&labelColor=1B1530" alt="Licença GPL-3.0-or-later"></a>
 <a href="https://buymeacoffee.com/julianoaffonso"><img src="https://img.shields.io/badge/Me_pague_um-caf%C3%A9-FFB829?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=1B1530" alt="Me pague um café"></a>
 </p>
-
-<p align="center"><a href="README.md">English</a> · <b>Português</b></p>
 
 <table>
 <tr><td width="50%"><img src="docs/ajuda/img/tablet_two_paths.jpg" alt="Um preset com dois caminhos"><br><b>A cadeia inteira de uma vez</b></td>
