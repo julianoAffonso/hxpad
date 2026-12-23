@@ -289,6 +289,7 @@
     <string name="ram_trial_no_memory">Não há memória livre suficiente para ler os arquivos de firmware</string>
     <string name="install_title">Instalar firmware</string>
     <string name="install_what">Instala um arquivo de firmware (.hxf) num HX Stomp ligado por cabo USB a este dispositivo.\n\nFaça um backup antes.</string>
+    <string name="install_warning">! A instalação é por sua conta e risco\n\nApesar de testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de funcionar. A responsabilidade por qualquer dano ao aparelho ou perda de dados é de quem usa o app.\n\nO HXpad é independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6 e HX Stomp são marcas registradas da Yamaha Guitar Group, Inc.</string>
     <string name="install_locked">A instalação ainda não está liberada: falta comprová-la num aparelho real. Por enquanto dá para conferir o arquivo e o aparelho. Nada é gravado.</string>
     <string name="install_file">Firmware (.hxf)</string>
     <string name="install_check">Conferir</string>

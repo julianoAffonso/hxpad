@@ -190,6 +190,8 @@ fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Uni
 @Composable
 fun InstallBody(st: InstallState, onPick: () -> Unit, onCheck: () -> Unit, onInstall: () -> Unit, onCancel: () -> Unit, proven: Boolean = INSTALL_PROVEN, bridge: String? = null) {
     Text(if (bridge != null) stringResource(R.string.install_what_bridge, bridge) else stringResource(R.string.install_what))
+    // before anything is sent; once it is under way the steps need the room
+    if (st.step < 0) StandingAlert(stringResource(R.string.install_warning))
     if (!proven) Text(stringResource(R.string.install_locked), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     HorizontalDivider()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

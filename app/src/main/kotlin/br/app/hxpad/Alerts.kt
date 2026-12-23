@@ -122,6 +122,20 @@ fun ToneMark(tone: Tone, modifier: Modifier = Modifier) = Box(modifier.size(36.d
     }
 }
 
+/** A warning that is part of a screen: read before going on, and not closed. */
+@Composable
+fun StandingAlert(text: String, modifier: Modifier = Modifier) {
+    val said = Said.of(text)
+    val shape = RoundedCornerShape(20.dp)
+    Column(modifier.fillMaxWidth().clip(shape).background(said.tone.colour.copy(alpha = 0.08f)).border(1.dp, said.tone.colour.copy(alpha = 0.35f), shape).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            ToneMark(said.tone)
+            Text(said.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        }
+        SaidBody(said, Modifier.padding(top = 10.dp))
+    }
+}
+
 /** What went wrong with the last thing asked, as a card: what happened, why, and what to do. */
 @Composable
 fun AlertCard(text: String, onClose: () -> Unit, modifier: Modifier = Modifier) {

@@ -5,6 +5,16 @@
 Editor do HX Stomp para Android, pelo cabo USB, falando o protocolo que o HX Edit fala. Gratuito, sem conta, sem propaganda, sem
 rastreio.
 
+> [!WARNING]
+> **Aviso.** O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6,
+> Helix, HX Stomp e HX Edit são marcas registradas da Yamaha Guitar Group, Inc.
+>
+> Instalar firmware sempre traz risco: apesar de testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de
+> funcionar. Faça um backup antes e não desligue nada durante a gravação. **O uso é por sua conta e risco: a responsabilidade por
+> qualquer dano ao aparelho ou perda de dados é de quem usa.**
+>
+> O HXpad nunca grava o bootloader, o que deve permitir instalar de novo segurando PAGE > ao ligar, mas isso não é garantia.
+
 ## Instalar
 
 Baixe o `hxpad.apk` da [última versão](https://github.com/julianoAffonso/hxpad/releases/latest) num celular ou tablet Android 9+

@@ -62,5 +62,8 @@ class RamTrialPictures {
 
     @Config(qualifiers = "pt-rBR-w1280dp-h800dp-mdpi") @Test fun installBridge() = install("install-tablet-bridge", InstallState(file = hxf, busy = true, writing = true, step = 3, progress = 0.4f), true, "192.0.2.10")
     @Config(qualifiers = "en-w360dp-h740dp-xhdpi") @Test fun installBridgeLost() = install("install-phone-bridge-lost", InstallState(file = hxf, writing = true, step = 3, end = InstallEnd.Failed, lost = true), true, "192.0.2.10")
+    @Config(qualifiers = "pt-rBR-w1280dp-h800dp-mdpi") @Test fun installWarning() = install("install-tablet-warning", InstallState(file = hxf), true, "192.0.2.10")
+    @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") @Test fun installWarningPhone() = install("install-phone-warning", InstallState(), true)
+    @Config(qualifiers = "en-w360dp-h740dp-xhdpi") @Test fun installWarningEnglish() = install("install-phone-warning-en", InstallState(), true)
     @Test fun `the install is open, proven on a unit on 2026-12-23`() = org.junit.Assert.assertTrue(INSTALL_PROVEN)
 }
