@@ -166,7 +166,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Portuguese for every page, setting and value; a change of language with the app open | `labels.json`, `Labels` | – | `tools/translations_check.py` (fails on a missing one); `LabelsLanguageTest` | settings pt | app: the owner saw English (22/12), the cause since found and corrected; not seen since | cosmetic | Logic only |
 | Tempo: BPM, Tempo Select | settings 15, 14 | 0x19 | as any setting | settings MIDI/Tempo | never | sound | Logic only |
 | Tap tempo: the tempo in use shown, tapped, stepped and typed; the one tempo for all when Tempo Select is Global | `Tempo`, `setTempo` | 0x18/0x19 (14; 15 or 16) | `TapTempoTest` (6); `HxViewModelTest` (2) | `DialogPictures` tempo | app 23/12, stock from RAM: tapped, the unit marked the preset edited (setting 16); setting 15 read and shown, never written by a tap | sound | Covered |
-| Tuner | – | – | – | – | – | – | **Not implemented**: the unit has no command for it (HX Edit ships a tuner screen that is never used); a hold function can be the unit's own tuner |
+| Tuner | – | – | – | – | – | – | **Left out** (owner's decision, 23/12): the unit has no command for it (HX Edit ships a tuner screen that is never used); a hold function can be the unit's own tuner |
 
 ### IRs and captures
 
