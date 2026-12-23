@@ -1,9 +1,16 @@
 # The Bridge as a program for people: a package per system, each built on that system (jpackage cannot build for another).
-# By hand only (Actions → Bridge packages → Run workflow). Nothing is published, signed or released here: the packages are
-# kept as artifacts of the run, to be downloaded and tried. See bridge/package/ and docs/BRIDGE.md.
+# By hand only (Actions → Bridge packages → Run workflow). With "publish" unchecked the packages are only kept as artifacts of
+# the run, to be tried. Checked, on main, they also go to the release "bridge": one release whose files keep their names and are
+# replaced each time, so the site's links never change. It is a pre-release, so releases/latest stays the app's, which the app's
+# own update and the site's download button read. None is signed. See bridge/package/ and docs/BRIDGE.md.
 name: Bridge packages
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the packages (unchecked = only build and try them)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-14 }          # Apple silicon
+          - { arch: arm64, runner: macos-15 }          # Apple silicon
           - { arch: x64, runner: macos-15-intel }      # Intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -61,7 +68,9 @@ jobs:
           app="bridge/build/jpackage/out/HXpad Bridge.app/Contents/MacOS/HXpad Bridge"
           "$app" --version
           "$app" --check-libusb
-          timeout 8 "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" || test $? -eq 124
+          # still serving after 8 s (macOS has no `timeout`)
+          "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" & p=$!
+          sleep 8; kill -0 $p; kill $p
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: hxpad-bridge-mac-${{ matrix.arch }}
@@ -96,9 +105,17 @@ jobs:
           app=bridge/build/jpackage/out/hxpad-bridge/bin/hxpad-bridge
           "$app" --version
           "$app" --check-libusb
-          timeout 8 "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" || test $? -eq 124
+          # still serving after 8 s (macOS has no `timeout`)
+          "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" & p=$!
+          sleep 8; kill -0 $p; kill $p
       - run: mkdir -p upload && cp bridge/build/jpackage/dist/* upload/
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:jpackageBridge -Phxpad.type=deb && cp bridge/build/jpackage/out/*.deb upload/
+      - name: Install the .deb and try it
+        run: |
+          sudo apt-get install -y ./upload/*.deb
+          hxpad-bridge --version
+          hxpad-bridge --check-libusb
+          test -f /etc/udev/rules.d/60-hxpad-bridge.rules
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: hxpad-bridge-linux-${{ matrix.arch }}
@@ -156,3 +173,44 @@ jobs:
           name: hxpad-bridge-windows-x64
           path: upload/*
           if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: [mac, linux, windows]      # every package was built, started and found its libusb
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # the release "bridge" and its tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Release "bridge"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          version=0.1.$(git rev-list --count HEAD)
+          mkdir out
+          # the names the site links to: no version in them
+          cp packages/hxpad-bridge-*-mac-arm64.zip out/hxpad-bridge-mac-arm64.zip
+          cp packages/hxpad-bridge-*-mac-x64.zip out/hxpad-bridge-mac-x64.zip
+          cp packages/hxpad-bridge-*-windows-x64.zip out/hxpad-bridge-windows-x64.zip
+          cp packages/hxpad-bridge-*-linux-x64.tar.gz out/hxpad-bridge-linux-x64.tar.gz
+          cp packages/hxpad-bridge-*-linux-arm64.tar.gz out/hxpad-bridge-linux-arm64.tar.gz
+          cp packages/*_amd64.deb out/hxpad-bridge-linux-x64.deb
+          cp packages/*_arm64.deb out/hxpad-bridge-linux-arm64.deb
+          (cd out && sha256sum hxpad-bridge-* > SHA256SUMS.txt)
+          sed -e "s/@VERSION@/$version/g" -e "s/@COMMIT@/$GITHUB_SHA/g" bridge/package/release.md > notes.md
+          if gh release view bridge > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/tags/bridge" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release upload bridge out/* --clobber
+            gh release edit bridge --title "HXpad Bridge $version" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create bridge out/* --target "$GITHUB_SHA" --title "HXpad Bridge $version" --notes-file notes.md --prerelease --latest=false
+          fi
