@@ -13,7 +13,7 @@ cable straight into the phone or tablet.
 
 **What comes next.** The plan is a small dedicated wireless bridge with no computer: an ESP32 board plugged into the HX
 Stomp that does nothing but carry the unit's USB over Wi-Fi, a "dumb antenna", with the same pairing and the same app. It
-does not exist yet: the plan and a first firmware sketch are in [esp32-bridge/PROJETO.md](../esp32-bridge/PROJETO.md).
+does not exist yet: the plan and a first firmware sketch are in [bridge/esp32/PROJETO.md](../bridge/esp32/PROJETO.md).
 
 What does not come over the network: the level meters, which the app reads from the unit's USB audio (a customised
 firmware that tells its levels keeps them).
