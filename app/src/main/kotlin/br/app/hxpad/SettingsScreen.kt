@@ -111,8 +111,6 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: 
         }
         if (st.settingsLoading) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         if (defs.isEmpty()) { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_settings)) }; return@Column }
-        if (st.message.isNotEmpty()) Text(stringResource(R.string.refused, st.message), Modifier.fillMaxWidth().clickable { model.clearMessage() }.padding(12.dp),
-            color = MaterialTheme.colorScheme.error)
         if (!wide) PageStrip(pages, page.takeIf { query.isBlank() }.orEmpty(), model.labels) { page = it; query = ""; searching = false }
         Row(Modifier.fillMaxSize()) {
             // lying down on a phone the rail is its drawings alone: the page's name is over its settings

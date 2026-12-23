@@ -184,9 +184,10 @@ class HxViewModelTest {
         vm.setModel(1, id)
         until("the refusal") { st.message.contains("0x28") }
         assertTrue(st.blocks.isEmpty())
-        vm.clearMessage()
-        vm.selectPreset(7)
+        vm.selectPreset(7)      // what undo asks for as well: the preset as it is stored
+        assertEquals("what the last edit ran into is over", "", st.message)
         until("the session went on") { st.preset == 7 }
+        assertEquals("", st.message)
     }
 
     // --- the whole preset written and dropped

@@ -1338,7 +1338,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun selectPreset(n: Int) {
-        _state.update { it.copy(selected = 0, snapCopied = -1) }
+        _state.update { it.copy(selected = 0, snapCopied = -1, message = "") }      // another preset, or this one as it is stored: what the last edit ran into is over
         jobs += { s -> touched = false; s.select(n); refresh(s) }
     }
 

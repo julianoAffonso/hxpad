@@ -80,7 +80,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     var browserCell by remember { mutableIntStateOf(0) }
     var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
     val context = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name }
+    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
     st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate) }
     if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
@@ -99,7 +99,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     var trialAsked by remember { mutableStateOf(false) }      // a firmware run from RAM is entered knowingly
     if (trialAsked) AppDialog(onDismissRequest = { trialAsked = false },
         title = { androidx.compose.material3.Text(stringResource(R.string.ram_trial)) },
-        text = { androidx.compose.material3.Text(stringResource(R.string.ram_trial_enter)) },
+        text = { SaidBody(Said.of(stringResource(R.string.ram_trial_enter)), Modifier.rolling()) },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false; screen = Screen.Trial }) { androidx.compose.material3.Text(stringResource(R.string.ram_trial_continue)) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
     var net by remember { mutableStateOf(false) }             // "Connect over the network" is open
@@ -131,6 +131,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
                 onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
         }
     }
+    if (st.link == Link.Connected) MessageOver(st.message, model::clearMessage)
 }
 
 @Composable
@@ -153,15 +154,10 @@ private fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: 
     }
 }
 
-/** What the app has to say, to be read and closed; it rolls when it is long (a restore's list of what did not come). */
-@Composable
-internal fun NoticeDialog(text: String, onClose: () -> Unit) = AppDialog(onDismissRequest = onClose, text = { androidx.compose.material3.Text(text, Modifier.rolling()) },
-    confirmButton = { androidx.compose.material3.TextButton(onClick = onClose) { androidx.compose.material3.Text("OK") } })
-
 /** Asked before a whole backup goes over the unit. `whole`: the app's own, Global Settings and all; HX Edit's gives its [count] presets alone, and says so. */
 @Composable
 internal fun RestoreAllDialog(count: Int, whole: Boolean, onGo: () -> Unit, onClose: () -> Unit) = AppDialog(onDismissRequest = onClose,
     title = { androidx.compose.material3.Text(stringResource(R.string.restore_all)) },
-    text = { androidx.compose.material3.Text(stringResource(if (whole) R.string.restore_all_how else R.string.restore_hxb_how, count), Modifier.rolling()) },
+    text = { SaidBody(Said.of(stringResource(if (whole) R.string.restore_all_how else R.string.restore_hxb_how, count)), Modifier.rolling()) },
     confirmButton = { androidx.compose.material3.TextButton(onClick = onGo) { androidx.compose.material3.Text(stringResource(R.string.restore_all_go)) } },
     dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
