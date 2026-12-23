@@ -360,28 +360,28 @@ what `dev` brought since (its own tests and new code are in the second number):
 
 | File | Lines | Before | After |
 |---|---|---|---|
-| **core, all** | 2372 | 88 % | 96 % |
-| **app, all** | 4871 | 61 % | 78 % |
-| `app/Backup.kt` | 88 | 0 % | 97 % |
+| **core, all** | 2504 | 88 % | 96 % |
+| **app, all** | 4975 | 61 % | 79 % |
+| `app/Backup.kt` | 91 | 0 % | 96 % |
 | `app/BlockPrefs.kt` | 20 | 40 % | 75 % |
 | `app/Bridges.kt` | 67 | 60 % | 63 % |
-| `app/Catalog.kt` | 32 | 96 % | 100 % |
+| `app/Catalog.kt` | 48 | 96 % | 100 % |
 | `app/ErrorReports.kt` | 91 | 0 % | 47 % |
-| `app/HxViewModel.kt` | 725 | 13 % | 72 % |
+| `app/HxViewModel.kt` | 762 | 13 % | 74 % |
 | `app/Meter.kt` | 53 | 4 % | 9 % |
 | `core/Mp.kt` | 123 | 76 % | 77 % |
-| `core/HxbRestore.kt` | 120 | – | 97 % |
-| `core/Session.kt` | 206 | 1 % | 94 % |
+| `core/HxbRestore.kt` | 121 | – | 97 % |
+| `core/Session.kt` | 236 | 1 % | 93 % |
 | `core/Streams.kt` | 69 | 90 % | 94 % |
-| `app/About.kt` | 30 | 0 % | 0 % |
+| `app/About.kt` | 37 | 0 % | 89 % |
 | `app/MainActivity.kt` | 116 | 0 % | 17 % |
 | `app/UpdateDialog.kt` | 57 | 0 % | 0 % |
 | `app/Tone3000.kt` | 91 | 2 % | 4 % |
 | `app/AndroidLink.kt` | 41 | 5 % | 5 % |
 | `app/Update.kt` | 101 | 7 % | 7 % |
 | `app/RamTrial.kt` | 184 | 33 % | 33 % |
-| `app/TopBar.kt` | 55 | 65 % | 65 % |
-| `app/Editor.kt` | 757 | 67 % | 83 % |
+| `app/TopBar.kt` | 64 | 65 % | 100 % |
+| `app/Editor.kt` | 758 | 67 % | 83 % |
 
 The first rows are the files the new tests reach; the rest are the files still under 75 %. Every other file is at 83 % or more.
 
@@ -399,7 +399,7 @@ What is still dark, by risk:
 - **edits** `RamTrial.kt` (33 %): the screen and the USB of a firmware run from RAM; core's part is at 94 to 99 %.
 - **sound** `Editor.kt` (83 %), `Panel.kt` (93 %), `Knob.kt` (88 %): drawn at every size, with a few gestures tried; what a
   drag on the chain or a turn of a knob sends is checked only below them, in the view model.
-- **cosmetic** `Update.kt` (7 %), `UpdateDialog.kt`, `About.kt` (0 %): the download and the install of a new version. The
+- **cosmetic** `Update.kt` (7 %), `UpdateDialog.kt` (0 %): the download and the install of a new version. The
   choice of how to install and the version file are tested in core.
 - **cosmetic** `Meter.kt` (9 %): the level meters from USB audio; never seen working.
 - **cosmetic** `ErrorReports.kt` (47 %): the text and the queue are tested; the crash handler, the picture of the window
