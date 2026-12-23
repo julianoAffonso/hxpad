@@ -464,5 +464,17 @@
     <string name="hold_virtual_note">FS6 to FS10 are not on the unit: a held footswitch acts as one of them. The app picks one for you; they are shown for who wants to see.</string>
     <string name="hold_virtual_by">← hold %1$s</string>
     <string name="hold_virtual_free">free</string>
+    <string name="not_applied">The unit kept the preset as it was: this change was not made. Nothing was lost and nothing was saved. HXtra\'s More Blocks does this while the second row holds a block and two blocks share a column (always so above eight blocks), or the two rows are in series. If there is a free column, move one of the two blocks there and try again.</string>
+    <string name="why_not_applied">the unit does not take a whole preset while two blocks share a column or the rows are in series</string>
+    <string name="why_refused">it did not take the command (%1$s, error %2$s)</string>
+    <string name="why_silent">it did not answer in time</string>
+    <string name="why_switch_full">FS%1$d holds no more assignments</string>
+    <string name="why_controllers_full">the preset already has %1$d controllers, the most it holds</string>
+    <string name="why_commands_full">the snapshots hold no more commands</string>
+    <string name="why_ir_not_shown">the unit took the IR, but slot %1$d does not show it yet</string>
+    <string name="why_unexpected">something the app did not expect (%1$s)</string>
+    <string name="why_no_presets">there are no presets in this backup</string>
+    <string name="why_irs_full">the 128 IR slots are all taken</string>
+    <string name="why_file">the file could not be opened</string>
     <string name="not_taken">The unit did not keep the preset and now holds an empty one. Nothing was saved: the preset in its slot is as it was. Load it again and try once more.</string>
 </resources>

@@ -95,7 +95,7 @@ object Backup {
      * alone, so a restore over an unchanged unit writes nothing. The settings in `keep` are never written.
      * `fit` makes a preset one this unit takes, when a build with more knobs saved it ([Catalog.fit]).
      */
-    fun restore(s: Session, backup: Opened, names: List<String>, keep: Set<Int>, fit: (Preset) -> Preset = { it }, progress: (done: Int, of: Int) -> Unit): Report {
+    fun restore(s: Session, backup: Opened, names: List<String>, keep: Set<Int>, fit: (Preset) -> Preset = { it }, why: (Exception) -> String = { it.message ?: it.toString() }, progress: (done: Int, of: Int) -> Unit): Report {
         var written = 0; var same = 0; var set = 0; var setSame = 0
         val refused = ArrayList<String>()
         val of = backup.presets.size + 1
@@ -112,7 +112,7 @@ object Backup {
                     name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }
                     else -> same++
                 }
-            } catch (e: Exception) { refused += "preset %03d: %s".format(p.slot, e.message ?: e.toString()) }
+            } catch (e: Exception) { refused += "preset %03d: %s".format(p.slot, why(e)) }
         }
         progress(backup.presets.size, of)
         for ((id, v) in backup.settings.toSortedMap()) {
@@ -126,7 +126,7 @@ object Backup {
             }
             if (equal) { setSame++; continue }
             try { s.setGlobal(id, if (v is Mp.Int && now is Mp.Int) Mp.Int(v.value, now.format) else v); set++ }
-            catch (e: Exception) { refused += "setting $id: ${e.message ?: e}" }
+            catch (e: Exception) { refused += "setting $id: ${why(e)}" }
         }
         progress(of, of)
         return Report(written, same, set, setSame, refused)

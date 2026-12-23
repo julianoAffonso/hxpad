@@ -1,0 +1,26 @@
+package br.app.hxpad
+
+import android.content.Context
+import br.app.hxpad.core.NotAppliedException
+import br.app.hxpad.core.NotTakenException
+import br.app.hxpad.core.ProtocolException
+import br.app.hxpad.core.RefusedException
+
+/** Why something asked of the unit did not happen, in the user's language. What has no words of its own keeps the technical ones. */
+object Why {
+    /** [brief]: to stand inside a sentence, where the whole advice would not fit. */
+    fun of(context: Context, e: Exception, brief: Boolean = false): String = when (e) {
+        is NotAppliedException -> context.getString(if (brief) R.string.why_not_applied else R.string.not_applied)
+        is NotTakenException -> context.getString(R.string.not_taken)
+        is RefusedException -> context.getString(R.string.why_refused, "0x%02x".format(e.command), (e.error ?: e.status ?: 0).toString())
+        is ProtocolException -> when (e.limit) {
+            ProtocolException.Limit.SILENT -> context.getString(R.string.why_silent)
+            ProtocolException.Limit.SWITCH_FULL -> context.getString(R.string.why_switch_full, e.number)
+            ProtocolException.Limit.CONTROLLERS_FULL -> context.getString(R.string.why_controllers_full, e.number)
+            ProtocolException.Limit.COMMANDS_FULL -> context.getString(R.string.why_commands_full)
+            ProtocolException.Limit.IR_NOT_SHOWN -> context.getString(R.string.why_ir_not_shown, e.number)
+            ProtocolException.Limit.NONE -> context.getString(R.string.why_unexpected, e.message.orEmpty())
+        }
+        else -> e.message ?: e.toString()
+    }
+}

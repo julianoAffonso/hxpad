@@ -1,0 +1,538 @@
+package br.app.hxpad.core
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.TreeMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * A unit that is not one: a [Link] that speaks enough of the HX Stomp's protocol for a [Session], and what sits on a session,
+ * to be run end to end in a test. It keeps the three streams (editor, librarian, notify) with their sequence numbers and
+ * windows, the services' select handshake, an edit buffer, the stored presets with their names, the Global Settings, the
+ * User IRs, and answers each command the app sends as this file's author understands the unit to answer it.
+ *
+ * It is a model of the unit made from the same reading the app was made from: a test that passes here says the app sends
+ * what it means to send, in the order it means to, and copes with the answers a unit has been seen to give (a refusal with
+ * its status and error, a whole preset accepted and dropped, a command the firmware does not have). It does not say the unit
+ * does what this file does. What only a unit can tell is in docs/COVERAGE.md.
+ *
+ * Where it is knowingly simpler than a unit: a block made by `setModel` is a copy of a block of the sample preset with the
+ * model's number and the values given in [models]; a moved block's assignments stay where they were; a snapshot keeps each
+ * block's on and off and nothing else; no notification is sent unless a test sends one ([tell]).
+ * Where it guesses: a loaded preset's tempo becomes the unit's running tempo (Global Setting 16), as with Tempo Select on
+ * "Preset"; a save writes the running tempo, which is what a unit was seen to do.
+ */
+class FakeUnit(slots: Int = 126) : Link {
+    override val mtu = 512
+
+    /** One command as it arrived: the service (6 editor, 2 librarian), its number and its parameters. */
+    class Call(val service: Int, val command: Int, val params: Mp) {
+        override fun toString() = "%s 0x%02x".format(if (service == LIBRARIAN) "librarian" else "editor", command)
+    }
+
+    /** Every command received, in order. */
+    val calls = CopyOnWriteArrayList<Call>()
+    fun commands(service: Int = EDITOR) = calls.filter { it.service == service }.map { it.command }
+
+    /** What a unit must never be sent or left in, noticed here: a test ends by finding this empty. */
+    val violations = CopyOnWriteArrayList<String>()
+
+    // ---- the unit's state
+
+    val names = MutableList(slots) { "New Preset" }
+    val stored = arrayOfNulls<ByteArray>(slots)
+    var current = 0
+    var buffer: Preset = empty()
+    var bufferName = "New Preset"
+    var modified = false
+    var snapshot = 0
+    /** the DSP count the unit gives for the edit buffer, hundredths of a per cent */
+    var dsp = 1800
+    val globals = TreeMap<Int, Mp>().apply { put(TEMPO, Mp.F32(120f)) }
+    /** Global Settings in the order they were written, with what was written */
+    val globalWrites = CopyOnWriteArrayList<Pair<Int, Mp>>()
+    /** every save: the slot, the name, and the document that went into it */
+    val saves = CopyOnWriteArrayList<Triple<Int, String, ByteArray>>()
+    val irs = TreeMap<Int, Pair<String, ByteArray>>()
+
+    /** The models `setModel` knows, each with the values a new block of it starts with; any other is refused. */
+    val models = HashMap<Int, List<Mp>>()
+    /** how many blocks a preset takes before `setModel` in a free cell is refused */
+    var maxBlocks = 8
+
+    // ---- how it misbehaves, when a test asks
+
+    /** the next this-many whole-preset writes (0x15) are answered "accepted" and dropped: the edit buffer is left empty */
+    var dropWrites = 0
+    /** the next this-many whole-preset writes are answered "accepted" and the edit buffer stays as it was */
+    var ignoreWrites = 0
+    /** More Blocks: a whole preset is answered as accepted and not taken while the buffer has a block on the second row and two in one column */
+    var guardsColumns = false
+    private fun guarded() = guardsColumns && buffer.blocks.any { it.row == 1 } && buffer.blocks.groupBy { it.column }.any { it.value.size > 1 }
+    /**
+     * whether the firmware's loader takes a preset; one it does not take leaves the edit buffer empty, from a slot or from a
+     * write, with no word of it. Line 6's firmware does so to a block with more values than its model has.
+     */
+    var takes: (Preset) -> Boolean = { true }
+
+    /**
+     * Plays a customised firmware (HXtra as the owner's build is: the editor extras and its own settings, no build info), or,
+     * as it starts, Line 6's own, which refuses all of them.
+     */
+    fun hxtra(moreBlocks: Boolean = false): FakeUnit {
+        extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(5), 2L to Mp.Int(40), 5L to Mp.Int(0))
+        for (id in listOf(210, 229, 244, 253)) globals[id] = Mp.Int(0)
+        globals[245] = Mp.Int(if (moreBlocks) 1 else 0)
+        if (moreBlocks) maxBlocks = 16
+        return this
+    }
+    /** a command answered with this status and error instead of being done; (service, command) */
+    val refuse = HashMap<Pair<Int, Int>, Pair<Long, Long>>()
+    /** a save (0x47) is answered "pending" (status 1) and nothing more, as a unit that reports its end on the notify stream */
+    var savePending = false
+    /** with [savePending]: the save's last answer comes on the same stream this long after the acknowledgement; null: never */
+    var saveEndsAfterMs: Long? = null
+    /** what the customised firmware's commands answer; null: a firmware without them, which refuses */
+    var extras: Mp? = null
+    var buildInfo: Mp? = null
+    /** milliseconds a command takes before its answer */
+    val slow = HashMap<Pair<Int, Int>, Long>()
+
+    // ---- the transport
+
+    private val out = LinkedBlockingQueue<ByteArray>()
+    @Volatile var closed = false
+        private set
+
+    private inner class Port(val unit: Int, val peer: Int) {
+        var txSeq = 0
+        var consumed = 0L
+        var rx = ByteArray(0)
+        var service = -1
+        var lastHeard = System.nanoTime()
+        var longestSilence = 0L
+
+        fun send(flags: Int, data: ByteArray = ByteArray(0)) {
+            val syn = flags and Wire.SYN != 0
+            val word = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(mtu shl 16).array()
+            val body = (if (syn) word else ByteArray(0)) + Wire.streamHeader(flags, txSeq, Wire.RX_BUFFER + consumed) + data
+            out += Wire.pad4(Wire.transportHeader(if (syn) 2 else 1, body.size, unit, peer) + body)
+            txSeq = (txSeq + 1) and 0xFF
+        }
+
+        fun message(service: Int, body: ByteArray) {
+            val all = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putShort(1).putShort(service.toShort()).putInt(body.size).array() + body
+            var at = 0
+            while (at < all.size) { val n = minOf(480, all.size - at); send(Wire.DATA, all.copyOfRange(at, at + n)); at += n }
+        }
+    }
+
+    private val ports = HashMap<Int, Port>()
+
+    /** The longest any open stream went without hearing from the app, in milliseconds: a unit drops one silent for 4 s. */
+    val longestSilenceMs: Long @Synchronized get() = (ports.values.maxOfOrNull { it.longestSilence } ?: 0L) / 1_000_000
+
+    /** How many streams are open now. */
+    val openStreams: Int @Synchronized get() = ports.size
+
+    @Synchronized override fun write(data: ByteArray) {
+        if (closed) throw ProtocolException("the unit is gone")
+        for (m in Wire.parse(data)) {
+            val flags = m.flags ?: continue
+            if (flags and Wire.SYN != 0) {
+                ports[m.dst] = Port(m.dst, m.src).also { it.send(Wire.SYN) }
+                continue
+            }
+            val p = ports[m.dst] ?: continue
+            val now = System.nanoTime()
+            p.longestSilence = maxOf(p.longestSilence, now - p.lastHeard)
+            p.lastHeard = now
+            if (flags and Wire.FIN != 0) {
+                if (p.service == LIBRARIAN && irTransfer) violations += "the librarian's stream was closed inside an IR transfer: the unit stays on \"transferring data\""
+                ports.remove(m.dst); continue
+            }
+            if (flags and Wire.DATA != 0 && m.data.isNotEmpty()) {
+                p.rx += m.data
+                p.consumed += m.data.size
+                p.send(Wire.WINDOW)
+                while (p.rx.size >= 8) {
+                    val length = ByteBuffer.wrap(p.rx).order(ByteOrder.LITTLE_ENDIAN).getInt(4)
+                    if (p.rx.size < 8 + length) break
+                    val body = p.rx.copyOfRange(8, 8 + length)
+                    p.rx = p.rx.copyOfRange(8 + length, p.rx.size)
+                    if (p.service < 0) { p.service = body[0].toInt(); p.message(p.service, body) } else request(p, body)
+                }
+            }
+        }
+    }
+
+    override fun read(timeoutMs: Int): ByteArray = out.poll(timeoutMs.toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
+
+    override fun close() { closed = true }
+
+    /** A link to this unit that closes without the unit going away, as a cable pulled and put back: for a second session. */
+    fun again() { closed = false; synchronized(this) { ports.clear() }; out.clear() }
+
+    /** Something the unit says on its notify stream, as when a knob is turned on the unit itself. */
+    @Synchronized fun tell(what: Mp = Mp.map(0x64L to Mp.Int(0))) {
+        ports.values.firstOrNull { it.service == NOTIFY }?.message(NOTIFY, Mp.encode(what))
+    }
+
+    private class Refusal(val status: Long, val error: Long) : Exception()
+
+    private fun no(error: Long = -3, status: Long = 2): Nothing = throw Refusal(status, error)
+
+    private fun request(p: Port, body: ByteArray) {
+        val req = Mp.decode(body).map ?: return
+        val seq = req[Channel.SEQ] ?: Mp.Int(0)
+        val command = req[Channel.CMD]?.long?.toInt() ?: -1
+        val params = req[Channel.PARAMS] ?: Mp.Nil
+        calls += Call(p.service, command, params)
+        // a slow command answers from another thread, so the app's own thread is free to keep its streams alive meanwhile
+        val wait = slow[p.service to command]
+        if (wait == null) answer(p, seq, command, params)
+        else kotlin.concurrent.thread(isDaemon = true) { Thread.sleep(wait); synchronized(this) { answer(p, seq, command, params) } }
+    }
+
+    private fun answer(p: Port, seq: Mp, command: Int, params: Mp) {
+        val answer = try {
+            refuse[p.service to command]?.let { no(it.second, it.first) }
+            if (p.service == EDITOR && command == 0x47 && savePending) { editor(command, params); null }
+            else Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(0), Channel.RESULT to (if (p.service == LIBRARIAN) librarian(command, params) else editor(command, params)))
+        } catch (r: Refusal) {
+            Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(r.status), Channel.RESULT to Mp.map(Channel.ERROR to Mp.Int(r.error)))
+        } catch (e: ProtocolException) {
+            Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(2), Channel.RESULT to Mp.map(Channel.ERROR to Mp.Int(-3)))
+        }
+        p.message(p.service, Mp.encode(answer ?: Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(1))))
+        val late = saveEndsAfterMs
+        if (answer == null && late != null) kotlin.concurrent.thread(isDaemon = true) {
+            Thread.sleep(late)
+            synchronized(this) { p.message(p.service, Mp.encode(Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(0), Channel.RESULT to Mp.Nil))) }
+        }
+    }
+
+    // ---- the editor service
+
+    private fun name(v: Mp?) = (v as? Mp.Str)?.text?.substringBefore('\u0000') ?: ""
+    private fun text(s: String) = Mp.Str((s + "\u0000").toByteArray(Charsets.ISO_8859_1), 0xd9)
+    private fun doc(b: ByteArray) = Mp.Str(b, if (b.size <= 0xffff) 0xda else 0xdb)
+    private fun int(m: Mp, key: Long) = m.map?.get(key)?.long?.toInt() ?: no()
+
+    private fun editor(command: Int, params: Mp): Mp { return when (command) {
+        0x14 -> { load(int(params, PRESET)); Mp.Nil }
+        0x15 -> {
+            val blob = (params.map?.get(BLOB) as? Mp.Str)?.bytes ?: no()
+            if (params.map?.get(BLOB).let { it is Mp.Str && it.format != 0xda && it.format != 0xdb }) no()
+            val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
+            if (ignoreWrites > 0 || guarded()) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
+            ignored = false
+            if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent; dropped = false }
+            modified = true
+            Mp.Nil
+        }
+        0x16 -> doc(buffer.encode())
+        0x17 -> Mp.map(SETLIST to Mp.Int(0), PRESET to Mp.Int(current.toLong()), NAME to text(bufferName), 117L to Mp.Bool(modified),
+            83L to Mp.Arr(listOf(Mp.Int(dsp.toLong()))), 92L to Mp.Int(snapshot.toLong()))
+        0x18 -> Mp.map(0x77L to (globals[int(params, 0x76)] ?: no()))
+        0x19 -> {
+            val id = int(params, 0x76)
+            val value = params.map?.get(0x77) ?: no()
+            val held = globals[id] ?: no()
+            if (held::class != value::class) no()
+            globals[id] = value
+            globalWrites += id to value
+            Mp.Nil
+        }
+        0x1e -> {
+            val cell = int(params, 0x62); val index = int(params, 0x1c); val part = int(params, 0x1a)
+            val value = params.map?.get(0x77) ?: no()
+            when (cell) {
+                0, 9 -> buffer = buffer.withEndValues(cell, buffer.endValues(cell).toMutableList().also {
+                    if (index !in it.indices || it[index]::class != value::class) no()
+                    it[index] = value })
+                Preset.SPLIT, Preset.MERGE -> {
+                    if (buffer.routing(cell)?.values?.getOrNull(index)?.let { it::class == value::class } != true) no()
+                    val key = if (cell == Preset.SPLIT) 15L else 17L
+                    val e = buffer.grid[cell].map!!; val body = e[20]!!.map!!; val part = body[key]!!.map!!; val held = part[7]!!.map!!; val list = held[4] as Mp.Arr
+                    grid { it[cell] = e.with(20, body.with(key, part.with(7, held.with(4, list.copy(items = list.items.toMutableList().also { l -> l[index] = value }))))) }
+                }
+                else -> buffer = buffer.withValue(if (cell < 10) 0 else 1, if (cell < 10) cell - 1 else cell - 11, index, value, part)
+            }
+            modified = true
+            Mp.Nil
+        }
+        0x25 -> { assign(int(params, 0x62), int(params, 0x1c), int(params, 0x4a), int(params, 0x47)); Mp.Nil }
+        0x28 -> {
+            val what = params.map?.get(0x64)?.map ?: no()
+            setModel(int(params, 0x62), what[25]?.long?.toInt() ?: no(), if ((what[23] as? Mp.Bool)?.value == true) what[26]?.long?.toInt() ?: -1 else -1)
+            modified = true
+            Mp.Nil
+        }
+        0x29 -> {
+            val on = (params.map?.get(0x3b) as? Mp.Bool) ?: no()
+            body(int(params, 0x62)) { it.with(10, on) }
+            modified = true
+            Mp.Nil
+        }
+        0x2b -> {
+            val from = int(params, 0x4b); val to = int(params, 0x4c)
+            if (!taken(from) || taken(to) || to !in Preset.ROW_A + Preset.ROW_B) no()
+            val g = buffer.grid
+            val a = g[from].map!!; val b = g[to].map!!
+            grid { it[to] = b.with(19, a[19]!!).with(20, a[20]!!); it[from] = a.with(19, b[19]!!).with(20, b[20] ?: Mp.Nil) }
+            modified = true
+            Mp.Nil
+        }
+        0x31 -> {
+            val row = params.map?.get(0x4e)?.list?.map { it.long?.toInt() ?: no() } ?: no()
+            val type = int(params, 0x4d)
+            if (row.size != 7 || row[0] != type) no()
+            val slot = int(params, 0x18)
+            buffer = buffer.withCommand(slot, type, row.drop(1))
+            if (slot in 6..10) commandNode(slot - 6, type != 0)
+            Mp.Nil
+        }
+        0x36 -> extras ?: no(-45)
+        0x3f -> { bypassCc(int(params, 0x62), int(params, 0x4a), int(params, 0x47)); Mp.Nil }
+        0x47 -> {
+            val slot = int(params, PRESET)
+            val name = name(params.map?.get(NAME))
+            // the unit saves the tempo it is running at, not the one of the document it was given
+            val saved = (globals[TEMPO] as? Mp.F32)?.let { buffer.withTempo(it.value) } ?: buffer
+            if (ignored) violations += "the preset the unit had kept in place of the one written was saved over slot $slot"
+            if (dropped) violations += "a preset the unit had dropped was saved, empty, over slot $slot"
+            stored[slot] = saved.encode(); names[slot] = name
+            saves += Triple(slot, name, stored[slot]!!)
+            current = slot; bufferName = name; modified = false
+            Mp.Nil
+        }
+        0x50 -> buildInfo ?: no(-45)
+        0x58 -> { recall(int(params, 0x5c)); Mp.Nil }
+        0x59 -> { snap(int(params, 0x5c)) { it.with(4, text(name(params.map?.get(NAME)))) }; modified = true; Mp.Nil }
+        0x5a -> { keepStates(); copied = snapRecord(snapshot); Mp.Nil }
+        0x5b -> {
+            val c = copied ?: no()
+            keepStates()
+            snap(snapshot) { r -> listOf(1L, 2L, 3L, 4L).fold(r) { acc, k -> c[k]?.let { acc.with(k, it) } ?: acc } }
+            applyStates(snapshot)
+            modified = true
+            Mp.Nil
+        }
+        else -> no(-45)
+    } }
+
+    private var copied: Mp.Map? = null
+    /** the edit buffer is what a dropped write left: a save now is the drop gone unnoticed */
+    private var dropped = false
+    /** the edit buffer is the one before an ignored write: a save now is that gone unnoticed */
+    private var ignored = false
+
+    private fun load(slot: Int) {
+        if (slot !in stored.indices) no()
+        current = slot
+        bufferName = names[slot]
+        val held = stored[slot]?.let(Preset::decode)
+        buffer = held?.takeIf(takes) ?: empty()
+        snapshot = buffer.snapshot
+        modified = false
+        // a preset the firmware does not take loads as an empty one: saved, it would be a slot emptied
+        dropped = held != null && held.blocks.isNotEmpty() && buffer.blocks.isEmpty()
+        ignored = false
+        globals[TEMPO] = Mp.F32(buffer.tempo)
+    }
+
+    private fun taken(cell: Int) = buffer.blocks.any { (if (it.row == 0) 1 else 11) + it.column == cell }
+
+    private fun grid(change: (MutableList<Mp>) -> Unit) {
+        val s0 = buffer.sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        buffer = Preset(buffer.magic, buffer.sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also(change)))))
+    }
+
+    private fun body(cell: Int, change: (Mp.Map) -> Mp.Map) {
+        if (!taken(cell)) no()
+        val e = buffer.grid[cell].map!!
+        grid { it[cell] = e.with(20, change(e[20]!!.map!!)) }
+    }
+
+    private fun values(old: Mp.Map?, v: List<Mp>): Mp.Map {
+        val n = Mp.Int(v.size.toLong())
+        return (old ?: Mp.map()).with(2, n).with(3, n).with(4, Mp.Arr(v, if (v.size > 15) 0xdc else 0x90))
+    }
+
+    private fun setModel(cell: Int, model: Int, cab: Int) {
+        if (cell !in Preset.ROW_A + Preset.ROW_B) no()
+        val first = models[model] ?: no(-22)
+        val second = if (cab >= 0) models[cab] ?: no(-22) else null
+        if (!taken(cell) && buffer.blocks.size >= maxBlocks) no(-28)
+        val template = TEMPLATE
+        val e = buffer.grid[cell].map!!
+        val old = if (taken(cell)) e[20]!!.map!! else template[20]!!.map!!
+        var made = old.with(24, (old[24]?.map ?: Mp.map()).with(25, Mp.Int(model.toLong(), 0xcd)).with(26, Mp.Int(cab.toLong(), if (cab < 0) 0xd1 else 0xcd)))
+            .with(11, values(old[11]?.map, first))
+        made = if (second != null) made.with(12, values(old[12]?.map ?: old[11]?.map, second)) else made.with(12, Mp.Nil)
+        grid { it[cell] = e.with(19, template[19]!!).with(20, made) }
+    }
+
+    /** A footswitch's own node for its command (kind 3), which the unit makes and takes away itself. */
+    private fun commandNode(fs: Int, there: Boolean) {
+        val s3 = buffer.sections[3]!!.map!!
+        val lists = s3[8] as Mp.Arr
+        buffer = Preset(buffer.magic, buffer.sections.with(3, s3.with(8, lists.copy(items = lists.items.mapIndexed { i, l ->
+            if (i != fs) return@mapIndexed l
+            val kept = l.list.orEmpty().filterNot { it.map?.get(11)?.map?.get(0)?.long == 3L }
+            val place = (0 until Preset.NODES).first { p -> kept.none { it.map?.get(10)?.long == p.toLong() } }
+            val nodes = if (!there) kept else kept + Mp.map(10L to Mp.Int(place.toLong()),
+                11L to Mp.map(0L to Mp.Int(3), 5L to text("Command"), 6L to Mp.Int(Preset.VALUE_UNLIT), 7L to Mp.Bool(false), 8L to Mp.Int(0), 2L to Mp.Int(0)),
+                12L to Mp.Bool(true), 14L to Mp.Str("\u0000"), 13L to Mp.Bool(false), 16L to Mp.Int(0), 15L to Mp.Bool(false))
+            if (nodes.isEmpty()) Mp.Nil else Mp.Arr(nodes) }))))
+    }
+
+    private fun controllerCount() = (buffer.sections[4] as Mp.Arr).items.sumOf { it.list.orEmpty().size }
+
+    private fun entry(source: Int, number: Int, cell: Int, param: Int, bypass: Boolean, value: Mp) = Mp.map(0L to Mp.Int(controllerCount().toLong()),
+        1L to Mp.map(0L to Mp.Int(source.toLong()), 1L to Mp.Int(number.toLong()), 2L to value, 3L to value, 4L to Mp.Int(if (bypass) 2 else 0), 5L to Mp.Int(cell.toLong()),
+            6L to Mp.map(28L to Mp.Int(0), 29L to Mp.Int(param.toLong()), 41L to Mp.Bool(false)), 7L to Mp.Int(0), 13L to Mp.Bool(false)))
+
+    private fun addController(e: Mp.Map) {
+        val lists = buffer.sections[4] as Mp.Arr
+        val source = e[1]!!.map!![0]!!.long!!.toInt()
+        buffer = Preset(buffer.magic, buffer.sections.with(4, lists.copy(items = lists.items.mapIndexed { i, l ->
+            if (i != source) l else if (l is Mp.Arr) l.copy(items = l.items + e) else Mp.Arr(listOf(e)) })))
+    }
+
+    /** What moves a value (0x25): a MIDI CC is made here, as the unit makes it; the others as the app itself writes them. */
+    private fun assign(cell: Int, param: Int, source: Int, number: Int) {
+        val block = buffer.blocks.firstOrNull { (if (it.row == 0) 1 else 11) + it.column == cell } ?: no()
+        val now = block.values.getOrNull(param) ?: no()
+        if (buffer.controllers.any { it.cell == cell && it.param == param && !it.bypass }) buffer = buffer.withController(cell, param, 0, now, now, now, "")
+        when (source) {
+            0 -> {}
+            Preset.MIDI_CC -> {
+                if (number !in 1..127 || now !is Mp.F32) no()
+                val index = controllerCount()
+                addController(entry(Preset.MIDI_CC, number, cell, param, false, now))
+                val s10 = buffer.sections[10]!!.map!!
+                val snaps = s10[10] as Mp.Arr
+                buffer = Preset(buffer.magic, buffer.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.map { r ->
+                    val table = r.map?.get(2) as? Mp.Arr ?: return@map r
+                    r.map!!.with(2, table.copy(items = table.items.toMutableList().also { it[index] = Mp.Arr(listOf(Mp.Bool(false), Mp.Int(index.toLong()), now)) })) }))))
+            }
+            else -> buffer = buffer.withController(cell, param, source, now, now, now, "Value")
+        }
+    }
+
+    /** A block turned on and off by a MIDI CC (0x3f): one such entry a block, made or taken away. */
+    private fun bypassCc(cell: Int, source: Int, cc: Int) {
+        if (!taken(cell)) no()
+        val lists = buffer.sections[4] as Mp.Arr
+        buffer = Preset(buffer.magic, buffer.sections.with(4, lists.copy(items = lists.items.map { l ->
+            val kept = l.list.orEmpty().filterNot { it.map?.get(1)?.map?.let { c -> c[4]?.long == 2L && c[5]?.long == cell.toLong() } == true }
+            if (kept.isEmpty()) Mp.Nil else if (l is Mp.Arr) l.copy(items = kept) else Mp.Arr(kept) })))
+        if (source == 0) return
+        if (source != Preset.MIDI_CC || cc !in 1..127) no()
+        if (buffer.controllers.any { it.source == Preset.MIDI_CC && it.number == cc }) no(-17)
+        addController(entry(Preset.MIDI_CC, cc, cell, 0, true, Mp.Bool(false)))
+    }
+
+    private fun snapRecord(index: Int) = buffer.sections[10]?.map?.get(10)?.list?.getOrNull(index)?.map ?: no()
+
+    private fun snap(index: Int, change: (Mp.Map) -> Mp.Map) {
+        val s10 = buffer.sections[10]!!.map!!
+        val snaps = s10[10] as Mp.Arr
+        val r = snapRecord(index)
+        buffer = Preset(buffer.magic, buffer.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also { it[index] = change(r) }))))
+    }
+
+    /** the loaded snapshot takes each block's on and off as it is now */
+    private fun keepStates() {
+        for (b in buffer.blocks) buffer = buffer.withSnapshotState(snapshot, (if (b.row == 0) 1 else 11) + b.column, b.on)
+    }
+
+    private fun applyStates(index: Int) {
+        val states = buffer.snapshotStates(index)
+        for (b in buffer.blocks) { val cell = (if (b.row == 0) 1 else 11) + b.column; body(cell) { it.with(10, Mp.Bool(states.getOrElse(cell) { b.on })) } }
+    }
+
+    private fun recall(index: Int) {
+        if (index !in buffer.snapshots.indices) no()
+        keepStates()
+        snapshot = index
+        snap(index) { it.with(0, Mp.Bool(true)) }
+        applyStates(index)
+    }
+
+    // ---- the librarian service
+
+    private var irTransfer = false
+
+    private fun inTransfer(what: String) { if (!irTransfer) violations += "$what outside an IR transfer (no BEGIN before it)" }
+
+    private fun librarian(command: Int, params: Mp): Mp = when (command) {
+        0x00 -> Mp.Arr(listOf(Mp.map(0L to Mp.map(NAME to text("FACTORY")))))
+        0x01 -> Mp.Arr(names.mapIndexed { i, n -> Mp.map(i.toLong() to Mp.map(NAME to text(n))) }, 0xdc)
+        0x04 -> stored.getOrNull(int(params, PRESET))?.let(::doc) ?: Mp.Nil
+        0x05 -> { violations += "the librarian's slot write (0x05) was sent: it has emptied a unit's slots"; no() }
+        0x06 -> { val slot = int(params, PRESET); names[slot] = name(params.map?.get(NAME)); if (slot == current) bufferName = names[slot]; Mp.Nil }
+        0x09 -> {
+            inTransfer("an IR was sent")
+            val data = (params.map?.get(BLOB) as? Mp.Str)?.bytes ?: no()
+            val declared = when (int(params, 0x73)) { 2 -> 4 * 1024; 3 -> 4 * 2048; else -> no() }
+            if (data.size > declared) violations += "an IR longer than its declared length was sent: it has wedged a unit"
+            if (data.size != declared) no()
+            val words = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+            var sum = 0L
+            while (words.hasRemaining()) sum = (sum + (words.int.toLong() and 0xffffffffL)) and 0xffffffffL
+            if (params.map?.get(0x71)?.long != sum) no()
+            irs[int(params, 0x70)] = name(params.map?.get(NAME)) to data
+            Mp.Nil
+        }
+        0x0a -> { inTransfer("an IR was renamed"); val slot = int(params, 0x70); irs[slot] = name(params.map?.get(NAME)) to (irs[slot]?.second ?: no()); Mp.Nil }
+        0x0d -> Mp.Arr(irs.map { (slot, ir) -> Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to text(ir.first)) }, 0xdc)
+        0x0f -> { inTransfer("an IR was deleted"); irs.remove(int(params, 0x70)); Mp.Nil }
+        0x70 -> Mp.Nil
+        0xfe -> { irTransfer = false; Mp.Nil }
+        0xff -> { irTransfer = true; Mp.Nil }
+        else -> no(-45)
+    }
+
+    /** Puts a document into a slot as if it had always been there. */
+    fun store(slot: Int, name: String, preset: Preset) { stored[slot] = preset.encode(); names[slot] = name }
+
+    companion object {
+        const val EDITOR = 6
+        const val LIBRARIAN = 2
+        const val NOTIFY = 4
+        const val TEMPO = 16
+        private const val SETLIST = 0x6bL
+        private const val PRESET = 0x6cL
+        private const val NAME = 0x6dL
+        private const val BLOB = 0x6eL
+
+        /** The sample preset the repository carries: two rows, footswitches, controllers, snapshots. */
+        fun sample(): Preset = Preset.decode(FakeUnit::class.java.getResourceAsStream("/ltd12.hxp")!!.readBytes())
+
+        /** A grid cell of the sample that holds a block of one model: what a new block is made from. */
+        private val TEMPLATE: Mp.Map by lazy {
+            val p = sample()
+            val b = p.blocks.first { it.secondModel < 0 && it.kind != 7 && it.values.isNotEmpty() }
+            p.grid[(if (b.row == 0) 1 else 11) + b.column].map!!
+        }
+
+        /** The sample with nothing in it: no block, nothing assigned, no command. */
+        fun empty(): Preset {
+            var p = sample()
+            for (b in p.blocks) {
+                val cell = (if (b.row == 0) 1 else 11) + b.column
+                p = p.withoutAssignments(cell).withoutBlock(cell)
+            }
+            // what moved a value of the split, the merge or an end of the path
+            while (true) { val c = p.controllers.firstOrNull { !it.bypass } ?: break; p = p.withController(c.cell, c.param, 0, c.min, c.max, c.min, "", c.part) }
+            for (c in p.commands) if (c.type != 0) p = p.withCommand(c.slot, 0, emptyList())
+            return p
+        }
+    }
+}

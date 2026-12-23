@@ -14,7 +14,12 @@ kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 dependencies {
     implementation(project(":core"))
     implementation(libs.jna)
+    testImplementation(libs.junit)
+    testImplementation(testFixtures(project(":core")))      // the fake unit: the walk is walked on it before it meets a real one
 }
+
+// the app's catalog of models, for the walk's test: the split's kinds start with the values it gives
+tasks.test { systemProperty("hxpad.catalog", rootProject.file("app/src/main/assets/catalog.json").path) }
 
 application {
     mainClass.set("br.app.hxpad.desk.MainKt")

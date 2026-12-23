@@ -463,5 +463,17 @@
     <string name="hold_virtual_note">FS6 a FS10 não existem no aparelho: um footswitch segurado age como um deles. O app escolhe um por você; estão aqui para quem quiser ver.</string>
     <string name="hold_virtual_by">← segurar %1$s</string>
     <string name="hold_virtual_free">livre</string>
+    <string name="not_applied">O aparelho manteve o preset como estava: esta mudança não foi feita. Nada se perdeu e nada foi salvo. O More Blocks do HXtra faz isso enquanto a segunda linha tem um bloco e dois blocos dividem uma coluna (sempre, acima de oito blocos), ou quando as duas linhas estão em série. Se houver uma coluna livre, mova um dos dois blocos para ela e tente de novo.</string>
+    <string name="why_not_applied">o aparelho não aceita um preset inteiro enquanto dois blocos dividem uma coluna ou as linhas estão em série</string>
+    <string name="why_refused">ele não aceitou o comando (%1$s, erro %2$s)</string>
+    <string name="why_silent">ele não respondeu a tempo</string>
+    <string name="why_switch_full">o FS%1$d não comporta mais atribuições</string>
+    <string name="why_controllers_full">o preset já tem %1$d controladores, o máximo que ele comporta</string>
+    <string name="why_commands_full">os snapshots não comportam mais comandos</string>
+    <string name="why_ir_not_shown">o aparelho recebeu o IR, mas a posição %1$d ainda não o mostra</string>
+    <string name="why_unexpected">algo que o app não esperava (%1$s)</string>
+    <string name="why_no_presets">não há presets neste backup</string>
+    <string name="why_irs_full">as 128 posições de IR estão ocupadas</string>
+    <string name="why_file">não foi possível abrir o arquivo</string>
     <string name="not_taken">O aparelho não guardou o preset e agora está com um vazio. Nada foi salvo: o preset gravado na posição continua como estava. Carregue-o de novo e tente outra vez.</string>
 </resources>

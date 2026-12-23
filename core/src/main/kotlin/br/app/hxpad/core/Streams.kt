@@ -56,7 +56,7 @@ class Streams(val link: Link, private val now: () -> Long = { System.nanoTime() 
             send(Wire.SYN or Wire.HEARTBEATS_WANTED)
             val end = now() + timeoutMs
             while (!connected) {
-                if (now() > end) throw ProtocolException("no SYN from the unit in $timeoutMs ms")
+                if (now() > end) throw ProtocolException("no SYN from the unit in $timeoutMs ms", ProtocolException.Limit.SILENT)
                 poll()
             }
             open += this
@@ -65,7 +65,7 @@ class Streams(val link: Link, private val now: () -> Long = { System.nanoTime() 
         fun write(data: ByteArray, timeoutMs: Long) {
             val end = now() + timeoutMs
             while (sent + data.size > peerWindow) {
-                if (now() > end) throw ProtocolException("the unit's window stayed closed for $timeoutMs ms")
+                if (now() > end) throw ProtocolException("the unit's window stayed closed for $timeoutMs ms", ProtocolException.Limit.SILENT)
                 poll()
             }
             send(Wire.DATA, data)
@@ -74,7 +74,7 @@ class Streams(val link: Link, private val now: () -> Long = { System.nanoTime() 
         fun read(n: Int, timeoutMs: Long): ByteArray {
             val end = now() + timeoutMs
             while (rx.size < n) {
-                if (now() > end) throw ProtocolException("${rx.size} of $n bytes after $timeoutMs ms")
+                if (now() > end) throw ProtocolException("${rx.size} of $n bytes after $timeoutMs ms", ProtocolException.Limit.SILENT)
                 poll()
             }
             val out = rx.copyOf(n)

@@ -7,6 +7,8 @@ import java.nio.ByteOrder
 class Channel(private val streams: Streams, local: Int, remote: Int, private val service: Int, private val timeoutMs: Long = 3000) {
     private val stream = streams.stream(local, remote, timeoutMs)
     private var seq = 0
+    /** the requests whose last answer had not come when the wait for it was over: it can still come, before the next one's */
+    private val unanswered = HashSet<Long>()
 
     init {
         write(header(1, service, 1) + byteArrayOf(service.toByte()))
@@ -41,17 +43,33 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
         return Triple(a, s, body)
     }
 
+    /**
+     * The next answer to the request just sent. The unit puts the request's own number in its answer: one that carries the
+     * number of a request given up on (a save that took longer than the wait for its end) is that one's, come late, and is
+     * passed over. Taken for this request's, it would put every answer from then on one command behind.
+     */
+    private fun answer(timeout: Long): Mp.Map {
+        unanswered += seq.toLong()
+        while (true) {
+            val rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
+            val its = rep[SEQ]?.long
+            val late = its != null && its != seq.toLong() && its in unanswered
+            if (rep[STATUS]?.long != 1L) unanswered -= if (late) its!! else seq.toLong()
+            if (!late) return rep
+        }
+    }
+
     /** The result (key 0x68) of a command, or null when the unit accepted it and reports its end on the notify stream. */
     fun request(command: Int, params: Mp = Mp.Nil, timeout: Long = timeoutMs, pendingWaitMs: Long = 1500): Mp? {
         seq = (seq + 1) and 0xffff
         val req = Mp.encode(Mp.map(SEQ to Mp.Int(seq.toLong()), CMD to Mp.Int(command.toLong()), PARAMS to params))
         write(header(1, service, req.size) + req)
-        var rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
+        var rep = answer(timeout)
         if (rep[STATUS]?.long == 1L) {
             val end = System.nanoTime() / 1_000_000 + pendingWaitMs
             while (System.nanoTime() / 1_000_000 < end && stream.buffered < 8) streams.poll(50)
             if (stream.buffered < 8) return null
-            rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
+            rep = answer(timeout)
         }
         if (rep[STATUS]?.long != 0L) throw RefusedException(command, rep[STATUS]?.long, rep[RESULT]?.map?.get(ERROR)?.long)
         return rep[RESULT] ?: Mp.Nil
@@ -91,8 +109,34 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
 /** The unit said "accepted" to a whole preset and holds an empty one: see [Session.write]. */
 class NotTakenException(val blocks: Int) : Exception("the unit did not keep the preset: it holds none of its $blocks blocks")
 
+/** The unit said "accepted" to a whole preset and holds the one it had before: see [Session.write]. */
+class NotAppliedException : Exception("the unit kept the preset it had: what was written did not take")
+
 /** A preset with blocks was sent and the edit buffer has none: the one thing a dropped preset looks like. */
 fun emptied(sent: Preset, held: Preset): Boolean = sent.blocks.isNotEmpty() && held.blocks.isEmpty()
+
+/** A preset that changes something was sent and the edit buffer is as it was before, in everything that was to change. */
+fun ignored(before: Preset, sent: Preset, held: Preset): Boolean = differs(before, sent) && !differs(before, held)
+
+/**
+ * Whether two presets differ in something a write asks for: blocks, their values, the split and the merge, the ends, what is
+ * assigned, the commands, the snapshots' names. Not in what a unit makes its own way on any load (a footswitch's default label
+ * and LED, snapshots marked visited, the running tempo, a value its firmware adds after a model's own): a preset that differs
+ * from the last one only there was not ignored.
+ */
+private fun differs(a: Preset, b: Preset): Boolean {
+    fun values(x: List<Mp>, y: List<Mp>) = x.zip(y).any { (v, w) -> v != w }
+    val blocks = b.blocks.associateBy { it.row to it.column }
+    if (a.blocks.size != b.blocks.size || a.blocks.any { x -> blocks[x.row to x.column].let { y ->
+            y == null || x.model != y.model || x.secondModel != y.secondModel || x.on != y.on || values(x.values, y.values) || values(x.second, y.second) } }) return true
+    if (a.blocks.any { it.row == 1 } && listOf(Preset.SPLIT, Preset.MERGE).any { c -> val x = a.routing(c); val y = b.routing(c)
+            x?.model != y?.model || values(x?.values.orEmpty(), y?.values.orEmpty()) || a.routingPosition(c) != b.routingPosition(c) }) return true
+    if (a.inputSource != b.inputSource || values(a.endValues(0), b.endValues(0)) || values(a.endValues(9), b.endValues(9))) return true
+    fun switches(p: Preset) = p.switches.map { listOf(it.switch, it.kind, it.cell, it.param, it.part, it.custom, it.momentary, it.colour) }.toSet()
+    fun controllers(p: Preset) = p.controllers.map { it.copy(index = 0) }.toSet()
+    return switches(a) != switches(b) || controllers(a) != controllers(b) || a.commands.filter { it.type != 0 } != b.commands.filter { it.type != 0 } ||
+        a.snapshots.map { it.name to it.colour } != b.snapshots.map { it.name to it.colour }
+}
 
 class RefusedException(val command: Int, val status: Long?, val error: Long?) :
     Exception("command 0x%02x refused: status %s, error %s".format(command, status, error))
@@ -101,7 +145,9 @@ class RefusedException(val command: Int, val status: Long?, val error: Long?) :
  * A session with a running HX Stomp, as HX Edit holds one: the editor service, the notify service (the unit hangs after some
  * thirty preset writes when nobody reads its notifications) and, when asked for, the librarian.
  */
-class Session(link: Link, private val timeoutMs: Long = 3000) {
+class Session(link: Link, private val timeoutMs: Long = 3000,
+              /** how long the notify stream is read after a command that makes the unit talk; null: as long as each command asks, a second at least */
+              private val settleMs: Long? = null) {
     private val streams = Streams(link)
     private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
     private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
@@ -110,7 +156,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
 
     data class Current(val setlist: Int, val preset: Int, val name: String)
 
-    private fun settle(ms: Long) { notify.drain(maxOf(ms, 1000)) }
+    private fun settle(ms: Long) { notify.drain(settleMs ?: maxOf(ms, 1000)) }
 
     fun current(): Current {
         val r = editor.request(0x17)?.map ?: throw ProtocolException("no current preset")
@@ -149,13 +195,37 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
     }
 
     /**
+     * Before the edit buffer is replaced for good, as a restore does: when the loaded preset is one that takes no whole preset
+     * ([Preset.keepsOthersOut]), another stored one is selected first, which is what the firmware's own notes say to do. Without
+     * it one such preset in a backup would keep out every one after it. The edits in the buffer are lost, as they would be.
+     */
+    fun makeWay() {
+        if (!preset().keepsOthersOut) return
+        val here = current().preset
+        val free = (0 until 126).firstOrNull { it != here && stored(it)?.let(Preset::decode)?.keepsOthersOut != true } ?: return
+        select(free)
+    }
+
+    /** How many whole presets had to be sent a second time in this session: each was one the unit said yes to and dropped. */
+    var rewrites = 0
+        private set
+
+    /**
      * Writes the whole edit buffer; nothing is saved to the unit's storage. The unit's answer does not tell whether it kept the
      * preset: a customised firmware's Edit Keep, before its fix of 2026-12-22, could hand the loader a record it drops, and the
      * unit then answers "accepted" and holds an empty preset under the old name. So the edit buffer is read back. An emptied one
      * holds no block for Edit Keep to note, so the same write a second time is kept; if it is not, [NotTakenException], and
      * nobody goes on to save an empty preset over a slot.
+     *
+     * A customised firmware's More Blocks refuses the write on purpose while the preset the unit holds has a block on the second
+     * row and either two blocks in one column (always so above eight) or its rows in series: it keeps HX Edit's copy, which
+     * knows one block a column, from taking the second row away. That refusal comes after the "accepted", so it is not seen
+     * here, and sending again changes nothing. So the edit buffer is also read first: one that comes back as it was, when
+     * something was to change, is a [NotAppliedException], and nobody takes the old preset for the new one, on the screen or
+     * in a slot. The commands for one block (its model, a value, on and off, a move to a free cell) are not refused.
      */
     fun write(preset: Preset) {
+        val before = preset()
         val blob = preset.encode()
         fun send() {
             // HX Edit sends the blob as a MessagePack string, not a bin
@@ -163,7 +233,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
             settle(1000)
         }
         send()
-        if (!emptied(preset, preset())) return
+        val held = preset()
+        if (!emptied(preset, held)) {
+            if (!ignored(before, preset, held)) return
+            settle(1000)                 // a unit that answers before it is done has had its time
+            if (ignored(before, preset, preset())) throw NotAppliedException()
+            return
+        }
+        rewrites++
         send()
         if (emptied(preset, preset())) throw NotTakenException(preset.blocks.size)
     }
@@ -319,6 +396,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
     fun restore(preset: Int, name: String, document: ByteArray, setlist: Int = current().setlist) {
         val doc = Preset.decode(document)
         val before = global(TEMPO)
+        makeWay()
         write(doc)
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
         try { save(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
@@ -401,7 +479,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
             BLOB to Mp.Str(samples, 0xda)), maxOf(timeoutMs, 20000), 4000)
         irEnd()
         if (!waitIrs(30000) { l -> l.any { it.slot == slot && it.name.trim() == clean } })
-            throw ProtocolException("the unit took the IR, but slot ${slot + 1} does not show it yet")
+            throw ProtocolException("the unit took the IR, but slot ${slot + 1} does not show it yet", ProtocolException.Limit.IR_NOT_SHOWN, slot + 1)
     }
 
     fun renameIr(slot: Int, name: String) {
