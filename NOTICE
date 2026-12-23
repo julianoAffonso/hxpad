@@ -1,0 +1,38 @@
+HXpad
+Copyright (C) 2026 Juliano Affonso (https://github.com/julianoAffonso/hxpad)
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
+
+Built on HXtra
+--------------
+Parts of HXpad follow code of the HXtra project
+(https://github.com/wisemandenny/hxtra, Copyright (C) 2026 Derek Bui,
+GPL-3.0-or-later):
+
+- core/.../Wire.kt, Streams.kt, Session.kt: the unit's USB transport and its
+  editor, librarian and notify services, learned from HXtra's tools
+  (hx_dfu_reboot.py, hx_ctl.py).
+- core/.../Nam.kt: a Neural Amp Modeler capture as the User IR the NAM A2 Lite
+  block plays, ported from HXtra's tools/nam2ir.py.
+- core/.../RamImage.kt, RamRun.kt and tools/ramrun_trace.py: a firmware run
+  from the unit's RAM, ported from HXtra's tools/hxf_ram.py and web/ramrun.js.
+- core/.../Installer.kt: the updater app's command stream (update protocol,
+  begin / chunk / end), ported from tools/flash.py of HX Effects NAM Lite
+  (https://github.com/scottlynn73/hx-effects-nam-lite, GPL-3.0-or-later),
+  and checked against the updater app's own code.
+- tools/catalog.py, tools/settings.py: read a firmware image by importing
+  HXtra's own tools from a checkout of it, with the addresses its notes give.
+
+What is not here
+----------------
+No Line 6 firmware, code or preset is included or distributed. HXtra's RAM
+loader (firmware-ramboot.dfu, ramboot-hook.bin) is not bundled: the app takes
+it from the user's own copy of HXtra. No Neural Amp Modeler model files (.nam
+captures) are included.
+
+Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, Inc.
+HXpad is not affiliated with, endorsed by or supported by Line 6 or Yamaha
+Guitar Group.

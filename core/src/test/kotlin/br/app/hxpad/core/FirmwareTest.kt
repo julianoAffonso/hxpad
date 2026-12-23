@@ -1,0 +1,172 @@
+package br.app.hxpad.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+class FirmwareTest {
+    private val stockUnit = Firmware.of(null, extras = false)
+    private val untold = Firmware.of(null, extras = true)
+    private fun told(vararg features: String, nam: Int = 0) = Firmware.of(BuildInfo(1, features.toList(), nam, emptyMap()), extras = true)
+
+    private fun knob(id: String, type: String = "float") = ModelList.Knob(id, id, type)
+    private fun model(symbol: String, cost: Int, vararg knobs: ModelList.Knob, category: String = "dynamics") = ModelList.Model(symbol, symbol, category, cost, knobs.toList())
+
+    /** Line 6's catalog and HXtra's, in small: a gate with a knob added, a loop with three, a fuzz the capture player replaces, an amp only its cost differs for. */
+    private val stock = ModelList(mapOf(
+        1 to model("Gate", 100, knob("Threshold"), knob("Decay")),
+        2 to model("Loop", 50, knob("Send"), knob("Return"), category = "fxloop"),
+        3 to model("Fuzz", 300, knob("Gain"), knob("Clipping", "int")),
+        4 to model("Amp", 2000, knob("Drive")),
+    ))
+    private val hxtra = ModelList(mapOf(
+        1 to model("Gate", 120, knob("Threshold"), knob("Decay"), knob("InputSidechain", "bool")),
+        2 to model("Loop", 60, knob("Send"), knob("Return"), knob("NoiseGate", "bool"), knob("GateThreshold"), knob("GateDecay"), category = "fxloop"),
+        3 to model("NAMLite", 900, knob("Drive"), knob("Polarity", "int")),
+        4 to model("Amp", 2100, knob("Drive")),
+    ))
+
+    private fun ids(l: ModelList, id: Int) = l[id]!!.knobs.map { it.id }
+
+    @Test fun neitherAnswerIsLine6sFirmware() {
+        assertEquals(Firmware.Kind.STOCK, stockUnit.kind)
+        assertEquals(Firmware.Kind.HXTRA_UNTOLD, untold.kind)
+        assertEquals(Firmware.Kind.HXTRA, told().kind)
+        // build info decides even if the extras were refused
+        assertEquals(Firmware.Kind.HXTRA, Firmware.of(BuildInfo(1, emptyList(), 0, emptyMap()), extras = false).kind)
+        // a build from before the extras that answers for a setting of its own is a customised one too
+        assertEquals(Firmware.Kind.HXTRA_UNTOLD, Firmware.of(null, extras = false, ownSetting = true).kind)
+        assertFalse(stockUnit.has(Firmware.MORE_BLOCKS)); assertFalse(stockUnit.nam)
+        assertTrue(untold.has(Firmware.MORE_BLOCKS)); assertTrue(untold.nam)
+        assertFalse(told(Firmware.FX_GATE).has(Firmware.MORE_BLOCKS)); assertFalse(told(Firmware.FX_GATE).nam)
+        assertTrue(told(nam = 2).nam)
+    }
+
+    @Test fun aStockUnitGetsLine6sCatalogWhole() {
+        assertEquals(stock.models, stock.on(stockUnit, hxtra).models)
+    }
+
+    @Test fun anHxtraBuildThatDoesNotTellGetsHxtrasCatalogWhole() {
+        assertEquals(hxtra.models, stock.on(untold, hxtra).models)
+    }
+
+    @Test fun aBuildThatTellsGetsEachFeatureByItsName() {
+        val gateOnly = stock.on(told(Firmware.GATE_SIDECHAIN), hxtra)
+        assertEquals(listOf("Threshold", "Decay", "InputSidechain"), ids(gateOnly, 1))
+        assertEquals(listOf("Send", "Return"), ids(gateOnly, 2))
+        assertEquals("Fuzz", gateOnly[3]!!.symbol)
+        assertEquals(2000, gateOnly[4]!!.cost)
+
+        val loopsCostsNam = stock.on(told(Firmware.FX_GATE, Firmware.REAL_COSTS, nam = 1), hxtra)
+        assertEquals(listOf("Threshold", "Decay"), ids(loopsCostsNam, 1))
+        assertEquals(listOf("Send", "Return", "NoiseGate", "GateThreshold", "GateDecay"), ids(loopsCostsNam, 2))
+        assertEquals("NAMLite", loopsCostsNam[3]!!.symbol)
+        assertEquals(listOf("Drive", "Polarity"), ids(loopsCostsNam, 3))
+        assertEquals(2100, loopsCostsNam[4]!!.cost)
+        assertEquals(120, loopsCostsNam[1]!!.cost)
+
+        // a build with nothing of the catalog's is Line 6's catalog
+        assertEquals(stock.models, stock.on(told("splash"), hxtra).models)
+    }
+
+    /** No firmware gets a knob it does not have: the list is Line 6's, or Line 6's with the added knobs of features it named. */
+    @Test fun noKnobBeyondWhatTheUnitHas() {
+        val firmwares = listOf(stockUnit, told(), told(Firmware.GATE_SIDECHAIN), told(Firmware.FX_GATE), told(Firmware.GATE_SIDECHAIN, Firmware.FX_GATE, nam = 2))
+        for (f in firmwares) for ((id, s) in stock.models) {
+            val got = stock.on(f, hxtra)[id]!!
+            if (got.symbol != s.symbol) { assertTrue(f.nam); continue }
+            assertEquals("Line 6's knobs lead, in place", s.knobs, got.knobs.take(s.knobs.size))
+            for (k in got.knobs.drop(s.knobs.size)) assertTrue("${k.id} on $f", f.has(Firmware.ADDED_KNOBS.getValue(k.id)))
+        }
+    }
+
+    @Test fun anAddedKnobTheAppCannotPlaceEndsTheList() {
+        val f = told(Firmware.FX_GATE, Firmware.GATE_SIDECHAIN)
+        // a knob no feature is known for: nothing after Line 6's is taken from there on
+        assertEquals(listOf("A"), Firmware.knobs(listOf("A"), listOf("A", "Mystery", "NoiseGate"), { it }, f))
+        // a list that does not start with Line 6's: Line 6's
+        assertEquals(listOf("A", "B"), Firmware.knobs(listOf("A", "B"), listOf("B", "A", "NoiseGate"), { it }, f))
+        // the first added knob's feature is absent: the later one would sit at another index, so it is not taken
+        assertEquals(listOf("A"), Firmware.knobs(listOf("A"), listOf("A", "InputSidechain", "NoiseGate"), { it }, told(Firmware.FX_GATE)))
+        assertFalse(Firmware.handled("M", listOf("A"), "M", listOf("A", "Mystery")))
+        assertFalse(Firmware.handled("M", listOf("A", "B"), "M", listOf("B", "A")))
+        assertFalse(Firmware.handled("M", listOf("A"), "Other", listOf("A")))
+        assertTrue(Firmware.handled("M", listOf("A"), "M", listOf("A", "NoiseGate")))
+        assertTrue(Firmware.handled("Fuzz", listOf("A"), "HD2_DistNAMLite", listOf("B")))
+    }
+
+    @Test fun theValuesAUnitKeepsForAModel() {
+        assertEquals(3, Firmware.values("distortion", listOf("a", "b", "c"), 1))
+        assertEquals(4, Firmware.values("delay", listOf("a", "b", "c"), 8))            // and its trails
+        assertEquals(3, Firmware.values("delay", listOf("a", "b", "DryThru"), 8))
+        assertEquals(4, Firmware.values("fxloop", listOf("Send", "Return", "Mix"), 9))
+        assertEquals(6, Firmware.values("cab", listOf("a", "b", "c", "d", "e"), 15))    // and its microphone
+        assertEquals(7, Firmware.values("cab_ir_interp", listOf("1", "2", "3", "4", "5", "6", "7", "IrData"), 31))
+        assertEquals(4, Firmware.values("looper", List(10) { "$it" }, 22))
+        assertEquals(3, Firmware.values("amp", listOf("a", "b", "c"), 18))
+    }
+
+    @Test fun aBlockOfAnotherCountOrTypeIsNotTheCatalogsModel() {
+        val loop = stock[2]!!
+        fun agrees(m: ModelList.Model, sent: List<Mp>) = Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, 9, sent)
+        val three = listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))                              // Send, Return, trails
+        val six = listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(false), Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))
+        assertTrue(agrees(loop, three)); assertFalse(agrees(loop, six))
+        assertTrue(agrees(hxtra[2]!!, six)); assertFalse(agrees(hxtra[2]!!, three))
+        // as many values, another type at a knob's place
+        assertFalse(Firmware.agrees("distortion", listOf("Gain", "Clipping"), listOf("float", "int"), 1, listOf(Mp.F32(0f), Mp.F32(1f))))
+        assertFalse(stock.agrees(99, 1, emptyList()))
+    }
+
+    /** A preset saved with another build's knobs loses those values and no other: the trails stay last. */
+    @Test fun theValuesOfKnobsTheUnitLacksAreFound() {
+        val a = stock[2]!!; val b = hxtra[2]!!
+        fun extra(from: ModelList.Model, full: ModelList.Model, kind: Int, sent: List<Mp>) = Firmware.extra(from.category, from.knobs.map { it.id }, from.knobs.map { it.type }, full.knobs.map { it.id }, full.knobs.map { it.type }, kind, sent)
+        val three = listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))
+        val six = listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(false), Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))
+        assertEquals(2..4, extra(a, b, 9, six))
+        assertEquals(three, six.filterIndexed { i, _ -> i !in 2..4 })
+        assertNull("the unit's own block stays", extra(a, b, 9, three))
+        assertNull("a unit with the knobs keeps them", extra(b, b, 9, six))
+        assertNull("a block of neither is left alone", extra(a, b, 9, six.dropLast(1)))
+        val f = stock[1]!!; val g = hxtra[1]!!
+        assertEquals(2..2, extra(f, g, 1, listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))))
+    }
+
+    @Test fun theVersionIsReadAsTheUnitShowsIt() {
+        assertEquals("3.80.0", Firmware(Firmware.Kind.STOCK, version = 0x03800000).versionText)
+        assertEquals("3.71.0", Firmware(Firmware.Kind.STOCK, version = 0x03710000).versionText)
+        assertEquals("", stockUnit.versionText)
+        assertTrue(Firmware(Firmware.Kind.STOCK, version = 0x03800000, device = "P33").known)
+        assertFalse(Firmware(Firmware.Kind.STOCK, version = 0x03820000, device = "P33").known)
+        assertFalse(Firmware(Firmware.Kind.STOCK, version = 0x03800000, device = "P34").known)
+        assertFalse(stockUnit.known)
+        assertNull(stockUnit.version)
+    }
+
+    /** The two catalogs the app ships: every model they disagree on is one the rule knows what to do with. */
+    @Test fun everyDifferenceOfTheShippedCatalogsIsHandled() {
+        val dir = File("../app/src/main/assets")
+        assumeTrue(File(dir, "catalog-stock.json").exists() && File(dir, "catalog.json").exists())
+        val s = ModelList.parse(File(dir, "catalog-stock.json").readText())
+        val h = ModelList.parse(File(dir, "catalog.json").readText())
+        assertEquals("the same model numbers", s.models.keys, h.models.keys)
+        var differ = 0
+        for ((id, a) in s.models) {
+            val b = h[id]!!
+            if (a.symbol == b.symbol && a.knobs.map { it.id } == b.knobs.map { it.id }) { assertEquals("the knobs they share are the same knobs ($id)", a.knobs, b.knobs); continue }
+            differ++
+            assertTrue("model $id (${a.symbol} / ${b.symbol})", Firmware.handled(a.symbol, a.knobs.map { it.id }, b.symbol, b.knobs.map { it.id }))
+            if (a.symbol == b.symbol) assertEquals("Line 6's knobs lead, unchanged ($id)", a.knobs, b.knobs.take(a.knobs.size))
+            assertEquals(a.category, b.category)
+        }
+        assertTrue("the catalogs differ somewhere, or one was copied over the other", differ > 0)
+        // and on Line 6's firmware nothing of HXtra's is left
+        assertEquals(s.models, s.on(stockUnit, h).models)
+        assertEquals(h.models, s.on(untold, h).models)
+    }
+}

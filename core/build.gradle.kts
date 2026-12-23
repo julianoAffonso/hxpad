@@ -2,6 +2,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // src/testFixtures: the fake unit (FakeUnit.kt), which the app's tests use too
+    `java-test-fixtures`
+    alias(libs.plugins.kover)       // which lines the tests run: tools/coverage.sh
 }
 
 // Java 17 bytecode, so the Android app takes it as it is
@@ -18,4 +21,9 @@ dependencies {
 tasks.test {
     // presets read from a unit, for round-trip tests; never in git (they are the owner's)
     systemProperty("hxpad.presets", System.getProperty("user.home") + "/Documents/hx-stomp-backup-2026-12-20")
+    // RamRunRealFilesTest runs when these say where real firmware is; a change of them is a reason to run the tests again
+    listOf("HXTRA_DIR", "HXF_STOCK", "HXF_INSTALLED", "HXF_IMAGES", "HXTRA_PYTHON", "RAMRUN_OUT").forEach { inputs.property(it, System.getenv(it) ?: "") }
 }
+
+// the fake unit is a tool of the tests, not code they are to cover
+kover { currentProject { sources { excludedSourceSets.add("testFixtures") } } }

@@ -1,0 +1,4 @@
+# Line 6's USB devices (vendor 0e41, the HX Stomp among them) may be opened by an ordinary user: by whoever sits at the
+# computer (uaccess) and by the group plugdev.
+# After copying this file to /etc/udev/rules.d/: sudo udevadm control --reload && sudo udevadm trigger, then unplug the unit and plug it in again.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0e41", MODE="0660", GROUP="plugdev", TAG+="uaccess"

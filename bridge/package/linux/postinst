@@ -1,0 +1,15 @@
+#!/bin/sh
+# After the package is unpacked: the udev rule (so no root is needed) and a short command name.
+set -e
+APP=/opt/hxpad-bridge/lib/app/linux
+case "$1" in
+configure)
+    getent group plugdev >/dev/null || addgroup --system plugdev
+    install -m 0644 "$APP/60-hxpad-bridge.rules" /etc/udev/rules.d/60-hxpad-bridge.rules
+    ln -sf /opt/hxpad-bridge/bin/hxpad-bridge /usr/bin/hxpad-bridge
+    if command -v udevadm >/dev/null 2>&1; then udevadm control --reload || true; udevadm trigger --subsystem-match=usb --attr-match=idVendor=0e41 || true; fi
+    echo "HXpad Bridge installed. Unplug the HX Stomp and plug it in again, then run: hxpad-bridge"
+    echo "(Your user must be in the group plugdev, or be the one sitting at the computer; see docs/BRIDGE.md.)"
+    ;;
+esac
+exit 0

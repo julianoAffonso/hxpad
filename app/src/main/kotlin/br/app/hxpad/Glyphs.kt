@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 
 /**
  * One line drawing a category, the app's own: what the block does, told at a glance, in the category's colour. Each is drawn in
- * a square of side 1 and scaled to the space it gets.
+ * a square of side 1 and scaled to the space it gets. The pages of the Global Settings have theirs here too, by the page's name.
  */
 @Composable
 fun Glyph(category: String, colour: Color, modifier: Modifier = Modifier) = Canvas(modifier) {
@@ -88,6 +88,80 @@ fun Glyph(category: String, colour: Color, modifier: Modifier = Modifier) = Canv
             stroke(path(0.86f, 0.68f, 0.14f, 0.68f)); stroke(path(0.28f, 0.54f, 0.14f, 0.68f, 0.28f, 0.82f))
         }
         "looper" -> { drawArc(colour, 30f, 300f, false, p(0.2f, 0.2f), Size(0.6f * u, 0.6f * u), style = line); stroke(path(0.66f, 0.2f, 0.78f, 0.36f, 0.6f, 0.4f)) }
+        // the pages of the Global Settings, in the same hand
+        "Ins/Outs" -> {                                        // a jack, the signal going in and coming out
+            ring(0.5f, 0.5f, 0.2f); dot(0.5f, 0.5f, 0.06f)
+            stroke(path(0.06f, 0.5f, 0.24f, 0.5f)); stroke(path(0.14f, 0.4f, 0.24f, 0.5f, 0.14f, 0.6f))
+            stroke(path(0.76f, 0.5f, 0.94f, 0.5f)); stroke(path(0.84f, 0.4f, 0.94f, 0.5f, 0.84f, 0.6f))
+        }
+        "Preferences" -> for ((y, x) in listOf(0.26f to 0.66f, 0.5f to 0.34f, 0.74f to 0.58f)) {      // three sliders, each set its own way
+            drawLine(colour.copy(alpha = 0.5f), p(0.12f, y), p(0.88f, y), w, StrokeCap.Round)
+            dot(x, y, 0.085f)
+        }
+        "Footswitches" -> { ring(0.5f, 0.5f, 0.36f, 0.5f); ring(0.5f, 0.5f, 0.2f); dot(0.5f, 0.5f, 0.07f) }      // a footswitch in its ring of light
+        "EXP Pedals" -> {                                      // an expression pedal seen from the side, and its sweep
+            stroke(path(0.1f, 0.82f, 0.9f, 0.82f))
+            stroke(path(0.14f, 0.74f, 0.8f, 0.4f))
+            drawArc(colour.copy(alpha = 0.5f), -70f, 50f, false, p(0.3f, 0.12f), Size(0.6f * u, 0.6f * u), style = line)
+        }
+        "MIDI/Tempo" -> {                                      // a MIDI socket: five pins in an arc
+            ring(0.5f, 0.5f, 0.38f)
+            for (a in listOf(180.0, 135.0, 90.0, 45.0, 0.0)) dot(0.5f + 0.22f * kotlin.math.cos(Math.toRadians(a)).toFloat(), 0.48f - 0.22f * kotlin.math.sin(Math.toRadians(a)).toFloat(), 0.045f)
+            stroke(path(0.44f, 0.84f, 0.56f, 0.84f))
+        }
+        "Displays" -> {                                        // the unit's screen, with what it writes
+            box(0.1f, 0.2f, 0.8f, 0.6f)
+            stroke(path(0.24f, 0.4f, 0.6f, 0.4f)); stroke(path(0.24f, 0.6f, 0.76f, 0.6f), 0.5f)
+        }
+        "DSP Usage Display" -> {                               // a meter filled part of the way
+            box(0.1f, 0.34f, 0.8f, 0.32f)
+            drawRoundRect(colour, p(0.18f, 0.42f), Size(0.42f * u, 0.16f * u), CornerRadius(0.03f * u))
+        }
+        "More Blocks" -> {                                     // blocks, and one more
+            box(0.1f, 0.1f, 0.32f, 0.32f); box(0.58f, 0.1f, 0.32f, 0.32f); box(0.1f, 0.58f, 0.32f, 0.32f)
+            stroke(path(0.74f, 0.6f, 0.74f, 0.88f)); stroke(path(0.6f, 0.74f, 0.88f, 0.74f))
+        }
+        "Global EQ" -> {                                       // a response curve: a dip and a lift
+            stroke(path(0.08f, 0.5f, 0.92f, 0.5f), 0.35f)
+            stroke(Path().apply {
+                for (i in 0..40) {
+                    val x = 0.08f + 0.84f * i / 40f
+                    val o = p(x, 0.5f + 0.2f * kotlin.math.exp(-((x - 0.3f) / 0.1f).let { it * it }) - 0.3f * kotlin.math.exp(-((x - 0.68f) / 0.12f).let { it * it }))
+                    if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y)
+                }
+            })
+        }
+        // the Command Center's: what a command is, and what fires it
+        "cmd cc" -> {                                          // a control: a slider at its value
+            drawLine(colour.copy(alpha = 0.5f), p(0.12f, 0.46f), p(0.88f, 0.46f), w, StrokeCap.Round)
+            dot(0.62f, 0.46f, 0.12f)
+            for (x in listOf(0.2f, 0.5f, 0.8f)) drawLine(colour.copy(alpha = 0.5f), p(x, 0.7f), p(x, 0.8f), w, StrokeCap.Round)
+        }
+        "cmd toggle" -> { box(0.1f, 0.3f, 0.8f, 0.4f, 0.2f); dot(0.68f, 0.5f, 0.11f) }      // a switch, on
+        "cmd program" -> for ((i, y) in listOf(0.28f, 0.5f, 0.72f).withIndex()) {      // a list of programs, one of them chosen
+            drawLine(colour.copy(alpha = if (i == 1) 1f else 0.45f), p(0.36f, y), p(0.88f, y), w, StrokeCap.Round)
+            if (i == 1) dot(0.18f, y, 0.085f) else ring(0.18f, y, 0.05f, 0.45f)
+        }
+        "cmd note" -> { dot(0.36f, 0.72f, 0.13f); stroke(path(0.49f, 0.72f, 0.49f, 0.2f, 0.76f, 0.34f)) }      // a note
+        "cmd mmc" -> { drawPath(path(0.14f, 0.26f, 0.14f, 0.74f, 0.52f, 0.5f, close = true), colour); box(0.62f, 0.33f, 0.26f, 0.34f, 0.04f) }      // play and stop
+        "cmd hotkey" -> { box(0.12f, 0.2f, 0.76f, 0.6f, 0.12f); stroke(path(0.34f, 0.42f, 0.34f, 0.6f, 0.66f, 0.6f, 0.66f, 0.42f), 0.8f) }      // a key of a keyboard
+        "cmd preset" -> { box(0.14f, 0.2f, 0.72f, 0.6f); stroke(path(0.38f, 0.44f, 0.5f, 0.33f, 0.62f, 0.44f)); stroke(path(0.38f, 0.56f, 0.5f, 0.67f, 0.62f, 0.56f)) }      // the screen, a preset up or down
+        "cmd snapshot" -> { box(0.1f, 0.3f, 0.8f, 0.5f); ring(0.5f, 0.55f, 0.14f); stroke(path(0.36f, 0.3f, 0.42f, 0.19f, 0.58f, 0.19f, 0.64f, 0.3f)) }      // a camera
+        "cmd none" -> { stroke(path(0.5f, 0.3f, 0.5f, 0.7f), 0.7f); stroke(path(0.3f, 0.5f, 0.7f, 0.5f), 0.7f) }      // a place to put one
+        "bolt" -> drawPath(path(0.6f, 0.08f, 0.22f, 0.56f, 0.46f, 0.56f, 0.4f, 0.92f, 0.78f, 0.42f, 0.54f, 0.42f, close = true), colour)      // at once: lightning
+        "press" -> { stroke(path(0.5f, 0.12f, 0.5f, 0.6f)); stroke(path(0.34f, 0.46f, 0.5f, 0.62f, 0.66f, 0.46f)); stroke(path(0.2f, 0.84f, 0.8f, 0.84f)) }      // a foot coming down
+        "hold" -> { ring(0.5f, 0.52f, 0.34f); stroke(path(0.5f, 0.32f, 0.5f, 0.52f, 0.64f, 0.6f)); stroke(path(0.42f, 0.1f, 0.58f, 0.1f)) }      // a stopwatch
+        "unit" -> {                                            // the unit from above
+            box(0.08f, 0.18f, 0.84f, 0.64f); box(0.17f, 0.27f, 0.3f, 0.2f, 0.03f)
+            drawLine(colour.copy(alpha = 0.6f), p(0.08f, 0.58f), p(0.92f, 0.58f), w)
+            for (x in listOf(0.24f, 0.5f, 0.76f)) dot(x, 0.7f, 0.05f)
+        }
+        "phones" -> {                                          // headphones
+            drawArc(colour, 180f, 180f, false, p(0.2f, 0.2f), Size(0.6f * u, 0.6f * u), style = line)
+            drawRoundRect(colour, p(0.12f, 0.5f), Size(0.18f * u, 0.3f * u), CornerRadius(0.05f * u))
+            drawRoundRect(colour, p(0.7f, 0.5f), Size(0.18f * u, 0.3f * u), CornerRadius(0.05f * u))
+        }
+        "search" -> { ring(0.44f, 0.44f, 0.26f); stroke(path(0.64f, 0.64f, 0.88f, 0.88f)) }      // a magnifying glass
         else -> ring(0.5f, 0.5f, 0.3f)
     }
 }

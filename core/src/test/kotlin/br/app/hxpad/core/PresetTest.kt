@@ -199,4 +199,118 @@ class PresetTest {
         assertEquals(1, without.controllers.count { it.bypass })
         assertEquals(0, without.controllers.count { it.cell == 5 && !it.bypass })
     }
+
+    @Test fun `each snapshot keeps its own value for a controller, and the preset counts its controllers and commands`() {
+        val count = { p: Preset -> p.sections[10]!!.map!![8]!!.long to p.sections[10]!!.map!![7]!!.long }
+        assertEquals(ltd12().controllers.size.toLong() to 0L, count(ltd12()))
+        val p = ltd12().withController(6, 0, 9, Mp.F32(-40f), Mp.F32(0f), Mp.F32(-35f), "Threshold").withCommand(0, 19, listOf(0, 0, 0, 1))
+        val index = p.controllers.single { it.source == 9 }.index
+        val q = Preset.decode(p.withSnapshotValue(1, index, Mp.F32(-20f), true).withSnapshotCommand(1, 0, listOf(0, 0, 0, 5)).encode())
+        assertEquals(listOf(Mp.F32(-35f) to false, Mp.F32(-20f) to true, Mp.F32(-35f) to false), (0..2).map { q.snapshotValue(it, index) })
+        assertEquals(listOf(listOf(0, 0, 0, 1, 0, 0), listOf(0, 0, 0, 5, 0, 0)), (0..1).map { q.snapshotCommand(it, 0) })
+        assertEquals((ltd12().controllers.size + 1).toLong() to 1L, count(q))
+        // a value of another type, a controller that is not there, a slot without a command: refused
+        assertTrue(runCatching { p.withSnapshotValue(1, index, Mp.Bool(true)) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { p.withSnapshotValue(1, 40, Mp.F32(0f)) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { p.withSnapshotCommand(1, 3, listOf(1)) }.exceptionOrNull() is ProtocolException)
+        assertEquals(null, p.snapshotValue(0, 40))
+        // taken away again, the preset is what it was
+        assertArrayEquals(ltd12().encode(), q.withController(6, 0, 0, Mp.Nil, Mp.Nil, Mp.Nil, "").withCommand(0, 0, emptyList()).encode())
+    }
+
+    @Test fun `the tempo, each snapshot's own, and the input's settings are written`() {
+        val p = Preset.decode(ltd12().withTempo(98.5f, listOf(98.5f, 140f)).withInput(2, true).withEndValues(0, listOf(Mp.Bool(true), Mp.F32(-50f), Mp.F32(0.25f)))
+            .withEndValues(9, listOf(Mp.F32(0.5f), Mp.F32(-3f))).encode())
+        assertEquals(98.5f, p.tempo)
+        assertEquals(listOf(98.5f, 140f, ltd12().snapshots[2].tempo), p.snapshots.take(3).map { it.tempo })
+        assertEquals(2 to true, p.inputImpedance to p.inputPad)
+        assertEquals(listOf(Mp.Bool(true), Mp.F32(-50f), Mp.F32(0.25f)), p.endValues(0))
+        assertEquals(Mp.F32(-3f), p.endValues(9)[1])
+        assertEquals(ltd12().blocks, p.blocks)
+        assertTrue(runCatching { ltd12().withTempo(900f) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { ltd12().withEndValues(0, listOf(Mp.F32(1f))) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { ltd12().withEndValues(3, emptyList()) }.exceptionOrNull() is ProtocolException)
+    }
+
+    @Test fun `a block is on or off in a snapshot by the second of its cell's pair, and nothing else changes`() {
+        val p0 = ltd12()
+        val was = p0.snapshotStates(1)[7]
+        val p = Preset.decode(p0.withSnapshotState(1, 7, !was).encode())
+        assertEquals(!was, p.snapshotStates(1)[7])
+        assertEquals(p0.snapshotStates(1).filterIndexed { i, _ -> i != 7 }, p.snapshotStates(1).filterIndexed { i, _ -> i != 7 })
+        assertEquals(listOf(p0.snapshotStates(0), p0.snapshotStates(2)), listOf(p.snapshotStates(0), p.snapshotStates(2)))
+        // the first of the pair, which is not this, stays as the unit wrote it
+        val pair = { q: Preset -> q.sections[10]!!.map!![10]!!.list!![1].map!![3]!!.list!![7].list!! }
+        assertEquals(pair(p0)[0], pair(p)[0])
+        assertEquals(p0.blocks, p.blocks)
+        assertArrayEquals(p0.encode(), p.withSnapshotState(1, 7, was).encode())
+        assertTrue(runCatching { p0.withSnapshotState(1, 25, true) }.exceptionOrNull() is ProtocolException)
+        assertTrue(runCatching { p0.withSnapshotState(40, 7, true) }.exceptionOrNull() is ProtocolException)
+    }
+
+    @Test fun `all that is assigned to a block is taken away at once, and what is another block's stays`() {
+        // cell 7's on/off is FS2's; given a value on the pedal, one by the snapshots and one on a footswitch of its own
+        val p = ltd12().withController(7, 1, 1, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Depth").withController(7, 2, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Mix")
+            .withController(7, 0, 7, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Speed")
+        assertEquals(3, p.controllers.count { it.cell == 7 })
+        val q = Preset.decode(p.withoutAssignments(7).encode())
+        assertEquals(-1, q.bypassSwitch(7))
+        assertEquals(ltd12().controllers, q.controllers)
+        assertEquals(ltd12().switches.filter { it.cell != 7 }, q.switches)
+        assertEquals(ltd12().controllers.size.toLong(), q.sections[10]!!.map!![8]!!.long)
+        assertEquals(p.blocks, q.blocks)
+        // a block with nothing assigned: the preset as it is, not a copy
+        val bare = ltd12()
+        assertTrue(bare.withoutAssignments(6) === bare)
+    }
+
+    @Test fun `a controller the unit made keeps all but its two ends when they are set`() {
+        val p0 = HlxFixtures.withMidiCc(ltd12(), 6, 0, 11, Mp.F32(-60f), Mp.F32(0f), Mp.F32(-35f))
+        val p = Preset.decode(p0.withControllerRange(6, 0, 0, Mp.F32(-40f), Mp.F32(-10f)).encode())
+        val c = p.controllers.single { it.source == 8 }
+        assertEquals(p0.controllers.single { it.source == 8 }.copy(min = Mp.F32(-40f), max = Mp.F32(-10f)), c)
+        assertEquals(p0.controllers.filter { it.source != 8 }, p.controllers.filter { it.source != 8 })
+        assertEquals((0..2).map { p0.snapshotValue(it, c.index) }, (0..2).map { p.snapshotValue(it, c.index) })
+        assertTrue(runCatching { p0.withControllerRange(6, 1, 0, Mp.F32(0f), Mp.F32(1f)) }.exceptionOrNull() is ProtocolException)
+    }
+
+    @Test fun `a snapshot keeps whether a command's footswitch is lit`() {
+        val p = ltd12().withCommand(7, 1, listOf(1, 20, 127))
+        assertEquals(listOf(false, false), (0..1).map { p.snapshotCommandLit(it, 7) })
+        val q = Preset.decode(p.withSnapshotCommand(1, 7, listOf(1, 20, 64), lit = true).encode())
+        assertEquals(listOf(false, true), (0..1).map { q.snapshotCommandLit(it, 7) })
+        assertEquals(listOf(1, 20, 64, 0, 0, 0), q.snapshotCommand(1, 7))
+        // values alone leave the footswitch as it was
+        assertEquals(true, q.withSnapshotCommand(1, 7, listOf(1, 20, 0)).snapshotCommandLit(1, 7))
+        assertEquals(false, q.snapshotCommandLit(1, 3))
+    }
+
+    @Test fun `a preset with blocks that comes back with none was dropped, and nothing else counts as dropped`() {
+        val full = Preset.decode(javaClass.getResourceAsStream("/ltd12.hxp")!!.readBytes())
+        var none = full
+        for (b in full.blocks) none = none.withoutBlock((if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column])
+        assertEquals(0, none.blocks.size)
+        assertTrue(emptied(full, none))
+        assertTrue(!emptied(full, full))
+        assertTrue(!emptied(none, none))                       // an empty preset written is an empty preset held
+        assertTrue(!emptied(full, full.withoutBlock((if (full.blocks[0].row == 0) Preset.ROW_A else Preset.ROW_B)[full.blocks[0].column])))
+    }
+
+    @Test fun `values of knobs a unit lacks are cut from a block with both its counts, and nothing else changes`() {
+        val p = ltd12()
+        fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
+        fun counts(q: Preset, b: Preset.Block) = q.grid[cell(b)].map!![20]!!.map!![11]!!.map!!.let { it[2]!!.long!! to it[3]!!.long!! }
+        fun cut(b: Preset.Block, knobs: IntRange) = p.fitted { model, kind, sent, second -> knobs.takeIf { !second && model == b.model && kind == b.kind && sent == b.values } }
+        val b = p.blocks.first { cell(it) != 5 && it.shown > 3 }
+        val q = Preset.decode(cut(b, 1..2).encode())
+        val c = q.blocks.first { cell(it) == cell(b) }
+        assertEquals(b.values.filterIndexed { i, _ -> i !in 1..2 }, c.values)
+        assertEquals(b.values.size.toLong() to b.shown.toLong(), counts(p, b))
+        assertEquals(c.values.size.toLong() to b.shown - 2L, counts(q, c))
+        assertEquals(p.blocks - b, q.blocks - c)
+        assertEquals(p.controllers, q.controllers)
+        // a value a footswitch moves is not cut unseen, and a preset with nothing to cut is the same one
+        assertTrue(p === cut(p.blocks.first { cell(it) == 5 }, 0..0))
+        assertTrue(p === p.fitted { _, _, _, _ -> null })
+    }
 }

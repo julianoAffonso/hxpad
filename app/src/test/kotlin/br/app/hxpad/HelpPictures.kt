@@ -1,0 +1,149 @@
+@file:OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+
+package br.app.hxpad
+
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import br.app.hxpad.core.BridgeWire
+import br.app.hxpad.core.Firmware
+import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Preset
+import br.app.hxpad.core.Session
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val PHONE = "w360dp-h740dp-xhdpi"
+private const val TABLET = "w1280dp-h800dp-mdpi"
+
+/**
+ * The pictures of the help (tools/help_pages.py): the same screens on a tablet and on a phone, in Portuguese and in English,
+ * as help/<language>/<device>_<screen>.png. The unit in them is made up, with Line 6's firmware unless the screen is one only a
+ * customised firmware has: no preset, IR or address of anybody's is in the help.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = TABLET, application = android.app.Application::class)
+class HelpPictures {
+    @get:Rule val compose = createComposeRule()
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val stock by lazy { HxViewModel(app) }
+    private val custom by lazy { HxViewModel(app).also { it.use(HXTRA) } }
+
+    private val songs = listOf("Clean Start", "Funk Rhythm", "Blues Edge", "Sunday Morning", "Indie Jangle", "Slap Echo", "Big Ballad", "Drop D Riff", "Country Snap", "Shoegaze Wall",
+        "Acoustic Sim", "Rock Rhythm", "Rock Lead", "Ambient Swell", "Octave Fuzz", "Bass DI")
+
+    private fun preset(m: HxViewModel, first: List<String>, second: List<String> = emptyList(), selected: Int = 0, max: Int = 8): UiState {
+        val ids = m.catalog.browser.flatMap { it.second }.associate { it.second.name to it.first } + ("IR" to 149)
+        fun block(row: Int, column: Int, what: String): Preset.Block {
+            val id = ids.getValue(what); val model = m.catalog[id]!!
+            return Preset.Block(row, column, id, -1, kindOf(model), column != 3 || row == 1, valuesOf(model), model.knobs.size)
+        }
+        fun pick(id: Int, vararg text: String) = m.settingDefs.firstOrNull { it.id == id }?.options?.firstOrNull { it.second in text }?.let { mapOf(id to Mp.Int(it.first.toLong())) }.orEmpty()
+        val settings = m.settingDefs.associate { d -> d.id to when { d.options.isNotEmpty() -> Mp.Int(d.options.first().first.toLong()); d.type == "bool" -> Mp.Bool(true); d.type == "float" -> Mp.F32(((d.min ?: 0f) + (d.max ?: 1f)) / 2); else -> Mp.Int((d.min ?: 0f).toLong()) } }
+        return UiState(link = Link.Connected, runs = m.state.value.runs, preset = 12, name = "Rock Lead", modified = true, dsp = 6140, volume = 0.75f, volumeControls = 1, tempo = 120f,
+            names = List(126) { songs.getOrElse(it) { "New Preset" } }, maxBlocks = max, selected = selected,
+            blocks = first.mapIndexed { i, n -> block(0, i, n) } + second.mapIndexed { i, n -> block(1, i + 2, n) },
+            snapshots = listOf("Clean", "Crunch", "Lead").map { Preset.Snapshot(it, true) }, snapshot = 2, irs = listOf(Session.Ir(0, "4x12 SM57"), Session.Ir(1, "2x12 Ribbon"), Session.Ir(2, "1x12 Open Back")),
+            split = if (second.isEmpty()) null else Preset.Routing(257, emptyList()), merge = if (second.isEmpty()) null else Preset.Routing(151, emptyList()),
+            splitAt = if (second.isEmpty()) 0 else 2, mergeAt = if (second.isEmpty()) 9 else 6,
+            switches = listOf(Preset.Switch(0, 0, 1, 1, "Scream 808", "", false), Preset.Switch(1, 1, 1, 4, "Chorus", "", false)),
+            commands = List(13) { Preset.Command(it, when (it) { 0 -> 18; 7 -> 2; 11 -> 3; else -> 0 }, when (it) { 0 -> listOf(1, 64, 127, 0); 7 -> listOf(16, 80, 0, 127, 1); 11 -> listOf(0, 11, 0, 127); else -> emptyList() }) },
+            // the Global EQ with something to draw
+            settings = settings + mapOf(153 to Mp.F32(0f), 203 to Mp.Bool(true), 199 to Mp.F32(80f), 192 to Mp.F32(3f), 190 to Mp.F32(120f), 191 to Mp.F32(0.7f),
+                195 to Mp.F32(-4.5f), 193 to Mp.F32(800f), 194 to Mp.F32(1.4f), 198 to Mp.F32(2.5f), 196 to Mp.F32(6000f), 197 to Mp.F32(0.7f), 200 to Mp.F32(12000f)).filterKeys { it in settings } +
+                (if (m === custom) pick(210, "PresetDn") + pick(211, "FS6") + pick(212, "FS4") + pick(252, "0.7 s") else emptyMap()),
+            writesOwnSettings = m === custom)
+    }
+    private val chain = listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus", "Transistor Tape", "Plate")
+    @Composable private fun EditorOf(st: UiState, m: HxViewModel = stock) = Editor(st, m, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    @Composable private fun CommandsOf(st: UiState, m: HxViewModel, start: Int = -1, held: Boolean = false) =
+        CommandCenter(st, m.labels, m.settingDefs, blockRefs(st, m.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), {}, start, held, false)
+    @Composable private fun InstallOf(st: InstallState) = Column {
+        ScreenTitle(stringResource(R.string.install_title), {})
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { InstallBody(st, {}, {}, {}, {}, true, "192.168.0.10") }
+    }
+
+    private class Shot(val name: String, val act: () -> Unit = {}, val content: @Composable () -> Unit)
+    private fun say(id: Int) = app.getString(id)
+    private fun said(id: Int) = compose.onNodeWithContentDescription(say(id))
+    private fun text(id: Int) = compose.onNodeWithText(say(id))
+
+    private fun shots(): List<Shot> {
+        val edit = preset(stock, chain, selected = 3)
+        val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
+        stock.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
+        val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
+        return listOf(
+            Shot("connect") { Waiting(UiState(link = Link.NoUnit), {}, {}, {}) },
+            Shot("network") { NetConnect(stock) {} },
+            Shot("editor") { EditorOf(edit) },
+            Shot("two_paths") { EditorOf(preset(stock, listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus"), listOf("Minotaur", "Glitz"), selected = 3)) },
+            Shot("models") { Browser(stock.catalog, stock.labels, 6140, null, {}, {}, favourites = starred) },
+            Shot("block_menu", { said(R.string.block_more).performClick() }) { EditorOf(edit) },
+            Shot("control", { compose.onNodeWithText("Drive").performScrollTo().performClick(); compose.onNodeWithText("EXP 1").performScrollTo().performClick() }) { EditorOf(edit) },
+            Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, blockRefs(st, stock.catalog), { _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },
+            Shot("snapshot", { compose.onNodeWithText("Lead").performScrollTo().performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("irs", { compose.onNode(hasText("4x12 SM57", substring = true)).performScrollTo().performClick() }) { EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1)) },
+            Shot("tempo") { EditorOf(preset(stock, chain)); TempoDialog(120f, false, {}, {}) },
+            Shot("presets") { PresetList(preset(stock, chain), {}, {}) },
+            Shot("preset_menu", { compose.onNodeWithText("Rock Lead").performTouchInput { longClick() } }) { PresetList(preset(stock, chain), {}, {}) },
+            Shot("preset_move", { compose.onNodeWithText("Ambient Swell").performClick() }) { PresetList(preset(stock, chain).copy(carried = 12, modified = false), {}, {}) },
+            Shot("save_as", { said(R.string.menu).performClick(); text(R.string.save_as).performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("menu", { said(R.string.menu).performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("restore") { RestoreAllDialog(126, whole = true, {}, {}) },
+            Shot("commands") { CommandsOf(preset(stock, chain), stock) },
+            Shot("command") { CommandsOf(preset(stock, chain), stock, start = 0) },
+            Shot("settings") { SettingsScreen(edit, stock, {}, "Ins/Outs") },
+            Shot("settings_eq") { SettingsScreen(edit, stock, {}, "Global EQ") },
+            Shot("about") { About(runs = Firmware(Firmware.Kind.STOCK, version = Firmware.KNOWN_VERSION, device = Firmware.KNOWN_DEVICE), onClose = {}) },
+            Shot("install") { InstallOf(InstallState(file = hxf)) },
+            Shot("installing") { InstallOf(InstallState(file = hxf, busy = true, writing = true, step = 3, progress = 0.4f)) },
+            Shot("hold") { CommandsOf(preset(custom, chain), custom, start = 6, held = true) },
+            Shot("more_blocks") { EditorOf(preset(custom, chain + listOf("Simple Pitch", "Parametric"), listOf("Minotaur", "Glitz", "Ducked Delay", "Hall"), selected = 3, max = 16).copy(load = 58), custom) },
+        )
+    }
+
+    private fun draw(language: String, device: String) {
+        val dir = (System.getProperty("pictures.dir") ?: "build/outputs/pictures") + "/help/$language"
+        var now by mutableIntStateOf(0)
+        val all = shots()
+        compose.setContent { Themed { key(now) { all[now].content() } } }
+        for (i in all.indices) {
+            now = i
+            compose.waitForIdle()
+            try { all[i].act() } catch (e: Throwable) { throw AssertionError("${all[i].name}, $device, $language: ${e.message}", e) }
+            compose.waitForIdle()
+            captureScreenRoboImage("$dir/${device}_${all[i].name}.png")
+        }
+    }
+    @Test fun tablet() = draw("en", "tablet")
+    @Config(qualifiers = PHONE) @Test fun phone() = draw("en", "phone")
+    @Config(qualifiers = "pt-rBR-$TABLET") @Test fun tabletPt() = draw("pt-BR", "tablet")
+    @Config(qualifiers = "pt-rBR-$PHONE") @Test fun phonePt() = draw("pt-BR", "phone")
+}

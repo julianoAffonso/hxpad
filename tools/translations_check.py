@@ -6,7 +6,10 @@ The base is English, app/src/main/res/values/strings.xml. Each app/src/main/res/
   - have no text the base doesn't,
   - keep each text's placeholders (%1$s, %2$d…), which the app fills with a name or a number.
 app/src/main/assets/labels.json (the unit's own short texts, in full: "en" and one section per translation) must be
-objects of text → non-empty text. Prints every problem and exits 1 if there is any.
+objects of text → non-empty text, and each translation must have a text for every page, setting and value of the Global
+Settings (app/src/main/assets/settings.json and settings-stock.json, and the Global EQ's in Settings.kt), the ones that stay as the unit prints
+them too ("USB": "USB"): that a name stays is then somebody's choice, not something forgotten. Only a text with no word
+in it ("12", "0.5 s", a jack's size) needs none. Prints every problem and exits 1 if there is any.
 """
 import json
 import pathlib
@@ -17,8 +20,14 @@ import xml.etree.ElementTree as ET
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RES = ROOT / "app/src/main/res"
 LABELS = ROOT / "app/src/main/assets/labels.json"
+SETTINGS = ROOT / "app/src/main/assets/settings.json"
+SETTINGS_STOCK = ROOT / "app/src/main/assets/settings-stock.json"   # Line 6's own menu: a setting HXtra replaces is only here
+SETTINGS_KT = ROOT / "app/src/main/kotlin/br/app/hxpad/Settings.kt"
 NAMES = {"app_name"}   # a name is not translated: a translation may leave it out
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?[sd]")
+WORDLESS = re.compile(r"""[\d\s.,/+\-"]*(?: s)?""")   # a number, with the seconds' "s" at most: the same in every language
+KT_DEF = re.compile(r'''Def\(\d+, ("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*"), [^\n]*''')
+KT_OPTION = re.compile(r'''to ("(?:[^"\\]|\\.)*")''')
 
 
 def texts(xml):
@@ -66,6 +75,37 @@ def labels_problems(data):
     return problems
 
 
+def settings_texts(catalog, kotlin=""):
+    """Every text of the Global Settings a reader sees, in the order met: the pages', the settings' and their values' names,
+    of the catalog (settings.json, as json.loads gives it) and of the settings written in Settings.kt (the Global EQ)."""
+    out = []
+
+    def add(text):
+        if text and text not in out:
+            out.append(text)
+    for setting in catalog:
+        add(setting.get("page", ""))
+        add(setting.get("name", ""))
+        for option in setting.get("options") or []:
+            add(str(option.get("label", "")))
+    for line in KT_DEF.finditer(kotlin):
+        for text in (line.group(1), line.group(2), *KT_OPTION.findall(line.group(0))):
+            add(json.loads(text))
+    return out
+
+
+def settings_problems(texts, labels):
+    """The settings' texts a translation of labels.json has nothing for."""
+    problems = []
+    for language, section in labels.items():
+        if language == "en" or not isinstance(section, dict):
+            continue
+        missing = [t for t in texts if t not in section and not WORDLESS.fullmatch(t)]
+        if missing:
+            problems.append(f"labels.json, {language}: {len(missing)} of the settings' texts not translated: {', '.join(missing[:10])}{'…' if len(missing) > 10 else ''}")
+    return problems
+
+
 def main():
     problems = []
     base = texts((RES / "values/strings.xml").read_text(encoding="utf-8"))
@@ -73,12 +113,17 @@ def main():
     for path in languages:
         folder = path.parent.name
         problems += [f"{folder}: {p}" for p in strings_problems(base, texts(path.read_text(encoding="utf-8")))]
-    problems += labels_problems(json.loads(LABELS.read_text(encoding="utf-8")))
+    labels = json.loads(LABELS.read_text(encoding="utf-8"))
+    problems += labels_problems(labels)
+    catalog = json.loads(SETTINGS.read_text(encoding="utf-8")) + json.loads(SETTINGS_STOCK.read_text(encoding="utf-8"))
+    settings = settings_texts(catalog, SETTINGS_KT.read_text(encoding="utf-8"))
+    if isinstance(labels, dict):
+        problems += settings_problems(settings, labels)
     for p in problems:
         print(p)
     if problems:
         sys.exit(1)
-    print(f"{len(base)} texts, {len(languages)} translation(s) complete")
+    print(f"{len(base)} texts and {len(settings)} of the settings, {len(languages)} translation(s) complete")
 
 
 if __name__ == "__main__":

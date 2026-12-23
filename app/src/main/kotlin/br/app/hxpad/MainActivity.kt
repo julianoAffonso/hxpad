@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,13 +43,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // a screen made again after a change of language (the device's, or this app's alone): the unit's texts in the language its own texts are in
+        model.labels.use(resources.configuration)
         // an editor sits beside the unit while its owner plays: the screen stays on
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // no orientation is asked for: a phone and a tablet are held either way, and the screens lay themselves out by the window
         ErrorReports.start(application)
         kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
         model.checkUpdate()
         model.askSave = { name -> saveHxp.launch(name) }
         model.askOpen = { openHxp.launch(arrayOf("*/*")) }
+        if (savedInstanceState == null) intent?.data?.let(Bridges::fromLink)?.let { model.bridgeOffer.value = it }      // opened by a bridge's QR code
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) },
@@ -61,56 +66,71 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         val data = intent.data
         if (data?.scheme == "hxpad" && data.host == "tone3000") model.toneCallback(data)       // back from TONE3000's page
+        else if (data?.scheme == "hxpad" && data.host == "bridge") model.bridgeOffer.value = Bridges.fromLink(data)       // a bridge's QR code
         else model.connect()          // opened by plugging the unit in
     }
 }
 
-private enum class Screen { Editor, Presets, Browser, Settings, About, Commands }
+private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial, Install }
 
 @Composable
 private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit) {
     val st by model.state.collectAsStateWithLifecycle()
+    val favourites by model.blockPrefs.favourites.collectAsStateWithLifecycle()
     var screen by remember { mutableStateOf(Screen.Editor) }
     var browserCell by remember { mutableIntStateOf(0) }
     var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
     val context = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name }
+    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
     st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate) }
-    if (st.notice.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = model::clearNotice, text = { androidx.compose.material3.Text(st.notice) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = model::clearNotice) { androidx.compose.material3.Text("OK") } })
+    if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
+    // presets half way to their new places: finished before anything else is done with them
+    else if (st.unfinishedMove > 0 && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = {},
+        title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(R.string.move_unfinished)) },
+        confirmButton = { TextButton(onClick = model::finishMove) { Text(stringResource(R.string.move_finish)) } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
-    if (restoreAll) androidx.compose.material3.AlertDialog(onDismissRequest = { restoreAll = false },
-        title = { androidx.compose.material3.Text(stringResource(R.string.restore_all)) },
-        text = { androidx.compose.material3.Text(stringResource(R.string.restore_all_how, st.restore.size)) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = false; model.restoreAll() }) { androidx.compose.material3.Text(stringResource(R.string.restore_all_go)) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
-    else if (st.restore.isNotEmpty()) androidx.compose.material3.AlertDialog(onDismissRequest = { model.restorePreset(null) },
+    if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false })
+    else if (st.restore.isNotEmpty()) AppDialog(onDismissRequest = { model.restorePreset(null) },
         title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.restore_pick)) },
         text = {
             androidx.compose.foundation.lazy.LazyColumn(Modifier.height(360.dp)) {
                 items(st.restore.size) { i ->
-                    androidx.compose.material3.Text(st.restore[i].first, Modifier.fillMaxWidth().clickable { model.restorePreset(st.restore[i].second) }.padding(horizontal = 8.dp, vertical = 11.dp))
+                    androidx.compose.material3.Text(st.restore[i].first, Modifier.fillMaxWidth().clickable { model.pickRestore(i) }.padding(horizontal = 8.dp, vertical = 11.dp))
                 }
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { model.restorePreset(null) }) { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.cancel)) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { restoreAll = true }) { androidx.compose.material3.Text(stringResource(R.string.restore_all)) } })
+    var trialAsked by remember { mutableStateOf(false) }      // a firmware run from RAM is entered knowingly
+    if (trialAsked) AppDialog(onDismissRequest = { trialAsked = false },
+        title = { androidx.compose.material3.Text(stringResource(R.string.ram_trial)) },
+        text = { SaidBody(Said.of(stringResource(R.string.ram_trial_enter)), Modifier.rolling()) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false; screen = Screen.Trial }) { androidx.compose.material3.Text(stringResource(R.string.ram_trial_continue)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
+    var net by remember { mutableStateOf(false) }             // "Connect over the network" is open
+    val offer by model.bridgeOffer.collectAsStateWithLifecycle()
+    offer?.let { b -> BridgeOffer(b, onAccept = { model.bridgeOffer.value = null; model.connectBridge(b) }, onClose = { model.bridgeOffer.value = null }) }
+    if (net && st.link != Link.Connected && st.link != Link.Connecting) NetConnect(model, onClose = { net = false })
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, onUpdate = { model.checkUpdate(byHand = true) }, onClose = { screen = Screen.Editor }); return@Column }
-        if (st.link != Link.Connected) { Waiting(st, model::connect, onAbout = { screen = Screen.About }); return@Column }
+        // shown whatever the link is: during the run the unit is other USB devices, and it may start from update mode
+        if (screen == Screen.Install) { InstallScreen(bridge = remember { model.installBridge() }, lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
+        if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
+        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { trialAsked = true }, onInstall = { screen = Screen.Install }, onClose = { screen = Screen.Editor },
+            bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }); return@Column }
+        if (st.link != Link.Connected) { Waiting(st, model::connect, onNet = { net = true }, onAbout = { screen = Screen.About }); return@Column }
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {
-            Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) })
+            Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
+                onCarry = model::carryPreset, onMove = model::movePreset)
             // a negative cell asks for a cab for the block at that cell
             Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.secondModel?.takeIf { it >= 0 },
                 onPick = { screen = Screen.Editor; model.setCab(-browserCell, it) }, onClose = { screen = Screen.Editor },
-                only = if (model.catalog[st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.model ?: -1]?.category == "cab") setOf("cab") else setOf("cab_ir_interp", "cab"))
+                only = if (model.catalog[st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.model ?: -1]?.category == "cab") setOf("cab") else setOf("cab_ir_interp", "cab"),
+                favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
             else Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { HxViewModel.cell(it) == browserCell }?.model,
-                onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor })
-            Screen.Commands -> CommandCenter(st, model.labels, onSet = model::setCommand, onClose = { screen = Screen.Editor },
-                holds = (1..5).mapNotNull { n -> settingText(model, st, 209 + n)?.let { n to it } }.toMap(),
-                virtuals = (6..10).mapNotNull { n -> settingText(model, st, 212 + n)?.let { n to it } }.toMap(),
-                onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings })
+                onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor },
+                favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
+            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), onClose = { screen = Screen.Editor })
             Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor }, start = settingsPage)
             else -> Editor(st, model, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; screen = Screen.Browser },
                 onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
@@ -118,13 +138,14 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
                 onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
         }
     }
+    if (st.link == Link.Connected) MessageOver(st.message, model::clearMessage)
 }
 
 @Composable
-private fun Waiting(st: UiState, retry: () -> Unit, onAbout: () -> Unit) {
+internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(when (st.link) {
-            Link.NoUnit -> stringResource(R.string.no_unit)
+            Link.NoUnit -> st.error.ifEmpty { stringResource(R.string.no_unit) }      // a bridge's session that ended says why
             Link.NeedsPermission -> stringResource(R.string.needs_permission)
             Link.Connecting -> stringResource(R.string.connecting)
             else -> st.error
@@ -132,15 +153,18 @@ private fun Waiting(st: UiState, retry: () -> Unit, onAbout: () -> Unit) {
         if (st.link != Link.Connecting) {
             Spacer(Modifier.height(16.dp))
             Button(onClick = retry) { Text(stringResource(R.string.retry)) }
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.OutlinedButton(onClick = onNet) { Text(stringResource(R.string.net_connect)) }
         }
         Spacer(Modifier.height(24.dp))
         androidx.compose.material3.TextButton(onClick = onAbout) { Text(stringResource(R.string.about)) }
     }
 }
 
-/** The text of an enumerated setting's value as the unit shows it, when both the setting and its value are known. */
-private fun settingText(model: HxViewModel, st: UiState, id: Int): String? {
-    val d = model.settingDefs.firstOrNull { it.id == id } ?: return null
-    val v = st.settings[id]?.let { (it as? br.app.hxpad.core.Mp.Bool)?.let { b -> if (b.value) 1 else 0 } ?: it.long?.toInt() } ?: return null
-    return d.options.firstOrNull { it.first == v }?.second
-}
+/** Asked before a whole backup goes over the unit. `whole`: the app's own, Global Settings and all; HX Edit's gives its [count] presets alone, and says so. */
+@Composable
+internal fun RestoreAllDialog(count: Int, whole: Boolean, onGo: () -> Unit, onClose: () -> Unit) = AppDialog(onDismissRequest = onClose,
+    title = { androidx.compose.material3.Text(stringResource(R.string.restore_all)) },
+    text = { SaidBody(Said.of(stringResource(if (whole) R.string.restore_all_how else R.string.restore_hxb_how, count)), Modifier.rolling()) },
+    confirmButton = { androidx.compose.material3.TextButton(onClick = onGo) { androidx.compose.material3.Text(stringResource(R.string.restore_all_go)) } },
+    dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })

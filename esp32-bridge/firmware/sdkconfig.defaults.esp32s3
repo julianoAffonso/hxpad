@@ -1,0 +1,2 @@
+# ESP32-S3: USB 2.0 full speed only (12 Mb/s), Wi-Fi 4. The cheapest; works only if the unit works at full speed (see ../PROJETO.md).
+CONFIG_IDF_TARGET="esp32s3"

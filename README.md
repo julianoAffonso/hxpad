@@ -4,6 +4,16 @@
 
 An Android editor for the HX Stomp over a USB cable, speaking the protocol HX Edit speaks. Free, no account, no ads, no tracking.
 
+> [!WARNING]
+> HXpad is an independent project, not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Line 6, Helix,
+> HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, Inc.
+>
+> Installing firmware always carries a risk: although it was tested on a real HX Stomp, something can go wrong and the unit may stop
+> working. Make a backup first, and do not turn anything off while it writes. **You use HXpad at your own risk: any damage to the
+> unit or loss of data is the responsibility of whoever uses it.**
+>
+> HXpad never writes the bootloader, which should let you install again by holding PAGE > at power-on, but that is not a guarantee.
+
 ## Installing
 
 Download `hxpad.apk` from the [latest release](https://github.com/julianoAffonso/hxpad/releases/latest) on an Android 9+ phone or
@@ -24,11 +34,33 @@ version itself, with what it brings (About → Check for updates).
   remove.
 - Global Settings, page by page as the unit's own menu has them, and the Global EQ.
 - A backup of every preset and setting in one zip, and its way back: one preset or everything.
+- Installing a firmware file (`.hxf`), over the cable or through the bridge. Read the warning above first.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
+
+## Which firmware
+
+The app asks the unit what it runs as it connects, and offers what that firmware has.
+
+- **Line 6's own 3.80.0 on an HX Stomp**: the unit was given Line 6's image, run from RAM (started over USB without installing
+  it), and driven from a computer with the app's own protocol code: all 126 presets were loaded and every block in them had the
+  models and knobs of the app's catalog, and the editing a player does (blocks, values, footswitches, controllers, split and
+  merge, snapshots, commands) went into the edit buffer and was read back. The Android app was then used on that firmware, also
+  run from RAM, from a tablet and through the [bridge](docs/BRIDGE.md): it added a block, saved and reloaded a preset, imported an
+  IR, changed a global setting, made a backup, and restored everything from its own backup and from one made by HX Edit. Nothing of
+  a customised firmware is offered: no NAM, no More Blocks, no added knobs or settings.
+- **HXtra** (a customised firmware made from 3.80.0): installed on the unit the app is made with. A preset saved there
+  with HXtra's added knobs loads empty on Line 6's firmware; opened from a file or a backup, the app leaves those knobs out so
+  that it loads.
+- **Not tried**: a unit with Line 6's firmware installed instead of run from RAM, any other version, and any other device (HX Stomp XL, HX Effects, Helix). On a version or a device it does not know the app says so, shows and
+  selects presets, and does not write what it would have to guess.
+
+Installing a firmware from the app has been done once on a real unit, through the bridge. With the cable straight into the tablet
+or phone it has not been tried yet.
 
 ## Privacy
 
-The app talks to the unit on the USB port. It reaches the internet for three things: a tone from TONE3000 when you ask for one;
+The app talks to the unit on the USB port, or, when you set one up, through a [bridge](docs/BRIDGE.md) on your own network
+(encrypted, and only for a device you paired). It reaches the internet for three things: a tone from TONE3000 when you ask for one;
 the check for a new version on GitHub; and, when the app itself fails, a short error report to its maker (the error, the screen
 it was on, the device model, the app version and the kind of firmware on the unit). Never a preset, an IR or a setting. A build
 made from this source without the report topic sends no report at all.
@@ -44,6 +76,7 @@ through [SECURITY.md](SECURITY.md) instead.
   Android's USB host, a computer's libusb or a wireless bridge serve alike.
 - `app/`: the Android app (Jetpack Compose, minSdk 28).
 - `desk/`: a command line that runs `core` against a unit plugged into a computer: `./gradlew :desk:run --args="status"`.
+  Its `bridge` command serves that unit to the app over the network: [docs/BRIDGE.md](docs/BRIDGE.md).
 - `tools/catalog.py` and `tools/settings.py`: make the model catalog and the Global Settings catalog the app ships
   (`app/src/main/assets`) from a firmware image.
 
@@ -56,8 +89,8 @@ Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Licence
 
-[PolyForm Shield 1.0.0](LICENSE.md): the source is open to read, change and use, except to make a product that competes with
-HXpad.
+[GPL-3.0-or-later](LICENSE): free to use, study, change and share; what is shared, changed or not, stays under the same
+licence, with its source. HXpad builds on [HXtra](https://github.com/wisemandenny/hxtra), which is under it too: see [NOTICE](NOTICE).
 
 ## Support
 

@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kover)       // which lines the tests run: tools/coverage.sh
 }
 
 // The version comes from git: versionCode is the commit count (it only grows, so each APK installs over the one before) and
@@ -63,6 +64,19 @@ android {
     }
 
     buildFeatures { compose = true; buildConfig = true }
+
+    // pictures of the screens with no device (Robolectric + Roborazzi, src/test/.../Pictures.kt):
+    // ./gradlew :app:testDebugUnitTest writes them to app/build/outputs/pictures, or to the folder given as -PpicturesDir=<folder>
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            test.maxHeapSize = "2g"
+            test.maxParallelForks = 2          // the pictures and the view model's tests take most of the time and share nothing
+            test.systemProperty("roborazzi.test.record", "true")
+            test.systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)
+            test.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }
+        }
+    }
 }
 
 dependencies {
@@ -75,4 +89,15 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
+    // the previews (Previews.kt): the annotation in every build, what draws them in Android Studio only in debug
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+    testImplementation(libs.junit)
+    testImplementation(testFixtures(project(":core")))      // the fake unit
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

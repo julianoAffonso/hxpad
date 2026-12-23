@@ -5,6 +5,16 @@
 Editor do HX Stomp para Android, pelo cabo USB, falando o protocolo que o HX Edit fala. Gratuito, sem conta, sem propaganda, sem
 rastreio.
 
+> [!WARNING]
+> **Aviso.** O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6,
+> Helix, HX Stomp e HX Edit são marcas registradas da Yamaha Guitar Group, Inc.
+>
+> Instalar firmware sempre traz risco: apesar de testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de
+> funcionar. Faça um backup antes e não desligue nada durante a gravação. **O uso é por sua conta e risco: a responsabilidade por
+> qualquer dano ao aparelho ou perda de dados é de quem usa.**
+>
+> O HXpad nunca grava o bootloader, o que deve permitir instalar de novo segurando PAGE > ao ligar, mas isso não é garantia.
+
 ## Instalar
 
 Baixe o `hxpad.apk` da [última versão](https://github.com/julianoAffonso/hxpad/releases/latest) num celular ou tablet Android 9+
@@ -25,11 +35,33 @@ o que ela traz (Sobre → Procurar atualização).
   remover.
 - Configurações globais, página por página como no menu do próprio aparelho, e o Global EQ.
 - Backup de todos os presets e configurações num zip, e o caminho de volta: um preset ou tudo.
+- Instalar um arquivo de firmware (`.hxf`), pelo cabo ou pela ponte. Leia antes o aviso acima.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
+
+## Qual firmware
+
+O app pergunta ao aparelho o que ele roda ao conectar e oferece o que aquele firmware tem.
+
+- **O 3.80.0 original da Line 6 num HX Stomp**: o aparelho recebeu a imagem da Line 6, rodada da RAM (iniciada pela USB, sem
+  instalar), e foi comandado de um computador com o próprio código de protocolo do app: os 126 presets foram carregados e todos
+  os blocos tinham os modelos e os botões do catálogo do app, e a edição que um músico faz (blocos, valores, footswitches,
+  controladores, split e merge, snapshots, comandos) entrou no buffer de edição e foi lida de volta. Depois o app
+  Android foi usado nesse firmware, também rodado da RAM, num tablet e pela [ponte](docs/BRIDGE.pt-BR.md): adicionou um bloco,
+  salvou e recarregou um preset, importou um IR, mudou uma configuração global, fez um backup e restaurou tudo, do backup dele e
+  de um feito pelo HX Edit. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem botões ou configurações a mais.
+- **HXtra** (um firmware customizado feito do 3.80.0): instalado no aparelho com que o app é feito. Um preset salvo
+  ali com os botões a mais do HXtra carrega vazio no firmware da Line 6; aberto de um arquivo ou backup, o app deixa esses botões
+  de fora para que ele carregue.
+- **Não testado**: um aparelho com o firmware da Line 6 instalado em vez de rodado da RAM, qualquer outra versão e qualquer outro aparelho (HX Stomp XL, HX Effects, Helix). Numa versão ou num aparelho que não conhece, o app avisa, mostra e
+  seleciona os presets, e não grava o que teria de adivinhar.
+
+Instalar um firmware pelo app foi feito uma vez num aparelho de verdade, pela ponte. Com o cabo direto no tablet ou celular, ainda
+não foi testado.
 
 ## Privacidade
 
-O app fala com o aparelho pela porta USB. Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
+O app fala com o aparelho pela porta USB, ou, quando você monta uma, por uma [ponte](docs/BRIDGE.pt-BR.md) na sua própria rede
+(cifrada, e só para um aparelho que você pareou). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
 de versão nova no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, a tela em que estava,
 o modelo do aparelho, a versão do app e o tipo de firmware do HX Stomp). Nunca um preset, um IR ou uma configuração. Uma
 compilação feita deste código sem o tópico do aviso não envia aviso nenhum.
@@ -45,6 +77,7 @@ vai pelo [SECURITY.pt-BR.md](SECURITY.pt-BR.md).
   USB do Android, o libusb de um computador ou uma ponte sem fio servem igualmente.
 - `app/`: o app Android (Jetpack Compose, minSdk 28).
 - `desk/`: linha de comando que roda o `core` contra um aparelho ligado ao computador: `./gradlew :desk:run --args="status"`.
+  O comando `bridge` serve esse aparelho ao app pela rede: [docs/BRIDGE.pt-BR.md](docs/BRIDGE.pt-BR.md).
 - `tools/catalog.py` e `tools/settings.py`: geram, de uma imagem de firmware, o catálogo de modelos e o de configurações
   globais que o app leva (`app/src/main/assets`).
 
@@ -57,8 +90,9 @@ verificações por que passam: [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md). T
 
 ## Licença
 
-[PolyForm Shield 1.0.0](LICENSE.md): o código é aberto para ler, mudar e usar, menos para fazer um produto que concorra com o
-HXpad.
+[GPL-3.0-or-later](LICENSE): livre para usar, estudar, mudar e compartilhar; o que for compartilhado, mudado ou não,
+continua sob a mesma licença, com o código. O HXpad se apoia no [HXtra](https://github.com/wisemandenny/hxtra), que também
+está sob ela: veja o [NOTICE](NOTICE).
 
 ## Apoio
 

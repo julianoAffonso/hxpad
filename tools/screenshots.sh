@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The help, from the app as it is now: draws its screens (HelpPictures.kt: a tablet and a phone, in Portuguese and in English,
+# with no device and no unit) and builds docs/ajuda and docs/help with them. Run after a change to a screen, a text or
+# tools/help_pages.py. On a Mac.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+./gradlew -q :app:testDebugUnitTest --tests '*HelpPictures' -PpicturesDir="$WORK" --rerun
+python3 -I tools/help_pages.py "$WORK/help"
+python3 -I tools/help_check.py pages

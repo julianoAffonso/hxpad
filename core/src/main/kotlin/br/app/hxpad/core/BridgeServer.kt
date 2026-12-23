@@ -1,0 +1,245 @@
+package br.app.hxpad.core
+
+import java.io.BufferedInputStream
+import java.io.DataInputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+import kotlin.concurrent.thread
+
+/**
+ * The bridge's side of Bridge.kt: serves a Link to one app at a time. The link is opened when an app has proved the pairing
+ * code and closed when it leaves, so the unit may be plugged in, pulled and plugged again while the bridge runs.
+ *
+ * The link is read on one thread and written on another, as the cable's is on Android.
+ */
+class BridgeServer(
+    private val code: PairingCode,
+    /** opens the unit; what it throws is told to the app as "no unit" */
+    private val open: () -> Link,
+    private val log: (String) -> Unit = {},
+    private val pingMs: Long = BridgeWire.PING_MS,
+    private val silenceMs: Int = BridgeWire.SILENCE_MS,
+    private val handshakeMs: Int = 5000,
+    /** how long a read of the unit waits before the thread looks at what else is due */
+    private val pollMs: Int = 100,
+    /** installs a firmware an app sends; null on a bridge that does not */
+    private val installs: InstallJobs? = null,
+) : AutoCloseable {
+    private val identity = BridgeTls.server()
+    private val random = SecureRandom()
+    private val sockets = ArrayList<SSLServerSocket>()
+    private val unproved = AtomicInteger()
+    private val lock = Object()
+    private var current: Client? = null
+    @Volatile private var closing = false
+
+    /** Listens on each address; port 0 takes a free one. The port it got. */
+    fun listen(addresses: List<InetAddress>, port: Int): Int {
+        var got = port
+        for (a in addresses) {
+            val s = identity.context.serverSocketFactory.createServerSocket(got, 8, a) as SSLServerSocket
+            s.enabledProtocols = BridgeTls.restrict(s.enabledProtocols, s.supportedProtocols)
+            got = s.localPort
+            synchronized(sockets) { sockets += s }
+            thread(name = "hx-bridge-accept", isDaemon = true) { accept(s) }
+        }
+        return got
+    }
+
+    private fun accept(server: SSLServerSocket) {
+        while (!closing) {
+            val socket = try { server.accept() as SSLSocket } catch (e: IOException) { if (closing) return else continue }
+            // the TLS handshake and the proof happen on the connection's own thread: somebody who connects and says nothing
+            // holds up nobody, and only so many of them at a time
+            if (unproved.incrementAndGet() > MAX_UNPROVED) { unproved.decrementAndGet(); runCatching { socket.close() }; continue }
+            thread(name = "hx-bridge-client", isDaemon = true) { serve(socket) }
+        }
+    }
+
+    private fun serve(socket: SSLSocket) {
+        val from = socket.inetAddress.hostAddress
+        var counted = true
+        var asked = false
+        try {
+            socket.tcpNoDelay = true
+            socket.keepAlive = true
+            socket.soTimeout = handshakeMs
+            socket.startHandshake()
+            val out = socket.outputStream
+            val input = DataInputStream(BufferedInputStream(socket.inputStream))
+            val hello = BridgeWire.read(input)
+            if (hello.type != BridgeWire.HELLO || hello.data.size < 1 + BridgeWire.NONCE) return
+            val install = hello.data[0].toInt() == BridgeWire.VERSION_INSTALL && installs != null
+            if (hello.data[0].toInt() != BridgeWire.VERSION && !install) {
+                log("refused $from: it speaks version ${hello.data[0]}, this bridge version ${BridgeWire.VERSION}")
+                return refuse(out, BridgeWire.NO_VERSION, "this bridge speaks version ${BridgeWire.VERSION} of the protocol: update the bridge or the app")
+            }
+            val theirs = hello.data.copyOfRange(1, 1 + BridgeWire.NONCE)
+            val name = BridgeWire.text(hello.data, 1 + BridgeWire.NONCE).filter { it >= ' ' && it != '\u007f' }.take(40).ifEmpty { "a device" }
+            val mine = ByteArray(BridgeWire.NONCE).also { random.nextBytes(it) }
+            BridgeWire.write(out, BridgeWire.CHALLENGE, byteArrayOf(BridgeWire.VERSION.toByte()) + mine + code.proof(true, theirs, mine, identity.fingerprint))
+            asked = true
+            val proof = BridgeWire.read(input)
+            asked = false
+            if (proof.type != BridgeWire.PROOF || !PairingCode.same(proof.data, code.proof(false, theirs, mine, identity.fingerprint))) {
+                log("refused $from: wrong pairing code")
+                return refuse(out, BridgeWire.NO_CODE, "the pairing code is not this bridge's")
+            }
+            unproved.decrementAndGet()
+            counted = false
+            val client = Client(socket, input, out, "$name ($from)")
+            val busy = take(client)
+            if (busy === client) return         // the bridge is being stopped
+            if (busy != null) {
+                log("refused ${client.who}: ${busy.who} is connected")
+                return refuse(out, BridgeWire.NO_BUSY, "another device is using the bridge: ${busy.who}")
+            }
+            try {
+                if (install) installs!!.serve(socket, input, out, client.who, pingMs, silenceMs, log) { client.heard() }
+                else if (installs?.running == true) {
+                    log("refused ${client.who}: a firmware is being installed")
+                    refuse(out, BridgeWire.NO_BUSY, "a firmware is being installed in the unit")
+                } else client.run()
+            } finally { release(client) }
+        } catch (e: IOException) {
+            // it went away, or was never a bridge's client: nothing to tell, but for one that saw this bridge's proof and left,
+            // which is what the app does when the code it holds is another
+            if (asked) log("refused $from: it left without proving the pairing code (a wrong code in the app?)")
+        } finally {
+            if (counted) unproved.decrementAndGet()
+            runCatching { socket.close() }
+        }
+    }
+
+    private fun refuse(out: OutputStream, why: Int, said: String) = BridgeWire.write(out, BridgeWire.REFUSED, byteArrayOf(why.toByte()) + said.toByteArray(Charsets.UTF_8))
+
+    /** The bridge for this client, or the client that has it. One that has been silent past its PINGs is taken for gone. */
+    private fun take(client: Client): Client? = synchronized(lock) {
+        if (closing) return client
+        val now = current
+        if (now != null && now.silentMs() > 2 * pingMs + 500) {
+            log("${now.who} went silent; ${client.who} takes its place")
+            now.drop()
+            val end = System.currentTimeMillis() + 3000
+            while (current === now && System.currentTimeMillis() < end) lock.wait(100)
+        }
+        current?.let { return it }
+        current = client
+        null
+    }
+
+    private fun release(client: Client) = synchronized(lock) {
+        if (current === client) current = null
+        lock.notifyAll()
+    }
+
+    /** Stops listening and sends the connected app away. */
+    override fun close() {
+        closing = true
+        installs?.finish(log)           // an install that is writing is seen to its end first
+        synchronized(sockets) { sockets.forEach { runCatching { it.close() } }; sockets.clear() }
+        synchronized(lock) {
+            val now = current ?: return
+            now.leave("the bridge was stopped")
+            val end = System.currentTimeMillis() + 3000
+            while (current === now && System.currentTimeMillis() < end) lock.wait(100)
+        }
+    }
+
+    /** who is connected, for the bridge's own screen; null when nobody is */
+    val connected: String? get() = synchronized(lock) { current?.who }
+
+    private inner class Client(private val socket: SSLSocket, private val input: DataInputStream, private val out: OutputStream, val who: String) {
+        @Volatile private var done = false
+        @Volatile private var lastSent = System.nanoTime()
+        @Volatile private var lastHeard = System.nanoTime()
+        private val frames = java.util.concurrent.atomic.AtomicLong()
+        private var pings = 0
+        private var rttSum = 0L
+        private var rttMax = 0L
+
+        fun heard() { lastHeard = System.nanoTime() }
+        fun silentMs() = (System.nanoTime() - lastHeard) / 1_000_000
+
+        private fun send(type: Int, data: ByteArray = ByteArray(0)) {
+            synchronized(out) { BridgeWire.write(out, type, data) }
+            lastSent = System.nanoTime()
+        }
+
+        fun drop() { done = true; runCatching { socket.close() } }
+
+        fun leave(why: String) { runCatching { send(BridgeWire.CLOSE, why.toByteArray(Charsets.UTF_8)) }; drop() }
+
+        fun run() {
+            val link = try { open() } catch (e: Exception) {
+                log("refused $who: ${e.message ?: e}")
+                return refuse(out, BridgeWire.NO_UNIT, e.message ?: e.toString())
+            }
+            val started = System.currentTimeMillis()
+            var ended = "left"
+            var pump: Thread? = null
+            try {
+                send(BridgeWire.READY, byteArrayOf((link.mtu shr 8).toByte(), link.mtu.toByte()))
+                socket.soTimeout = silenceMs
+                lastHeard = System.nanoTime()
+                log("connected: $who")
+                // every IN transfer, on its way the moment it comes
+                pump = thread(name = "hx-bridge-in", isDaemon = true) {
+                    try {
+                        while (!done) {
+                            val b = try { link.read(pollMs) } catch (e: Exception) {
+                                if (!done) { ended = "the unit went away (${e.message ?: e})"; runCatching { send(BridgeWire.GONE, "the unit left the bridge's USB (${e.message ?: e})".toByteArray(Charsets.UTF_8)) } }
+                                break
+                            }
+                            if (b.isNotEmpty()) { send(BridgeWire.IN, b); frames.incrementAndGet() }
+                            if ((System.nanoTime() - lastSent) / 1_000_000 >= pingMs) send(BridgeWire.PING, ByteBuffer.allocate(8).putLong(System.nanoTime()).array())
+                        }
+                    } catch (e: IOException) {
+                        // the app's side is gone: the reader below says so
+                    } finally {
+                        done = true
+                        runCatching { socket.close() }      // wakes the reader
+                    }
+                }
+                while (true) {
+                    val f = BridgeWire.read(input)
+                    lastHeard = System.nanoTime()
+                    when (f.type) {
+                        BridgeWire.OUT -> try { link.write(f.data); frames.incrementAndGet() } catch (e: Exception) {
+                            if (!done) { ended = "the unit went away (${e.message ?: e})"; runCatching { send(BridgeWire.GONE, "the unit left the bridge's USB (${e.message ?: e})".toByteArray(Charsets.UTF_8)) } }
+                            break
+                        }
+                        BridgeWire.PING -> send(BridgeWire.PONG, f.data)
+                        BridgeWire.PONG -> if (f.data.size == 8) {
+                            val rtt = (System.nanoTime() - ByteBuffer.wrap(f.data).long) / 1000
+                            pings++; rttSum += rtt; if (rtt > rttMax) rttMax = rtt
+                        }
+                        BridgeWire.CLOSE -> break
+                    }
+                }
+            } catch (e: SocketTimeoutException) {
+                ended = "went silent for ${silenceMs / 1000} s"
+            } catch (e: IOException) {
+                if (ended == "left") ended = if (closing) "the bridge was stopped" else "the connection dropped"
+            } finally {
+                done = true
+                runCatching { socket.close() }
+                pump?.join(pollMs + 6000L)      // the unit is closed only once nothing reads it
+                runCatching { link.close() }
+                val rtt = if (pings > 0) ", there and back in %.1f ms on average, %.1f ms at worst".format(java.util.Locale.ROOT, rttSum / pings / 1000.0, rttMax / 1000.0) else ""
+                log("disconnected: $who $ended after ${(System.currentTimeMillis() - started) / 1000} s, ${frames.get()} transfers$rtt")
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_UNPROVED = 8
+    }
+}

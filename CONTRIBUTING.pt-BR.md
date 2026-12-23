@@ -5,9 +5,25 @@
 Kotlin e Jetpack Compose, em três módulos: `core` (o protocolo USB do HX Stomp e o formato dos presets, Kotlin puro),
 `app` (o app Android) e `desk` (uma linha de comando que roda o `core` contra um aparelho ligado ao computador).
 `./gradlew :app:assembleDebug` compila e `./gradlew :core:test` roda os testes (Java 21; o código é nível Java 17).
+`./gradlew :app:testDebugUnitTest` desenha todas as telas e suas janelas nos tamanhos de um celular e de um tablet, cada um
+em pé e deitado, sem aparelho e sem o HX Stomp, em `app/build/outputs/pictures`: olhe as imagens quando mudar uma tela, e
+acrescente a sua ali quando criar uma.
 As versões são publicadas pelo GitHub Actions. Todo mundo aqui segue o [Código de Conduta](CODE_OF_CONDUCT.pt-BR.md).
 Achou uma falha de segurança? Veja a [política de segurança](SECURITY.pt-BR.md). Quer traduzir o app? Veja
 [Traduzir o HXpad](docs/TRANSLATING.pt-BR.md).
+
+## O que está coberto, e como ver
+[docs/COVERAGE.md](docs/COVERAGE.md) (em inglês) lista cada capacidade do app com o código que a faz, os comandos que manda
+ao aparelho, os testes que a conferem e se já rodou num aparelho de verdade. Atualize no mesmo pull request que acrescenta
+ou muda uma capacidade.
+- **Um aparelho de mentira** (`core/src/testFixtures/.../FakeUnit.kt`) fala o bastante do protocolo para a sessão e o
+  view model de verdade rodarem num teste, de ponta a ponta: `SessionTest` no `core`, `HxViewModelTest` no `app`. Tudo o
+  que grava um preset inteiro, salva, restaura ou grava uma Configuração global ganha o seu teste ali, com as respostas
+  que um aparelho já deu: uma recusa, um preset aceito e descartado, um comando que o firmware não tem. Quebre o código
+  de propósito uma vez e veja o teste falhar.
+- **Cobertura de linhas**: `./gradlew :core:koverXmlReport :app:koverXmlReportDebug && tools/coverage.py` mostra, arquivo
+  por arquivo, quantas linhas os testes rodaram (`--save ARQUIVO` e `--against ARQUIVO` comparam duas rodadas). Serve para
+  achar código que fala com o aparelho e que nenhum teste roda, não é um número a aumentar.
 
 ## Pull requests
 O trabalho do dia a dia fica na `dev`. Os pull requests vão para a `main`. Eles passam por estas verificações:
@@ -27,6 +43,12 @@ Os testes rodam sem aparelho, e não substituem um: onde der, confira a sua muda
 pull request o que você testou e em qual firmware (original ou HXtra, e a versão). Se você não tem um aparelho, diga.
 - Teste num **preset vazio**, e só no **buffer de edição** dele: nunca salve no aparelho durante um teste. Descarte as
   edições no fim, como o `tools/smoke.sh` faz.
+- `tools/unit-check.sh <preset vazio>` percorre, de um computador com o aparelho no USB, cada jeito de o app falar com
+  o aparelho, pelo cabo e por uma ponte no próprio computador, lendo de volta cada passo, e compara o estado do aparelho
+  antes e depois. Segue a mesma regra: o buffer de edição de um preset vazio, nada salvo. Um comando que o aparelho recusa
+  encerra aquela parte: desligue e ligue o aparelho antes de continuar, e nunca reenvie o comando recusado com ajustes.
+- O que só uma pessoa com o aparelho na mão confere está, em ordem, em
+  [docs/DEVICE-CHECKLIST.pt-BR.md](docs/DEVICE-CHECKLIST.pt-BR.md).
 - Presets, IRs, capturas e backups lidos do aparelho de alguém são dessa pessoa. Eles **nunca entram no repositório**,
   nem como dado de teste: um teste que precisa deles lê de uma pasta fora do repositório e é pulado quando a pasta não
   existe (`core/build.gradle.kts`, `hxpad.presets`).

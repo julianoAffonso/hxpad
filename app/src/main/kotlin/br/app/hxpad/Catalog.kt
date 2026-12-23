@@ -1,26 +1,71 @@
 package br.app.hxpad
 
 import android.content.Context
+import br.app.hxpad.core.Firmware
+import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Preset
 import org.json.JSONObject
 
 /**
  * The models a block may hold, by preset ID, with their knobs in the order a preset keeps their values: made from the firmware
- * the unit runs (tools/catalog.py), so the knobs a build adds are named too. Without the file every block shows its number and
- * plain values.
+ * the unit runs (tools/catalog.py), so the knobs a build adds are named too, and so are the values of a knob that is a choice.
+ * Without the file every block shows its number and plain values.
  */
-class Catalog(private val models: Map<Int, Model>) {
+class Catalog(private val models: Map<Int, Model>,
+              /** the same model numbers as other catalogs have them (Line 6's, a customised firmware's): what a block may turn out to be */
+              private val others: List<Map<Int, Model>> = emptyList()) {
     data class Knob(val name: String, val type: String, val min: Float, val max: Float, val display: String, val default: Float = 0f,
                     /** the knob's own name in the firmware, the one a preset file of HX Edit calls it by */
-                    val id: String = "")
+                    val id: String = "",
+                    /** a choice's values by name, as the firmware names them ("Fuzz 1", "Fuzz 2"; an on/off's two under 0 and 1): empty for a number */
+                    val labels: Map<Int, String> = emptyMap()) {
+        /** The name of that value, when it has one. */
+        fun label(value: Long): String? = labels[value.toInt()]
+        /** An on/off whose two states have names of their own ("Slow", "Fast"), not just off and on. */
+        val named: Boolean get() = labels.size == 2 && !(labels[0].equals("off", true) && labels[1].equals("on", true))
+    }
     data class Model(val name: String, val category: String, val cost: Int, val knobs: List<Knob>, val symbol: String = "")
 
     operator fun get(id: Int): Model? = models[id]
 
+    /**
+     * This catalog (Line 6's) as a unit on that firmware has it, with a customised firmware's catalog for what such a unit
+     * adds: core's `Firmware` says which knobs, which model and which cost, feature by feature.
+     */
+    fun on(firmware: Firmware, custom: Catalog): Catalog = Catalog((models.keys + custom.models.keys).mapNotNull { id ->
+        val s = models[id]
+        val c = custom.models[id]
+        id to when {
+            c == null -> s!!
+            s == null -> if (firmware.kind == Firmware.Kind.HXTRA_UNTOLD) c else return@mapNotNull null
+            s.symbol != c.symbol -> if (Firmware.replaced(c.symbol, firmware)) c else s
+            else -> s.copy(cost = Firmware.cost(s.cost, c.cost, firmware), knobs = Firmware.knobs(s.knobs, c.knobs, Knob::id, firmware))
+        }
+    }.toMap(), listOf(models, custom.models))
+
+    /**
+     * The knobs of a block as the unit sent it: this catalog's for its model when the values are that model's (as many, and
+     * of the knobs' types: `Firmware.agrees`), else those of the catalog they do agree with (a customised build that did not
+     * say what it has, or said less), else none. With none the values show plain: a name is never put on a value that may
+     * be another.
+     */
+    fun knobs(id: Int, kind: Int, sent: List<Mp>, second: Boolean = false): List<Knob> =
+        (listOf(models) + others).firstNotNullOfOrNull { l -> l[id]?.takeIf { m -> Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) } }?.knobs ?: emptyList()
+
+    /**
+     * A preset from a file or a backup as this unit takes it: without the values of knobs only another build has, for which
+     * the unit would leave the whole preset empty (core's `Preset.fitted`).
+     */
+    fun fit(p: Preset): Preset = p.fitted { id, kind, sent, second ->
+        val m = models[id] ?: return@fitted null
+        others.firstNotNullOfOrNull { l -> l[id]?.takeIf { it.symbol == m.symbol }?.let { f ->
+            Firmware.extra(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, f.knobs.map { it.id }, f.knobs.map { it.type }, kind, sent, second) } }
+    }
+
     private val bySymbol: Map<String, Int> by lazy { models.entries.associate { it.value.symbol to it.key } }
 
-    /** The model a preset file of HX Edit names: its symbol as it is, or with the Mono or Stereo the unit's own model carries. */
-    fun find(symbol: String, stereo: Boolean?): Int? =
-        bySymbol[symbol] ?: bySymbol[symbol + if (stereo == true) "Stereo" else "Mono"] ?: bySymbol[symbol + "Stereo"] ?: bySymbol[symbol + "Mono"]
+    /** The model of that symbol. (Which model a preset file of HX Edit names is core's to say: `Hlx.model`.) */
+    fun id(symbol: String): Int? = bySymbol[symbol]
 
     /** The models a block may be given, by category, each list in name order; the routing ends (input, output, split, join) are not blocks. */
     val browser: List<Pair<String, List<Pair<Int, Model>>>> = models.entries
@@ -35,15 +80,21 @@ class Catalog(private val models: Map<Int, Model>) {
         private val NOT_BLOCKS = setOf("input", "output", "split", "join")
         private val ORDER = listOf("nam", "distortion", "dynamics", "eq", "modulation", "delay", "reverb", "pitch", "synth", "filter", "wah",
             "amp", "preamp", "cab", "cab_ir_interp", "ir", "volume", "send", "return", "fxloop", "looper")
-        fun load(context: Context): Catalog = runCatching {
-            val root = JSONObject(context.assets.open("catalog.json").bufferedReader().use { it.readText() })
+        /** Line 6's catalog, read from its firmware as it is. */
+        const val STOCK = "catalog-stock.json"
+        /** The catalog of a customised firmware (HXtra) with every feature that changes a model. */
+        const val CUSTOM = "catalog.json"
+
+        fun load(context: Context, file: String = STOCK): Catalog = runCatching {
+            val root = JSONObject(context.assets.open(file).bufferedReader().use { it.readText() })
             Catalog(root.keys().asSequence().associate { id ->
                 val m = root.getJSONObject(id)
                 val knobs = m.getJSONArray("knobs")
                 id.toInt() to Model(m.getString("name"), m.getString("category"), m.optInt("cost"),
                     List(knobs.length()) { i ->
                         val k = knobs.getJSONObject(i)
-                        Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"), k.optDouble("default", 0.0).toFloat(), k.optString("id"))
+                        Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"), k.optDouble("default", 0.0).toFloat(), k.optString("id"),
+                            k.optJSONObject("labels")?.let { l -> l.keys().asSequence().associate { it.toInt() to l.getString(it) } } ?: emptyMap())
                     }, m.optString("symbol"))
             })
         }.getOrElse { Catalog(emptyMap()) }
