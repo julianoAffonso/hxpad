@@ -64,7 +64,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Rename the loaded preset; rename any from the list | `renamePreset`, `renamePresetAt`, `Session.rename` | librarian 0x06 | `SessionTest` "a stored preset is renamed by the librarian…"; `HxViewModelTest` "a preset is renamed in the list…" | list menu | app 21/12 and 22/12 (slots 123, 124) | storage | Covered |
 | Copy a preset, paste over another position | `copyPreset`, `pastePreset` | 0x14, 0x47 | `HxViewModelTest` "a copied preset is pasted over another position…" | list menu | app 22/12 (121 onto 124; the tempo of the copy was not compared; walk 23/12: a preset takes a tempo and the unit runs at it, in the edit buffer) | storage | Covered |
 | Edited mark after a change the unit does not mark | `touched` | – | `HxViewModelTest` "a command set by the unit's own command marks…", "a held footswitch's block…" | – | app 22/12 (the defect it fixes was found on the unit); walk 23/12: the unit marks a hold's CC, and does not mark a command | edits | Covered |
-| Move a preset to another position, delete one | – | – | – | – | – | – | **Not implemented** |
+| Move a preset to another position (the ones between step along), or exchange two. All are read and kept on the device before anything is written; a move cut short is finished from there | `Reorder`, `movePreset`, `finishMove` | librarian 0x04, 0x06; 0x15, 0x16, 0x19 (16), 0x47 | `HxViewModelTest` (4: down, up and exchanged, stopped half way, cut by the cable and never on another unit) | `DialogPictures` | app 23/12, stock from RAM: 121 (loaded) exchanged with 122 (empty); the other 124 unchanged. A move over several positions, and a cut one: never on a unit | storage | Covered (exchange) |
+| Delete a preset | – | – | – | – | – | – | **Not implemented** |
 
 ### The chain
 
@@ -98,7 +99,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Which firmware the unit runs: Line 6's until it proves otherwise; another version or device: said, and nothing written that the catalogs would decide | `Firmware.of`, `HxViewModel.use`, `unknownFirmware` | 0x16, 0x50, 0x36, 0x18 (210, 244, 245, 229, 253) | `FirmwareTest` (every model of both catalogs); `SessionTest` "the fake unit plays both firmwares…"; `HxViewModelTest` "a stock unit connects…", "a customised unit tells…"; an unknown version: NONE | `StockPictures` | desk 22/12 on v4 and on stock: each told right | storage | Covered (unknown version: Untested) |
 | The catalog of the unit's own firmware: models, knobs, costs, settings; a block's knobs named only when its values are that model's | `Catalog.on`, `Catalog.knobs`, `Settings.on` (made by `tools/catalog.py`, `tools/settings.py` from each image) | – | `FirmwareTest`; `SettingsTest`; `tools/catalog_test.py` | `StockPictures` | sweep 22/12: 126 of 126 presets agree on v4 (768 blocks) and on stock (720; 8 presets load empty there, next row) | sound | Covered |
 | A preset with HXtra's extra gate values on Line 6's firmware: the values taken off before it is written (file, backup, copy); one that a pedal or a snapshot moves by such a value is refused, never saved empty | `Catalog.fit`, `Preset.fitted`, `Session.load` | 0x14, librarian 0x04, 0x15 | `PresetTest`, `FirmwareTest`; `HxViewModelTest` "on Line 6's firmware a preset of HXtra's is copied…", "a preset of HXtra's that cannot do without…", "on Line 6's firmware a backup of HXtra's…" | – | desk 23/12 on stock: 8 of 8 empty as stored, 8 of 8 kept fitted, in the edit buffer; the copy and the restore, which save: never | storage | Logic only |
-| A value's units and names as the unit shows them (0–10, dB, Hz, ms) | `Panel` | – | – | – | – | cosmetic | Shown as the stored number |
+| A value's units as the unit shows them (0–10, dB, Hz, ms, %), read and typed | `Units`, `Knob`, `Panel` | – | `UnitsTest` (5) | `DialogPictures` units | app 23/12 (seen); not compared one by one with the unit's screen | cosmetic | Covered |
 
 ### A block's copy, favourites, defaults
 
@@ -164,7 +165,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | VOLUME: level, what the knob controls | `setVolume`, `setVolumeControls` | 0x18/0x19 (157, 156, 244) | `HxViewModelTest` "the VOLUME knob's choices go to the setting the firmware keeps them in" | top bar | app 21/12 (read), 22/12 ("Nothing" there and back); dragging the level: never | sound | Covered |
 | Portuguese for every page, setting and value; a change of language with the app open | `labels.json`, `Labels` | – | `tools/translations_check.py` (fails on a missing one); `LabelsLanguageTest` | settings pt | app: the owner saw English (22/12), the cause since found and corrected; not seen since | cosmetic | Logic only |
 | Tempo: BPM, Tempo Select | settings 15, 14 | 0x19 | as any setting | settings MIDI/Tempo | never | sound | Logic only |
-| Tap tempo; tuner | – | – | – | – | – | – | **Not implemented** (a hold function can be the unit's own tuner) |
+| Tap tempo: the tempo in use shown, tapped, stepped and typed; the one tempo for all when Tempo Select is Global | `Tempo`, `setTempo` | 0x18/0x19 (14; 15 or 16) | `TapTempoTest` (6); `HxViewModelTest` (2) | `DialogPictures` tempo | app 23/12, stock from RAM: tapped, the unit marked the preset edited (setting 16); setting 15 read and shown, never written by a tap | sound | Covered |
+| Tuner | – | – | – | – | – | – | **Not implemented**: the unit has no command for it (HX Edit ships a tuner screen that is never used); a hold function can be the unit's own tuner |
 
 ### IRs and captures
 
@@ -175,7 +177,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Import a `.nam` capture (converted for NAM A2 Lite) | `Nam`, the same | the same | `NamTest` (2, word for word against the reference) | – | app 22/12 (a synthetic capture) | storage | Covered |
 | TONE3000: pair, search, favourites, download | `Tone3000.kt` | the same | NONE (2 % of the file) | – | app 22/12 (an IR and a capture, end to end) | storage | Untested |
 | Rename, delete | `renameIr`, `deleteIr` | librarian 0x0a, 0x0f | `SessionTest` "an IR is renamed and deleted inside a transfer" | IR menu | app 22/12 (a 31-character name) | storage | Covered |
-| Export an IR, reorder, copy and paste IRs | – | – | – | – | – | – | Not implemented (no IR was ever read back from a unit) |
+| Export an IR to a file, reorder, copy and paste IRs | – | – | – | – | – | – | Not implemented (reading one back works since 23/12, for the backup) |
 
 ### Files
 
@@ -196,7 +198,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Open one; one preset into the edit buffer | `Backup.open`, `restorePreset` | 0x15 | `HxViewModelTest` "one preset of a backup comes into the edit buffer and is not saved" | restore list | app 22/12 | edits | Covered |
 | Restore all: only what differs, each preset by load and save with its own tempo, then the settings, never the VOLUME level | `restoreAll`, `Backup.restore`, `Session.restore`, `Backup.sameForAPlayer` | librarian 0x04; 0x18, 0x15, 0x16, 0x19 (16), 0x47; librarian 0x06; 0x19 | `SessionTest` (5 on restore); `HxViewModelTest` "a whole restore writes only what differs…", "a restore over a unit that is as its backup writes nothing", "a whole restore whose preset the unit drops…" | restore dialog | the routine: desk 22/12, 98 slots put back after the incident, before the write guard; the app's button: 23/12 on stock from RAM: 1 preset and 125 the same; a changed Global Setting came back; run again it wrote nothing | **storage** | Covered |
 | Restore all of HX Edit's backup (`.hxb`): each preset that differs is built block by block, checked and saved; the first failure ends it; the loaded preset comes back; its Global Settings are not applied | `restoreHxb`, `HxbRestore.run`, `build(bare)`, `Session.restore` | librarian 0x04; as opening an `.hlx`; then as Restore all | `HxbRestoreTest` (13); `HxViewModelTest` (4: "HX Edit's whole backup…", "a preset of two rows…"), end to end on the fake unit | restore dialog | app 23/12 on stock from RAM, a real `.hxb`: 3 presets written, 122 the same, 80 s | **storage** | Covered |
-| IRs in the backup | – | – | – | – | – | – | **Not implemented** |
+| IRs in the backup, and back from it: only those that differ; IRs in other positions stay | `Backup`, `Session.readIr`, `irSum` | librarian 0x0c, 0x0b; 0x0f, 0x09, 0x0a | `HxViewModelTest` (2: taken and put back; one that is not given back is named) | – | app 23/12, stock from RAM: an IR backed up byte for byte, deleted, restored with the same sum | storage | Covered |
 | A slot that was empty when the backup was made is emptied again | – | – | – | – | – | – | Not done: nothing known empties a slot safely |
 
 ### Firmware, update, the app itself
@@ -208,7 +210,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | The unit's own DSP count | `refresh` | 0x17 (key 83) | `HxViewModelTest` | top bar | app 21/12; walk 23/12 | cosmetic | Covered |
 | Level meters from the unit's USB audio | `Meter.record` | – | NONE | top bar | never seen lit | cosmetic | Untested |
 | Try a firmware from RAM (never writes the unit's storage) | `RamImage`, `RamRun`, `RamTrial`, `desk ramrun` | DFU and the loader's own | `RamImageTest` (10), `RamRunTest` (15), `RamRunRealFilesTest` (byte for byte against the reference tool, files outside the repository) | `RamTrialPictures` | never | edits | Logic only |
-| Install a firmware | – | – | – | – | – | – | Not implemented (Line 6 Updater does it) |
+| Install a firmware (`.hxf`). The bootloader (image 1) cannot be sent | `Installer`, `InstallScreen`, `desk install` | DFU; the updater's 1, 3, 4 to read; 6, 7, 9, 10 to write | `InstallerTest` (32, on a simulated updater held to replies recorded from the real one's code in an emulator) | `RamTrialPictures` install | `desk install probe` 23/12: the unit's updater answered all fifteen images, nothing written. **Writing: never.** The app's button stays locked (`INSTALL_PROVEN`); the app's own check: never on a unit | storage | Reading only |
 | The app's own update from GitHub releases | `Update.kt`, `Versions` | – | `VersionsTest` (5); the download and the install: NONE (7 % of `Update.kt`) | update dialog | never (no version published) | cosmetic | Logic only |
 | Error reports to the maker | `ErrorReports` | – | `ErrorReportsTest` (7) | – | never | cosmetic | Logic only |
 | English and Brazilian Portuguese | `values`, `values-pt-rBR`, `labels.json` | – | `tools/translations_check.py` | pt pictures | app 21/12 | cosmetic | Covered |
@@ -282,7 +284,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Cut / Copy / Paste a block, Paste Before / After | Differently | copy and paste on a free position or over a block, with the assignments; no "before/after" that shifts the others |
 | Clear All Blocks | No | block by block |
 | Undo / Redo of each edit | No | one Undo: reload the stored preset |
-| Every parameter with its unit and its option names | Partly | list values by name since 22/12; a number still has no unit (0.55, not 5.5; no dB, Hz, ms) |
+| Every parameter with its unit and its option names | Yes | since 23/12 |
 | Tempo-synced values as note divisions | Yes | by the names in the firmware's list; not looked at on a unit |
 | Amp+Cab, dual cab, Link Dual Cabs | Yes | Link Dual Cabs is a Global Setting |
 | Split kinds, Mixer, moving the split and the merge | Yes | |
@@ -300,20 +302,20 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Command Center Copy / Paste / Copy All / Clear All | No | |
 | Global EQ window | Yes | not checked by ear |
 | Global Settings (from the unit; HX Edit shows a few in Preferences) | Yes, and more | every page of the unit's own menu |
-| Tempo: BPM, tap, Per Snapshot / Per Preset / Global | Differently | BPM and Tempo Select in Global Settings; no tap, nothing in the top bar |
-| Tuner | No | |
+| Tempo: BPM, tap, Per Snapshot / Per Preset / Global | Yes | in the top bar on a tablet, in the menu everywhere; Tempo Select in Global Settings |
+| Tuner | No | neither does HX Edit: its tuner screen is never used |
 | Preset list: select, rename, copy, paste | Yes | |
-| Preset list: drag to reorder, multi-select | No | |
+| Preset list: drag to reorder, multi-select | Differently | one at a time: held, Move, and a tap on the new position (moved or exchanged) |
 | Save, Save As to a position | Yes | |
 | Import / Export a preset (`.hlx`) | Yes | no HX Edit has opened an exported one; also the unit's own `.hxp` |
 | Import / Export a setlist (`.hls`), a bundle (`.hlb`) | No | the app's backup zip holds the whole list |
 | Save To Library / Open From Disk | Differently | Android's file picker |
 | IR list: import, rename, clear | Yes | `.wav` and `.nam`; also TONE3000 |
 | IR list: export, copy and paste, drag to reorder, multi-import | No | one file at a time into the first free slot |
-| Create Backup (`.hxb`: presets, IRs, favourites, defaults, Global Settings) | Differently | presets and Global Settings in a zip; **no IRs**, no favourites or user defaults of the unit |
+| Create Backup (`.hxb`: presets, IRs, favourites, defaults, Global Settings) | Differently | presets, IRs and Global Settings in a zip; no favourites or user defaults of the unit |
 | Restore From Backup, with a choice of what | Differently | one preset, or everything that differs, from the app's zip or an `.hxb`; both whole restores ran from the app on stock 3.80.0 (23/12) |
 | Extract Files From Backup | Differently | the zip is a zip; of an `.hxb`, one preset or all of them, straight into the unit |
-| Firmware update | No | Line 6 Updater; the app only tries a firmware from RAM, not yet run |
+| Firmware update | Not yet | the installer is written and its reading half ran on a unit; writing waits for the owner beside it |
 | Runs on Line 6's own firmware | Yes | its own catalog since 23/12; checked by `desk` and from the app on stock 3.80.0 (23/12: connect, add a block, save, backup, both restores, an IR, a Global Setting) |
 | Line 6 account, Marketplace, authorisation | No | not wanted |
 | Hardware Compatibility, Helix Native, Variax, Powercab, DT pages | – | do not apply to an HX Stomp |

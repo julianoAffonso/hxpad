@@ -1,15 +1,9 @@
 package br.app.hxpad
 
 import android.app.Application
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbManager
 import android.net.Uri
-import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,11 +35,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import br.app.hxpad.core.ControlPort
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RamImage
 import br.app.hxpad.core.RamRun
@@ -84,27 +76,13 @@ data class TrialState(
  * HXtra project's tools). The unit is three USB devices on the way, and Android asks for each as it appears.
  */
 class RamTrialModel(app: Application) : AndroidViewModel(app) {
-    private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
     private val prefs = app.getSharedPreferences("ram_trial", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(TrialState(files = remembered()))
     val state: StateFlow<TrialState> = _state
     @Volatile private var cancelled = false
-    @Volatile private var denied = false
+    @Volatile private var hosts: UnitUsb? = null
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (!intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) denied = true
-        }
-    }
-
-    init {
-        ContextCompat.registerReceiver(app, receiver, IntentFilter(PERMISSION), ContextCompat.RECEIVER_NOT_EXPORTED)
-    }
-
-    override fun onCleared() {
-        cancelled = true
-        runCatching { getApplication<Application>().unregisterReceiver(receiver) }
-    }
+    override fun onCleared() { cancelled = true }
 
     private fun text(id: Int, vararg args: Any) = getApplication<Application>().getString(id, *args)
 
@@ -145,63 +123,7 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
 
     // ---- the unit's three USB devices
 
-    private inner class Host : RamRun.Host {
-        private fun find(id: RamRun.UsbId): UsbDevice? = usb.deviceList.values.firstOrNull { it.vendorId == id.vendor && it.productId == id.product }
-
-        override fun present(id: RamRun.UsbId) = find(id) != null
-        override fun cancelled() = cancelled
-
-        /** The device, once the user allowed it: Android's own window asks, and remembers nothing past the device's leaving. */
-        private fun allowed(id: RamRun.UsbId): UsbDevice {
-            val device = find(id) ?: throw IOException("$id left USB")
-            if (usb.hasPermission(device)) return device
-            denied = false
-            _state.update { it.copy(asking = true) }
-            try {
-                val app = getApplication<Application>()
-                val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-                usb.requestPermission(device, PendingIntent.getBroadcast(app, 1, Intent(PERMISSION).setPackage(app.packageName), flags))
-                val end = System.currentTimeMillis() + 120_000
-                while (true) {
-                    val now = find(id) ?: throw IOException("$id left USB")
-                    if (usb.hasPermission(now)) return now
-                    if (denied) throw RamRunException(text(R.string.ram_trial_denied))
-                    if (cancelled) throw RamRunException(text(R.string.ram_trial_cancelled))
-                    if (System.currentTimeMillis() > end) throw RamRunException(text(R.string.ram_trial_denied))
-                    Thread.sleep(200)
-                }
-            } finally {
-                _state.update { it.copy(asking = false) }
-            }
-        }
-
-        override fun unit(id: RamRun.UsbId): br.app.hxpad.core.Link = AndroidLink(usb, allowed(id))
-
-        override fun control(id: RamRun.UsbId): ControlPort {
-            val device = allowed(id)
-            val connection = usb.openDevice(device) ?: throw IOException("$id could not be opened")
-            // requests to the device itself need no interface; the DFU loader's go to its interface 0
-            val iface = if (device.interfaceCount > 0) device.getInterface(0).takeIf { connection.claimInterface(it, true) } else null
-            return object : ControlPort {
-                override fun out(requestType: Int, request: Int, value: Int, index: Int, data: ByteArray, timeoutMs: Int) {
-                    val n = connection.controlTransfer(requestType, request, value, index, data, data.size, timeoutMs)
-                    if (n != data.size) throw IOException("$id: request 0x%02x failed ($n)".format(request))
-                }
-
-                override fun into(requestType: Int, request: Int, value: Int, index: Int, length: Int, timeoutMs: Int): ByteArray {
-                    val buf = ByteArray(length)
-                    val n = connection.controlTransfer(requestType, request, value, index, buf, length, timeoutMs)
-                    if (n < 0) throw IOException("$id: request 0x%02x failed".format(request))
-                    return buf.copyOf(n)
-                }
-
-                override fun close() {
-                    iface?.let { runCatching { connection.releaseInterface(it) } }
-                    runCatching { connection.close() }
-                }
-            }
-        }
-    }
+    private fun host() = UnitUsb(getApplication(), asking = { on -> _state.update { it.copy(asking = on) } }, gaveUp = { cancelled })
 
     // ---- the run
 
@@ -229,7 +151,8 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
                 if (cancelled) throw RamRunException(text(R.string.ram_trial_cancelled))
                 lend()
                 lent = true
-                val back = RamRun.run(Host(), plan, loader, object : RamRun.Listener {
+                val host = host().also { hosts = it }
+                val back = RamRun.run(host, plan, loader, object : RamRun.Listener {
                     override fun stage(stage: RamRun.Stage) = _state.update {
                         it.copy(step = when (stage) { RamRun.Stage.Reboot -> 1; RamRun.Stage.Dfu -> 2; RamRun.Stage.Back -> 4; else -> 3 },
                             progress = if (stage == RamRun.Stage.Dfu || stage == RamRun.Stage.Check || stage == RamRun.Stage.Upload) 0f else null)
@@ -252,6 +175,7 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
                 error = e.message ?: e.toString()
             } finally {
                 _state.update { it.copy(busy = false, asking = false, progress = null, end = end, error = error) }
+                hosts?.close(); hosts = null
                 if (lent) takeBack()
             }
         }
@@ -260,7 +184,6 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
     fun cancel() { cancelled = true }
 
     companion object {
-        const val PERMISSION = "br.app.hxpad.RAM_TRIAL_USB"
         /** the loader is 4 KB and the hook under 1 KB: a file far larger is not one of them */
         private const val SMALL = 1 shl 20
     }

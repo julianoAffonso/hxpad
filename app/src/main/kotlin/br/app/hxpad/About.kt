@@ -29,7 +29,7 @@ private const val DONATE = "https://buymeacoffee.com/julianoaffonso"
 @Composable
 fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = null,
           /** what the unit in the session runs; null with no unit */
-          runs: br.app.hxpad.core.Firmware? = null, onUpdate: () -> Unit = {}, onTrial: () -> Unit = {}, onClose: () -> Unit,
+          runs: br.app.hxpad.core.Firmware? = null, onUpdate: () -> Unit = {}, onTrial: () -> Unit = {}, onInstall: () -> Unit = {}, onClose: () -> Unit,
           /** the address of the bridge the session goes through; null with the cable */
           bridge: String? = null, onLeaveBridge: () -> Unit = {}) {
     val context = LocalContext.current
@@ -74,6 +74,7 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
             Text(stringResource(R.string.about_disclaimer), Modifier.widthIn(max = 720.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             // for who builds a firmware of their own: asked about before it opens
+            androidx.compose.material3.TextButton(onClick = onInstall) { Text(stringResource(R.string.install_title)) }
             androidx.compose.material3.TextButton(onClick = onTrial) { Text(stringResource(R.string.ram_trial)) }
         }
     }

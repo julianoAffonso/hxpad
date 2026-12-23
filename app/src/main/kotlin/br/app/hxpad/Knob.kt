@@ -91,6 +91,8 @@ fun Knob(
     tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 64.dp, onType: (() -> Unit)? = null,
     /** what the accessibility services are told the value is, where the ring has no room for it all (a unit) */
     state: String = text,
+    /** the value's unit, small in the opening of the ring */
+    unit: String = "",
 ) {
     val lo = range.start
     val span = (range.endInclusive - lo).takeIf { it > 0f } ?: 1f
@@ -233,6 +235,8 @@ fun Knob(
         Text(fit.first, Modifier.clearAndSetSemantics {}, fontSize = with(LocalDensity.current) { height.toSp() }, fontWeight = FontWeight.SemiBold,
             softWrap = false, textAlign = TextAlign.Center, color = ink.copy(alpha = if (enabled) 1f else 0.8f),
             lineHeight = with(LocalDensity.current) { (height * 1.1f).toSp() }, maxLines = 2)
+        if (unit.isNotEmpty()) Text(unit, Modifier.align(Alignment.BottomCenter).clearAndSetSemantics {}, fontSize = with(LocalDensity.current) { (size * 0.14f).toSp() },
+            lineHeight = with(LocalDensity.current) { (size * 0.16f).toSp() }, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1, color = ink.copy(alpha = 0.6f))
     }
 }
 

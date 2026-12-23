@@ -133,9 +133,10 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                         v is Mp.F32 -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
+                            val read = reading(knob, v.value, lo, hi)
                             Tile(name, controls[i], onName, ring, wide) {
-                                Knob(v.value, lo..hi, { onValue(i, Mp.F32(it)) }, name, shown(v.value, lo, hi), enabled = !locked, default = knob?.default,
-                                    fromCentre = knob != null && centred(knob), tint = colour, size = ring, onType = { typing = i })
+                                Knob(v.value, lo..hi, { onValue(i, Mp.F32(it)) }, name, read.text, enabled = !locked, default = knob?.default,
+                                    fromCentre = knob != null && centred(knob), tint = colour, size = ring, onType = { typing = i }, state = read.toString(), unit = read.unit)
                             }
                         }
                         v is Mp.Int -> {
@@ -166,10 +167,13 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         }
         val lo = knob?.min ?: 0f
         val hi = (knob?.max ?: if (v is Mp.Int) 127f else 1f).let { if (it > lo) it else lo + 1f }
-        val tenths = v is Mp.F32 && lo == 0f && hi == 1f
-        var text by remember(typing) { mutableStateOf(if (v is Mp.F32) shown(v.value, lo, hi) else (v as? Mp.Int)?.value?.toString().orEmpty()) }
+        // a continuous value is typed in the unit it is read in: milliseconds, a percentage, 0 to 10
+        fun typedAs(x: Float) = if (v !is Mp.F32) Math.round(x).toString() else if (knob != null) Units.toTyped(knob, x) else shown(x, lo, hi)
+        val unit = if (v is Mp.F32 && knob != null) Units.typedUnit(knob) else ""
+        val tenths = knob == null && v is Mp.F32
+        var text by remember(typing) { mutableStateOf(typedAs((v as? Mp.F32)?.value ?: (v as? Mp.Int)?.value?.toFloat() ?: 0f)) }
         val typed = text.replace(',', '.').toFloatOrNull()
-        val range = if (tenths) "0 – 10" else "${shown(lo, lo, hi)} – ${shown(hi, lo, hi)}"
+        val range = "${typedAs(lo)} – ${typedAs(hi)}" + if (unit.isEmpty()) "" else " $unit"
         fun put(x: Float) { onValue(typing, if (v is Mp.Int) Mp.Int(Math.round(x).toLong(), v.format) else Mp.F32(x)); typing = -1 }
         // the model's own value for it, one tap away
         val default = knob?.default?.takeIf { it in lo..hi }
@@ -177,11 +181,11 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
             title = { Text(valueName(knobs, typing, v)) },
             text = { SelectedField(text, { text = it.take(12) }, supportingText = { Text(range) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
-            confirmButton = { TextButton(enabled = typed != null, onClick = { put((if (tenths) typed!! / 10f else typed!!).coerceIn(lo, hi)) }) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { TextButton(enabled = typed != null, onClick = { put(if (v is Mp.F32 && knob != null) Units.fromTyped(knob, typed!!) else (if (tenths) typed!! / 10f else typed!!).coerceIn(lo, hi)) }) { Text(stringResource(R.string.ok)) } },
             dismissButton = {
                 Row {
                     if (default != null) TextButton(onClick = { put(default) }) {
-                        Text(stringResource(R.string.value_default, if (v is Mp.Int) Math.round(default).toString() else shown(default, lo, hi)))
+                        Text(stringResource(R.string.value_default, if (v is Mp.Int) Math.round(default).toString() else reading(knob, default, lo, hi).toString()))
                     }
                     TextButton(onClick = { typing = -1 }) { Text(stringResource(R.string.cancel)) }
                 }
@@ -241,6 +245,9 @@ private fun Actions(title: String, actions: List<PanelAction>, more: List<PanelA
     }
     if (open) ActionMenu(title, actions.filterIndexed { i, _ -> i !in shown } + more) { open = false }
 }
+
+/** A continuous value as the unit's screen says it; one of a knob the catalog does not name shows plain. */
+internal fun reading(knob: Catalog.Knob?, v: Float, lo: Float, hi: Float): Reading = if (knob == null) Reading(shown(v, lo, hi)) else Units.read(knob, v)
 
 /** A value that rests in the middle of its range and goes to either side: its knob lights from the middle. */
 private fun centred(knob: Catalog.Knob) = knob.display in CENTRED || (knob.min < 0f && knob.min == -knob.max)

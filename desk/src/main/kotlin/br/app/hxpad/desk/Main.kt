@@ -56,6 +56,7 @@ class UsbLink(product: Int = 0x4246) : Link {
 }
 
 fun main(args: Array<String>) {
+    if (args.firstOrNull() == "install") return installCommand(args)        // plan opens no device; probe and write open the unit themselves
     if (args.firstOrNull() in setOf("ramplan", "ramrun")) return ramCommand(args)       // these open the devices themselves
     if (args.firstOrNull() == "bridge") return Bridge.run(args.drop(1))     // serves the unit to the app over the network; opens it only then
     if (args.firstOrNull() in setOf("check", "rt", "idle")) return Check.run(args.toList())     // by the cable or through a bridge: they open the link themselves

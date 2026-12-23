@@ -102,6 +102,16 @@ data class UiState(
     val inputSource: Int = 1,
     val commands: List<Preset.Command> = emptyList(),
     val copied: Int = -1,
+    /** the tempo in use, as the unit tells it; null until it did */
+    val tempo: Float? = null,
+    /** the unit uses one tempo for every preset (its Tempo Select) */
+    val tempoGlobal: Boolean = false,
+    /** the preset picked to be moved to another position, or -1 */
+    val carried: Int = -1,
+    /** the progress on the screen is of presets changing places */
+    val reordering: Boolean = false,
+    /** a move of presets was cut short: how many positions it was changing; 0 none */
+    val unfinishedMove: Int = 0,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
     /** what the footswitches do in this preset */
@@ -278,6 +288,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 val names = s.presetNames()
                 _state.update { it.copy(link = Link.Connected, names = names) }
                 runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
+                lookForUnfinishedMove(s)
                 meter.start()
                 while (running) {
                     val job = jobs.poll()
@@ -345,7 +356,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val custom = if (runs.has(Firmware.VOLUME_OFF)) s.global(VOLUME_CONTROLS_CUSTOM)?.long?.toInt() else null
         val controls = custom ?: when (s.global(VOLUME_CONTROLS)?.long?.toInt()) { 1 -> 0; 2 -> 1; else -> -1 }
         val more = runs.has(Firmware.MORE_BLOCKS) && s.global(MORE_BLOCKS)?.long == 1L
-        _state.update { it.copy(volume = level, volumeControls = controls, maxBlocks = if (more) 16 else 8) }
+        val tempo = if (latest.containsKey(-1 to TEMPO)) _state.value.tempo else (s.global(tempoSetting(s)) as? Mp.F32)?.value
+        _state.update { it.copy(volume = level, volumeControls = controls, maxBlocks = if (more) 16 else 8, tempo = tempo) }
     }
 
     fun setVolume(level: Float) {
@@ -361,6 +373,25 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * Phones only (0), main outputs and phones (1), or nothing (2). A stock unit takes the first two over USB; one whose
      * firmware answers for its own settings takes all three, in the setting it keeps for this.
      */
+    /**
+     * The tempo in use from now on: the preset's, which a save keeps in it, or the one for every preset when the unit's Tempo
+     * Select says Global.
+     */
+    private fun tempoSetting(s: Session): Int {
+        val everywhere = s.global(TEMPO_SELECT)?.long == 2L
+        if (_state.value.tempoGlobal != everywhere) _state.update { it.copy(tempoGlobal = everywhere) }
+        return if (everywhere) TEMPO_GLOBAL else TEMPO
+    }
+
+    fun setTempo(bpm: Float) {
+        if (unknownFirmware()) return
+        val v = bpm.coerceIn(TapTempo.LOW, TapTempo.HIGH)
+        _state.update { it.copy(tempo = v) }
+        val key = -1 to TEMPO
+        latest[key] = Mp.F32(v)
+        jobs += { s -> latest.remove(key)?.let { s.setGlobal(tempoSetting(s), it) } }
+    }
+
     fun setVolumeControls(choice: Int) {
         if (unknownFirmware()) return
         jobs += { s ->
@@ -378,8 +409,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val app = getApplication<Application>()
             val result = try {
                 val out = app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))
-                out.use { Backup.write(s, _state.value.names, BuildConfig.VERSION_NAME, it) { done, of -> _state.update { st -> st.copy(backup = done to of) } } }
-                "ok"
+                val w = out.use { Backup.write(s, _state.value.names, BuildConfig.VERSION_NAME, it) { done, of -> _state.update { st -> st.copy(backup = done to of) } } }
+                if (w.missed.isEmpty()) "ok" else "ok\n" + w.missed.joinToString("\n")
             } catch (e: java.io.IOException) { e.message ?: e.toString() }
             _state.update { it.copy(backup = null, backupResult = result) }
         }
@@ -958,18 +989,19 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         openedHxb?.let { return restoreHxb(it) }
         val backup = opened ?: return
         val app = getApplication<Application>()
-        _state.update { it.copy(restore = emptyList(), backup = 0 to backup.presets.size + 1, restoring = true) }
+        _state.update { it.copy(restore = emptyList(), backup = 0 to backup.irs.size + backup.presets.size + 1, restoring = true) }
         jobs += { s ->
             val was = runCatching { s.current().preset }.getOrNull()
             val said = try {
                 val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME), catalog::fit, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
-                app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame) +
+                app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame, r.irs, r.irsSame) +
                     if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             // each preset written leaves the unit on its slot: back to the one that was loaded, however the restore ended
             runCatching { s.select(was ?: s.current().preset) }
             val names = runCatching { s.presetNames() }.getOrNull()
-            _state.update { it.copy(backup = null, restoring = false, notice = said, selected = 0, end = 0, names = names ?: it.names) }
+            val irs = if (backup.irs.isEmpty()) null else runCatching { s.irs() }.getOrNull()
+            _state.update { it.copy(backup = null, restoring = false, notice = said, selected = 0, end = 0, names = names ?: it.names, irs = irs ?: it.irs) }
             refresh(s)
         }
     }
@@ -1085,7 +1117,63 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
     private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    fun copyPreset(n: Int) = _state.update { it.copy(copied = n) }
+    fun copyPreset(n: Int) = _state.update { it.copy(copied = n, carried = -1) }
+
+    // ---- presets changing places (Reorder)
+
+    /** Where the presets being moved are kept while the unit does not hold them all. */
+    private val moveFile get() = java.io.File(getApplication<Application>().filesDir, "preset-move.zip")
+
+    fun carryPreset(n: Int) = _state.update { it.copy(carried = n, copied = -1) }
+
+    /** The picked preset to that position, the ones between one step along; or the two exchanged. */
+    fun movePreset(to: Int, swap: Boolean) {
+        val from = _state.value.carried
+        _state.update { it.copy(carried = -1) }
+        if (from < 0 || from == to || unknownFirmware()) return
+        val plan = Reorder.plan(from, to, swap)
+        _state.update { it.copy(selected = 0, end = 0, reordering = true, backup = 0 to plan.size) }
+        jobs += { s ->
+            // the loaded preset stays the loaded one, wherever it goes
+            val was = runCatching { s.current().preset }.getOrDefault(from)
+            val then = plan.entries.firstOrNull { it.value == was }?.key ?: was
+            val places = try { Reorder.read(s, plan, s.presetNames()).also { Reorder.keep(moveFile, it) } } catch (e: Exception) {
+                // nothing was written yet
+                _state.update { it.copy(backup = null, reordering = false, message = why(e)) }
+                runCatching { s.select(was); refresh(s) }
+                null
+            }
+            if (places != null) reorder(s, places, then)
+        }
+    }
+
+    private fun reorder(s: Session, places: List<Reorder.Place>, then: Int) {
+        try {
+            touched = false
+            Reorder.apply(s, places, catalog::fit) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
+            moveFile.delete()
+            _state.update { it.copy(unfinishedMove = 0) }
+        } catch (e: Exception) {
+            _state.update { it.copy(notice = getApplication<Application>().getString(R.string.move_stopped, why(e)), unfinishedMove = places.size) }
+        }
+        runCatching { s.select(then) }
+        val names = runCatching { s.presetNames() }.getOrNull()
+        _state.update { it.copy(backup = null, reordering = false, names = names ?: it.names) }
+        runCatching { refresh(s) }
+    }
+
+    private fun lookForUnfinishedMove(s: Session) {
+        val places = Reorder.kept(moveFile)
+        val count = if (places != null && runCatching { Reorder.belongs(s, places) }.getOrDefault(false)) places.size else 0
+        _state.update { it.copy(unfinishedMove = count) }
+    }
+
+    /** The move that was cut short, taken to its end. */
+    fun finishMove() {
+        val places = Reorder.kept(moveFile) ?: return _state.update { it.copy(unfinishedMove = 0) }
+        _state.update { it.copy(unfinishedMove = 0, selected = 0, end = 0, reordering = true, backup = 0 to places.size) }
+        jobs += { s -> if (Reorder.belongs(s, places)) reorder(s, places, s.current().preset) else _state.update { it.copy(backup = null, reordering = false) } }
+    }
 
     /**
      * The copied preset written over another position, under its own name: the unit loads the one, saves it at the other and
@@ -1373,6 +1461,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         const val SPLIT = 3
         const val MERGE = 4
         private const val VOLUME = 157
+        /** where the unit takes the tempo from: 0 the snapshot, 1 the preset, 2 one for all */
+        private const val TEMPO_SELECT = 14
+        private const val TEMPO_GLOBAL = 15
+        /** the preset's tempo, which a loaded preset brings */
+        private const val TEMPO = 16
         /** the longest name an IR is given here */
         const val IR_NAME_MAX = 31
         private const val VOLUME_CONTROLS = 156

@@ -79,7 +79,7 @@ class AlertsTest {
     @Test @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") fun `the card on a phone`() = shoot("alert-card-phone") { MessageOver(app.getString(R.string.not_applied)) {} }
     @Test @Config(qualifiers = "pt-rBR-w640dp-h360dp-xhdpi") fun `the card on a phone lying down`() = shoot("alert-card-phone-lying") { MessageOver(app.getString(R.string.not_applied)) {} }
     @Test fun `a bare reason on a card`() = shoot("alert-card-bare") { MessageOver(app.getString(R.string.why_silent)) {} }
-    @Test fun `a restore that ended well`() = shoot("notice-done") { NoticeDialog(app.getString(R.string.restore_done, 12, 114, 3, 160)) {} }
+    @Test fun `a restore that ended well`() = shoot("notice-done") { NoticeDialog(app.getString(R.string.restore_done, 12, 114, 3, 160, 2, 5)) {} }
     @Test @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") fun `an unknown firmware on a phone`() = shoot("notice-firmware-phone") { NoticeDialog(app.getString(R.string.firmware_unknown, "3.82.0", "P33")) {} }
     @Test fun `asked before a restore`() = shoot("restore-all") { RestoreAllDialog(126, true, {}, {}) }
     @Test fun `about`() = shoot("about-tablet") { About(firmware = BuildInfo(1, listOf("dsp_meter", "edit_keep", "fx_gate", "gate_sidechain", "io_meter", "long_press", "more_blocks", "real_names"), 2, emptyMap()), onClose = {}, bridge = "192.168.0.10") }

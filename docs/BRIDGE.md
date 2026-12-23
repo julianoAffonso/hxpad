@@ -6,6 +6,13 @@ The HX Stomp has no radio. The bridge is a small program on a computer that has 
 phone or tablet on the same network, reaches the unit through it, and everything works as with the cable. The computer can
 be a Mac (or any computer with Java and libusb) or a Raspberry Pi left on the pedalboard.
 
+**Why it exists.** The bridge was made for developing HXpad: with it the app runs on a tablet or in the emulator while the
+unit stays plugged into the programmer's computer. Nothing stops you from using it day to day, and it works well that way;
+it is just not the main road, which is still the USB cable straight into the phone or tablet.
+
+**What comes next.** The plan is a bridge with no computer: a firmware for the ESP32, in this same repository, on a small
+board plugged into the HX Stomp that puts the unit on Wi-Fi. It does not exist yet.
+
 What does not come over the network: the level meters, which the app reads from the unit's USB audio (a customised
 firmware that tells its levels keeps them).
 

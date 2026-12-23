@@ -651,7 +651,7 @@ class HxViewModelTest {
         vm.restoreAll()
         until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
         // the two settings: 30, and the tempo (16), which was 120 in the backup; the VOLUME level (157) is not counted
-        assertEquals(st.notice, text(R.string.restore_done, 3, 0, 2, 0), st.notice)
+        assertEquals(st.notice, text(R.string.restore_done, 3, 0, 2, 0, 0, 0), st.notice)
         assertEquals(90f, Preset.decode(unit.stored[3]!!).tempo)
         assertEquals(sample.blocks, Preset.decode(unit.stored[3]!!).blocks)
         assertEquals(sample.blocks, Preset.decode(unit.stored[7]!!).blocks)
@@ -675,7 +675,7 @@ class HxViewModelTest {
         openBackup(zip)
         vm.restoreAll()
         until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
-        assertEquals(text(R.string.restore_done, 0, 2, 0, 1), st.notice)
+        assertEquals(text(R.string.restore_done, 0, 2, 0, 1, 0, 0), st.notice)
         assertEquals(0, count(0x15) + count(0x47) + count(0x19))
     }
 
@@ -693,6 +693,106 @@ class HxViewModelTest {
         assertEquals("the slot the unit dropped is as it was", 60f, Preset.decode(unit.stored[3]!!).tempo)
         assertEquals("the next one went through", sample.blocks, Preset.decode(unit.stored[7]!!).blocks)
         assertEquals(1, count(0x47))
+    }
+
+    @Test fun `the tempo is the unit's running one, read and written`() {
+        unit.globals[157] = Mp.F32(0.5f); connect(); until("read") { st.tempo == 120f }
+        vm.setTempo(93.5f); done()
+        assertEquals(Mp.F32(93.5f), unit.globals[16]); assertEquals(93.5f, st.tempo)
+        vm.setTempo(900f); done(); assertEquals(Mp.F32(240f), unit.globals[16])
+        assertEquals("nothing else is written", setOf(16), unit.globalWrites.map { it.first }.toSet())
+    }
+
+    @Test fun `with Tempo Select on Global the one tempo for all is the one read and written`() {
+        unit.globals[157] = Mp.F32(0.5f); unit.globals[14] = Mp.Int(2); unit.globals[15] = Mp.F32(77f); connect(); until("read") { st.tempo == 77f && st.tempoGlobal }
+        vm.setTempo(93.5f); done()
+        assertEquals(Mp.F32(93.5f), unit.globals[15]); assertEquals("the preset's is left alone", Mp.F32(120f), unit.globals[16])
+    }
+
+    @Test fun `a backup takes the IRs and a restore puts back those that changed`() {
+        fun ir(n: Int, size: Int = 2048) = java.nio.ByteBuffer.allocate(4 * size).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> repeat(size) { b.putFloat(n / (it + 1f)) } }.array()
+        unit.irs[0] = "Same" to ir(1); unit.irs[4] = "Lost" to ir(2, 1024); unit.irs[9] = "Changed" to ir(3); unit.irs[11] = "Named" to ir(4)
+        connect()
+        val zip = backedUp()
+        unit.irs.remove(4); unit.irs[9] = "Other" to ir(7); unit.irs[11] = "Renamed" to ir(4); unit.irs[20] = "New" to ir(8)
+        unit.calls.clear(); openBackup(zip); vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertEquals(text(R.string.restore_done, 0, unit.names.size, 0, unit.globals.size, 3, 1).lines()[3], st.notice.lines()[3])
+        assertEquals(listOf(0 to "Same", 4 to "Lost", 9 to "Changed", 11 to "Named", 20 to "New"), unit.irs.map { it.key to it.value.first.trimEnd('\u0000') })
+        assertArrayEquals(ir(2, 1024), unit.irs[4]!!.second); assertArrayEquals(ir(3), unit.irs[9]!!.second)
+        assertEquals("only the two that differ are sent", 2, unit.commands(FakeUnit.LIBRARIAN).count { it == 0x09 })
+        assertEquals("the app's own list follows", listOf(0, 4, 9, 11, 20), st.irs.map { it.slot })
+    }
+
+    @Test fun `a unit that does not give an IR back still makes a backup, and says which is missing`() {
+        unit.irs[2] = "Shy" to ByteArray(8192); unit.refuse[FakeUnit.LIBRARIAN to 0x0b] = 3L to 7L
+        connect(); val out = into(Uri.parse("content://test/backup.zip")); vm.backup(Uri.parse("content://test/backup.zip"))
+        until("backed up", 60000) { st.backupResult.isNotEmpty() }
+        assertEquals("ok\n003 Shy", st.backupResult)
+        assertEquals(unit.stored.count { it != null }, Backup.open(out.toByteArray()).presets.size)
+    }
+
+    // --- presets changing places
+
+    /** Presets 10 to 14, told apart by their tempo and their name; 13 is a position with no document. */
+    private fun five() { for (n in listOf(10, 11, 12, 14)) unit.store(n, "P$n", sample.withTempo(60f + n)) }
+    private fun tempos(slots: IntRange) = slots.map { n -> unit.stored[n]?.let { Preset.decode(it) }?.let { if (it.blocks.isEmpty()) 0 else it.tempo.toInt() } }
+    private fun moved(from: Int, to: Int, swap: Boolean = false) {
+        vm.carryPreset(from); vm.movePreset(to, swap)
+        until("moved", 60000) { !st.reordering && st.carried < 0 && st.backup == null }
+        done()
+    }
+
+    @Test fun `a preset moved down takes its place and the ones between go up by one`() {
+        five(); connect(); vm.selectPreset(10); until("loaded") { st.preset == 10 }; done(); unit.calls.clear()
+        moved(10, 14)
+        assertEquals(listOf(71, 72, 0, 74, 70), tempos(10..14))
+        assertEquals(listOf("P11", "P12", "New Preset", "P14", "P10"), unit.names.subList(10, 15))
+        assertEquals("the loaded preset is followed to its new place", 14, st.preset)
+        assertEquals("nothing outside the move is written", (10..14).toSet(), unit.saves.map { it.first }.toSet())
+        assertTrue(unit.commands(FakeUnit.LIBRARIAN).none { it == 0x05 })
+        assertEquals(0, st.unfinishedMove)
+        assertFalse(java.io.File(app.filesDir, "preset-move.zip").exists())
+    }
+
+    @Test fun `a preset moved up, and two exchanged`() {
+        five(); connect()
+        moved(12, 10)
+        assertEquals(listOf(72, 70, 71), tempos(10..12))
+        moved(10, 14, swap = true)
+        assertEquals(listOf(74, 70, 71), tempos(10..12)); assertEquals(72, tempos(14..14).single())
+    }
+
+    @Test fun `a move the unit stops half way loses no preset and is finished afterwards`() {
+        five(); connect(); unit.calls.clear()
+        unit.dropWrites = 2          // the first position's writes, both dropped
+        moved(10, 12)
+        assertTrue(st.notice, st.notice.startsWith("!"))
+        assertEquals(3, st.unfinishedMove)
+        assertEquals("nothing was saved over a preset", listOf(70, 71, 72), tempos(10..12))
+        vm.clearNotice(); vm.finishMove()
+        until("finished", 60000) { !st.reordering && st.unfinishedMove == 0 }
+        assertEquals(listOf(71, 72, 70), tempos(10..12))
+    }
+
+    @Test fun `a move cut by the cable is offered again on connecting, and never to another unit`() {
+        five(); connect()
+        // as the cable left it: the first position already written, so preset 10 is on this device alone
+        val s = listOf(10 to 11, 11 to 12, 12 to 10).map { (to, from) -> Reorder.Place(to, "P$from", unit.stored[from]!!) }
+        Reorder.keep(java.io.File(app.filesDir, "preset-move.zip"), s)
+        unit.stored[10] = unit.stored[11]
+        vm.lend(); val again = FakeUnit().also { u -> for (n in 0 until 126) { u.stored[n] = unit.stored[n]; u.names[n] = unit.names[n] }; u.globals.putAll(unit.globals) }
+        vm.takeBack(); vm.connectTo { again }
+        until("offered") { st.unfinishedMove == 3 }
+        vm.finishMove(); until("finished", 60000) { !st.reordering && st.unfinishedMove == 0 }
+        assertEquals(listOf(71, 72, 70), (10..12).map { Preset.decode(again.stored[it]!!).tempo.toInt() })
+        // the same file and a unit with other presets there
+        Reorder.keep(java.io.File(app.filesDir, "preset-move.zip"), s)
+        vm.lend(); val other = FakeUnit().also { it.store(10, "Mine", sample.withTempo(200f)) }
+        vm.takeBack(); vm.connectTo { other }
+        until("connected to the other") { st.link == Link.Connected }; Thread.sleep(300)
+        assertEquals(0, st.unfinishedMove)
+        assertEquals(emptyList<Any>(), other.saves.toList())
     }
 
     // --- HX Edit's whole backup

@@ -109,6 +109,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var renaming by remember { mutableStateOf(-1) }
     var naming by remember { mutableStateOf(false) }
     var undoing by remember { mutableStateOf(false) }
+    var timing by remember { mutableStateOf(false) }      // the tempo's window
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
@@ -178,6 +179,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.tempo_menu)) }, onClick = { menu = false; timing = true })
             DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
             DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
@@ -224,6 +226,12 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         Step("next", nextText, (st.preset + 1) % count)
         if (window.expandedWidth) Spacer(Modifier.weight(1f))
         LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
+        st.tempo?.takeIf { window.expandedWidth }?.let { bpm ->
+            Column(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable { timing = true }.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(java.util.Locale.ROOT.let { String.format(it, "%.1f", bpm) }, style = MaterialTheme.typography.labelLarge, maxLines = 1, color = MaterialTheme.colorScheme.primary)
+                Text("BPM", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
         Dsp()
         Spacer(Modifier.width(8.dp))
         Edits()
@@ -323,12 +331,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             full = st.blocks.size >= st.maxBlocks, onPaste = { model.pasteBlock(pasteAt) }, onDismiss = { pasteAt = 0 })
     }
 
-    st.backup?.let { (done, of) ->
-        AppDialog(onDismissRequest = {}, confirmButton = {},
-            title = { Text(stringResource(if (st.restoring) R.string.restore_running else R.string.backup_running)) },
-            text = { Column { Text(stringResource(R.string.backup_progress, done, of)); androidx.compose.material3.LinearProgressIndicator(progress = { if (of == 0) 0f else done / of.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) } })
-    }
-    if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else stringResource(R.string.backup_failed, st.backupResult),
+    if (timing) TempoDialog(st.tempo, st.tempoGlobal, model::setTempo) { timing = false }
+    ProgressDialog(st)
+    if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
         onClose = { model.clearBackupResult() })
     if (naming) {
         var name by remember { mutableStateOf(st.name) }
@@ -437,7 +442,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var max by remember(i) { mutableStateOf(num(now?.max, hi)) }
         var cc by remember(i) { mutableStateOf((now?.number?.takeIf { now.source == 8 } ?: 30).toString()) }
         fun end(x: Float): Mp = when (v) { is Mp.Bool -> Mp.Bool(x > (lo + hi) / 2); is Mp.Int -> Mp.Int(Math.round(x).toLong(), v.format); else -> Mp.F32(x) }
-        fun said(x: Float) = if (v is Mp.Int) Math.round(x).let { knob?.label(it.toLong()) ?: it.toString() } else shown(x, lo, hi)
+        fun said(x: Float) = if (v is Mp.Int) Math.round(x).let { knob?.label(it.toLong()) ?: it.toString() } else reading(knob, x, lo, hi).toString()
         AppDialog(onDismissRequest = { controlling = -1 },
             title = { Text(stringResource(R.string.control_title, knob?.name ?: stringResource(R.string.extra_value, i + 1))) },
             text = {
@@ -895,14 +900,32 @@ private fun slotValues(model: Int, m: Catalog.Model?): Map<Int, String> = when {
 fun shown(v: Float, lo: Float, hi: Float): String =
     if (lo == 0f && hi == 1f) String.format(Locale.ROOT, "%.1f", v * 10) else String.format(Locale.ROOT, if (hi - lo >= 1000) "%.0f" else if (hi - lo >= 20) "%.1f" else "%.2f", v)
 
+/** What is being read from the unit or written to it, preset by preset, over whatever screen is open. */
 @Composable
-fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }, onExport: (Int) -> Unit = {}, onExportHlx: (Int) -> Unit = {}) {
+private fun ProgressDialog(st: UiState) {
+    val (done, of) = st.backup ?: return
+    AppDialog(onDismissRequest = {}, confirmButton = {},
+        title = { Text(stringResource(if (st.reordering) R.string.move_running else if (st.restoring) R.string.restore_running else R.string.backup_running)) },
+        text = { Column { Text(stringResource(R.string.backup_progress, done, of)); androidx.compose.material3.LinearProgressIndicator(progress = { if (of == 0) 0f else done / of.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) } })
+}
+
+@Composable
+fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }, onExport: (Int) -> Unit = {}, onExportHlx: (Int) -> Unit = {},
+               onCarry: (Int) -> Unit = {}, onMove: (to: Int, swap: Boolean) -> Unit = { _, _ -> }) {
+    ProgressDialog(st)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
     var held by remember { mutableStateOf(-1) }           // the row whose small menu is open
     var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed
     var renaming by remember { mutableStateOf(-1) }       // the row whose name is being written
+    var placing by remember { mutableStateOf(-1) }        // the row the carried preset was put on
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(stringResource(R.string.presets), onClose)
+        // what is being moved, and that a tap puts it down
+        if (st.carried >= 0) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.move_carrying, st.carried, st.names.getOrNull(st.carried).orEmpty()), Modifier.weight(1f))
+            TextButton(onClick = { onCarry(-1) }) { Text(stringResource(R.string.cancel)) }
+        }
         // what is copied, and how to paste it: said for as long as it waits
         if (st.copied >= 0) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -912,8 +935,8 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
         HorizontalDivider()
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             itemsIndexed(st.names) { i, name ->
-                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onPick(i) }, onLongClick = { held = i })
-                    .background(when (i) { st.copied -> MaterialTheme.colorScheme.secondaryContainer; st.preset -> MaterialTheme.colorScheme.primaryContainer; else -> Color.Transparent })
+                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (st.carried < 0) onPick(i) else if (st.carried == i) onCarry(-1) else placing = i }, onLongClick = { if (st.carried < 0) held = i })
+                    .background(when (i) { st.carried -> MaterialTheme.colorScheme.tertiaryContainer; st.copied -> MaterialTheme.colorScheme.secondaryContainer; st.preset -> MaterialTheme.colorScheme.primaryContainer; else -> Color.Transparent })
                     .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("%03d".format(i), Modifier.width(56.dp), fontWeight = FontWeight.Bold)
                     Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -925,6 +948,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
         val i = held
         ActionMenu("%03d  %s".format(i, st.names.getOrNull(i).orEmpty()), buildList {
             add(PanelAction(stringResource(R.string.preset_copy)) { onCopy(i) })
+            add(PanelAction(stringResource(R.string.preset_move)) { onCarry(i) })
             add(PanelAction(stringResource(R.string.preset_rename)) { renaming = i })
             add(PanelAction(stringResource(R.string.preset_export)) { onExport(i) })
             add(PanelAction(stringResource(R.string.preset_export_hlx)) { onExportHlx(i) })
@@ -939,6 +963,20 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
             text = { SelectedField(name, { name = it.take(NAME_MAX) }, supportingText = { Text("${name.length}/$NAME_MAX") }) },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onRename(i, name.trim()); renaming = -1 }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { renaming = -1 }) { Text(stringResource(R.string.cancel)) } })
+    }
+    if (placing >= 0 && st.carried >= 0) {
+        val i = placing
+        fun go(swap: Boolean) { placing = -1; onMove(i, swap) }
+        AppDialog(onDismissRequest = { placing = -1 },
+            title = { Text(stringResource(R.string.move_title, st.names.getOrNull(st.carried).orEmpty(), i)) },
+            text = { Text(stringResource(R.string.move_text, i, st.names.getOrNull(i).orEmpty()) + if (st.modified) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "", Modifier.rolling()) },
+            confirmButton = { TextButton(onClick = { go(false) }) { Text(stringResource(R.string.move_go)) } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { placing = -1 }) { Text(stringResource(R.string.cancel)) }
+                    TextButton(onClick = { go(true) }) { Text(stringResource(R.string.move_swap)) }
+                }
+            })
     }
     if (pasting >= 0) {
         val i = pasting
