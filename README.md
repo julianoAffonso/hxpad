@@ -36,6 +36,9 @@ Download `hxpad.apk` from the [latest release](https://github.com/julianoAffonso
 tablet with a USB host port, install it, and plug the HX Stomp in with a data cable. From then on the app offers each new
 version itself, with what it brings (About → Check for updates).
 
+To use it over your Wi-Fi instead, with the HX Stomp on a computer's USB port, open [HXpad Bridge](https://github.com/julianoAffonso/hxpad/releases/tag/bridge)
+on that computer. Tried with a unit on a Mac with Apple silicon; the other systems are still to be tried.
+
 ## What it does
 
 - Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the

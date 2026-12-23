@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CAPS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "app/build/outputs/pictures/help"
 OUT = {"pt-BR": ROOT / "docs/ajuda", "en": ROOT / "docs/help"}
 REPO = "https://github.com/julianoAffonso/hxpad"
+BRIDGE = f"{REPO}/releases/download/bridge/hxpad-bridge-"      # the names bridge-packages.yml publishes
 
 
 def fig(name, pt, en):
@@ -291,13 +292,13 @@ SECTIONS = [
             f"The [Bridge guide]({REPO}/blob/main/docs/BRIDGE.md) covers each system in detail.",
         ]),
         topic("bridge-install", "Instalar no computador", "Installing it on the computer", [
-            f"Os pacotes prontos ainda não são publicados junto com o app. O [guia do Bridge]({REPO}/blob/main/docs/BRIDGE.pt-BR.md) explica como obter ou montar o do seu sistema. Depois:",
+            f"Baixe o do seu computador: [Mac com Apple silicon]({BRIDGE}mac-arm64.zip), [Mac Intel]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian ou Ubuntu]({BRIDGE}linux-x64.deb), [Raspberry Pi de 64 bits]({BRIDGE}linux-arm64.deb). Os outros arquivos estão na [página do Bridge]({REPO}/releases/tag/bridge). Depois:",
             "- **Mac:** descompacte, clique com o botão direito em `Start-HXpad-Bridge.command` → Abrir → Abrir. O programa não é assinado, por isso o macOS pergunta.",
             "- **Linux:** instale o pacote `.deb` e rode `hxpad-bridge`. Depois de instalar, tire o HX Stomp do USB e ligue de novo.",
             "- **Windows:** descompacte e abra `Start-HXpad-Bridge.bat`.",
             "Antes de abrir, feche o HX Edit e o Line 6 Updater, porque o aparelho só fala com um programa por vez. A janela mostra o endereço, o código de pareamento e um QR code. Deixe-a aberta enquanto usa.",
         ], [
-            f"The packages aren't published with the app yet. The [Bridge guide]({REPO}/blob/main/docs/BRIDGE.md) explains how to get or build the one for your system. Once you have it:",
+            f"Download the one for your computer: [Mac with Apple silicon]({BRIDGE}mac-arm64.zip), [Intel Mac]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian or Ubuntu]({BRIDGE}linux-x64.deb), [64-bit Raspberry Pi]({BRIDGE}linux-arm64.deb). The other files are on the [Bridge page]({REPO}/releases/tag/bridge). Then:",
             "- **Mac:** unzip it, right-click `Start-HXpad-Bridge.command` → Open → Open. macOS asks because the program isn't signed.",
             "- **Linux:** install the `.deb` package and run `hxpad-bridge`. After installing, unplug the HX Stomp's USB cable and plug it back in.",
             "- **Windows:** unzip it and open `Start-HXpad-Bridge.bat`.",
@@ -319,13 +320,13 @@ SECTIONS = [
             "! Anyone with the code can change everything on your HX Stomp, so don't post pictures of the bridge's window. If the code leaks, start the bridge with `--new-code` to get a new one.",
         ], fig("network", "Conectar pela rede", "Connecting over the network")),
         topic("bridge-problems", "Se a ponte não conectar", "If the bridge does not connect", [
-            "- **Nenhuma ponte respondeu:** confira se a janela da ponte está aberta e se os dois estão no mesmo Wi-Fi. Redes de convidados costumam impedir que um aparelho veja o outro, e o firewall do computador pode bloquear a conexão.",
+            "- **Nenhuma ponte respondeu:** o app só encontra a ponte com o programa aberto no computador. Confira se a janela dela está aberta e se os dois estão no mesmo Wi-Fi. Redes de convidados costumam impedir que um aparelho veja o outro, e o firewall do computador pode bloquear a conexão.",
             "- **A ponte não aparece na lista:** digite o endereço. Com a ponte no Windows, é sempre preciso.",
             "- **A ponte não encontrou o HX Stomp:** veja se ele está ligado e no USB do computador, e feche o HX Edit e o Line 6 Updater.",
             "- **A ponte já está em uso:** no outro aparelho, Sobre → Desconectar.",
             "- **A conexão cai de vez em quando:** o HX Stomp encerra a conexão depois de uns quatro segundos sem resposta do app. Chegue mais perto do roteador.",
         ], [
-            "- **No bridge answered:** check that the bridge's window is open and both are on the same Wi-Fi. Guest networks often keep devices from seeing each other, and the computer's firewall may be blocking the connection.",
+            "- **No bridge answered:** the app only finds the bridge while its program is running on the computer. Check that its window is open and that both are on the same Wi-Fi. Guest networks often keep devices from seeing each other, and the computer's firewall may be blocking the connection.",
             "- **The bridge isn't in the list:** type the address. With the bridge on Windows you always have to.",
             "- **The bridge did not find the HX Stomp:** make sure it is on and plugged into the computer, and quit HX Edit and Line 6 Updater.",
             "- **The bridge is already in use:** on the other device, About → Disconnect.",

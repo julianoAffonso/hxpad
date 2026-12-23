@@ -33,12 +33,12 @@ Nos outros sistemas, a parte da USB em si (abrir o HX Stomp pela libusb do pacot
 
 ## Instalando
 
-Os pacotes são montados pelo workflow "Bridge packages" do repositório (Actions → Bridge packages → Run workflow); por
-enquanto nada é publicado, então você pega os arquivos nos artefatos da execução. Nenhum é assinado.
+Baixe o pacote do seu computador na [página do Bridge](https://github.com/julianoAffonso/hxpad/releases/tag/bridge). Nenhum é assinado. Eles são
+montados pelo workflow "Bridge packages" do repositório.
 
 ### macOS
 
-1. Descompacte `hxpad-bridge-<versão>-mac-arm64.zip` (Apple silicon) ou `-mac-x64.zip` (Intel).
+1. Descompacte `hxpad-bridge-mac-arm64.zip` (Apple silicon) ou `-mac-x64.zip` (Intel).
 2. Na primeira vez o macOS recusa programa sem assinatura. Clique com o botão direito em `Start-HXpad-Bridge.command` →
    Abrir → Abrir. Se ainda recusar, uma vez, no Terminal: `xattr -dr com.apple.quarantine <a pasta descompactada>`.
 3. Feche o HX Edit e o Line 6 Updater (só um programa por vez fala com o aparelho), ligue o HX Stomp no Mac e abra
@@ -51,7 +51,7 @@ programa pode aceitar conexões, permita. O áudio USB do aparelho continua func
 
 Com o `.deb` (Debian, Ubuntu, Raspberry Pi OS):
 
-    sudo apt install ./hxpad-bridge_<versão>_amd64.deb      # ou _arm64.deb
+    sudo apt install ./hxpad-bridge-linux-x64.deb      # ou -linux-arm64.deb
     hxpad-bridge
 
 O pacote depende de `libusb-1.0-0` e de `avahi-utils` (é por ele que o app acha a ponte sozinho), instala uma regra do udev
@@ -68,7 +68,7 @@ Se aparecer "acesso à USB recusado", é a regra do udev ou o grupo. `hxpad-brid
 
 ### Windows (x64)
 
-1. Descompacte `hxpad-bridge-<versão>-windows-x64.zip` e abra `Start-HXpad-Bridge.bat`. O Windows pode avisar de editor
+1. Descompacte `hxpad-bridge-windows-x64.zip` e abra `Start-HXpad-Bridge.bat`. O Windows pode avisar de editor
    desconhecido: o programa não é assinado.
 2. Feche o HX Edit e o Line 6 Updater e ligue o HX Stomp.
 
