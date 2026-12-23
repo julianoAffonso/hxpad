@@ -1,0 +1,367 @@
+# Coverage: what HXpad does, and how each thing is known to work
+
+As of 2026-12-22, on `dev` plus the branch `coverage`. This is the list to read before trusting HXpad as the only editor
+of an HX Stomp: every capability of the app, the code that does it, what it sends the unit, what checks it, and whether it
+has ever run against a real unit. Three tables: the app's capabilities, HX Edit's capabilities against the app's, and a
+customised firmware's (HXtra's) features against what the app shows of them.
+
+## How to read it
+
+**Logic tests** are the automated tests (`./gradlew :core:test :app:testDebugUnitTest`). Those named `SessionTest` and
+`HxViewModelTest` run the real session and the real view model against a **fake unit**
+(`core/src/testFixtures/.../FakeUnit.kt`): a model of the unit written from the same reading the app was written from. A
+test that passes there says the app sends what it means to send, in the order it means to, and copes with the answers a
+unit has been seen to give. It does not say a unit does what the fake does.
+
+**Pictures** are the screens drawn with no device (`Pictures.kt`, `BridgePictures.kt`, `RamTrialPictures.kt`, into
+`app/build/outputs/pictures`). A picture says a screen lays out; it says nothing of what a tap sends.
+
+**On a real unit** says when the thing last ran on an HX Stomp, and how: *app* is the app on a tablet with the unit on
+its USB port (by hand, or by `tools/smoke.sh`); *walk* is `tools/unit-check.sh`, which runs core, the code under the app,
+from a computer, each step read back from the unit; *desk* is a single `desk` command. A walk checks the protocol, not the
+screen, the sound or the LED. Firmware: the owner's HXtra build v4, unless said.
+
+**Risk if wrong**: *cosmetic* (looks wrong); *sound* (the unit plays something other than what the screen says);
+*edits* (unsaved edits are lost); *storage* (stored presets, IRs or Global Settings can be damaged).
+
+**Status**:
+
+- **Covered**: a logic test, and seen working on a real unit in the form the code has now.
+- **Logic only**: a logic test, but never on a real unit in the form the code has now.
+- **Pictures only**: drawn, with no test of what it does and no run on a unit.
+- **Untested**: no automated test. Where it ran by hand on a unit, the column says so: nothing guards it against the next change.
+
+To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-check.sh` for the walk, and
+[the list for a person with the unit](DEVICE-CHECKLIST.md) for the rest.
+
+## 1. The app's capabilities
+
+### Connection
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| USB cable: find the unit, ask permission, open the three streams | `AndroidLink`, `HxViewModel.connect`, `Streams`, `Channel` | SYN, service select (6 editor, 4 notify, 2 librarian) | `SessionTest` "a session opens the editor and the notify service…"; `Wire`/`Streams` through `BridgeTest`; `AndroidLink` itself NONE | connect screens | app 21/12 (tablet); @W-cable@ | edits | Covered |
+| Streams kept alive (heartbeat each second; the unit drops one silent for 4 s) | `Streams.beat`, the view model's loop | HEARTBEAT | `SessionTest` "the streams are kept alive while a command takes long…" | – | app 21/12 (sequence-gap fix); @W-idle@ | edits | Covered |
+| A refusal (status, error) told once, session goes on | `Channel.request`, `HxViewModel.start` | any | `SessionTest` "a refusal carries…", "a session goes on after a refusal"; `HxViewModelTest` "a refusal is told once…" | – | app 22/12 (refusals seen) | cosmetic | Covered |
+| Cable pulled / put back; a link that cannot be opened | `HxViewModel` receiver, `start` | – | `HxViewModelTest` "a link that cannot be opened is said…" (the USB broadcasts: NONE) | – | app 21/12 | edits | Logic only |
+| A change made on the unit reaches the screen | notify stream, `refresh` | 0x17, 0x16 | `HxViewModelTest` "a change made on the unit itself reaches the screen"; `SessionTest` "a knob turned on the unit…" | – | app 21/12 | cosmetic | Covered |
+| Bridge: pairing code, TLS, one client, refusals | `core/Bridge*.kt`, `NetLink`, `desk/Bridge.kt` | (carries the link's transfers) | `BridgeTest` (21) | `BridgePictures` | @W-bridge@ | storage | @S-bridge@ |
+| Bridge: a whole session through it | the same, under `Session` | all | `SessionTest` "a session through the bridge…"; `HxViewModelTest` "the session goes through a bridge…" | – | @W-bridge@ | edits | @S-bridge@ |
+| Bridge in the app: find by mDNS, type an address, QR link, forget, disconnect | `Bridges`, `BridgeFinder`, `NetConnect` | – | NONE (60 % of `Bridges.kt` run by the pictures) | `BridgePictures` | never (no tablet has met a bridge) | cosmetic | Pictures only |
+| Lend the USB to a firmware run from RAM and take it back | `HxViewModel.lend`/`takeBack` | – | used by every `HxViewModelTest` to end its session | – | never | edits | Logic only |
+
+### Presets
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| List of names | `Session.presetNames` | librarian 0x01 | `SessionTest` "a session opens…"; `HxViewModelTest` "a stock unit connects…" | preset list | app 21/12; @W-read@ | cosmetic | Covered |
+| Select; previous/next arrows | `selectPreset`, `changePreset` | 0x14, 0x17, 0x16 | `SessionTest` "selecting a preset loads…" | editor | app 21/12; @W-read@ | edits | Covered |
+| Leaving a preset with edits: Save / Discard / Cancel | `changePreset`, `answerPending` | 0x47, 0x14 | `HxViewModelTest` "leaving a preset with edits asks first…" | dialog | app 21/12 (slot 123) | storage | Covered |
+| Save (icon), Save as (slot and name) | `HxViewModel.save`, `Session.save` | 0x47 | `SessionTest` "a save's name is cut…", "a save the unit only acknowledges…", "a save's last answer that comes late…"; `HxViewModelTest` "a save writes the slot…" | save dialog | app 21/12 (Save); Save as with its overwrite warning: never | storage | Covered (Save as: Logic only) |
+| Undo (reload the stored preset) | `selectPreset` of the same | 0x14 | as Select | dialog | app 21/12; smoke 22/12 | edits | Covered |
+| Rename the loaded preset; rename any from the list | `renamePreset`, `renamePresetAt`, `Session.rename` | librarian 0x06 | `SessionTest` "a stored preset is renamed by the librarian…"; `HxViewModelTest` "a preset is renamed in the list…" | list menu | app 21/12 and 22/12 (slots 123, 124) | storage | Covered |
+| Copy a preset, paste over another position | `copyPreset`, `pastePreset` | 0x14, 0x47 | `HxViewModelTest` "a copied preset is pasted over another position…" | list menu | app 22/12 (121 onto 124; the tempo of the copy was not compared; @W-tempo@) | storage | Covered |
+| Edited mark after a change the unit does not mark | `touched` | – | `HxViewModelTest` "a command set by the unit's own command marks…", "a held footswitch's block…" | – | app 22/12 (the defect it fixes was found on the unit); @W-touched@ | edits | Covered |
+| Move a preset to another position, delete one | – | – | – | – | – | – | **Not implemented** |
+
+### The chain
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| Add a block; change its model | `setModel`, `Session.setModel`, `Browser` | 0x28 | `SessionTest` "a model in a free cell…"; `HxViewModelTest` "a block is added, turned…" | browser, editor | app 21/12; smoke 22/12; @W-block@ | sound | Covered |
+| Move to a free position (button and drag), both rows | `moveTo`, `drop`, `Session.move` | 0x2b | `SessionTest` "a block moves to a free cell…"; `HxViewModelTest` "a move onto a taken cell is not sent" | editor | app 21/12 (slot 123); @W-block@ | sound | Covered |
+| Remove a block | `remove`, `Preset.withoutBlock`, `Session.write` | 0x16, 0x15 | `PresetTest`; `HxViewModelTest` "a block is added, turned…" | – | app 21/12; @W-block@ | edits | Covered |
+| A whole preset the unit accepts and drops: read back, sent again, never saved empty | `Session.write`, `NotTakenException`, `emptied` | 0x15, 0x16 | `SessionTest` (5, "a whole preset…", "dropped twice…"); `HxViewModelTest` "a block's removal the unit drops…", "a preset the unit keeps dropping…" | – | @W-whole@ | storage | @S-whole@ |
+| On and off | `setOn` | 0x29 | `SessionTest`, `HxViewModelTest` | editor | app 21/12; @W-block@ | sound | Covered |
+| Amp with cab, dual cab, take the cab away | `setCab`, `setSecondValue` | 0x28 (cab), 0x1e (part 1) | `SessionTest` "an amp takes a cab…"; `PresetTest` | panel | app 22/12; @W-cab@ | sound | Covered |
+| Split and merge: values, the split's kind | `setEndValue`, `setSplitModel`, `Preset.withSplit` | 0x1e (cells 10, 19), 0x15 | `PresetTest` "the split and the merge of a two-row preset…" | editor two paths | app 22/12 (Crossover, 1200 Hz typed); @W-rows@ | sound | Covered |
+| Split and merge positions along the path | `setRoutingPosition`, `Preset.withRoutingPosition` | 0x15 | `PresetTest` | editor two paths | app 22/12 (split at 2, mix at 8); @W-rows@ | sound | Covered |
+| Path B: blocks on the second row; "+ Path B" folded on a phone | `Editor` | 0x28 | `SessionTest` (row B cells) | editor phone two paths | app 21/12 (tablet); the phone's fold: never | cosmetic | Covered (fold: Pictures only) |
+| More Blocks: 8 or 16, "+" offered or not | `maxBlocks` from setting 245 | 0x18 | `SessionTest` "a ninth block is refused by a unit that takes eight"; `HxViewModelTest` "a customised unit tells…" | editor sixteen | app 21/12 (off: no "+" at 8); on, a ninth block: @W-more@ | cosmetic | @S-more@ |
+| Input: source (Main, Return, USB 5/6) | `setInputSource`, `Preset.withInputSource` | 0x15 | `PresetTest` | IN panel | app 22/12 with other numbers; the numbers of now: @W-ends@; never by ear | sound | Covered |
+| Input gate, threshold, decay; output pan and level | `setEndValue` | 0x1e (cells 0, 9) | `PresetTest` (end values); the live write: NONE in the app's tests | IN/OUT panels | app 21/12 (the same value rewritten only); @W-ends@ | sound | Covered |
+| Output destination, path B's own input and output | – | – | – | – | – | – | Not offered: an HX Stomp has no choice there |
+
+### Values
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| A knob turned, live; only the last of the values waiting is sent | `setValue`, `latest` | 0x1e | `HxViewModelTest` "of the values waiting for one knob only the last is sent"; `SessionTest` "a value of another type… is refused" | panel | app 21/12 (sliders); @W-block@ | sound | Covered |
+| Rotary knobs: drag, fine drag, arc, stepped whole numbers, two keys, switch | `Knob.kt`, `Panel.kt` | 0x1e | `Pictures` (a knob turns under a finger and tells accessibility what it is) | panel, knobs | never (replaced the sliders on 22/12) | sound | Pictures only |
+| Typed value, with "Default: x" | `Panel`, `Fields` | 0x1e | NONE | value dialog | app 22/12 (the dialog of before the knobs) | sound | Pictures only |
+| Lock: closed, a drag changes nothing | `Panel` | – | `Pictures` (locked) | panel locked | app 21/12 | sound | Covered |
+| List values (mic, voicing, note division…) | `Panel` | 0x1e | – | – | – | cosmetic | **Shown as numbers**: the catalog carries no option names |
+| IR and capture slot pickers | `pickIr`, `Panel` | 0x1e, librarian 0x0d | `HxViewModelTest` "a wav goes to the first free IR slot and the block is pointed at it" | IR list | app 22/12 | sound | Covered |
+| Knobs a customised firmware adds or hides | `Catalog` (made by `tools/catalog.py` from the firmware) | 0x1e | NONE (`tools/catalog.py` has no test) | – | app 21/12 (v4's catalog) | sound | Untested |
+| A value's units and names as the unit shows them (0–10, dB, Hz, ms) | `Panel` | – | – | – | – | cosmetic | Shown as the stored number |
+
+### A block's copy, favourites, defaults
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| Copy a block; paste on a free position or over a block | `copyBlock`, `pasteBlock`, `Blocks` | 0x28, 0x1e, 0x29 | `BlocksTest` (20); `HxViewModelTest` "a copied block is pasted into another preset…" | block menu, paste dialog | never | edits | Logic only |
+| The paste brings what was assigned (footswitch, controllers, CC, each snapshot's on/off) | `carry`, `Blocks.assign`, `Blocks.ranged` | 0x15, 0x25, 0x3f | `BlocksTest`; `HxViewModelTest` "…with its values and what was assigned to it", "a paste whose footswitch is taken there…" | – | never as a paste; its pieces: @W-snapstate@ | edits | Logic only |
+| A paste the unit refuses: says why (DSP or position) | `pasteBlock`, `Blocks.fits` | 0x28 | `HxViewModelTest` "a paste the unit refuses says whether its DSP count leaves room…" | – | never | cosmetic | Logic only |
+| The copy outlives the app | `BlockPrefs.clip`, `Blocks.encodeClip` | – | `BlocksTest` | – | never | cosmetic | Logic only |
+| Favourite models | `BlockPrefs`, `Blocks.favourites` | – | `BlocksTest` | browser | never | cosmetic | Logic only |
+| A model's own starting values | `saveDefault`, `startWithDefault` | 0x1e | `BlocksTest`; `HxViewModelTest` "a model's saved default is applied to a new block of it" | – | never | sound | Logic only |
+
+### Footswitches
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| A block's on/off on FS1..FS5, momentary, none | `setBypassSwitch`, `Preset.withBypass` | 0x15 | `PresetTest`; `HxViewModelTest` "a block's on and off goes to a footswitch and leaves it" | footswitch dialog | app 22/12, read back; never stepped on; @W-fs@ | sound | Covered |
+| A footswitch's own name and colour | `setSwitchLook`, `Preset.withSwitchLook` | 0x15 | `PresetTest`; the same `HxViewModelTest` | switch dialog | app 22/12 (name read back; the LED not looked at); @W-fs@ | cosmetic | Covered |
+| What a hold does, chosen by its result | `Holds.kt`, `FootswitchPanel` | 0x19 (settings 210–214, 218–222), 0x3f, 0x31 | `HoldsTest` (6: the exact writes of each choice) | footswitch panel | never in this form | storage | Logic only |
+| A held footswitch turns a block on and off (FS6..FS10 through CC 20..24) | `setBypassCc`, `Session.setBypassCc` | 0x3f | `SessionTest` "a block's on and off goes to a MIDI CC…"; `HxViewModelTest` "a held footswitch's block…" | – | smoke 22/12; @W-hold@; never held by a foot | sound | Covered |
+| Hold functions and hold time in Global Settings | `setSetting` | 0x19 | `HxViewModelTest` "a setting is written in the type given…" | settings footswitches | app 21/12 (FS1 hold to Tuner and back), 22/12 (hold FS1/FS3 = preset down/up) | storage | Covered |
+
+### Controllers
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| A value on EXP 1/2, a footswitch, the snapshots; minimum and maximum; none | `setController`, `Preset.withController` | 0x15 | `PresetTest` (13 on controllers); `HxViewModelTest` "a value goes to a pedal with its two ends…" | controller dialog | app 22/12, read back; never with a pedal moved; @W-ctl@ | sound | Covered |
+| A value on a MIDI CC | `setMidiController`, `Session.assignController` | 0x25 | `SessionTest` "a value goes to a MIDI CC…"; the same `HxViewModelTest` | controller dialog | app 22/12; @W-ctl@ | sound | Covered |
+| A MIDI CC's two ends | `Preset.withControllerRange`, `Blocks.ranged` | 0x15 | `BlocksTest` | – | @W-ctlrange@ | sound | @S-ctlrange@ |
+| Controllers on a value of the split, the merge, the input, the output | – | – | – | – | – | – | **Not implemented** |
+| MIDI learn | – | – | – | – | – | – | Not implemented |
+
+### Snapshots
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| Recall | `recallSnapshot` | 0x58 | `SessionTest` "snapshots are recalled, named, copied and pasted…"; `HxViewModelTest` "snapshots are recalled, named, coloured…" | editor | app 21/12; @W-snap@ | sound | Covered |
+| Rename | `renameSnapshot` | 0x59 | the same | menu | smoke 22/12; @W-snap@ | cosmetic | Covered |
+| Colour | `setSnapshotColour`, `Preset.withSnapshotColour` | 0x15 | `PresetTest`; the same `HxViewModelTest` | menu | app 22/12 (green, read back); @W-snap@ | cosmetic | Covered |
+| Copy and paste | `copySnapshot`, `pasteSnapshot` | 0x5a, 0x5b | the same | menu | app 22/12; @W-snap@ | sound | Covered |
+| A value kept by each snapshot | controller source 9 | 0x15 | `PresetTest` (snapshot values) | – | app 22/12, read back | sound | Covered |
+| A block's on/off in each snapshot | the unit keeps it as blocks are switched; a paste writes it (`Preset.withSnapshotState`) | 0x29; 0x15 | `PresetTest`; `BlocksTest` | – | by switching: app 22/12; written into the preset: @W-snapstate@ | sound | @S-snapstate@ |
+| More than three snapshots | – | – | `Hlx.What.MORE_SNAPSHOTS` in `HlxTest` | – | – | – | An HX Stomp has three (four with a customised firmware that says so); the app shows what the preset holds |
+
+### Command Center
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| A slot's command set and cleared (6 Instant, FS1..FS5, EXP 1/2) | `setCommand`, `Session.setCommand` | 0x31 | `SessionTest` "a command is sent as its type and seven numbers…"; `HxViewModelTest` "a command set by the unit's own command…"; `PresetTest`, `HlxCommandsTest` | command center (114 before the merge) | smoke 22/12 (Instant 1 MIDI CC, FS1 Snapshot, node made); @W-cmd@ | sound | Covered |
+| Every kind: MIDI CC, CC Toggle, Bank/Prog, Note On, MMC, Hotkey, Preset, Snapshot, Looper | `Commands.TYPES`, `CommandEditor` | 0x31 | `Commands` run by the pictures (91 %); values against the firmware's tables: NONE | command editor | only types 18, 15 and (@W-cmd3@) 3; none ever seen to fire | sound | Logic only |
+| The drawing of the unit with each source touchable; the list | `CommandCenter.kt`, `UnitDrawing.kt` | – | `Pictures` | command center, every size | never | cosmetic | Pictures only |
+| Copy, paste, clear all commands | – | – | – | – | – | – | Not implemented |
+
+### Global Settings
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| Read every setting the catalog names | `loadSettings`, `Session.global` | 0x18 | `SessionTest` "a setting the unit does not have reads as none…" | settings | app 21/12; desk 22/12 (172 answered) | cosmetic | Covered |
+| Write a setting, in the type the unit holds; a refusal goes back on the screen | `setSetting`, `Session.setGlobal` | 0x19 | `HxViewModelTest` "a setting is written in the type given, and a refused one goes back…" | settings | app 21/12 and 22/12 (three settings; no other was ever written) | storage | Covered |
+| The eight pages as drawn on 22/12 (cards, segmented choices, knobs, search) | `SettingsScreen`, `SettingsPages`, `SettingsControls` | 0x18, 0x19 | `Pictures` (89 of the settings); what a control writes: NONE | settings, every size | never in this form | storage | Pictures only |
+| A customised firmware's own settings (hold functions, Volume Controls, meters, DSP display, More Blocks) | the same; `writesOwnSettings` from 0x36 | 0x19 (IDs 210–254) | `HxViewModelTest` "the VOLUME knob's choices…", "a customised unit tells…" | settings | app 21/12 (hold function), 22/12 (Volume: Nothing); the others never written | storage | Covered (three of them) |
+| Global EQ: on, where it acts, three bands and two cuts, the curve | `SettingsPages` (EQ), `EqCurve` | 0x19 (190–203) | `EqCurveTest` (5) | global EQ | app 22/12 (the switch, read back, before its labels were turned round); never by ear | sound | Logic only |
+| VOLUME: level, what the knob controls | `setVolume`, `setVolumeControls` | 0x18/0x19 (157, 156, 244) | `HxViewModelTest` "the VOLUME knob's choices go to the setting the firmware keeps them in" | top bar | app 21/12 (read), 22/12 ("Nothing" there and back); dragging the level: never | sound | Covered |
+| Portuguese for every page, setting and value | `labels.json`, `Labels` | – | `tools/translations_check.py` (fails on a missing one) | settings pt | app: the owner saw English (22/12); not seen since | cosmetic | Logic only |
+| Tempo: BPM, Tempo Select | settings 15, 14 | 0x19 | as any setting | settings MIDI/Tempo | never | sound | Logic only |
+| Tap tempo; tuner | – | – | – | – | – | – | **Not implemented** (a hold function can be the unit's own tuner) |
+
+### IRs and captures
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| List the IR slots in use | `Session.irs` | librarian 0x00, 0x01, 0x70, 0x0d | `SessionTest` | IR list | app 22/12; @W-read@ | cosmetic | Covered |
+| Import a `.wav` (any rate, 16/24/32 bit, float) | `Wav.ir`, `importPicked`, `Session.sendIr` | librarian 0xfe, 0xff, 0x09 | `WavTest` (6); `SessionTest` (3 on IRs); `HxViewModelTest` "a wav goes to the first free IR slot…" | – | app 22/12 (a 44.1 kHz file, slot 1, removed after) | storage | Covered |
+| Import a `.nam` capture (converted for NAM A2 Lite) | `Nam`, the same | the same | `NamTest` (2, word for word against the reference) | – | app 22/12 (a synthetic capture) | storage | Covered |
+| TONE3000: pair, search, favourites, download | `Tone3000.kt` | the same | NONE (2 % of the file) | – | app 22/12 (an IR and a capture, end to end) | storage | Untested |
+| Rename, delete | `renameIr`, `deleteIr` | librarian 0x0a, 0x0f | `SessionTest` "an IR is renamed and deleted inside a transfer" | IR menu | app 22/12 (a 31-character name) | storage | Covered |
+| Export an IR, reorder, copy and paste IRs | – | – | – | – | – | – | Not implemented (no IR was ever read back from a unit) |
+
+### Files
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| Export a stored preset as the unit keeps it (`.hxp`) | `exportTo`, `Session.stored` | librarian 0x04 | `HxViewModelTest` "a preset goes out as the unit stores it and comes back…" | list menu | app 22/12 (121, the same MD5 as the backup's) | cosmetic | Covered |
+| Open an `.hxp` into the edit buffer | `importPreset` | 0x15 | the same; "a file that is no preset is refused before anything is sent" | – | app 22/12 (opened in 123); @W-whole@ | edits | Covered |
+| Export as HX Edit's `.hlx` | `Hlx.write` | librarian 0x04 | `HlxTest` (16), `HlxCommandsTest` (6), `HlxRealFilesTest` (against real files, outside the repository) | – | app 22/12 with the writer of before; no HX Edit has opened one | cosmetic | Logic only |
+| Open an `.hlx`: the unit builds it block by block | `build`, `Hlx.read`, `Hlx.plan`, `Hlx.dress`, `Hlx.asked`, `Hlx.finish` | 0x15, 0x28, 0x1e, 0x29, 0x25, 0x31, 0x58, 0x59 | the same; `HxViewModelTest` "a preset out as HX Edit's file comes back block for block" | – | app 22/12 with a file written for the test and the reader of before; a real file with the reader of now: never | sound | Logic only |
+| Open HX Edit's whole backup (`.hxb`) and take one preset | `Hxb`, `pickRestore` | as `.hlx` | `HxbTest` (5) | – | never | sound | Logic only |
+| Setlist and bundle files (`.hls`, `.hlb`) | – | – | – | – | – | – | Not implemented |
+
+### Backup
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| Make a backup: every stored preset and setting in a zip | `Backup.write` | librarian 0x04, 0x18 | `HxViewModelTest` "a backup holds every stored preset and setting, and reading it changes nothing…" | progress | app 22/12 (126 presets, 172 settings) | cosmetic | Covered |
+| Open one; one preset into the edit buffer | `Backup.open`, `restorePreset` | 0x15 | `HxViewModelTest` "one preset of a backup comes into the edit buffer and is not saved" | restore list | app 22/12 | edits | Covered |
+| Restore all: only what differs, each preset by load and save with its own tempo, then the settings, never the VOLUME level | `restoreAll`, `Backup.restore`, `Session.restore`, `Backup.sameForAPlayer` | librarian 0x04; 0x18, 0x15, 0x16, 0x19 (16), 0x47; librarian 0x06; 0x19 | `SessionTest` (5 on restore); `HxViewModelTest` "a whole restore writes only what differs…", "a restore over a unit that is as its backup writes nothing", "a whole restore whose preset the unit drops…" | restore dialog | the routine: desk 22/12, 98 slots put back after the incident, before the write guard; the app's button: never | **storage** | Logic only |
+| IRs in the backup | – | – | – | – | – | – | **Not implemented** |
+| A slot that was empty when the backup was made is emptied again | – | – | – | – | – | – | Not done: nothing known empties a slot safely |
+
+### Firmware, update, the app itself
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| What a customised firmware says it has | `Session.buildInfo`, `BuildInfo`, About | 0x50 | `BuildInfoTest` (2); `SessionTest` "a stock firmware has no build info…", "a customised firmware tells…"; `HxViewModelTest` (2) | about | v4 refuses it (desk 22/12; @W-buildinfo@); a build that answers: by another tool only | cosmetic | Logic only |
+| Measured DSP load, peaks, "takes its own settings" | `Session.extras`, `extras` | 0x36 | `SessionTest` (3); `HxViewModelTest` (asked once on a stock unit) | top bar | app 21/12; @W-read@ | cosmetic | Covered |
+| The unit's own DSP count | `refresh` | 0x17 (key 83) | `HxViewModelTest` | top bar | app 21/12; @W-read@ | cosmetic | Covered |
+| Level meters from the unit's USB audio | `Meter.record` | – | NONE | top bar | never seen lit | cosmetic | Untested |
+| Try a firmware from RAM (never writes the unit's storage) | `RamImage`, `RamRun`, `RamTrial`, `desk ramrun` | DFU and the loader's own | `RamImageTest` (10), `RamRunTest` (15), `RamRunRealFilesTest` (byte for byte against the reference tool, files outside the repository) | `RamTrialPictures` | never | edits | Logic only |
+| Install a firmware | – | – | – | – | – | – | Not implemented (Line 6 Updater does it) |
+| The app's own update from GitHub releases | `Update.kt`, `Versions` | – | `VersionsTest` (5); the download and the install: NONE (7 % of `Update.kt`) | update dialog | never (no version published) | cosmetic | Logic only |
+| Error reports to the maker | `ErrorReports` | – | `ErrorReportsTest` (7) | – | never | cosmetic | Logic only |
+| English and Brazilian Portuguese | `values`, `values-pt-rBR`, `labels.json` | – | `tools/translations_check.py` | pt pictures | app 21/12 | cosmetic | Covered |
+| Phone standing and lying, tablet standing and lying | `Layout.kt`, every screen | – | `Pictures` (every screen at four sizes) | all | tablet lying: app 21/12; the others: a phone's size simulated on the tablet only | cosmetic | Pictures only (tablet lying: Covered) |
+
+### Totals
+
+@TOTALS@
+
+## 2. Asked for, and not there; there, and not asked for
+
+From the owner's list of requests against the code.
+
+**Asked for and not implemented**
+
+- IRs inside the backup, and their restore. Nothing has read an IR back from a unit yet.
+- Moving a preset to another position without overwriting, and deleting one.
+- Setlist files (`.hls`); the Global Settings of an HX Edit backup (`.hxb`).
+- Installing a firmware from the app (only the trial from RAM exists, and it has not run on a unit).
+- A second catalog for the stock firmware, and hiding on a stock unit what only a customised one has (More Blocks, NAM,
+  "Nothing" on VOLUME, the hold footswitches, the measured load). Today the app offers them and the unit refuses.
+- Using the firmware's own list of features (0x50) in place of the guesses.
+- Controllers on values of the split, the merge, the input and the output.
+- Names for the options of a list value, and a model's short name. **This stands in the way of a new effect**: a knob
+  such as a voice selector would show 0, 1, 2…
+- The IN and OUT bars seen moving; More Blocks switched on and a ninth block placed (see the totals for what the walk did).
+
+**Implemented and not on the list**
+
+- The `settleMs` and `rewrites` of `Session`, `desk check`, `desk rt`, `desk idle`, `tools/unit-check.sh`, the fake unit:
+  this branch's, for testing.
+- Nothing else was found in the code that the list does not ask for.
+
+## 3. HX Edit, and what stands between it and "only HXpad"
+
+What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts, against HXpad. **Yes**: HXpad does it.
+**Differently**: it gets there another way. **No**: it does not.
+
+| HX Edit | HXpad | Note |
+|---|---|---|
+| Edit the signal flow: add, clear, move, change model, bypass | Yes | |
+| Cut / Copy / Paste a block, Paste Before / After | Differently | copy and paste on a free position or over a block, with the assignments; no "before/after" that shifts the others |
+| Clear All Blocks | No | block by block |
+| Undo / Redo of each edit | No | one Undo: reload the stored preset |
+| Every parameter with its unit and its option names | **No** | plain numbers; list values (mic, voicing, note division) are numbers |
+| Tempo-synced values as note divisions | **No** | |
+| Amp+Cab, dual cab, Link Dual Cabs | Yes | Link Dual Cabs is a Global Setting |
+| Split kinds, Mixer, moving the split and the merge | Yes | |
+| Input and output blocks: source, gate, level, pan | Yes | |
+| Favorites (a block with its settings, kept on the unit), their import and export | Differently | favourite *models* and the copied block, kept on the Android device; nothing of HX Edit's favourites on the unit is read or written |
+| User Default / Factory Default of a model (kept on the unit) | Differently | the user's starting values, kept on the Android device and applied by the app; the unit's own user defaults are not read or written |
+| Bypass Assign to a footswitch; footswitch label and colour | Yes | |
+| MIDI Bypass (a block's on/off by CC) | Yes | through the hold choice; any CC number by the block's own window is not offered |
+| Controller Assign (EXP, footswitch, snapshot, MIDI CC), min and max | Yes | not for the split, the merge, the input, the output |
+| MIDI Learn | No | the CC number is typed |
+| Clear Assignment / Clear All Assignments | Differently | one at a time ("Nothing") |
+| Snapshots: select, rename, colour, copy, paste | Yes | |
+| Snapshot Bypass (which blocks follow the snapshots) | No | |
+| Command Center, every kind and source | Yes | none seen to fire yet |
+| Command Center Copy / Paste / Copy All / Clear All | No | |
+| Global EQ window | Yes | not checked by ear |
+| Global Settings (from the unit; HX Edit shows a few in Preferences) | Yes, and more | every page of the unit's own menu |
+| Tempo: BPM, tap, Per Snapshot / Per Preset / Global | Differently | BPM and Tempo Select in Global Settings; no tap, nothing in the top bar |
+| Tuner | No | |
+| Preset list: select, rename, copy, paste | Yes | |
+| Preset list: drag to reorder, multi-select | No | |
+| Save, Save As to a position | Yes | |
+| Import / Export a preset (`.hlx`) | Yes | no HX Edit has opened an exported one; also the unit's own `.hxp` |
+| Import / Export a setlist (`.hls`), a bundle (`.hlb`) | No | the app's backup zip holds the whole list |
+| Save To Library / Open From Disk | Differently | Android's file picker |
+| IR list: import, rename, clear | Yes | `.wav` and `.nam`; also TONE3000 |
+| IR list: export, copy and paste, drag to reorder, multi-import | No | one file at a time into the first free slot |
+| Create Backup (`.hxb`: presets, IRs, favourites, defaults, Global Settings) | Differently | presets and Global Settings in a zip; **no IRs**, no favourites or user defaults of the unit |
+| Restore From Backup, with a choice of what | Differently | one preset, or everything that differs; not run from the app yet |
+| Extract Files From Backup | Differently | the zip is a zip; HX Edit's `.hxb` is opened and one preset taken |
+| Firmware update | No | Line 6 Updater; the app only tries a firmware from RAM, not yet run |
+| Line 6 account, Marketplace, authorisation | No | not wanted |
+| Hardware Compatibility, Helix Native, Variax, Powercab, DT pages | – | do not apply to an HX Stomp |
+| Works with the unit's screen in step (changes on the unit show) | Yes | |
+| Works over the network | – | HXpad only (bridge) |
+
+**What matters for "only HXpad"**, most first:
+
+1. Values as plain numbers: no option names, no note divisions, no units. Every new effect with a selector meets this.
+2. No IRs in the backup: a unit restored from HXpad's backup alone loses its IRs and captures.
+3. Restore all has never run from the app, and it is the only way back from a bad day.
+4. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
+5. No reordering of presets or IRs, no setlist files.
+6. Firmware install stays with Line 6 Updater.
+7. No tuner, no tap tempo, no undo of one step, no Snapshot Bypass, no MIDI Learn.
+
+## 4. A customised firmware's features (HXtra, the owner's build)
+
+| Feature (build flag) | What HXpad shows or controls | Checked how | Status |
+|---|---|---|---|
+| NAM A2 Lite, 2 slots (`HX_NAM_SLOTS`) | a shelf of its own in the browser; `.nam` import and conversion; TONE3000 | `NamTest`; app 22/12 | Covered |
+| Overload guard (`HX_OVERLOAD_GUARD`) | nothing of its own: a refused block is told as any refusal | – | Nothing to cover |
+| DSP meter, load meter (`HX_DSP_METER`, `HX_LOAD_METER`) | "measured" beside the DSP count; settings page DSP Usage Display (227–229) | `SessionTest` (extras); app 21/12; the three settings never written | Covered (the settings: Pictures only) |
+| Real costs (`HX_REAL_COSTS`) | each model's cost in the browser, from the catalog made from the firmware | `tools/catalog.py` has no test; a catalog from another build must be made again | Untested |
+| More Blocks (`HX_MORE_BLOCKS`) | setting 245; 16 positions offered | `HxViewModelTest`; @W-more@ | @S-more@ |
+| FX Loop gate, Input Sidechain (`HX_FX_GATE`, `HX_GATE_SC`) | the knobs they add, by the catalog | app 21/12 saw the added knobs; never set from the app | Untested |
+| Real names (`HX_REAL_NAMES`) | a footswitch's default label is the model's name, as the unit writes it | `PresetTest`; seen in the comparison after the restore of 22/12 | Covered |
+| Long press (`HX_LONG_PRESS`) | hold functions (210–214), FS6..FS10 (218–222), hold time (252); a hold chosen by its result | `HoldsTest`; app 21/12 and 22/12 for three settings; the new choice never | Logic only |
+| Volume Off (`HX_VOLUME_OFF`) | "Nothing" among what VOLUME controls (244) | `HxViewModelTest`; app 22/12 | Covered |
+| Edit Keep (`HX_EDIT_KEEP`) | nothing shown; its defect in v4 (a whole preset accepted and dropped) is what `Session.write` guards against | `SessionTest`, `HxViewModelTest`; @W-whole@ | @S-whole@ |
+| I/O meters (`HX_IO_METER`) | the IN and OUT bars, fed by 0x36; settings 253, 254 | `SessionTest` (extras); app 21/12 (bars fed; not seen moving with a guitar) | Logic only |
+| Editor extras (`HX_EDITOR_EXTRAS`) | 0x36 asked ten times a second; writes of the firmware's own settings | `SessionTest`, `HxViewModelTest`; app 21/12; @W-read@ | Covered |
+| Build info (v5) | About, error reports, `desk buildinfo` | `BuildInfoTest`, `SessionTest`; v4 refuses | Logic only |
+| A model HX Edit does not know (the next effect) | the catalog made from the firmware names it and its knobs | no test makes a catalog; list values would be numbers | Untested |
+
+## 5. What the tests do not reach
+
+Line coverage (`./gradlew :core:koverXmlReport :app:koverXmlReportDebug && tools/coverage.py`), before this branch and after:
+
+| File | Lines | Before | After |
+|---|---|---|---|
+| **core, all** | 2252 | 88 % | 96 % |
+| **app, all** | 4716 | 61 % | 72 % |
+| `app/Backup.kt` | 88 | 0 % | 97 % |
+| `app/BlockPrefs.kt` | 20 | 40 % | 75 % |
+| `app/Bridges.kt` | 67 | 60 % | 63 % |
+| `app/Catalog.kt` | 28 | 96 % | 100 % |
+| `app/ErrorReports.kt` | 91 | 0 % | 47 % |
+| `app/HxViewModel.kt` | 691 | 13 % | 70 % |
+| `app/Meter.kt` | 53 | 4 % | 9 % |
+| `core/Mp.kt` | 123 | 76 % | 77 % |
+| `core/Session.kt` | 206 | 1 % | 94 % |
+| `core/Streams.kt` | 69 | 90 % | 94 % |
+| `app/About.kt` | 30 | 0 % | 0 % |
+| `app/MainActivity.kt` | 113 | 0 % | 0 % |
+| `app/UpdateDialog.kt` | 57 | 0 % | 0 % |
+| `app/Tone3000.kt` | 91 | 2 % | 2 % |
+| `app/AndroidLink.kt` | 41 | 5 % | 5 % |
+| `app/Update.kt` | 101 | 7 % | 7 % |
+| `app/RamTrial.kt` | 184 | 33 % | 33 % |
+| `app/TopBar.kt` | 55 | 65 % | 65 % |
+| `app/Editor.kt` | 751 | 67 % | 67 % |
+
+The first rows are the files the new tests reach; the rest are the files still under 75 %. Every other file is at 82 % or more.
+
+What is still dark, by risk:
+
+- **storage** `Tone3000.kt` (2 %): the search, the pairing and the download end in an IR written to the unit. It ran by hand on
+  22/12; no test runs it. `HxViewModel`'s TONE3000 functions are most of what is left of its 30 %.
+- **storage** The Global Settings screen: `SettingsTest` checks the value a control builds, the pictures draw every page, and
+  `HxViewModelTest` checks the write; nothing taps a control and looks at what was written.
+- **storage** `FootswitchPanel`: a hold's plan is tested (`HoldsTest`), and so is each write it uses; the panel applying a
+  plan, with its confirmation, is only drawn.
+- **storage** `AndroidLink.kt` (5 %): Android's USB transfers run on a device only. A fault there loses bytes on the cable,
+  which the streams would show as a sequence gap, as on 21/12.
+- **edits** `MainActivity.kt` (0 %): navigation, the file pickers, the links a QR code opens.
+- **edits** `RamTrial.kt` (33 %): the screen and the USB of a firmware run from RAM; core's part is at 94 to 99 %.
+- **sound** `Editor.kt` (67 %), `Panel.kt`, `Knob.kt` (82 to 83 %): drawn at every size, with a few gestures tried; what a
+  drag on the chain or a turn of a knob sends is checked only below them, in the view model.
+- **cosmetic** `Update.kt` (7 %), `UpdateDialog.kt`, `About.kt` (0 %): the download and the install of a new version. The
+  choice of how to install and the version file are tested in core.
+- **cosmetic** `Meter.kt` (9 %): the level meters from USB audio; never seen working.
+- **cosmetic** `ErrorReports.kt` (47 %): the text and the queue are tested; the crash handler, the picture of the window
+  and the sending itself are not. A report's picture is of the app's own window, which shows the preset on the screen:
+  the README says a report never carries a preset.
+- `tools/catalog.py` and `tools/settings.py`, which make the two catalogs the app ships from a firmware image, have no
+  test: a model the firmware adds reaches the app only through them.
