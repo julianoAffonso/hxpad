@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en" class="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- hxpad.app.br/: the front page, in Portuguese and English in one file; no network call besides its own images -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>HXpad: your HX Stomp, off the floor</title>
+<meta name="description" content="Edit your HX Stomp from an Android tablet or phone, over a USB cable. Free, no ads, no account.">
+<meta name="theme-color" content="#100E14"><link rel="icon" href="logo.svg">
+<script>
+// Language before the first paint: the saved choice, else the browser's (pt* is Portuguese, everything else English).
+(function () {
+  var lang = null;
+  try { lang = localStorage.getItem("hxpad-lang"); } catch (e) {}
+  if (lang !== "pt" && lang !== "en") lang = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+  document.documentElement.className = lang;
+  document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+})();
+</script>
+<style>
+:root { --bg:#100E14; --surface:#1B1822; --raised:#292532; --fg:#EFEAF4; --muted:#ACA5B8; --accent:#D0BCFF; --on-accent:#2E1766; --line:#332E3D; --warn:#FFB829; color-scheme:dark; }
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x:hidden; }
+html.en .pt, html.pt .en { display:none !important; }
+a { color:var(--accent); }
+img { max-width:100%; height:auto; display:block; }
+.wrap { max-width:1120px; margin:0 auto; padding-left:max(20px, env(safe-area-inset-left, 0px)); padding-right:max(20px, env(safe-area-inset-right, 0px)); }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+
+.bar { display:flex; align-items:center; padding-top:16px; padding-bottom:16px; }
+.brand { display:flex; align-items:center; gap:10px; color:var(--fg); text-decoration:none; font-weight:700; font-size:18px; }
+.brand img { width:32px; height:32px; border-radius:8px; }
+.bar nav { margin-left:auto; display:flex; align-items:center; gap:18px; }
+.bar nav a { color:var(--fg); text-decoration:none; font-size:15px; padding:8px 0; }
+.switch { display:flex; background:var(--raised); border-radius:999px; padding:3px; }
+.switch button { border:0; background:none; color:var(--fg); font:700 13px system-ui, sans-serif; min-width:44px; min-height:36px; border-radius:999px; cursor:pointer; }
+.switch button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+
+.hero { text-align:center; padding-top:clamp(40px, 7vw, 80px); }
+h1 { font-size:clamp(44px, 10vw, 104px); line-height:1; letter-spacing:-.04em; margin:0; font-weight:800; }
+h1 em { font-style:normal; color:var(--accent); display:block; }
+.promise { font-size:clamp(19px, 2.6vw, 24px); line-height:1.45; color:var(--muted); max-width:36ch; margin:28px auto 0; text-wrap:balance; }
+.actions { display:flex; flex-wrap:wrap; gap:12px; justify-content:center; margin-top:32px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:54px; padding:0 28px; border-radius:999px; font-weight:700; text-decoration:none; transition:transform .15s ease, background .15s ease; }
+.btn:active { transform:scale(.97); }
+.btn.primary { background:var(--accent); color:var(--on-accent); } .btn.primary:hover { background:#E3D6FF; }
+.btn.ghost { background:var(--raised); color:var(--fg); } .btn.ghost:hover { background:#38323F; }
+.fine { color:var(--muted); font-size:14px; margin:16px 0 0; }
+.devices { position:relative; margin:clamp(48px, 7vw, 80px) auto 0; max-width:1040px; padding:0 9% 5% 0; }
+.devices .t { border-radius:20px; border:1px solid var(--line); box-shadow:0 30px 90px rgba(0,0,0,.6), 0 0 140px rgba(150,110,255,.16); }
+.devices .p { position:absolute; right:0; bottom:0; width:21%; border-radius:20px; border:5px solid #2F2A38; box-shadow:0 24px 60px rgba(0,0,0,.75); }
+
+/* the cable: from IN, under the hero, to OUT, over the download, one block a section, in the colours of the app's blocks */
+.cable { --c:var(--accent); display:flex; flex-direction:column; align-items:center; }
+.cable i { width:3px; height:clamp(40px, 6vw, 72px); background:linear-gradient(180deg, #4A4358 0 40%, var(--accent) 50%, #4A4358 60% 100%); background-size:100% 300%; animation:signal 3.2s linear infinite; }
+.cable b { display:grid; place-items:center; width:56px; height:56px; border-radius:14px; background:color-mix(in srgb, var(--c) 16%, var(--surface)); border:2px solid var(--c); border-top-width:7px; color:var(--c); font-size:13px; letter-spacing:.04em; }
+.cable b.end { border:2px solid #6A6179; border-radius:50%; background:var(--raised); color:var(--fg); }
+.cable svg { width:28px; height:28px; }
+@keyframes signal { from { background-position:0 100%; } to { background-position:0 0; } }
+
+h2 { font-size:clamp(32px, 5.4vw, 54px); line-height:1.06; letter-spacing:-.028em; margin:0; text-wrap:balance; }
+.lead { font-size:clamp(18px, 2vw, 20px); color:var(--muted); margin:20px 0 0; max-width:46ch; }
+.frame { border-radius:18px; overflow:hidden; border:1px solid var(--line); box-shadow:0 18px 60px rgba(0,0,0,.5); }
+.frame.phone { width:min(300px, 100%); margin:0 auto; border-radius:26px; }
+.narrow { display:none; }
+.feature { display:grid; gap:32px; align-items:center; padding-top:32px; padding-bottom:32px; }
+.feature .text { text-align:center; } .feature .lead { margin-left:auto; margin-right:auto; }
+@media (min-width:900px) {
+  .feature { grid-template-columns:4fr 7fr; gap:56px; } .feature.flip { grid-template-columns:7fr 4fr; } .feature.flip .text { order:2; }
+  .feature.withphone { grid-template-columns:1fr 1fr; }
+  .feature .text { text-align:left; } .feature .lead { margin-left:0; }
+}
+.more { text-align:center; padding-top:32px; padding-bottom:32px; }
+.tiles { display:grid; gap:1px; margin-top:40px; text-align:left; background:var(--line); border:1px solid var(--line); border-radius:22px; overflow:hidden; }
+@media (min-width:700px) { .tiles { grid-template-columns:1fr 1fr; } }
+.tiles div { background:var(--surface); padding:28px; } .tiles h3 { margin:0; font-size:21px; line-height:1.25; } .tiles p { margin:8px 0 0; color:var(--muted); max-width:44ch; }
+.card { text-align:center; background:radial-gradient(110% 130% at 50% 0%, rgba(160,120,255,.24), transparent 62%), var(--surface); border-radius:30px; padding:clamp(48px, 8vw, 88px) 24px; }
+.card .lead { margin-left:auto; margin-right:auto; }
+.warn { border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); background:color-mix(in srgb, var(--warn) 7%, transparent); border-radius:22px; padding:28px; margin-top:32px; }
+.warn h2 { font-size:22px; letter-spacing:0; color:var(--warn); } .warn p { margin:12px 0 0; max-width:88ch; }
+footer { border-top:1px solid var(--line); margin-top:64px; padding:28px 0 max(28px, env(safe-area-inset-bottom, 0px)); color:var(--muted); font-size:15px; }
+footer .wrap { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; } footer a { color:var(--fg); text-decoration:none; padding:8px 0; } footer a:hover { color:var(--accent); }
+@media (max-width:640px) {
+  .devices { padding:0; } .devices .t { display:none; } .devices .p { position:static; width:min(300px, 100%); margin:0 auto; }
+  .wide { display:none; } .narrow { display:block; } .frame { width:min(300px, 100%); max-height:440px; margin:0 auto; border-radius:26px; }
+  .bar nav a.gh { display:none; }
+}
+@media (prefers-reduced-motion:reduce) { .cable i { animation:none; background:#4A4358; } .btn { transition:none; } }
+</style></head>
+<body>
+<header class="wrap bar"><a class="brand" href="./"><img src="logo.svg" alt="" width="32" height="32">HXpad</a>
+<nav><a class="pt" href="ajuda/">Ajuda</a><a class="en" href="help/">Help</a><a class="gh" href="https://github.com/julianoAffonso/hxpad">GitHub</a>
+<div class="switch" role="group" aria-label="Idioma / Language"><button type="button" data-set="pt" lang="pt-BR">PT</button><button type="button" data-set="en" lang="en">EN</button></div></nav></header>
+<main>
+<div class="wrap hero">
+  <h1><span class="pt">Seu HX Stomp. <em>Fora do chão.</em></span><span class="en">Your HX Stomp. <em>Off the floor.</em></span></h1>
+  <p class="promise"><span class="pt">Ligue o cabo USB e edite seus presets no tablet ou celular Android, sem computador.</span><span class="en">Plug in a USB cable and edit your presets on an Android tablet or phone, no computer needed.</span></p>
+  <div class="actions"><a class="btn primary" href="https://github.com/julianoAffonso/hxpad/releases/latest/download/hxpad.apk"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4h2v9.170l3.590-3.580L18 11l-6 6-6-6 1.410-1.410L11 13.170zM5 19h14v2H5z"/></svg><span class="pt">Baixar para Android</span><span class="en">Download for Android</span></a><a class="btn ghost pt" href="ajuda/">Ver a ajuda</a><a class="btn ghost en" href="help/">Read the help</a></div>
+  <p class="fine"><span class="pt">Grátis. Para Android 9 ou mais novo e HX Stomp com firmware 3.80.</span><span class="en">Free. For Android 9 or newer and an HX Stomp on firmware 3.80.</span></p>
+  <div class="devices"><img class=t src="help/img/tablet_editor.jpg" data-pt="ajuda/img/tablet_editor.jpg" width="1280" height="800" alt="A preset open on a tablet, with coloured blocks on the chain and the amp's controls below" data-alt-pt="Um preset aberto no tablet, com os blocos coloridos na cadeia e os controles do amp embaixo"><img class=p src="help/img/phone_editor.jpg" data-pt="ajuda/img/phone_editor.jpg" width="681" height="1400" alt="The same preset on a phone" data-alt-pt="O mesmo preset no celular"></div>
+</div>
+<div class="cable" aria-hidden="true"><i></i><b class="end">IN</b></div>
+<div class="cable" style="--c:#FFB829" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 11h4V7h4v4h2V7h4v4h4v2h-4v4h-4v-4h-2v4H7v-4H3z"/></svg></b><i></i></div>
+<section class="wrap feature" id="blocks">
+  <div class="text"><h2><span class="pt">Veja a cadeia inteira de uma vez.</span><span class="en">See the whole chain at once.</span></h2><p class="lead"><span class="pt">Toque num espaço vazio para pôr um bloco e arraste para mudar de lugar. Os controles ficam embaixo. Gire com o dedo e ouça a mudança enquanto toca.</span><span class="en">Tap an empty spot to add a block, and drag it to move it. The controls sit right below. Turn them with a finger and hear the change as you play.</span></p></div>
+  <div class="frame"><img class="wide" loading=lazy src="help/img/tablet_two_paths.jpg" data-pt="ajuda/img/tablet_two_paths.jpg" width="1280" height="800" alt="A preset with two parallel paths" data-alt-pt="Um preset com dois caminhos paralelos"><img class="narrow" loading=lazy src="help/img/phone_two_paths.jpg" data-pt="ajuda/img/phone_two_paths.jpg" width="681" height="1400" alt="A preset with two parallel paths" data-alt-pt="Um preset com dois caminhos paralelos"></div>
+</section>
+<div class="cable" style="--c:#F23B4E" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></svg></b><i></i></div>
+<section class="wrap feature flip" id="feet">
+  <div class="text"><h2><span class="pt">Decida o que cada pedal faz.</span><span class="en">Decide what every switch does.</span></h2><p class="lead"><span class="pt">Ponha blocos e controles nos footswitches, no pedal de expressão ou nos snapshots. No Command Center, o HX Stomp aparece desenhado na tela, e você toca no footswitch que quer configurar.</span><span class="en">Assign blocks and controls to footswitches, expression pedals or snapshots. The Command Center draws the HX Stomp on screen, so you just tap the switch you want to set up.</span></p></div>
+  <div class="frame"><img class="wide" loading=lazy src="help/img/tablet_commands.jpg" data-pt="ajuda/img/tablet_commands.jpg" width="1280" height="800" alt="The Command Center, with a drawing of the HX Stomp and what each footswitch sends" data-alt-pt="O Command Center, com o HX Stomp desenhado e o que cada footswitch envia"><img class="narrow" loading=lazy src="help/img/phone_commands.jpg" data-pt="ajuda/img/phone_commands.jpg" width="681" height="1400" alt="The Command Center, with a drawing of the HX Stomp and what each footswitch sends" data-alt-pt="O Command Center, com o HX Stomp desenhado e o que cada footswitch envia"></div>
+</section>
+<div class="cable" style="--c:#2F7BF5" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 5h3v3H4zm5 0h11v3H9zM4 10.500h3v3H4zm5 0h11v3H9zM4 16h3v3H4zm5 0h11v3H9z"/></svg></b><i></i></div>
+<section class="wrap feature withphone" id="presets">
+  <div class="text"><h2><span class="pt">Arrume os presets antes do show.</span><span class="en">Get your presets in order before the gig.</span></h2><p class="lead"><span class="pt">Copie, renomeie e mude de lugar segurando o dedo na lista. O app também abre arquivos do HX Edit e exporta para ele.</span><span class="en">Hold a preset in the list to copy, rename or move it. The app also opens HX Edit files and exports to them.</span></p></div>
+  <div class="frame phone"><img loading=lazy src="help/img/phone_presets.jpg" data-pt="ajuda/img/phone_presets.jpg" width="681" height="1400" alt="The preset list on a phone" data-alt-pt="A lista de presets no celular"></div>
+</section>
+<div class="cable" style="--c:#1FC16B" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3h2v7h2v3H7v8H5v-8H3v-3h2zm6 0h2v12h2v3h-2v3h-2v-3H9v-3h2zm6 0h2v4h2v3h-2v11h-2V10h-2V7h2z"/></svg></b><i></i></div>
+<section class="wrap feature flip" id="global">
+  <div class="text"><h2><span class="pt">Um EQ para cada palco.</span><span class="en">An EQ for every room.</span></h2><p class="lead"><span class="pt">O EQ global corrige todos os presets de uma vez, sem mexer em nenhum. As outras configurações globais ficam em páginas com desenhos e nomes claros, e a busca acha qualquer uma delas.</span><span class="en">The Global EQ corrects every preset at once without touching any of them. The other Global Settings come in clear, illustrated pages, and search finds any of them.</span></p></div>
+  <div class="frame"><img class="wide" loading=lazy src="help/img/tablet_settings_eq.jpg" data-pt="ajuda/img/tablet_settings_eq.jpg" width="1280" height="800" alt="The Global EQ, with its curve drawn" data-alt-pt="O EQ global, com a curva desenhada"><img class="narrow" loading=lazy src="help/img/phone_settings_eq.jpg" data-pt="ajuda/img/phone_settings_eq.jpg" width="681" height="1400" alt="The Global EQ, with its curve drawn" data-alt-pt="O EQ global, com a curva desenhada"></div>
+</section>
+<div class="cable" style="--c:#D0BCFF" aria-hidden="true"><i></i><b><svg viewBox="0 0 24 24"><path fill="currentColor" d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/></svg></b><i></i></div>
+<section class="wrap more" id="more"><h2><span class="pt">E o que mais você precisar levar.</span><span class="en">And the rest of your rig.</span></h2>
+<div class="tiles"><div><h3><span class="pt">IRs e TONE3000</span><span class="en">IRs and TONE3000</span></h3><p><span class="pt">Importe um arquivo .wav ou busque direto no TONE3000, com a sua conta.</span><span class="en">Import a .wav file, or search TONE3000 from the app with your own account.</span></p></div><div><h3><span class="pt">Backup num arquivo só</span><span class="en">One-file backup</span></h3><p><span class="pt">Presets, IRs e configurações globais. Restaure tudo ou só um preset.</span><span class="en">Presets, IRs and Global Settings. Restore everything, or a single preset.</span></p></div><div><h3><span class="pt">Também pela rede</span><span class="en">Over the network too</span></h3><p><span class="pt">Com o HX Stomp ligado a um computador, o app chega nele pelo Wi-Fi.</span><span class="en">Plug the HX Stomp into a computer and the app reaches it over Wi-Fi.</span></p></div><div><h3><span class="pt">Pronto para o HXtra</span><span class="en">Ready for HXtra</span></h3><p><span class="pt">Com esse firmware customizado aparecem capturas NAM, até 16 blocos e funções ao segurar o footswitch.</span><span class="en">With this customised firmware you also get NAM captures, up to 16 blocks and hold functions on the footswitches.</span></p></div></div></section>
+<div class="cable" aria-hidden="true"><i></i><b class="end">OUT</b><i></i></div>
+<section class="wrap" id="download"><div class="card">
+  <h2><span class="pt">Agora é só tocar.</span><span class="en">Now go play.</span></h2>
+  <p class="lead"><span class="pt">O HXpad é grátis, sem conta e sem propaganda. Seus presets nunca saem do seu aparelho sem você mandar. O app só envia um relatório curto quando falha.</span><span class="en">HXpad is free, with no account and no ads. Your presets go nowhere unless you send them. The app only sends a short report if it crashes.</span></p>
+  <div class="actions"><a class="btn primary" href="https://github.com/julianoAffonso/hxpad/releases/latest/download/hxpad.apk"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4h2v9.170l3.590-3.580L18 11l-6 6-6-6 1.410-1.410L11 13.170zM5 19h14v2H5z"/></svg><span class="pt">Baixar para Android</span><span class="en">Download for Android</span></a><a class="btn ghost pt" href="ajuda/#install-app">Como instalar</a><a class="btn ghost en" href="help/#install-app">How to install</a></div>
+</div>
+<div class="warn pt" id="aviso"><h2>Aviso</h2>
+<p>O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6, Helix, HX Stomp e HX Edit são marcas registradas da Yamaha Guitar Group, Inc.</p>
+<p>Instalar firmware sempre traz risco. Mesmo testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de funcionar. Faça um backup antes e não desligue nada durante a gravação. <b>O uso é por sua conta e risco. A responsabilidade por qualquer dano ao aparelho ou perda de dados é de quem usa.</b></p></div><div class="warn en" id="warning"><h2>Warning</h2>
+<p>HXpad is an independent project, not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, Inc.</p>
+<p>Installing firmware always carries a risk. It has been tested on a real HX Stomp, but something can still go wrong and the unit may stop working. Make a backup first, and don't turn anything off during the install. <b>You use it at your own risk, and you are responsible for any damage to the unit or loss of data.</b></p></div></section>
+</main>
+<footer><div class="wrap"><a class="pt" href="ajuda/">Ajuda</a><a class="en" href="help/">Help</a><a href="https://github.com/julianoAffonso/hxpad">GitHub</a><a href="https://github.com/julianoAffonso/hxpad/releases"><span class="pt">Versões</span><span class="en">Releases</span></a><a href="https://buymeacoffee.com/julianoaffonso"><span class="pt">Me pague um café</span><span class="en">Buy me a coffee</span></a><span>GPL-3.0-or-later</span></div></footer>
+<script>
+(function () {
+  var root = document.documentElement, imgs = document.querySelectorAll("img[data-pt]"), keys = document.querySelectorAll(".switch button");
+  var title = { pt: "HXpad: seu HX Stomp, fora do chão", en: document.title };
+  imgs.forEach(function (i) { i.dataset.en = i.getAttribute("src"); i.dataset.altEn = i.alt; });
+  function show(lang) {
+    root.className = lang; root.lang = lang === "pt" ? "pt-BR" : "en"; document.title = title[lang];
+    imgs.forEach(function (i) { if (i.getAttribute("src") !== i.dataset[lang]) i.src = i.dataset[lang]; i.alt = lang === "pt" ? i.dataset.altPt : i.dataset.altEn; });
+    keys.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.set === lang)); });
+  }
+  keys.forEach(function (b) { b.onclick = function () { try { localStorage.setItem("hxpad-lang", b.dataset.set); } catch (e) {} show(b.dataset.set); }; });
+  show(root.className === "pt" ? "pt" : "en");
+})();
+</script>
+</body></html>
