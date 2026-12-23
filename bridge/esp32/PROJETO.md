@@ -67,7 +67,7 @@ Os preços são de listagens; o que a placa custa no Brasil, com frete e imposto
 Uma placa sem tela não tem onde mostrar 25 caracteres, então o código **nasce no computador, na hora de gravar**:
 
     . esp-idf/export.sh
-    python esp32-bridge/firmware/tools/provision.py --ssid MINHA_REDE --password SENHA --flash /dev/ttyUSB0
+    python bridge/esp32/firmware/tools/provision.py --ssid MINHA_REDE --password SENHA --flash /dev/ttyUSB0
 
 O script sorteia o código com o gerador do sistema, grava-o na partição NVS da placa e o mostra uma vez, no mesmo formato do
 app (cinco grupos de cinco). É esse o momento de digitá-lo no app ou anotá-lo (uma etiqueta embaixo da caixa serve, já que a
@@ -84,7 +84,7 @@ pronto; aceso com dois apagões = um app conectado.
 Primeira vez (precisa do ESP-IDF; o v6.1.1 foi o usado, e baixa a biblioteca de USB host `espressif/usb` e o `mdns` no
 primeiro build, do registro de componentes da Espressif):
 
-    cd esp32-bridge/firmware
+    cd bridge/esp32/firmware
     idf.py set-target esp32s3        # ou esp32s31
     idf.py build
     idf.py -p /dev/ttyUSB0 flash

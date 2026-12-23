@@ -13,7 +13,7 @@ cabo USB direto no celular ou tablet.
 
 **O que vem depois.** O plano é uma pequena ponte sem fio, dedicada, sem computador: uma placa ESP32 ligada ao HX Stomp que
 só leva a USB do aparelho pelo Wi-Fi, uma "antena burra", com o mesmo pareamento e o mesmo app. Ainda não existe: o plano e
-um primeiro esboço de firmware estão em [esp32-bridge/PROJETO.md](../esp32-bridge/PROJETO.md).
+um primeiro esboço de firmware estão em [bridge/esp32/PROJETO.md](../bridge/esp32/PROJETO.md).
 
 O que não vem pela rede: os medidores de nível, que o app lê do áudio USB do aparelho (um firmware customizado que
 informa os níveis continua mostrando).

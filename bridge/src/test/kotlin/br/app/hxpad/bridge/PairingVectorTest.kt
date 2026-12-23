@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The proofs for a fixed code and fixed nonces. The ESP32 firmware (esp32-bridge/firmware/main/pairing.c, `pairing_selftest`)
+ * The proofs for a fixed code and fixed nonces. The ESP32 firmware (bridge/esp32/firmware/main/pairing.c, `pairing_selftest`)
  * checks the same bytes at every start, so the board and the app cannot drift apart without one of the two saying so. The
  * expected values were made with Python's hmac, not with this code.
  */
