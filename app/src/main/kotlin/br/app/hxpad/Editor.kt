@@ -328,10 +328,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             title = { Text(stringResource(if (st.restoring) R.string.restore_running else R.string.backup_running)) },
             text = { Column { Text(stringResource(R.string.backup_progress, done, of)); androidx.compose.material3.LinearProgressIndicator(progress = { if (of == 0) 0f else done / of.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) } })
     }
-    if (st.backupResult.isNotEmpty()) AppDialog(onDismissRequest = { model.clearBackupResult() },
-        title = { Text(stringResource(R.string.backup)) },
-        text = { Text(if (st.backupResult == "ok") stringResource(R.string.backup_done) else stringResource(R.string.backup_failed, st.backupResult)) },
-        confirmButton = { TextButton(onClick = { model.clearBackupResult() }) { Text(stringResource(R.string.ok)) } })
+    if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else stringResource(R.string.backup_failed, st.backupResult),
+        onClose = { model.clearBackupResult() })
     if (naming) {
         var name by remember { mutableStateOf(st.name) }
         AppDialog(onDismissRequest = { naming = false },
@@ -572,13 +570,21 @@ private fun SaveDialog(st: UiState, onDismiss: () -> Unit, onSave: (Int, String)
     var slot by remember { mutableStateOf(st.preset.toString()) }
     val n = slot.toIntOrNull()
     val valid = n != null && n in st.names.indices && name.isNotBlank()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // On a tablet lying down the keyboard covers the buttons: its own Done saves. Over another preset it only goes away, so
+    // that the line saying which one is replaced is read before Save is tapped.
+    val done = { if (valid && n == st.preset) onSave(n, name.trim()) else { keyboard?.hide(); Unit } }
     AppDialog(onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.save_title)) },
         text = {
             Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SelectedField(name, { name = it.take(16) }, label = { Text(stringResource(R.string.name)) }, supportingText = { Text("${name.length}/16") })
-                OutlinedTextField(slot, { slot = it.filter(Char::isDigit).take(3) }, label = { Text(stringResource(R.string.slot)) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                // side by side, so both are over the keyboard
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SelectedField(name, { name = it.take(16) }, Modifier.weight(1.7f), label = { Text(stringResource(R.string.name)) }, supportingText = { Text("${name.length}/16") }, onDone = done)
+                    OutlinedTextField(slot, { slot = it.filter(Char::isDigit).take(3) }, Modifier.weight(1f), label = { Text(stringResource(R.string.slot_short)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done() }))
+                }
                 if (n != null && n in st.names.indices && n != st.preset)
                     Text(stringResource(R.string.overwrites, "%03d".format(n), st.names[n]), color = MaterialTheme.colorScheme.error)
             }

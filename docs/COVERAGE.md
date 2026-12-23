@@ -20,7 +20,7 @@ unit has been seen to give. It does not say a unit does what the fake does.
 its USB port (by hand, or by `tools/smoke.sh`); *walk* is `tools/unit-check.sh`, which runs core, the code under the app,
 from a computer, each step read back from the unit; *desk* is a single `desk` command. A walk checks the protocol, not the
 screen, the sound or the LED; *sweep* and *smoke* are `desk sweep` and `desk smoke`, the same by another route. Firmware: the
-owner's HXtra build v4, unless said; *stock* is Line 6's 3.80.0, run from RAM on the same unit. The app has not run on stock.
+owner's HXtra build v4, unless said; *stock* is Line 6's 3.80.0, run from RAM on the same unit. The app ran on stock on 23/12, on the tablet over the bridge.
 The fake unit plays both (`FakeUnit.hxtra`).
 
 **Risk if wrong**: *cosmetic* (looks wrong); *sound* (the unit plays something other than what the screen says);
@@ -185,7 +185,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Open an `.hxp` into the edit buffer | `importPreset` | 0x15 | the same; "a file that is no preset is refused before anything is sent" | – | app 22/12 (opened in 123); walk 23/12 (15 writes of 9 stored presets, all kept; 4 dropped the first time and kept the second) | edits | Covered |
 | Export as HX Edit's `.hlx` | `Hlx.write` | librarian 0x04 | `HlxTest` (16), `HlxCommandsTest` (6), `HlxRealFilesTest` (against real files, outside the repository) | – | app 22/12 with the writer of before; no HX Edit has opened one | cosmetic | Logic only |
 | Open an `.hlx`: the unit builds it block by block | `build`, `Hlx.read`, `Hlx.plan`, `Hlx.dress`, `Hlx.asked`, `Hlx.finish` | 0x15, 0x28, 0x1e, 0x29, 0x25, 0x31, 0x58, 0x59 | the same; `HxViewModelTest` "a preset out as HX Edit's file comes back block for block" | – | app 22/12 with a file written for the test and the reader of before; a real file with the reader of now: never | sound | Logic only |
-| Open HX Edit's whole backup (`.hxb`) and take one preset | `Hxb`, `pickRestore` | as `.hlx` | `HxbTest` (5) | – | never | sound | Logic only |
+| Open HX Edit's whole backup (`.hxb`) and take one preset | `Hxb`, `pickRestore` | as `.hlx` | `HxbTest` (5) | – | the list: app 23/12; one preset alone: never | sound | Partly |
 | Setlist and bundle files (`.hls`, `.hlb`) | – | – | – | – | – | – | Not implemented |
 
 ### Backup
@@ -194,8 +194,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 |---|---|---|---|---|---|---|---|
 | Make a backup: every stored preset and setting in a zip | `Backup.write` | librarian 0x04, 0x18 | `HxViewModelTest` "a backup holds every stored preset and setting, and reading it changes nothing…" | progress | app 22/12 (126 presets, 172 settings) | cosmetic | Covered |
 | Open one; one preset into the edit buffer | `Backup.open`, `restorePreset` | 0x15 | `HxViewModelTest` "one preset of a backup comes into the edit buffer and is not saved" | restore list | app 22/12 | edits | Covered |
-| Restore all: only what differs, each preset by load and save with its own tempo, then the settings, never the VOLUME level | `restoreAll`, `Backup.restore`, `Session.restore`, `Backup.sameForAPlayer` | librarian 0x04; 0x18, 0x15, 0x16, 0x19 (16), 0x47; librarian 0x06; 0x19 | `SessionTest` (5 on restore); `HxViewModelTest` "a whole restore writes only what differs…", "a restore over a unit that is as its backup writes nothing", "a whole restore whose preset the unit drops…" | restore dialog | the routine: desk 22/12, 98 slots put back after the incident, before the write guard; the app's button: never | **storage** | Logic only |
-| Restore all of HX Edit's backup (`.hxb`): each preset that differs is built block by block, checked and saved; the first failure ends it; the loaded preset comes back; its Global Settings are not applied | `restoreHxb`, `HxbRestore.run`, `build(bare)`, `Session.restore` | librarian 0x04; as opening an `.hlx`; then as Restore all | `HxbRestoreTest` (13); `HxViewModelTest` (4: "HX Edit's whole backup…", "a preset of two rows…"), end to end on the fake unit | restore dialog | never; by files only: a real `.hxb` against the same unit's 125 stored presets finds nothing to write | **storage** | Logic only |
+| Restore all: only what differs, each preset by load and save with its own tempo, then the settings, never the VOLUME level | `restoreAll`, `Backup.restore`, `Session.restore`, `Backup.sameForAPlayer` | librarian 0x04; 0x18, 0x15, 0x16, 0x19 (16), 0x47; librarian 0x06; 0x19 | `SessionTest` (5 on restore); `HxViewModelTest` "a whole restore writes only what differs…", "a restore over a unit that is as its backup writes nothing", "a whole restore whose preset the unit drops…" | restore dialog | the routine: desk 22/12, 98 slots put back after the incident, before the write guard; the app's button: 23/12 on stock from RAM: 1 preset and 125 the same; a changed Global Setting came back; run again it wrote nothing | **storage** | Covered |
+| Restore all of HX Edit's backup (`.hxb`): each preset that differs is built block by block, checked and saved; the first failure ends it; the loaded preset comes back; its Global Settings are not applied | `restoreHxb`, `HxbRestore.run`, `build(bare)`, `Session.restore` | librarian 0x04; as opening an `.hlx`; then as Restore all | `HxbRestoreTest` (13); `HxViewModelTest` (4: "HX Edit's whole backup…", "a preset of two rows…"), end to end on the fake unit | restore dialog | app 23/12 on stock from RAM, a real `.hxb`: 3 presets written, 122 the same, 80 s | **storage** | Covered |
 | IRs in the backup | – | – | – | – | – | – | **Not implemented** |
 | A slot that was empty when the backup was made is emptied again | – | – | – | – | – | – | Not done: nothing known empties a slot safely |
 
@@ -311,10 +311,10 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | IR list: import, rename, clear | Yes | `.wav` and `.nam`; also TONE3000 |
 | IR list: export, copy and paste, drag to reorder, multi-import | No | one file at a time into the first free slot |
 | Create Backup (`.hxb`: presets, IRs, favourites, defaults, Global Settings) | Differently | presets and Global Settings in a zip; **no IRs**, no favourites or user defaults of the unit |
-| Restore From Backup, with a choice of what | Differently | one preset, or everything that differs, from the app's zip or an `.hxb`; neither whole restore has run from the app yet |
+| Restore From Backup, with a choice of what | Differently | one preset, or everything that differs, from the app's zip or an `.hxb`; both whole restores ran from the app on stock 3.80.0 (23/12) |
 | Extract Files From Backup | Differently | the zip is a zip; of an `.hxb`, one preset or all of them, straight into the unit |
 | Firmware update | No | Line 6 Updater; the app only tries a firmware from RAM, not yet run |
-| Runs on Line 6's own firmware | Yes | its own catalog since 23/12; checked by `desk` on stock 3.80.0, never from the app |
+| Runs on Line 6's own firmware | Yes | its own catalog since 23/12; checked by `desk` and from the app on stock 3.80.0 (23/12: connect, add a block, save, backup, both restores, an IR, a Global Setting) |
 | Line 6 account, Marketplace, authorisation | No | not wanted |
 | Hardware Compatibility, Helix Native, Variax, Powercab, DT pages | – | do not apply to an HX Stomp |
 | Works with the unit's screen in step (changes on the unit show) | Yes | |
@@ -322,17 +322,16 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 
 **What matters for "only HXpad"**, most first:
 
-1. Restore all has never run from the app, for its own backup or HX Edit's, and it is the only way back from a bad day.
-2. No IRs in the backup: a unit restored from HXpad's backup alone loses its IRs and captures.
-3. Numbers without their unit (dB, Hz, ms). A new effect's selector shows its names, if the firmware's record carries them and
+1. No IRs in the backup: a unit restored from HXpad's backup alone loses its IRs and captures.
+2. Numbers without their unit (dB, Hz, ms). A new effect's selector shows its names, if the firmware's record carries them and
    the catalog is made again from that firmware.
-4. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
-5. No reordering of presets or IRs, no setlist files.
-6. Firmware install stays with Line 6 Updater.
-7. On HXtra with More Blocks, a preset with two blocks in one column and one of them on the second row (always so above
+3. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
+4. No reordering of presets or IRs, no setlist files.
+5. Firmware install stays with Line 6 Updater.
+6. On HXtra with More Blocks, a preset with two blocks in one column and one of them on the second row (always so above
    eight blocks), or with its rows in series, takes no whole preset: see "What a whole-preset write is needed for". The app
    says so; only the firmware can change it.
-8. No tuner, no tap tempo, no undo of one step, no Snapshot Bypass, no MIDI Learn.
+7. No tuner, no tap tempo, no undo of one step, no Snapshot Bypass, no MIDI Learn.
 
 ## 4. A customised firmware's features (HXtra, the owner's build)
 
