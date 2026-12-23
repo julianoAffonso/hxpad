@@ -38,7 +38,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6
       # libusb is built from the project's source tarball, unchanged, for this Mac's own architecture
       - name: libusb from source
         run: |
@@ -86,7 +86,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6
       # the system's libusb, which the package depends on and does not carry; fakeroot is what jpackage's .deb needs
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:test :bridge:jpackageBridge
@@ -120,7 +120,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6
       # the DLL from the project's own Windows binaries, checked against the recorded checksum
       - name: libusb DLL
         run: |
