@@ -1,5 +1,6 @@
 package br.app.hxpad.desk
 
+import br.app.hxpad.bridge.UsbLink
 import br.app.hxpad.core.Json
 import br.app.hxpad.core.Link
 import br.app.hxpad.core.Mp
