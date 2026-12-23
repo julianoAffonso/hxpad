@@ -2,8 +2,12 @@ package br.app.hxpad.desk
 
 import br.app.hxpad.bridge.UsbHost
 import br.app.hxpad.bridge.UsbLink
+import br.app.hxpad.core.BridgeWire
+import br.app.hxpad.core.InstallPhase
 import br.app.hxpad.core.Installer
+import br.app.hxpad.core.PairingCode
 import br.app.hxpad.core.RamRun
+import br.app.hxpad.core.RemoteInstall
 import java.io.File
 import java.io.IOException
 
@@ -11,11 +15,13 @@ private fun usage(): Nothing {
     System.err.println("""usage: install plan  FILE.hxf [--baseline OLD.hxf]
        install probe FILE.hxf
        install write FILE.hxf [--baseline OLD.hxf] [--dry-run] --owner-is-beside-the-unit
+       install check FILE.hxf --bridge HOST:PORT --code CODE
   plan: reads the file through and says what would be sent. Touches no device. The bootloader (image 1) is never sent.
   probe: asks the unit in update mode (Page Right held at power-on) only what it holds, with the commands that read. It loads
          FILE's updater app into the unit's RAM first. Nothing is written; turn the unit off and on afterwards.
   write: installs. Refused unless --owner-is-beside-the-unit says someone is by the unit who can power it off and on.
-         --dry-run sends only the commands that read and says what it would write.""")
+         --dry-run sends only the commands that read and says what it would write.
+  check: what the app's Check does through a bridge: the file goes to the bridge, which asks the unit only what it holds. It cannot write.""")
     kotlin.system.exitProcess(2)
 }
 
@@ -29,11 +35,13 @@ fun installCommand(args: Array<String>) {
         val a = args[i]
         when {
             a == "--baseline" -> { options["baseline"] = args.getOrNull(i + 1) ?: usage(); i += 2 }
+            a == "--bridge" || a == "--code" -> { options[a.drop(2)] = args.getOrNull(i + 1) ?: usage(); i += 2 }
             a.startsWith("--") -> { options[a.drop(2)] = null; i++ }
             else -> { files += a; i++ }
         }
     }
     val file = files.singleOrNull()?.let(::File)?.takeIf { it.isFile } ?: usage()
+    if (what == "check") return check(file, options["bridge"] ?: usage(), options["code"] ?: usage())
     val baseline = options["baseline"]?.let(::File)
     try {
         val plan = Installer.plan({ file.inputStream() }, file.name, baseline?.let { b -> { b.inputStream() } })
@@ -86,6 +94,19 @@ fun installCommand(args: Array<String>) {
         kotlin.system.exitProcess(1)
     } catch (e: br.app.hxpad.core.ProtocolException) {
         System.err.println("install ${args[1]}: ${e.message}")
+        kotlin.system.exitProcess(1)
+    }
+}
+
+/** The app's part in an install through a bridge, reading only: there is no way to ask for more from here. */
+private fun check(file: File, bridge: String, code: String) {
+    val host = bridge.substringBeforeLast(':', bridge)
+    val port = if (':' in bridge) bridge.substringAfterLast(':').toInt() else BridgeWire.PORT
+    try {
+        val end = RemoteInstall(host, port, PairingCode.parse(code) ?: usage(), "desk check").run({ file.inputStream() }, file.name, write = false, cancelled = { false }, sent = {}, told = { println("  ${it.phase}") })
+        println(if (end.phase == InstallPhase.CHECKED) "the unit can take it. Nothing was written: turn the unit off and on" else "${end.kind} ${end.message}")
+    } catch (e: IOException) {
+        System.err.println("install check: ${e.message}")
         kotlin.system.exitProcess(1)
     }
 }
