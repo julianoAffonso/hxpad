@@ -93,7 +93,7 @@ bool pairing_same(const uint8_t *a, const uint8_t *b, size_t n)
 // a board that gets these wrong would be refused by every app, so it says so at the start.
 bool pairing_selftest(void)
 {
-    static const uint8_t key[25] = "0123456789ABCDEFGHJKMNPQR";
+    static const uint8_t key[26] = "0123456789ABCDEFGHJKMNPQR";     // 25 symbols and the string's end
     static const uint8_t server[32] = { 0x86,0x11,0xe1,0xb7,0x1d,0x5c,0x41,0xfd,0x47,0x4c,0x88,0x09,0x0f,0x0c,0x2f,0xc3,
                                         0x7f,0xa9,0x8c,0x1e,0x97,0x8b,0x52,0xcc,0xc7,0x3f,0xc7,0x17,0x6a,0x84,0xeb,0x65 };
     uint8_t cn[HXB_NONCE], sn[HXB_NONCE], fp[32], out[32];
