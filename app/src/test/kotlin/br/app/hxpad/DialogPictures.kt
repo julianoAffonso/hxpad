@@ -181,6 +181,28 @@ class DialogPictures {
     @Test fun commandStanding() = command()
     @Config(qualifiers = LYING) @Test fun commandLying() = command()
 
+    /** HX Edit's backup going back whole: the question says its Global Settings do not, and where it stopped is said with what was and was not restored. */
+    private fun restoreHxb(lang: String) {
+        compose.setContent { Themed { RestoreAllDialog(125, whole = false, {}, {}) } }
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.restore_hxb_how, 125)).assertExists()
+        shoot("restore-hxb$lang", fields = 0)
+    }
+    @Test fun restoreHxbStanding() = restoreHxb("")
+    @Config(qualifiers = LYING) @Test fun restoreHxbLying() = restoreHxb("")
+    @Config(qualifiers = "pt-rBR-$STANDING") @Test fun restoreHxbPortuguese() = restoreHxb("-pt")
+
+    private fun restoreStopped(lang: String) {
+        val app = RuntimeEnvironment.getApplication()
+        val said = app.getString(R.string.restore_hxb_stopped, "012 Sweet Child Lead", "the unit refused Scream 808", 9, 3, 113) +
+            "\n\n" + app.getString(R.string.restore_refused) + "\n• 004 Two amps: this unit cannot make: blocks on a second DSP"
+        compose.setContent { Themed { NoticeDialog(said) {} } }
+        compose.onNodeWithText("OK").assertExists()
+        shoot("restore-stopped$lang", fields = 0)
+    }
+    @Test fun restoreStoppedStanding() = restoreStopped("")
+    @Config(qualifiers = LYING) @Test fun restoreStoppedLying() = restoreStopped("")
+    @Config(qualifiers = "pt-rBR-$STANDING") @Test fun restoreStoppedPortuguese() = restoreStopped("-pt")
+
     /** No window of the app is made with the platform's default width: each goes through [AppDialog], which gives it its own. */
     @Test fun everyWindowIsTheAppsOwn() {
         val sources = File("src/main/kotlin/br/app/hxpad").listFiles { f -> f.extension == "kt" }!!

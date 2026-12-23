@@ -167,6 +167,10 @@
     <string name="restore_running">Restoring the backup</string>
     <string name="restore_done">Backup restored.\n\nPresets: %1$d written, %2$d already the same.\nGlobal Settings: %3$d changed, %4$d already the same.</string>
     <string name="restore_refused">Not restored:</string>
+    <string name="restore_hxb_how">Writes into the unit every one of the %1$d presets of this HX Edit backup that is different there. The presets now in those positions are replaced. The Global Settings in this backup are NOT restored: the unit keeps the ones it has. Each preset is built block by block, so this can take a while. If one fails, the restore stops there and says so. Do not pull the cable.</string>
+    <string name="restore_hxb_done">HX Edit backup restored.\n\nPresets: %1$d written, %2$d already the same.\nGlobal Settings: not in this restore, left as they were.</string>
+    <string name="restore_hxb_stopped">The restore STOPPED at preset %1$s: %2$s\n\nThat preset was not confirmed: check it on the unit.\nBefore it: %3$d written, %4$d already the same.\nAfter it, not restored and left as they were: %5$d.\nGlobal Settings: not in this restore, left as they were.</string>
+    <string name="restore_hxb_partly">Restored without some details:</string>
     <string name="update_offer_title">New HXpad version</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>

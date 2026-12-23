@@ -166,6 +166,10 @@
     <string name="restore_running">Restaurando o backup</string>
     <string name="restore_done">Backup restaurado.\n\nPresets: %1$d gravados, %2$d já estavam iguais.\nConfigurações globais: %3$d alteradas, %4$d já estavam iguais.</string>
     <string name="restore_refused">Não restaurado:</string>
+    <string name="restore_hxb_how">Grava no aparelho cada um dos %1$d presets deste backup do HX Edit que estiver diferente lá. Os presets que estão hoje nessas posições são substituídos. As configurações globais deste backup NÃO são restauradas: o aparelho fica com as que tem. Cada preset é montado bloco a bloco, então pode demorar. Se um falhar, a restauração para ali e avisa. Não tire o cabo.</string>
+    <string name="restore_hxb_done">Backup do HX Edit restaurado.\n\nPresets: %1$d gravados, %2$d já estavam iguais.\nConfigurações globais: não entram nesta restauração, ficaram como estavam.</string>
+    <string name="restore_hxb_stopped">A restauração PAROU no preset %1$s: %2$s\n\nEsse preset não foi confirmado: confira no aparelho.\nAntes dele: %3$d gravados, %4$d já estavam iguais.\nDepois dele, não restaurados e deixados como estavam: %5$d.\nConfigurações globais: não entram nesta restauração, ficaram como estavam.</string>
+    <string name="restore_hxb_partly">Restaurados sem alguns detalhes:</string>
     <string name="update_offer_title">Nova versão do HXpad</string>
     <string name="update_check">Procurar atualização</string>
     <string name="update_checking">Procurando…</string>
