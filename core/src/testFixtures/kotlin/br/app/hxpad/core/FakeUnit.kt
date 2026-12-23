@@ -68,6 +68,9 @@ class FakeUnit(slots: Int = 126) : Link {
     var dropWrites = 0
     /** the next this-many whole-preset writes are answered "accepted" and the edit buffer stays as it was */
     var ignoreWrites = 0
+    /** More Blocks: a whole preset is answered as accepted and not taken while the buffer has a block on the second row and two in one column */
+    var guardsColumns = false
+    private fun guarded() = guardsColumns && buffer.blocks.any { it.row == 1 } && buffer.blocks.groupBy { it.column }.any { it.value.size > 1 }
     /**
      * whether the firmware's loader takes a preset; one it does not take leaves the edit buffer empty, from a slot or from a
      * write, with no word of it. Line 6's firmware does so to a block with more values than its model has.
@@ -224,7 +227,7 @@ class FakeUnit(slots: Int = 126) : Link {
             val blob = (params.map?.get(BLOB) as? Mp.Str)?.bytes ?: no()
             if (params.map?.get(BLOB).let { it is Mp.Str && it.format != 0xda && it.format != 0xdb }) no()
             val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
-            if (ignoreWrites > 0) { ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
+            if (ignoreWrites > 0 || guarded()) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent; dropped = false }
             modified = true

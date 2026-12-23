@@ -90,7 +90,7 @@ object HxbRestore {
      * and saved only when it holds every block of the backup's. The first thing that fails ends it: a unit that refused, or did
      * not answer, or did not make what it was asked, is not asked to have the next position written over.
      */
-    fun run(backup: Hxb.Opened, unit: Target, names: List<String>, models: Hlx.Models, progress: (done: Int, of: Int) -> Unit): Report {
+    fun run(backup: Hxb.Opened, unit: Target, names: List<String>, models: Hlx.Models, why: (Exception) -> String = { it.message ?: it.toString() }, progress: (done: Int, of: Int) -> Unit): Report {
         var written = 0; var same = 0
         val partly = ArrayList<Pair<Item, List<Hlx.Left>>>(); val skipped = ArrayList<Pair<Item, String>>()
         val entries = backup.presets.sortedBy { it.slot }
@@ -121,7 +121,7 @@ object HxbRestore {
                         if (left.isNotEmpty()) partly += item to left
                     }
                 }
-            } catch (x: Exception) { return Report(written, same, partly, skipped, item to (x.message ?: x.toString()), entries.drop(i + 1)) }
+            } catch (x: Exception) { return Report(written, same, partly, skipped, item to (why(x)), entries.drop(i + 1)) }
         }
         progress(entries.size, entries.size)
         return Report(written, same, partly, skipped)

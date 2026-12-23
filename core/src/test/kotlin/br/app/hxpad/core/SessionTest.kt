@@ -184,9 +184,23 @@ class SessionTest {
         assertEquals(87.5f, saved.tempo)
         assertEquals(slow().blocks, saved.blocks)
         assertEquals("Back again", unit.names[40])
-        // the order: the buffer written and read back, the tempo given, the save, the tempo put back
-        assertEquals(listOf(0x18, 0x16, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
+        // the order: the buffer looked at, read again, written and read back, the tempo given, the save, the tempo put back
+        assertEquals(listOf(0x18, 0x16, 0x16, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
         assertTrue(unit.commands(FakeUnit.LIBRARIAN).isEmpty())
+    }
+
+    @Test fun `a preset that takes no other over it does not keep the rest of a restore out`() {
+        val s = open()
+        val sample = FakeUnit.sample()
+        s.setModel(1, 500); s.setModel(11, 501)
+        val shared = s.preset()
+        assertTrue(shared.keepsOthersOut); assertFalse(shared.withoutBlock(1).keepsOthersOut)
+        unit.guardsColumns = true
+        s.restore(3, "Shared", shared.encode())
+        s.restore(4, "Next", sample.encode())
+        assertEquals(shared.blocks, Preset.decode(unit.stored[3]!!).blocks)
+        assertEquals(sample.blocks, Preset.decode(unit.stored[4]!!).blocks)
+        assertEquals(listOf(3, 4), unit.saves.map { it.first })
     }
 
     @Test fun `a restore whose preset the unit drops saves nothing and leaves the tempo alone`() {

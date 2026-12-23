@@ -86,6 +86,13 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = e.with(20, body.with(key, kept)) }))))
     }
 
+    /**
+     * Whether HXtra's More Blocks takes no whole preset while the unit holds this one: a block on the second row, and either two
+     * blocks in one column or the rows in series (bit 0x10 of the routing byte, field 21).
+     */
+    val keepsOthersOut: Boolean get() = blocks.any { it.row == 1 } &&
+        (blocks.groupBy { it.column }.any { it.value.size > 1 } || (sections[0]?.map?.get(21)?.long ?: 0L) and 0x10L != 0L)
+
     /** This preset with the grid cell emptied: written back, the unit drops the block. */
     fun withoutBlock(cell: Int): Preset {
         if (cell !in ROW_A && cell !in ROW_B) throw ProtocolException("cell $cell holds no block")
@@ -236,7 +243,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val out = lists.items.mapIndexed { fs, l ->
             val kept = l.list.orEmpty().filterNot { n -> n.map?.get(11)?.map?.let { it[0]?.long == 1L && it[8]?.long == cell.toLong() } == true }
             val nodes = if (fs != switch) kept else {
-                if (kept.size >= NODES) throw ProtocolException("footswitch ${fs + 1} already holds $NODES assignments")
+                if (kept.size >= NODES) throw ProtocolException("footswitch ${fs + 1} already holds $NODES assignments", ProtocolException.Limit.SWITCH_FULL, fs + 1)
                 val place = (0 until NODES).first { p -> kept.none { it.map?.get(10)?.long == p.toLong() } }
                 kept + Mp.map(
                     10L to Mp.Int(place.toLong()),
@@ -313,7 +320,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         }
         if (source != 0) {
             val index = lists.items.sumOf { it.list.orEmpty().size }
-            if (index >= UNUSED) throw ProtocolException("the preset already holds $UNUSED controllers")
+            if (index >= UNUSED) throw ProtocolException("the preset already holds $UNUSED controllers", ProtocolException.Limit.CONTROLLERS_FULL, UNUSED.toInt())
             if (source >= lists.items.size) throw ProtocolException("no controller source $source")
             val entry = Mp.map(0L to Mp.Int(index.toLong()), 1L to Mp.map(0L to Mp.Int(source.toLong()), 1L to Mp.Int(4), 2L to min, 3L to max, 4L to Mp.Int(0),
                 5L to Mp.Int(cell.toLong()), 6L to Mp.map(28L to Mp.Int(part.toLong()), 29L to Mp.Int(param.toLong()), 41L to Mp.Bool(false)), 7L to Mp.Int(part.toLong()), 13L to Mp.Bool(false)))
@@ -323,7 +330,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
                 nodes = nodes.copy(items = nodes.items.mapIndexed { i, l ->
                     if (i != fs) return@mapIndexed l
                     val there = l.list.orEmpty()
-                    if (there.size >= NODES) throw ProtocolException("footswitch ${fs + 1} already holds $NODES assignments")
+                    if (there.size >= NODES) throw ProtocolException("footswitch ${fs + 1} already holds $NODES assignments", ProtocolException.Limit.SWITCH_FULL, fs + 1)
                     val place = (0 until NODES).first { p -> there.none { it.map?.get(10)?.long == p.toLong() } }
                     val node = Mp.map(10L to Mp.Int(place.toLong()),
                         11L to Mp.map(0L to Mp.Int(2), 5L to Mp.Str(label.take(16) + "\u0000"), 6L to Mp.Int(if (lit) VALUE_LIT else VALUE_UNLIT), 7L to Mp.Bool(lit), 8L to Mp.Int(cell.toLong()),
@@ -432,7 +439,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             val mine = if (type == 0) emptyList() else listOf((empty as Mp.Arr).copy(items = listOf(like(shape[0], slot.toLong()), Mp.Bool(false),
                 (shape[2] as Mp.Arr).copy(items = shape[2].list!!.mapIndexed { i, o -> like(o, numbers[i]) }))))
             val all = (used + mine).sortedBy { it.list!![0].long }
-            if (all.size > table.items.size) throw ProtocolException("the snapshots hold no more commands")
+            if (all.size > table.items.size) throw ProtocolException("the snapshots hold no more commands", ProtocolException.Limit.COMMANDS_FULL)
             r.map!!.with(1, table.copy(items = all + List(table.items.size - all.size) { empty }))
         })
         val newS2 = s2.with(0, types.copy(items = types.items.toMutableList().also { it[slot] = like(types.items[slot], type.toLong()) }))

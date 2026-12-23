@@ -194,6 +194,18 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         return Preset.decode(bytes)
     }
 
+    /**
+     * Before the edit buffer is replaced for good, as a restore does: when the loaded preset is one that takes no whole preset
+     * ([Preset.keepsOthersOut]), another stored one is selected first, which is what the firmware's own notes say to do. Without
+     * it one such preset in a backup would keep out every one after it. The edits in the buffer are lost, as they would be.
+     */
+    fun makeWay() {
+        if (!preset().keepsOthersOut) return
+        val here = current().preset
+        val free = (0 until 126).firstOrNull { it != here && stored(it)?.let(Preset::decode)?.keepsOthersOut != true } ?: return
+        select(free)
+    }
+
     /** How many whole presets had to be sent a second time in this session: each was one the unit said yes to and dropped. */
     var rewrites = 0
         private set
@@ -205,10 +217,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * holds no block for Edit Keep to note, so the same write a second time is kept; if it is not, [NotTakenException], and
      * nobody goes on to save an empty preset over a slot.
      *
-     * The same Edit Keep was also seen to leave the preset that was there before (the same delay on both rows, then the split's
-     * kind changed or a block removed), and sending it again, three times, changed nothing. So the edit buffer is also read
-     * first: one that comes back as it was, when something was to change, is a [NotAppliedException], and nobody takes the old
-     * preset for the new one, on the screen or in a slot.
+     * A customised firmware's More Blocks refuses the write on purpose while the preset the unit holds has a block on the second
+     * row and either two blocks in one column (always so above eight) or its rows in series: it keeps HX Edit's copy, which
+     * knows one block a column, from taking the second row away. That refusal comes after the "accepted", so it is not seen
+     * here, and sending again changes nothing. So the edit buffer is also read first: one that comes back as it was, when
+     * something was to change, is a [NotAppliedException], and nobody takes the old preset for the new one, on the screen or
+     * in a slot. The commands for one block (its model, a value, on and off, a move to a free cell) are not refused.
      */
     fun write(preset: Preset) {
         val before = preset()
@@ -382,6 +396,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun restore(preset: Int, name: String, document: ByteArray, setlist: Int = current().setlist) {
         val doc = Preset.decode(document)
         val before = global(TEMPO)
+        makeWay()
         write(doc)
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
         try { save(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
@@ -464,7 +479,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             BLOB to Mp.Str(samples, 0xda)), maxOf(timeoutMs, 20000), 4000)
         irEnd()
         if (!waitIrs(30000) { l -> l.any { it.slot == slot && it.name.trim() == clean } })
-            throw ProtocolException("the unit took the IR, but slot ${slot + 1} does not show it yet")
+            throw ProtocolException("the unit took the IR, but slot ${slot + 1} does not show it yet", ProtocolException.Limit.IR_NOT_SHOWN, slot + 1)
     }
 
     fun renameIr(slot: Int, name: String) {

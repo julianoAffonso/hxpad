@@ -260,8 +260,9 @@ object Check {
                         }
                         "rows" -> {
                             fresh()
-                            s.setModel(1, DRIVE); s.setModel(11, DELAY)
-                            ok("a block goes on the second row", block(11)?.model == DELAY)
+                            // in different columns: with two blocks in one, More Blocks refuses every whole preset ("twins" below)
+                            s.setModel(1, DRIVE); s.setModel(13, DELAY)
+                            ok("a block goes on the second row", block(13)?.model == DELAY)
                             val split = s.preset().routing(Preset.SPLIT); val merge = s.preset().routing(Preset.MERGE)
                             ok("the split and the merge are there", split != null && merge != null, "split model ${split?.model}, merge ${merge?.model}")
                             val values = defaults(CROSSOVER)
@@ -284,8 +285,8 @@ object Check {
                                 "${s.preset().routingPosition(Preset.SPLIT)}, ${s.preset().routingPosition(Preset.MERGE)}")
                         }
                         "twins" -> {
-                            // the same delay on both rows: a customised firmware's Edit Keep was seen to say yes to a whole preset
-                            // there and keep the old one. Kept or noticed, the walk goes on; what may not be is neither.
+                            // two blocks in one column: a customised firmware's More Blocks says yes to a whole preset there and
+                            // keeps the old one, by design. Made or noticed, the walk goes on; what may not be is neither.
                             fresh()
                             s.setModel(1, DRIVE); s.setModel(3, DELAY); s.setModel(13, DELAY)
                             fun wrote(what: String, p: Preset, there: (Preset) -> Boolean) {
@@ -294,7 +295,7 @@ object Check {
                                 ok("$what is done, or said not to be", took == (said == null), if (took) "done" + (said?.let { ", but said not to be: $it" } ?: "") else said?.let { "NOT done, and noticed: $it" } ?: "NOT done, and nobody said")
                             }
                             val kind = if (s.preset().routing(Preset.SPLIT)?.model == CROSSOVER) SPLIT_AB else CROSSOVER
-                            defaults(kind)?.let { v -> wrote("with the same delay on both rows, the split's kind", s.preset().withSplit(kind, v)) { it.routing(Preset.SPLIT)?.model == kind } }
+                            defaults(kind)?.let { v -> wrote("with two blocks in one column, the split's kind", s.preset().withSplit(kind, v)) { it.routing(Preset.SPLIT)?.model == kind } }
                             wrote("a block's removal", s.preset().withoutBlock(1)) { p -> p.blocks.none { cell(it) == 1 } && p.blocks.size == 2 }
                         }
                         "cab" -> {

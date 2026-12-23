@@ -810,6 +810,64 @@ class HxViewModelTest {
         assertEquals(0, unit.saves.size)
     }
 
+    @Test fun `two blocks in one column keep every whole preset out, one block's own commands and a move do not`() {
+        unit.guardsColumns = true
+        connect()
+        val id = vm.catalog.browser.first { it.first == "delay" }.second.first().first
+        vm.setModel(1, id); vm.setModel(11, id); done()
+        vm.remove(1)
+        until("the user is told") { st.message == text(R.string.not_applied) }
+        done()
+        assertEquals(listOf(1, 11), cells().sorted())
+        vm.clearMessage()
+        vm.drop(11, 13); done()
+        assertEquals("a move to a free column is taken", listOf(1, 13), cells().sorted())
+        vm.remove(1); done()
+        assertEquals("and then the removal", listOf(13), cells())
+        assertEquals("", st.message)
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `a paste whose assignments the unit does not take keeps the block and says what is missing`() {
+        connect()
+        vm.selectPreset(7); done()
+        val b = sample.blocks.first { blk -> sample.bypassSwitch(HxViewModel.cell(blk)) >= 0 }
+        vm.copyBlock(HxViewModel.cell(b)); done()
+        vm.selectPreset(20); done()
+        unit.ignoreWrites = 1
+        vm.pasteBlock(4)
+        until("the notice") { st.notice.contains(text(R.string.why_not_applied)) }
+        done()
+        assertEquals(b.model, unit.buffer.blocks.single().model)
+        assertEquals(-1, unit.buffer.bypassSwitch(4))
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `HX Edit's backup saves nothing over a slot when the unit keeps the preset it had`() {
+        for (i in 1..2) unit.store(i, "Old $i", sample)
+        val before = unit.stored.toList()
+        connect()
+        unit.ignoreWrites = 1000
+        val said = restoreWhole(hxb(mapOf(1 to drive("One", 0.25), 2 to drive("Two", 0.5))))
+        assertTrue(said, said.contains("001 One") && said.contains(text(R.string.not_applied)))
+        assertEquals(0, count(0x47))
+        assertTrue(before.indices.all { before[it] === unit.stored[it] })
+        unit.ignoreWrites = 0
+    }
+
+    @Test fun `a file of HX Edit the unit does not take is said, and nothing is saved`() {
+        connect()
+        vm.selectPreset(7); done()
+        unit.ignoreWrites = 1
+        val uri = Uri.parse("content://test/one.hlx")
+        from(uri, """{"schema": "L6Preset", "version": 6, "data": ${drive("One", 0.25)}}""".toByteArray())
+        vm.importPreset(uri)
+        until("said") { st.notice == text(R.string.file_failed, text(R.string.not_applied)) }
+        done()
+        assertEquals(sample.blocks, unit.buffer.blocks)
+        assertEquals(0, count(0x47))
+    }
+
     // --- IRs
 
     private fun wav(): ByteArray {

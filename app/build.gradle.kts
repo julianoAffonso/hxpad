@@ -71,6 +71,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.maxHeapSize = "2g"
+            test.maxParallelForks = 2          // the pictures and the view model's tests take most of the time and share nothing
             test.systemProperty("roborazzi.test.record", "true")
             test.systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)
             test.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }
