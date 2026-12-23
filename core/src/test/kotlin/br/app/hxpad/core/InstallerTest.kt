@@ -206,7 +206,7 @@ class InstallerTest {
     @Test fun `images the unit reports damaged go first`() {
         val sim = SimulatedUpdater(installed = installedFrom(file, plan()), statusOf = mapOf(4 to 5, 11 to 4))
         val r = Installer.write(sim, plan())
-        assertEquals(listOf(4, 11), r.sent.take(2))
+        assertEquals("image 4 always reads as too long: it is not damaged", 11, r.sent.first())
         assertEquals(14, r.sent.size)
     }
 
@@ -222,6 +222,10 @@ class InstallerTest {
         // a unit that holds another version than the baseline says is written anyway
         val odd = SimulatedUpdater(installed = installedFrom(file, p).toMutableMap().also { it[3] = 0x03000000L to ByteArray(64) })
         assertEquals(listOf(3, 9), Installer.write(odd, p).sent)
+        // image 4 told as too long, as every unit tells it, is not sent again when it is the baseline's
+        val normal = SimulatedUpdater(installed = installedFrom(file, p), statusOf = mapOf(4 to 5))
+        assertEquals(listOf(9), Installer.write(normal, p).sent)
+        assertEquals("nor anything of the others touched", setOf(9), normal.begun.toSet())
         // force sends all
         val all = SimulatedUpdater(installed = installedFrom(file, p))
         assertEquals(14, Installer.write(all, p, Installer.Options(force = true)).sent.size)

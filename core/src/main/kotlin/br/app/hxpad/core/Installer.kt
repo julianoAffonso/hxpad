@@ -613,7 +613,8 @@ object Installer {
         val picked = plan.images.map { s ->
             val d = probe.images[s.index]
             val why = when {
-                !d.ok -> Why.UNIT_NOT_OK
+                // image 4 is always told as too long for its declared partition, stock's too: that alone says nothing is wrong with it
+                !d.ok && !(s.index == 4 && d.status == 5) -> Why.UNIT_NOT_OK
                 options.force -> Why.DIFFERS
                 plan.unchanged.isEmpty() -> Why.NO_BASELINE
                 s.index !in plan.unchanged -> Why.DIFFERS
