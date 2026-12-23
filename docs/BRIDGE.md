@@ -3,30 +3,104 @@
 **English** · [Português (Brasil)](BRIDGE.pt-BR.md)
 
 The HX Stomp has no radio. The bridge is a small program on a computer that has the unit on its USB port; the app, on a
-phone or tablet on the same network, reaches the unit through it, and everything works as with the cable. The computer can
-be a Mac (or any computer with Java and libusb) or a Raspberry Pi left on the pedalboard.
+phone or tablet on the same network, reaches the unit through it, and everything works as with the cable. It comes as a
+program for macOS, Linux (x64 and arm64) and Windows that needs no Java, and as a command of the developer tool.
 
 **Why it exists.** The bridge was made for developing HXpad: with it the app runs on a tablet or in the emulator while the
-unit stays plugged into the programmer's computer. Nothing stops you from using it day to day, and it works well that way;
-it is just not the main road, which is still the USB cable straight into the phone or tablet.
+unit stays plugged into the programmer's computer. Nothing stops you from using it day to day, and it can work that way
+(for instance a laptop or a spare computer next to the pedalboard); it is just not the main road, which is still the USB
+cable straight into the phone or tablet.
 
-**What comes next.** The plan is a bridge with no computer: a firmware for the ESP32, in this same repository, on a small
-board plugged into the HX Stomp that puts the unit on Wi-Fi. It does not exist yet.
+**What comes next.** The plan is a small dedicated wireless bridge with no computer: an ESP32 board plugged into the HX
+Stomp that does nothing but carry the unit's USB over Wi-Fi, a "dumb antenna", with the same pairing and the same app. It
+does not exist yet: the plan and a first firmware sketch are in [esp32-bridge/PROJETO.md](../esp32-bridge/PROJETO.md).
 
 What does not come over the network: the level meters, which the app reads from the unit's USB audio (a customised
 firmware that tells its levels keeps them).
 
-## On a Mac
+## What has been tried
 
-1. Once: `brew install libusb`, and Java 21 to build (`brew install openjdk@21`).
-2. In a checkout of this repository: `./gradlew :desk:installDist`.
+Be clear about this before you install anything: the packages are new.
+
+| | Built | Run |
+|---|---|---|
+| macOS, Apple silicon | yes | yes: starts, finds its libusb, serves a simulated unit to a client, stops cleanly. **Not yet against a real unit** |
+| macOS, Intel | by the workflow | not run |
+| Linux x64 and arm64 | by the workflow | not run |
+| Windows x64 | by the workflow | not run |
+
+"Against a real unit" means the USB part itself (opening the HX Stomp through libusb in the package) is still to be tried
+on each system. The pairing, the network and the protocol are the same code that has run before with `desk bridge`.
+
+## Installing
+
+The packages are built by the repository's workflow "Bridge packages" (Actions → Bridge packages → Run workflow); nothing
+is published yet, so you take them from the run's artifacts. None is signed.
+
+### macOS
+
+1. Unzip `hxpad-bridge-<version>-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel).
+2. The first time, macOS refuses a program that is not signed. Right-click `Start-HXpad-Bridge.command` → Open → Open. If it
+   still refuses, once, in Terminal: `xattr -dr com.apple.quarantine <the unzipped folder>`.
 3. Quit HX Edit and Line 6 Updater (only one program at a time can talk to the unit), plug the HX Stomp into the Mac, and
-   run `desk/build/install/desk/bin/desk bridge`.
+   open `Start-HXpad-Bridge.command`. A Terminal window shows the address, the pairing code and a QR code.
 
-The bridge prints its address, its pairing code and a QR code, and then a line for every device that comes and goes.
-If the macOS firewall asks whether `java` may accept connections, allow it. Ctrl-C stops the bridge.
+libusb is inside the package (`HXpad Bridge.app/Contents/app/libusb-1.0.dylib`). If the macOS firewall asks whether the
+program may accept connections, allow it. The unit's USB audio goes on working on the Mac while the bridge runs.
 
-The unit's USB audio goes on working on the Mac while the bridge runs.
+### Linux (x64 and arm64)
+
+With the `.deb` (Debian, Ubuntu, Raspberry Pi OS):
+
+    sudo apt install ./hxpad-bridge_<version>_amd64.deb      # or _arm64.deb
+    hxpad-bridge
+
+The package depends on `libusb-1.0-0` and `avahi-utils` (the app finds the bridge by the second), installs a udev rule
+(`/etc/udev/rules.d/60-hxpad-bridge.rules`, for vendor `0e41`) so no root is needed, and puts `hxpad-bridge` in the path.
+Unplug the unit and plug it in again after installing. A user at the computer may open the unit as it is; another user
+must be in the group `plugdev`.
+
+With the `.tar.gz` (any distribution): unpack it, `sudo apt install libusb-1.0-0` (or your system's package of that name),
+copy `60-hxpad-bridge.rules` to `/etc/udev/rules.d/`, `sudo udevadm control --reload && sudo udevadm trigger`, unplug and
+plug the unit, and run `hxpad-bridge/bin/hxpad-bridge`.
+
+If you get "USB access refused", it is the udev rule or the group. `hxpad-bridge --check-libusb` says whether libusb is found.
+
+### Windows (x64)
+
+1. Unzip `hxpad-bridge-<version>-windows-x64.zip` and open `Start-HXpad-Bridge.bat`. Windows may warn about an unknown
+   publisher: it is not signed.
+2. Quit HX Edit and Line 6 Updater and plug the HX Stomp in.
+
+libusb (`libusb-1.0.dll`) is inside the package. **The driver is the open question on Windows.** libusb opens a USB device
+through Microsoft's WinUSB (or libusbK / libusb-win32), and the HX Stomp's interface that the bridge uses is, with Line 6's
+drivers installed, handled by Line 6's driver. What was found out, and how sure it is:
+
+- Read, not tried: the HX Stomp is a composite device (several interfaces; Windows lists them as `USB\VID_0E41&PID_4246&MI_xx`),
+  and Line 6's driver package for it is `l6hxstomp.inf`. libusb's own documentation says a device that is neither HID nor
+  WinUSB "must" be given a libusb-compatible driver before libusb can talk to it, and that Zadig is the tool for that;
+  Windows gives each interface of a composite device its own driver.
+- Not known: which interface carries the bulk endpoints the bridge uses under Windows (the code uses interface 0) and
+  whether Line 6's driver binds that interface itself or the whole device. Not known either: whether replacing the driver of
+  that one interface with WinUSB (Zadig, "Replace Driver", on that interface only) leaves the unit's audio and HX Edit
+  working. If it takes HX Edit's driver away, Line 6's installer puts it back.
+- So on Windows the bridge may answer "the HX Stomp's USB interface has no driver libusb can use". Do not install a driver
+  you cannot undo: make a restore point first, and expect that HX Edit may need Line 6's driver reinstalled afterwards.
+  This needs a person with a Windows computer and a unit; until then Windows is the least certain of the systems.
+
+### From a checkout of the repository (developers)
+
+1. Java 21 (`brew install openjdk@21` on a Mac) and, on a Mac, `brew install libusb`.
+2. `./gradlew :desk:installDist`, then `desk/build/install/desk/bin/desk bridge`; or the Bridge alone,
+   `./gradlew :bridge:installDist` and `bridge/build/install/bridge/bin/bridge`. Both are the same program.
+
+libusb is found in the places the system keeps it (Homebrew's, the distribution's); another file can be named with
+`-Dhxpad.libusb=FILE` or the environment variable `HXPAD_LIBUSB`.
+
+### Trying it with no unit
+
+`hxpad-bridge --fake` serves a simulated unit (the same one the project's tests use): the app can be paired and walked
+around with no HX Stomp at all, and nothing on USB is touched. `--no-usb` serves nothing, to see the app's "no unit" message.
 
 ## In the app
 
@@ -38,63 +112,39 @@ device (one at a time).
 
 Android 17 asks whether HXpad may reach devices on the local network: it needs a yes for this.
 
-## On a Raspberry Pi Zero 2 W
+## What the bridge tells you
 
-Not yet run on a Pi: these are the steps as they should be, to be corrected by whoever runs them first.
+After the address and the code, one line each time something changes: `unit: HX Stomp is on USB` / `unit: no HX Stomp on USB
+(off or unplugged?)` (it only looks at the list of USB devices; the unit is opened when the app connects, so HX Edit can have
+it in between), `connected: <device>` and `disconnected: <device> ... after N s`, and what went wrong, in words:
+"interface 0 is taken: quit HX Edit and Line 6 Updater", "USB access refused" (with what to do on that system), "no libusb".
+Ctrl-C (or closing the window) stops it: the connected app is sent away and the unit is let go.
 
-**Wiring and power.** The Pi Zero 2 W has two micro-USB ports. `PWR IN` takes the Pi's own 5 V supply (2.5 A): the HX
-Stomp's USB port gives no power, so the Pi cannot run from the unit. `USB` is the data port: a micro-USB OTG adapter
-(micro-B plug to USB-A socket) and the unit's usual USB cable go there. With the Pi on the unit's only USB port, no
-computer is: no HX Edit and no USB audio to a computer while the Pi is plugged in.
+## On a Raspberry Pi
 
-**Software.** Raspberry Pi OS Lite (64-bit), with the Wi-Fi set in Raspberry Pi Imager. Then, on the Pi:
-
-    sudo apt install default-jre-headless libusb-1.0-0 avahi-utils
-    echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0e41", MODE="0660", GROUP="plugdev"' | sudo tee /etc/udev/rules.d/60-hx-stomp.rules
-    sudo udevadm control --reload && sudo udevadm trigger
-
-The rule lets a user of the group `plugdev` (the default user is in it) open the unit without being root. `avahi-utils`
-is what announces the bridge to the app; without it the address is typed.
-
-On the computer that has the checkout, build the bridge and copy it over (the name and user are the ones you gave the Pi):
-
-    ./gradlew :desk:installDist
-    scp -r desk/build/install/desk pi@raspberrypi.local:hxpad-bridge
-
-Run it once by hand on the Pi, to see it work and to pair the app: `~/hxpad-bridge/bin/desk bridge`.
-
-**At boot.** `/etc/systemd/system/hxpad-bridge.service`:
-
-    [Unit]
-    Description=HXpad bridge
-    After=network-online.target
-    Wants=network-online.target
-
-    [Service]
-    User=pi
-    ExecStart=/home/pi/hxpad-bridge/bin/desk bridge
-    Restart=always
-    RestartSec=3
-
-    [Install]
-    WantedBy=multi-user.target
-
-Then `sudo systemctl enable --now hxpad-bridge`. The pairing code stays the same from one start to the next (it is kept
-in `~/.config/hxpad/bridge-code`, readable only by that user), so the app paired by hand goes on working.
-`journalctl -u hxpad-bridge -o cat` shows what the bridge printed, QR code included. The bridge listens on the address
-the Pi had when it started; if the router gives the Pi another, restart the service (or give the Pi a fixed address in
-the router).
+The Linux arm64 package (a Raspberry Pi with a 64-bit system, for example a Pi 4 or Pi 5) should run as any Linux does; it
+has not been tried on one. There is no service file or memory tuning for it: the plan for a device left at the pedalboard
+is the ESP32 one (above), not a Pi.
 
 ## Options
 
-    desk bridge [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce]
+    hxpad-bridge [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--config DIR] [--fake | --no-usb]
+    hxpad-bridge code [--config DIR]
+    hxpad-bridge --check-libusb | --version
+
+(`desk bridge` takes the same.)
 
 - `--port N`: another port than 4246.
 - `--bind ADDRESS`: the address to listen on. By default the bridge finds the computer's address on its private network
   (10.x, 172.16-31.x, 192.168.x) and listens only there: never on a public address, a VPN's or all of them.
 - `--name NAME`: the name the app shows for this bridge (the computer's name by default).
 - `--new-code`: throws the pairing code away and makes another. Every device paired before must be given the new one.
-- `--no-announce`: does not announce the bridge on the network; the app then needs the address typed.
+- `--no-announce`: does not announce the bridge on the network; the app then needs the address typed. (Announcing uses
+  `dns-sd` on a Mac and `avahi-publish-service` on Linux; Windows has neither by default, so type the address or scan the QR.)
+- `--hide-code`: does not print the code or the QR code (for a bridge whose screen others can see); `hxpad-bridge code`
+  shows them when you ask.
+- `--config DIR`: where the pairing code is kept (`~/.config/hxpad` on a Mac or Linux, `%APPDATA%\hxpad` on Windows).
+- `--fake`, `--no-usb`: see above. `--check-libusb`: says which libusb file is loaded and its version, without touching USB.
 
 ## Who can do what
 
@@ -124,3 +174,10 @@ Found a way around any of this? See the [security policy](../SECURITY.md).
 - Values that lag or a session that drops: the unit ends a session it has not heard from for four seconds, so a Wi-Fi
   that stalls that long ends it. The bridge's line for each device that leaves says how long the way there and back
   took; on a good network it is a few milliseconds.
+- **"USB access refused"**: on Linux, the udev rule is missing or you are not in `plugdev` (unplug and plug the unit again
+  after installing the rule); on a Mac, another program has the unit; on Windows, see the driver notes above.
+- **"no libusb"**: `hxpad-bridge --check-libusb` lists where it looked. Linux: `sudo apt install libusb-1.0-0`.
+- **The app does not find the bridge by itself** (but typing the address works): announcing needs `dns-sd` (Mac),
+  `avahi-publish-service` (Linux, package `avahi-utils`); on Windows there is none. Or the Wi-Fi blocks multicast.
+- **The bridge printed another address than yesterday**: it listens on the address the computer had when it started; the
+  router may have given another. Restart the bridge, or give the computer a fixed address in the router.
