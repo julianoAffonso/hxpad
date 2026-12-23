@@ -26,6 +26,22 @@ version itself, with what it brings (About → Check for updates).
 - A backup of every preset and setting in one zip, and its way back: one preset or everything.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
 
+## Which firmware
+
+The app asks the unit what it runs as it connects, and offers what that firmware has.
+
+- **Line 6's own 3.80.0 on an HX Stomp**: the unit was given Line 6's image, run from RAM (started over USB without installing
+  it), and driven from a computer with the app's own protocol code: all 126 presets were loaded and every block in them had the
+  models and knobs of the app's catalog, and the editing a player does (blocks, values, footswitches, controllers, split and
+  merge, snapshots, commands) went into the edit buffer and was read back. Saving was not tried there. Nothing of a customised
+  firmware is offered: no NAM, no More Blocks, no added knobs or settings.
+- **HXtra** (a customised firmware made from 3.80.0): installed on the unit the app is made with. A preset saved there
+  with HXtra's added knobs loads empty on Line 6's firmware; opened from a file or a backup, the app leaves those knobs out so
+  that it loads.
+- **Not tried**: the Android app itself on a unit with Line 6's firmware, a unit with Line 6's firmware installed, any other
+  version, and any other device (HX Stomp XL, HX Effects, Helix). On a version or a device it does not know the app says so, shows and
+  selects presets, and does not write what it would have to guess.
+
 ## Privacy
 
 The app talks to the unit on the USB port, or, when you set one up, through a [bridge](docs/BRIDGE.md) on your own network

@@ -27,6 +27,22 @@ o que ela traz (Sobre → Procurar atualização).
 - Backup de todos os presets e configurações num zip, e o caminho de volta: um preset ou tudo.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
 
+## Qual firmware
+
+O app pergunta ao aparelho o que ele roda ao conectar e oferece o que aquele firmware tem.
+
+- **O 3.80.0 original da Line 6 num HX Stomp**: o aparelho recebeu a imagem da Line 6, rodada da RAM (iniciada pela USB, sem
+  instalar), e foi comandado de um computador com o próprio código de protocolo do app: os 126 presets foram carregados e todos
+  os blocos tinham os modelos e os botões do catálogo do app, e a edição que um músico faz (blocos, valores, footswitches,
+  controladores, split e merge, snapshots, comandos) entrou no buffer de edição e foi lida de volta. Salvar não foi testado
+  ali. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem botões ou configurações a mais.
+- **HXtra** (um firmware customizado feito do 3.80.0): instalado no aparelho com que o app é feito. Um preset salvo
+  ali com os botões a mais do HXtra carrega vazio no firmware da Line 6; aberto de um arquivo ou backup, o app deixa esses botões
+  de fora para que ele carregue.
+- **Não testado**: o app Android num aparelho com o firmware da Line 6, um aparelho com esse firmware instalado, qualquer outra
+  versão e qualquer outro aparelho (HX Stomp XL, HX Effects, Helix). Numa versão ou num aparelho que não conhece, o app avisa, mostra e
+  seleciona os presets, e não grava o que teria de adivinhar.
+
 ## Privacidade
 
 O app fala com o aparelho pela porta USB, ou, quando você monta uma, por uma [ponte](docs/BRIDGE.pt-BR.md) na sua própria rede
