@@ -315,7 +315,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Create Backup (`.hxb`: presets, IRs, favourites, defaults, Global Settings) | Differently | presets, IRs and Global Settings in a zip; no favourites or user defaults of the unit |
 | Restore From Backup, with a choice of what | Differently | one preset, or everything that differs, from the app's zip or an `.hxb`; both whole restores ran from the app on stock 3.80.0 (23/12) |
 | Extract Files From Backup | Differently | the zip is a zip; of an `.hxb`, one preset or all of them, straight into the unit |
-| Firmware update | From a computer | `desk install` put a customised firmware on a unit (2026-12-23: two images, everything else kept); the same from Android's USB has not run |
+| Firmware update | From a computer | `desk install` put a customised firmware on a unit (2026-12-23: two images, everything else kept); through the bridge the whole way ran reading only; a write from the app, by either way, has not run |
 | Runs on Line 6's own firmware | Yes | its own catalog since 23/12; checked by `desk` and from the app on stock 3.80.0 (23/12: connect, add a block, save, backup, both restores, an IR, a Global Setting) |
 | Line 6 account, Marketplace, authorisation | No | not wanted |
 | Hardware Compatibility, Helix Native, Variax, Powercab, DT pages | – | do not apply to an HX Stomp |
