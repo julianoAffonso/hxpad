@@ -12,6 +12,8 @@ import java.io.File
 
 /** libusb, as much of it as the unit's two bulk endpoints need. */
 interface LibUsb : Library {
+    /** a struct of four 16-bit numbers (major, minor, micro, nano) and two strings; no USB is touched */
+    fun libusb_get_version(): Pointer
     fun libusb_init(ctx: PointerByReference?): Int
     fun libusb_exit(ctx: Pointer?)
     /** the number of devices, or a negative error; the list is an array of device pointers ended by null */
@@ -77,13 +79,23 @@ object LibUsbLocator {
         Os.WINDOWS -> "libusb-1.0.dll is not next to the program: reinstall the package, or put the DLL from libusb.info in the program's app folder"
     }
 
-    /** The first of the places that loads. A LinkageError, with every failure told, when none does. */
-    fun load(os: Os = Os.current()): LibUsb {
+    /** The first of the places that loads, and which it was. A LinkageError, with every failure told, when none does. */
+    fun find(os: Os = Os.current()): Pair<LibUsb, String> {
         val tried = ArrayList<String>()
         for (c in candidates(os, System.getProperty("os.arch").orEmpty(), System::getProperty, System::getenv)) {
-            try { return Native.load(c, LibUsb::class.java) } catch (e: LinkageError) { tried += c }
+            try { return Native.load(c, LibUsb::class.java) to c } catch (e: LinkageError) { tried += c }
         }
         throw UnsatisfiedLinkError(hint(os) + " (tried: ${tried.joinToString()})")
+    }
+
+    fun load(os: Os = Os.current()): LibUsb = find(os).first
+
+    /** `bridge --check-libusb`: whether libusb loads, from where, which version. Loads the library and asks its version; no USB is touched. */
+    fun check(out: java.io.PrintStream, os: Os = Os.current()): Int {
+        val (usb, where) = try { find(os) } catch (e: LinkageError) { out.println(e.message); return 1 }
+        val v = usb.libusb_get_version()
+        out.println("libusb ${v.getShort(0)}.${v.getShort(2)}.${v.getShort(4)} loaded from $where")
+        return 0
     }
 }
 

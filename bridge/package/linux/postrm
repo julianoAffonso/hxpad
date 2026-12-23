@@ -1,0 +1,14 @@
+#!/bin/sh
+# After the package is gone: its files outside /opt. The pairing code (/var/lib/hxpad-bridge) stays, unless the package is purged.
+set -e
+case "$1" in
+remove|purge)
+    rm -f /etc/udev/rules.d/60-hxpad-bridge.rules /lib/systemd/system/hxpad-bridge.service /usr/bin/hxpad-bridge
+    if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+    ;;
+esac
+if [ "$1" = purge ]; then
+    rm -rf /var/lib/hxpad-bridge
+    deluser --system hxpad-bridge 2>/dev/null || true
+fi
+exit 0

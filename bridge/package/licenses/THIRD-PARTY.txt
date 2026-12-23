@@ -1,0 +1,18 @@
+What the HXpad Bridge package carries, and under what terms
+===========================================================
+
+HXpad Bridge itself is GPL-3.0-or-later (LICENSE, NOTICE).
+
+libusb (libusb-1.0 shared library: libusb-1.0.dylib on macOS, libusb-1.0.dll on Windows; on Linux it is the system's own,
+installed as the package libusb-1.0-0)
+    License: GNU Lesser General Public License 2.1 (libusb-COPYING.txt). Source: https://github.com/libusb/libusb
+    It is used unchanged, as a separate file next to the program, and is loaded at run time: to use another build of it, put
+    that file in its place, or point the program at it with -Dhxpad.libusb=FILE or the HXPAD_LIBUSB environment variable.
+    `hxpad-bridge --check-libusb` says which file is loaded.
+    The version and checksum of the copy in a package are in libusb-VERSION.txt, when the package has one.
+
+JNA (Java Native Access) 5.14: LGPL-2.1-or-later or Apache-2.0, at your choice. https://github.com/java-native-access/jna
+Kotlin standard library: Apache-2.0. https://github.com/JetBrains/kotlin
+The Java runtime in the package: OpenJDK (Eclipse Temurin build), GPL-2.0 with the Classpath Exception. https://adoptium.net
+
+The pieces of the HXtra project that HXpad follows are in NOTICE.

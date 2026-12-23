@@ -49,14 +49,16 @@ data class BridgeOptions(
 object BridgeCommand {
     const val USAGE = "usage: bridge [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--config DIR] [--fake | --no-usb]\n" +
         "       bridge code [--config DIR]       shows the pairing code kept by an earlier start\n" +
+        "       bridge --check-libusb            whether libusb is found, and where (touches no USB device)\n" +
         "       bridge --version"
 
     /** What [parse] makes of the arguments: the options, or the sentence to show instead. */
-    class Parsed(val options: BridgeOptions?, val show: String?, val exit: Int, val code: Boolean = false)
+    class Parsed(val options: BridgeOptions?, val show: String?, val exit: Int, val code: Boolean = false, val checkLibusb: Boolean = false)
 
     fun parse(args: List<String>): Parsed {
         var o = BridgeOptions()
         var code = false
+        var check = false
         val rest = args.iterator()
         fun value() = if (rest.hasNext()) rest.next() else null
         fun bad(why: String? = null) = Parsed(null, (if (why != null) "bridge: $why\n" else "") + USAGE, 2)
@@ -73,12 +75,13 @@ object BridgeCommand {
                 "--fake" -> o.copy(source = UnitSource.FAKE)
                 "--no-usb" -> o.copy(source = UnitSource.NONE)
                 "code" -> { code = true; o }
+                "--check-libusb" -> { check = true; o }
                 "--version" -> return Parsed(null, "HXpad Bridge ${version()}", 0)
                 "--help", "-h" -> return Parsed(null, USAGE, 0)
                 else -> return bad("what is \"$a\"?")
             }
         }
-        return Parsed(o, null, 0, code)
+        return Parsed(o, null, 0, code, check)
     }
 
     fun version(): String = BridgeCommand::class.java.`package`?.implementationVersion ?: "development"
@@ -88,6 +91,7 @@ object BridgeCommand {
         val p = parse(args)
         val o = p.options ?: return p.exit.also { out.println(p.show) }
         if (p.code) return showCode(o, out)
+        if (p.checkLibusb) return LibUsbLocator.check(out)
         val running = start(o, out) ?: return 1
         val stopped = CountDownLatch(1)
         val done = CountDownLatch(1)
