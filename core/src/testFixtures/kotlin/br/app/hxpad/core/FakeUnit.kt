@@ -491,6 +491,11 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.Nil
         }
         0x0a -> { inTransfer("an IR was renamed"); val slot = int(params, 0x70); irs[slot] = name(params.map?.get(NAME)) to (irs[slot]?.second ?: no()); Mp.Nil }
+        0x0c -> { val slot = int(params, 0x70); val ir = irs[slot]; val w = java.nio.ByteBuffer.wrap(ir?.second ?: ByteArray(0)).order(java.nio.ByteOrder.LITTLE_ENDIAN); var sum = 0L
+            while (w.hasRemaining()) sum = (sum + (w.int.toLong() and 0xffffffffL)) and 0xffffffffL
+            Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to text(ir?.first.orEmpty()), 0x72L to Mp.Int(if (ir == null) 0 else 1),
+                0x73L to Mp.Int(when (ir?.second?.size) { 8192 -> 3; 4096 -> 2; else -> 1 })) }
+        0x0b -> { inTransfer("an IR was read"); Mp.Str(irs[int(params, 0x70)]?.second ?: no(), 0xda) }
         0x0d -> Mp.Arr(irs.map { (slot, ir) -> Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to text(ir.first)) }, 0xdc)
         0x0f -> { inTransfer("an IR was deleted"); irs.remove(int(params, 0x70)); Mp.Nil }
         0x70 -> Mp.Nil

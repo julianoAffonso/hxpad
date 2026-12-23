@@ -651,7 +651,7 @@ class HxViewModelTest {
         vm.restoreAll()
         until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
         // the two settings: 30, and the tempo (16), which was 120 in the backup; the VOLUME level (157) is not counted
-        assertEquals(st.notice, text(R.string.restore_done, 3, 0, 2, 0), st.notice)
+        assertEquals(st.notice, text(R.string.restore_done, 3, 0, 2, 0, 0, 0), st.notice)
         assertEquals(90f, Preset.decode(unit.stored[3]!!).tempo)
         assertEquals(sample.blocks, Preset.decode(unit.stored[3]!!).blocks)
         assertEquals(sample.blocks, Preset.decode(unit.stored[7]!!).blocks)
@@ -675,7 +675,7 @@ class HxViewModelTest {
         openBackup(zip)
         vm.restoreAll()
         until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
-        assertEquals(text(R.string.restore_done, 0, 2, 0, 1), st.notice)
+        assertEquals(text(R.string.restore_done, 0, 2, 0, 1, 0, 0), st.notice)
         assertEquals(0, count(0x15) + count(0x47) + count(0x19))
     }
 
@@ -693,6 +693,43 @@ class HxViewModelTest {
         assertEquals("the slot the unit dropped is as it was", 60f, Preset.decode(unit.stored[3]!!).tempo)
         assertEquals("the next one went through", sample.blocks, Preset.decode(unit.stored[7]!!).blocks)
         assertEquals(1, count(0x47))
+    }
+
+    @Test fun `the tempo is the unit's running one, read and written`() {
+        unit.globals[157] = Mp.F32(0.5f); connect(); until("read") { st.tempo == 120f }
+        vm.setTempo(93.5f); done()
+        assertEquals(Mp.F32(93.5f), unit.globals[16]); assertEquals(93.5f, st.tempo)
+        vm.setTempo(900f); done(); assertEquals(Mp.F32(240f), unit.globals[16])
+        assertEquals("nothing else is written", setOf(16), unit.globalWrites.map { it.first }.toSet())
+    }
+
+    @Test fun `with Tempo Select on Global the one tempo for all is the one read and written`() {
+        unit.globals[157] = Mp.F32(0.5f); unit.globals[14] = Mp.Int(2); unit.globals[15] = Mp.F32(77f); connect(); until("read") { st.tempo == 77f && st.tempoGlobal }
+        vm.setTempo(93.5f); done()
+        assertEquals(Mp.F32(93.5f), unit.globals[15]); assertEquals("the preset's is left alone", Mp.F32(120f), unit.globals[16])
+    }
+
+    @Test fun `a backup takes the IRs and a restore puts back those that changed`() {
+        fun ir(n: Int, size: Int = 2048) = java.nio.ByteBuffer.allocate(4 * size).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> repeat(size) { b.putFloat(n / (it + 1f)) } }.array()
+        unit.irs[0] = "Same" to ir(1); unit.irs[4] = "Lost" to ir(2, 1024); unit.irs[9] = "Changed" to ir(3); unit.irs[11] = "Named" to ir(4)
+        connect()
+        val zip = backedUp()
+        unit.irs.remove(4); unit.irs[9] = "Other" to ir(7); unit.irs[11] = "Renamed" to ir(4); unit.irs[20] = "New" to ir(8)
+        unit.calls.clear(); openBackup(zip); vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertEquals(text(R.string.restore_done, 0, unit.names.size, 0, unit.globals.size, 3, 1).lines()[3], st.notice.lines()[3])
+        assertEquals(listOf(0 to "Same", 4 to "Lost", 9 to "Changed", 11 to "Named", 20 to "New"), unit.irs.map { it.key to it.value.first.trimEnd('\u0000') })
+        assertArrayEquals(ir(2, 1024), unit.irs[4]!!.second); assertArrayEquals(ir(3), unit.irs[9]!!.second)
+        assertEquals("only the two that differ are sent", 2, unit.commands(FakeUnit.LIBRARIAN).count { it == 0x09 })
+        assertEquals("the app's own list follows", listOf(0, 4, 9, 11, 20), st.irs.map { it.slot })
+    }
+
+    @Test fun `a unit that does not give an IR back still makes a backup, and says which is missing`() {
+        unit.irs[2] = "Shy" to ByteArray(8192); unit.refuse[FakeUnit.LIBRARIAN to 0x0b] = 3L to 7L
+        connect(); val out = into(Uri.parse("content://test/backup.zip")); vm.backup(Uri.parse("content://test/backup.zip"))
+        until("backed up", 60000) { st.backupResult.isNotEmpty() }
+        assertEquals("ok\n003 Shy", st.backupResult)
+        assertEquals(unit.stored.count { it != null }, Backup.open(out.toByteArray()).presets.size)
     }
 
     // --- presets changing places

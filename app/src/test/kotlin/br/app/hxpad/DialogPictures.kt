@@ -119,6 +119,32 @@ class DialogPictures {
     @Test fun presetOfTheListStanding() = presetOfTheList()
     @Config(qualifiers = LYING) @Test fun presetOfTheListLying() = presetOfTheList()
 
+    /** Values of several kinds side by side: milliseconds, a percentage, a pan, decibels, hertz. */
+    private fun units(name: String) {
+        fun knobs(symbol: String) = model.catalog[model.catalog.id(symbol)!!]!!.knobs
+        val all = (knobs("HD2_DelaySimpleDelayStereo") + knobs("HD2_EQParametricStereo")).filter { it.type == "float" }.distinctBy { it.name }.take(16)
+        compose.setContent { Themed { Knobs("Units", true, all.map { Mp.F32(it.default) }, all, {}, { _, _ -> }) } }
+        compose.waitForIdle(); captureScreenRoboImage("$dir/units-$name.png")
+    }
+    @Test fun unitsStanding() = units("phone-standing")
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun unitsTablet() = units("tablet")
+
+    @Test fun tempo() {
+        compose.setContent { Themed { TempoDialog(120f, false, {}, {}) } }
+        compose.waitForIdle(); captureScreenRoboImage("$dir/tempo-phone-standing.png")
+    }
+
+    /** A preset picked up and put down: what the window says, and that both answers reach the caller. */
+    @Test fun movingAPreset() {
+        val asked = ArrayList<Pair<Int, Boolean>>()
+        compose.setContent { Themed { PresetList(preset().copy(carried = 12), {}, {}, onMove = { to, swap -> asked += to to swap }) } }
+        compose.onNodeWithText("Preset 14").performClick(); compose.waitForIdle()
+        captureScreenRoboImage("$dir/move-preset-phone-standing.png")
+        compose.onNodeWithText("Swap places").performClick()
+        compose.onNodeWithText("Preset 10").performClick(); compose.onNodeWithText("Move here").performClick()
+        assertEquals(listOf(14 to true, 10 to false), asked)
+    }
+
     private fun snapshotName() {
         compose.setContent { Themed { EditorOf(preset(selected = 0)) } }
         compose.onNodeWithText("Lead").performScrollTo().performClick()

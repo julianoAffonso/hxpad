@@ -471,15 +471,44 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             waitIrs(15000) { l -> l.none { it.slot == slot } }
         }
         irBegin()
-        val words = ByteBuffer.wrap(samples).order(ByteOrder.LITTLE_ENDIAN)
-        var sum = 0L
-        while (words.hasRemaining()) sum = (sum + (words.int.toLong() and 0xffffffffL)) and 0xffffffffL
+        val sum = irSumOf(samples)
         librarian.request(0x09, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to Mp.Str(clean + "\u0000"), 0x72L to Mp.Int(1),
             0x73L to Mp.Int(if (samples.size == 4 * 1024) 2 else 3), 123L to Mp.Bool(false), 124L to Mp.Bool(false), 125L to Mp.Int(0),
             BLOB to Mp.Str(samples, 0xda)), maxOf(timeoutMs, 20000), 4000)
         irEnd()
         if (!waitIrs(30000) { l -> l.any { it.slot == slot && it.name.trim() == clean } })
             throw ProtocolException("the unit took the IR, but slot ${slot + 1} does not show it yet", ProtocolException.Limit.IR_NOT_SHOWN, slot + 1)
+    }
+
+    /** An IR as the unit keeps it: mono, 1,024 or 2,048 little-endian float32 samples, as [sendIr] takes them. */
+    class IrData(val slot: Int, val name: String, val samples: ByteArray)
+
+    /** What the unit adds up over an IR's samples; two IRs with the same sum are taken for the same. Reads only. */
+    fun irSum(slot: Int): Long? = librarian.request(0x0c, Mp.map(0x70L to Mp.Int(slot.toLong())))?.map?.get(0x71)?.long?.and(0xffffffffL)
+
+    /** An IR read back, byte for byte as it was sent. Nothing is changed on the unit. Checked against the unit's own sum. */
+    fun readIr(slot: Int): IrData {
+        val info = librarian.request(0x0c, Mp.map(0x70L to Mp.Int(slot.toLong())))?.map
+        val name = (info?.get(NAME) as? Mp.Str)?.text?.trimEnd('\u0000')?.trim().orEmpty()
+        // 1, 2, 3: 512, 1,024 and 2,048 samples
+        val size = when (info?.get(0x73)?.long) { 1L -> 512; 2L -> 1024; 3L -> 2048; else -> throw ProtocolException("IR ${slot + 1}: a length that is not known") }
+        if (info[0x72]?.long != 1L) throw ProtocolException("IR ${slot + 1}: not a mono IR")
+        irBegin()
+        val data = try {
+            (librarian.request(0x0b, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x65L to Mp.Int(2)), maxOf(timeoutMs, 20000)) as? Mp.Str)?.bytes
+        } finally { irEnd() }
+        if (data == null || data.size < size * 4) throw ProtocolException("IR ${slot + 1}: ${data?.size ?: 0} bytes came of ${size * 4}")
+        if (irSumOf(data) != info[0x71]?.long?.and(0xffffffffL)) throw ProtocolException("IR ${slot + 1}: what came is not what the unit holds")
+        // a short one with silence after it, which is the same IR in a length that can be sent
+        return IrData(slot, name, data.copyOf(maxOf(size, 1024) * 4))
+    }
+
+    /** The sum of an IR's words, as the unit makes it. */
+    fun irSumOf(samples: ByteArray): Long {
+        val words = ByteBuffer.wrap(samples).order(ByteOrder.LITTLE_ENDIAN)
+        var sum = 0L
+        while (words.remaining() >= 4) sum = (sum + (words.int.toLong() and 0xffffffffL)) and 0xffffffffL
+        return sum
     }
 
     fun renameIr(slot: Int, name: String) {

@@ -109,6 +109,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var renaming by remember { mutableStateOf(-1) }
     var naming by remember { mutableStateOf(false) }
     var undoing by remember { mutableStateOf(false) }
+    var timing by remember { mutableStateOf(false) }      // the tempo's window
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
@@ -178,6 +179,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.tempo_menu)) }, onClick = { menu = false; timing = true })
             DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
             DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
@@ -224,6 +226,12 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         Step("next", nextText, (st.preset + 1) % count)
         if (window.expandedWidth) Spacer(Modifier.weight(1f))
         LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
+        st.tempo?.takeIf { window.expandedWidth }?.let { bpm ->
+            Column(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable { timing = true }.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(java.util.Locale.ROOT.let { String.format(it, "%.1f", bpm) }, style = MaterialTheme.typography.labelLarge, maxLines = 1, color = MaterialTheme.colorScheme.primary)
+                Text("BPM", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
+        }
         Dsp()
         Spacer(Modifier.width(8.dp))
         Edits()
@@ -323,8 +331,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             full = st.blocks.size >= st.maxBlocks, onPaste = { model.pasteBlock(pasteAt) }, onDismiss = { pasteAt = 0 })
     }
 
+    if (timing) TempoDialog(st.tempo, st.tempoGlobal, model::setTempo) { timing = false }
     ProgressDialog(st)
-    if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else stringResource(R.string.backup_failed, st.backupResult),
+    if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
         onClose = { model.clearBackupResult() })
     if (naming) {
         var name by remember { mutableStateOf(st.name) }

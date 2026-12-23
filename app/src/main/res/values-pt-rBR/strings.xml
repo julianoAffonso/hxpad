@@ -64,8 +64,9 @@
     <string name="measured">medido %1$d%%</string>
     <string name="backup">Fazer backup do aparelho</string>
     <string name="backup_running">Fazendo backup</string>
-    <string name="backup_progress">Preset %1$d de %2$d. Não desconecte o cabo.</string>
-    <string name="backup_done">✓ Backup salvo\n\nO arquivo tem todos os presets e as configurações globais.</string>
+    <string name="backup_progress">Pronto: %1$d de %2$d. Não desconecte o cabo.</string>
+    <string name="backup_done">✓ Backup salvo\n\nO arquivo tem todos os presets, os IRs e as configurações globais.</string>
+    <string name="backup_done_but">! Backup salvo, mas faltam alguns IRs\n\n• %1$s\n\nTodos os presets e as configurações globais estão no arquivo.\n\n→ Guarde os arquivos originais desses IRs.</string>
     <string name="backup_failed">! O backup não terminou\n\n%1$s</string>
     <string name="counted">previsto %1$d%% de %2$d%%</string>
     <string name="rename_preset">Nome do preset</string>
@@ -120,6 +121,12 @@
     <string name="move_unfinished_title">Terminar de mover os presets?</string>
     <string name="move_unfinished">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo, e o app pode colocá-los no lugar agora.</string>
     <string name="move_finish">Terminar</string>
+    <string name="tempo_title">Andamento</string>
+    <string name="tempo_tap">Marcar o andamento</string>
+    <string name="tempo_how">Toque no ritmo da música. Para digitar o andamento, toque no número.</string>
+    <string name="tempo_preset">O preset guarda o andamento quando você salva.</string>
+    <string name="tempo_all">O aparelho está configurado para usar um só andamento em todos os presets (Tempo Select: Global).</string>
+    <string name="tempo_menu">Andamento e tap</string>
     <string name="fs_none_short">FS –</string>
     <string name="fs_none">Nenhum footswitch</string>
     <string name="fs_title">Footswitch deste bloco</string>
@@ -180,10 +187,10 @@
     <string name="restore_pick">Escolha um preset do backup</string>
     <string name="preset_export_hlx">Exportar para o HX Edit (.hlx)</string>
     <string name="restore_all">Restaurar tudo…</string>
-    <string name="restore_all_how">O backup tem %1$d presets. Os que estiverem diferentes no aparelho serão gravados, e depois as configurações globais.\n\n• Os presets atuais dessas posições serão substituídos.\n• O nível do VOLUME não muda.\n\n! Não desconecte o cabo até terminar.</string>
+    <string name="restore_all_how">O backup tem %1$d presets. O que estiver diferente no aparelho será gravado: os IRs, os presets e as configurações globais.\n\n• Os presets e IRs atuais dessas posições serão substituídos.\n• Os IRs de outras posições ficam.\n• O nível do VOLUME não muda.\n\n! Não desconecte o cabo até terminar.</string>
     <string name="restore_all_go">Restaurar</string>
     <string name="restore_running">Restaurando o backup</string>
-    <string name="restore_done">✓ Backup restaurado\n\nPresets: %1$d gravados, %2$d já estavam iguais\nConfigurações globais: %3$d alteradas, %4$d já estavam iguais</string>
+    <string name="restore_done">✓ Backup restaurado\n\nPresets: %1$d gravados, %2$d já estavam iguais\nIRs: %5$d gravados, %6$d já estavam iguais\nConfigurações globais: %3$d alteradas, %4$d já estavam iguais</string>
     <string name="restore_refused">Não restaurado:</string>
     <string name="restore_hxb_how">Este backup do HX Edit tem %1$d presets. Os que estiverem diferentes no aparelho serão gravados.\n\n• Os presets atuais dessas posições serão substituídos.\n• As configurações globais do backup NÃO são restauradas.\n• Pode demorar: cada preset é montado bloco a bloco.\n• Se um preset falhar, a restauração para e avisa.\n\n! Não desconecte o cabo até terminar.</string>
     <string name="restore_hxb_done">✓ Backup do HX Edit restaurado\n\nPresets: %1$d gravados, %2$d já estavam iguais\nConfigurações globais: não mudaram</string>

@@ -6,6 +6,13 @@ O HX Stomp não tem rádio. A ponte é um programa pequeno num computador que te
 ou tablet na mesma rede, chega ao aparelho por ela, e tudo funciona como pelo cabo. O computador pode ser um Mac (ou
 qualquer computador com Java e libusb) ou um Raspberry Pi deixado no pedalboard.
 
+**Para que ela existe.** A ponte nasceu para o desenvolvimento do HXpad: com ela o app roda num tablet ou no emulador
+enquanto o aparelho fica ligado no computador de quem programa. Nada impede o uso no dia a dia, e ela funciona bem assim;
+só não é o caminho principal, que continua sendo o cabo USB direto no celular ou tablet.
+
+**O que vem depois.** O plano é uma ponte sem computador: um firmware para ESP32, neste mesmo repositório, numa placa
+pequena ligada ao HX Stomp que leva o aparelho ao Wi-Fi. Ainda não existe.
+
 O que não vem pela rede: os medidores de nível, que o app lê do áudio USB do aparelho (um firmware customizado que
 informa os níveis continua mostrando).
 
