@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- The picture on top of the READMEs (docs/readme/banner-en.png and banner-pt.png): the front page's headline, the app's icon
+     and its screens from the help. A README can't use a font, so the headline is drawn here, in Inter (SIL Open Font License).
+     To make them again: serve the repository's root (python3 -m http.server), open tools/readme_banner.html (and with #pt) in a
+     window of 1280 × 640 at twice the density, and save a picture of it. -->
+<html lang="en"><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,500;14..32,700;14..32,800&display=block">
+<style>
+* { box-sizing:border-box; margin:0; }
+body { width:1280px; height:640px; overflow:hidden; font-family:Inter; color:#EFEAF4; }
+.b { position:relative; width:1280px; height:640px; overflow:hidden; background:radial-gradient(760px 520px at 78% 48%, rgba(150,110,255,.30), transparent 70%), #100E14; }
+.name { position:absolute; left:72px; top:64px; display:flex; align-items:center; gap:18px; font-size:34px; font-weight:700; letter-spacing:-.02em; }
+.name img { width:68px; height:68px; border-radius:16px; }
+h1 { position:absolute; left:68px; top:196px; font-size:82px; line-height:1.02; font-weight:800; letter-spacing:-.05em; white-space:nowrap; }
+h1 em { font-style:normal; color:#D0BCFF; display:block; }
+p { position:absolute; left:72px; top:392px; width:440px; font-size:24px; line-height:1.45; font-weight:500; color:#ACA5B8; letter-spacing:-.01em; }
+.chain { position:absolute; left:0; bottom:40px; width:1280px; height:52px; }
+.t { position:absolute; left:660px; top:96px; width:720px; border-radius:18px; border:1px solid #4A4358; box-shadow:0 30px 90px rgba(0,0,0,.65); }
+.p { position:absolute; left:1010px; top:182px; width:196px; border-radius:20px; border:5px solid #3A3446; box-shadow:0 24px 60px rgba(0,0,0,.8); }
+</style></head><body><div class="b">
+<img class="t" id="t"><img class="p" id="p">
+<div class="name"><img src="../docs/logo.svg">HXpad</div>
+<h1 id="h"></h1><p id="s"></p>
+<svg class="chain" viewBox="0 0 1280 52" fill="none"><path d="M0 26H1280" stroke="#CDBDFF" stroke-width="4"/>
+<rect x="72" y="4" width="44" height="44" rx="10" fill="#FFB829"/><rect x="148" y="4" width="44" height="44" rx="10" fill="#F23B4E"/><rect x="224" y="4" width="44" height="44" rx="10" fill="#2F7BF5"/><rect x="300" y="4" width="44" height="44" rx="10" fill="#1FC16B"/></svg>
+</div><script>
+const pt = location.hash === "#pt", dir = pt ? "../docs/ajuda/img/" : "../docs/help/img/";
+h.innerHTML = pt ? "Seu HX Stomp.<em>Fora do chão.</em>" : "Your HX Stomp.<em>Off the floor.</em>";
+s.textContent = pt ? "Edite seus presets no tablet ou celular Android, pelo cabo USB." : "Edit your presets on an Android tablet or phone, over a USB cable.";
+t.src = dir + "tablet_editor.jpg"; p.src = dir + "phone_editor.jpg";
+</script></body></html>
