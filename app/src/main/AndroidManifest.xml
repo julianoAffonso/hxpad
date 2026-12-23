@@ -11,6 +11,13 @@
     <!-- updating the app: opens the installer with the APK downloaded from GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Samsung's Auto Blocker, which stops this app's updates: whether the device has its screen (AutoBlocker.kt) -->
+    <queries>
+        <intent>
+            <action android:name="com.samsung.android.rampart.action.MAIN_SETTING_ACTIVITY" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:largeHeap="true"
