@@ -590,6 +590,122 @@ class HxViewModelTest {
         assertEquals(1, count(0x47))
     }
 
+    // --- HX Edit's whole backup
+
+    /** A backup of HX Edit put together here, as HxbTest lays one out: one setlist, whose positions are its places in the list. */
+    private fun hxb(presets: Map<Int, String>): ByteArray {
+        val list = """{"data": {"meta": {"name": "HX Stomp"}, "presets": [${(0..presets.keys.max()).joinToString { presets[it] ?: "{}" }}]}, "meta": {"name": "HX Stomp"}, "schema": "L6Setlist", "version": 2}"""
+        fun little(size: Int, fill: java.nio.ByteBuffer.() -> Unit) = java.nio.ByteBuffer.allocate(size).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply(fill).array()
+        val sections = listOf("HXDI" to little(24) { putInt(2162694).putInt(0x03800000).putLong(0).putInt(1700000000) }, "SLNM" to "PRESETS\u0000".toByteArray(), "SL00" to list.toByteArray())
+        var at = 24L
+        val rows = little(36 * sections.size) { for ((tag, b) in sections) { put(tag.reversed().toByteArray()).putLong(at).putLong(b.size.toLong()).putInt(0).putLong(b.size.toLong()).putInt(0); at += b.size } }
+        val head = little(24) { put("AF6L".toByteArray()).putInt(1).putLong(at).putLong(sections.size.toLong()) }
+        return sections.fold(head) { all, (_, b) -> all + b } + rows
+    }
+
+    private fun drive(name: String, value: Double, tempo: Int = 92, model: String = "HD2_DistHorizonDrive") = """{"meta": {"name": "$name"}, "device": 2162694, "tone": {
+        "dsp0": {"block0": {"@model": "$model", "@path": 0, "@position": 3, "@enabled": true, "@stereo": false, "@type": 0, "Drive": $value},
+                 "inputA": {"@model": "HelixStomp_AppDSPFlowInput", "@input": 1, "noiseGate": false, "threshold": -48, "decay": 0.5},
+                 "outputA": {"@model": "HelixStomp_AppDSPFlowOutputMain", "@output": 1, "pan": 0.5, "gain": 0}},
+        "dsp1": {}, "snapshot0": {"@name": "SNAPSHOT 1", "@valid": true, "@ledcolor": 0, "@tempo": $tempo, "blocks": {"dsp0": {"block0": true}}},
+        "global": {"@model": "@global_params", "@current_snapshot": 0, "@tempo": $tempo, "@topology0": "A"}}}"""
+
+    private fun restoreWhole(backup: ByteArray): String {
+        openBackup(backup)
+        vm.clearNotice()
+        vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        return st.notice
+    }
+
+    @Test fun `HX Edit's whole backup is built and saved where it differs, and a second restore writes nothing`() {
+        unit.store(20, "Mine", sample)
+        unit.current = 20; unit.buffer = sample; unit.bufferName = "Mine"
+        unit.globals[16] = Mp.F32(140f)
+        connect()
+        val backup = hxb(mapOf(1 to drive("One", 0.25), 2 to drive("Two", 0.5, tempo = 150), 4 to drive("Four", 0.75)))
+        assertEquals(text(R.string.restore_hxb_done, 3, 0), restoreWhole(backup))
+        assertEquals(listOf(1, 2, 4), unit.saves.map { it.first })
+        assertEquals("a position the backup has empty is left alone", null, unit.stored[3])
+        assertEquals(150f, Preset.decode(unit.stored[2]!!).tempo)
+        assertEquals("the preset that was loaded is back", 20 to 20, unit.current to st.preset)
+        assertEquals(sample.blocks, unit.buffer.blocks)
+
+        // one changed, one renamed, one as it was
+        unit.stored[1] = Preset.decode(unit.stored[1]!!).withValue(0, 3, 0, Mp.F32(0.9f)).encode()
+        unit.names[4] = "Renamed"
+        val two = unit.stored[2]
+        unit.saves.clear(); unit.calls.clear()
+        assertEquals(text(R.string.restore_hxb_done, 2, 1), restoreWhole(backup))
+        assertEquals(listOf(1 to "One", 4 to "Four"), unit.saves.map { it.first to it.second })
+        assertEquals(0.25f, (Preset.decode(unit.stored[1]!!).blocks.single().values[0] as Mp.F32).value, 1e-4f)
+        assertTrue("the equal one is the same bytes", two === unit.stored[2])
+        assertEquals("only the one whose preset differs is built", 1, count(0x28))
+        assertEquals(20, unit.current)
+
+        unit.saves.clear(); unit.calls.clear(); unit.globalWrites.clear()
+        assertEquals(text(R.string.restore_hxb_done, 0, 3), restoreWhole(backup))
+        assertEquals(0, count(0x47) + count(0x15) + count(0x28) + unit.globalWrites.size)
+        assertEquals(20, unit.current)
+    }
+
+    @Test fun `HX Edit's whole backup stops at the first preset the unit refuses, and the later ones are untouched`() {
+        for (i in 1..4) unit.store(i, "Old $i", sample)
+        val before = unit.stored.toList()
+        unit.current = 3; unit.buffer = sample; unit.bufferName = "Old 3"
+        // the unit knows nothing of the second preset's model, whatever the app's catalog says
+        val screams = vm.catalog.browser.flatMap { it.second }.filter { (_, m) -> m.symbol.startsWith("HD2_DistScream808") }.map { it.first }
+        assertTrue(screams.isNotEmpty())
+        screams.forEach { unit.models.remove(it) }
+        connect()
+        val said = restoreWhole(hxb(mapOf(1 to drive("One", 0.25), 2 to drive("Two", 0.5, model = "HD2_DistScream808"), 3 to drive("Three", 0.5), 4 to drive("Four", 0.75))))
+        assertTrue(said, said.contains("002 Two"))
+        assertEquals("only the one before it was saved", listOf(1), unit.saves.map { it.first })
+        for (i in 2..4) { assertTrue("slot $i is as it was", before[i] === unit.stored[i]); assertEquals("Old $i", unit.names[i]) }
+        assertEquals("the preset that was loaded is back, without what was half built", 3, unit.current)
+        assertEquals(sample.blocks, unit.buffer.blocks)
+        assertEquals("Old 3", st.name)
+    }
+
+    @Test fun `HX Edit's whole backup stops at a save the unit refuses or a preset it drops`() {
+        for (i in 1..2) unit.store(i, "Old $i", sample)
+        val before = unit.stored.toList()
+        connect()
+        val backup = hxb(mapOf(1 to drive("One", 0.25), 2 to drive("Two", 0.5)))
+        unit.refuse[FakeUnit.EDITOR to 0x47] = 2L to -3L
+        assertTrue(st.notice, restoreWhole(backup).contains("001 One"))
+        assertEquals(1, count(0x47))
+        unit.refuse.clear()
+        // every whole preset dropped: the save must never come
+        unit.dropWrites = 1000; unit.calls.clear()
+        assertTrue(st.notice, restoreWhole(backup).contains("001 One"))
+        assertEquals(0, count(0x47))
+        assertEquals(before.map { it?.size }, unit.stored.map { it?.size })
+        assertTrue(before.indices.all { before[it] === unit.stored[it] })
+        assertEquals(0, unit.current)
+    }
+
+    @Test fun `a preset of two rows with footswitches, controllers and snapshots is restored from HX Edit's backup once`() {
+        connect()
+        val uri = Uri.parse("content://test/rich.hlx")
+        val out = into(uri)
+        vm.exportPreset(7, hlx = true)
+        vm.exportTo(uri)
+        until("exported") { st.notice == text(R.string.export_done, 7) }
+        // the "data" of an .hlx is what the backup keeps of a preset
+        val file = org.json.JSONObject(out.toString("UTF-8"))
+        val backup = hxb(mapOf(9 to file.optJSONObject("data").let { it ?: file }.toString()))
+        val first = restoreWhole(backup)
+        assertTrue(first, first.startsWith(text(R.string.restore_hxb_done, 1, 0)))
+        val got = Preset.decode(unit.stored[9]!!)
+        assertEquals(sample.blocks.map { listOf(it.row, it.column, it.model, it.secondModel, it.on) }, got.blocks.map { listOf(it.row, it.column, it.model, it.secondModel, it.on) })
+        assertEquals(sample.switches.map { listOf(it.switch, it.kind, it.cell, it.param) }.toSet(), got.switches.map { listOf(it.switch, it.kind, it.cell, it.param) }.toSet())
+        assertEquals(sample.controllers.size, got.controllers.size)
+        unit.saves.clear()
+        assertEquals(text(R.string.restore_hxb_done, 0, 1), restoreWhole(backup))
+        assertEquals(0, unit.saves.size)
+    }
+
     // --- IRs
 
     private fun wav(): ByteArray {
