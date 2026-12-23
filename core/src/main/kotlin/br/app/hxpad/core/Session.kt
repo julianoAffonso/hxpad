@@ -130,6 +130,17 @@ class Session(link: Link, private val timeoutMs: Long = 3000) {
         return current()
     }
 
+    /**
+     * A stored preset into the edit buffer, sure that it is there: a firmware with fewer knobs than the one that saved it
+     * answers the selection as done and holds an empty preset. Then the stored document is written instead, as `fit` makes it
+     * for this unit; if that is not kept either, [NotTakenException], and nobody saves the empty one over another slot.
+     */
+    fun load(preset: Int, fit: (Preset) -> Preset = { it }) {
+        select(preset)
+        val stored = stored(preset)?.let(Preset::decode) ?: return
+        if (emptied(stored, preset())) write(fit(stored))
+    }
+
     /** The edit buffer. */
     fun preset(): Preset {
         val r = editor.request(0x16, timeout = maxOf(timeoutMs, 5000))

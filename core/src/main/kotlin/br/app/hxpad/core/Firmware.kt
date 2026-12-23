@@ -150,6 +150,17 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
         fun agrees(category: String, knobs: List<String>, types: List<String>, kind: Int, sent: List<Mp>, second: Boolean = false): Boolean =
             sent.size == values(category, knobs, kind, second) && sent.zip(types).all { (v, t) -> when (t) { "bool" -> v is Mp.Bool; "int" -> v is Mp.Int; else -> v is Mp.F32 } }
 
+        /**
+         * Which of a block's values the unit's firmware has no knob for, when the block was saved by a build with more knobs
+         * (`full`, a catalog that starts with the unit's own list): the added ones, which sit between the unit's knobs and
+         * the trails. Null when the block is the unit's as it is, or is neither.
+         */
+        fun extra(category: String, knobs: List<String>, types: List<String>, full: List<String>, fullTypes: List<String>, kind: Int, sent: List<Mp>, second: Boolean = false): IntRange? = when {
+            full.size <= knobs.size || !extends(knobs, full) -> null
+            agrees(category, knobs, types, kind, sent, second) || !agrees(category, full, fullTypes, kind, sent, second) -> null
+            else -> knobs.size until full.size
+        }
+
         private const val LOOPER_VALUES = 4
     }
 }
@@ -167,6 +178,13 @@ class ModelList(val models: Map<Int, Model>) {
     /** Whether the values a unit sent for a block of that model are this catalog's model ([Firmware.agrees]). */
     fun agrees(id: Int, kind: Int, sent: List<Mp>, second: Boolean = false): Boolean =
         models[id]?.let { m -> Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) } ?: false
+
+    /** A preset as a unit with this catalog takes it, whatever build of `full`'s knobs saved it ([Preset.fitted]). */
+    fun fit(p: Preset, full: ModelList): Preset = p.fitted { id, kind, sent, second ->
+        val m = models[id]; val f = full[id]
+        if (m == null || f == null || m.symbol != f.symbol) null
+        else Firmware.extra(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, f.knobs.map { it.id }, f.knobs.map { it.type }, kind, sent, second)
+    }
 
     /** The catalog of a unit on that firmware, from Line 6's and HXtra's. */
     fun on(firmware: Firmware, custom: ModelList): ModelList = ModelList((models.keys + custom.models.keys).mapNotNull { id ->

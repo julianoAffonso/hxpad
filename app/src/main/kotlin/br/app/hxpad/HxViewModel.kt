@@ -881,7 +881,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 // HX Edit's files are text (JSON); the unit's own are its document
                 if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) imported(build(s, Hlx.read(doc.toString(Charsets.UTF_8))))
                 else {
-                s.write(Preset.decode(doc))
+                s.write(catalog.fit(Preset.decode(doc)))
                 app.getString(R.string.import_done)
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
@@ -925,7 +925,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(restore = emptyList(), backup = 0 to backup.presets.size + 1, restoring = true) }
         jobs += { s ->
             val said = try {
-                val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME)) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
+                val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME), catalog::fit) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
                 runCatching { s.select(s.current().preset) }
                 app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame) +
                     if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
@@ -943,7 +943,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (doc == null || doc === NO_DOC) return
         val app = getApplication<Application>()
         jobs += { s ->
-            val said = try { s.write(Preset.decode(doc)); app.getString(R.string.import_done) } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            val said = try { s.write(catalog.fit(Preset.decode(doc))); app.getString(R.string.import_done) } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
             _state.update { it.copy(notice = said, selected = 0, end = 0) }
             refresh(s)
         }
@@ -1026,7 +1026,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (from == to) return
         _state.update { it.copy(copied = -1, selected = 0, end = 0) }
         jobs += { s ->
-            touched = false; s.select(from)
+            touched = false; s.load(from, catalog::fit)
             touched = false; s.save(to, name)
             val names = s.presetNames()
             _state.update { it.copy(names = names) }

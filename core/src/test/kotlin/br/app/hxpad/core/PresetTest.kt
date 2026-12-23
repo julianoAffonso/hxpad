@@ -295,4 +295,22 @@ class PresetTest {
         assertTrue(!emptied(none, none))                       // an empty preset written is an empty preset held
         assertTrue(!emptied(full, full.withoutBlock((if (full.blocks[0].row == 0) Preset.ROW_A else Preset.ROW_B)[full.blocks[0].column])))
     }
+
+    @Test fun `values of knobs a unit lacks are cut from a block with both its counts, and nothing else changes`() {
+        val p = ltd12()
+        fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
+        fun counts(q: Preset, b: Preset.Block) = q.grid[cell(b)].map!![20]!!.map!![11]!!.map!!.let { it[2]!!.long!! to it[3]!!.long!! }
+        fun cut(b: Preset.Block, knobs: IntRange) = p.fitted { model, kind, sent, second -> knobs.takeIf { !second && model == b.model && kind == b.kind && sent == b.values } }
+        val b = p.blocks.first { cell(it) != 5 && it.shown > 3 }
+        val q = Preset.decode(cut(b, 1..2).encode())
+        val c = q.blocks.first { cell(it) == cell(b) }
+        assertEquals(b.values.filterIndexed { i, _ -> i !in 1..2 }, c.values)
+        assertEquals(b.values.size.toLong() to b.shown.toLong(), counts(p, b))
+        assertEquals(c.values.size.toLong() to b.shown - 2L, counts(q, c))
+        assertEquals(p.blocks - b, q.blocks - c)
+        assertEquals(p.controllers, q.controllers)
+        // a value a footswitch moves is not cut unseen, and a preset with nothing to cut is the same one
+        assertTrue(p === cut(p.blocks.first { cell(it) == 5 }, 0..0))
+        assertTrue(p === p.fitted { _, _, _, _ -> null })
+    }
 }

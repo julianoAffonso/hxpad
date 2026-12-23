@@ -122,6 +122,21 @@ class FirmwareTest {
         assertFalse(stock.agrees(99, 1, emptyList()))
     }
 
+    /** A preset saved with another build's knobs loses those values and no other: the trails stay last. */
+    @Test fun theValuesOfKnobsTheUnitLacksAreFound() {
+        val a = stock[2]!!; val b = hxtra[2]!!
+        fun extra(from: ModelList.Model, full: ModelList.Model, kind: Int, sent: List<Mp>) = Firmware.extra(from.category, from.knobs.map { it.id }, from.knobs.map { it.type }, full.knobs.map { it.id }, full.knobs.map { it.type }, kind, sent)
+        val three = listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))
+        val six = listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(false), Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))
+        assertEquals(2..4, extra(a, b, 9, six))
+        assertEquals(three, six.filterIndexed { i, _ -> i !in 2..4 })
+        assertNull("the unit's own block stays", extra(a, b, 9, three))
+        assertNull("a unit with the knobs keeps them", extra(b, b, 9, six))
+        assertNull("a block of neither is left alone", extra(a, b, 9, six.dropLast(1)))
+        val f = stock[1]!!; val g = hxtra[1]!!
+        assertEquals(2..2, extra(f, g, 1, listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))))
+    }
+
     @Test fun theVersionIsReadAsTheUnitShowsIt() {
         assertEquals("3.80.0", Firmware(Firmware.Kind.STOCK, version = 0x03800000).versionText)
         assertEquals("3.71.0", Firmware(Firmware.Kind.STOCK, version = 0x03710000).versionText)

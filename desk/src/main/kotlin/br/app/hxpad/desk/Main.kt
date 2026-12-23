@@ -60,6 +60,7 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "bridge") return Bridge.run(args.drop(1))     // serves the unit to the app over the network; opens it only then
     // a unit held against the catalog of its firmware (StockRun.kt); sweep --files opens no unit
     if (args.firstOrNull() == "sweep") return StockRun.sweep(args.toList()) { Session(UsbLink()) }
+    if (args.firstOrNull() == "foreign") return StockRun.foreign(args.toList()) { Session(UsbLink()) }
     if (args.firstOrNull() == "smoke") return StockRun.smoke(args.toList()) { Session(UsbLink()) }
     val s = Session(UsbLink())
     try {

@@ -3,6 +3,7 @@ package br.app.hxpad
 import android.content.Context
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Preset
 import org.json.JSONObject
 
 /**
@@ -43,6 +44,16 @@ class Catalog(private val models: Map<Int, Model>,
      */
     fun knobs(id: Int, kind: Int, sent: List<Mp>, second: Boolean = false): List<Knob> =
         (listOf(models) + others).firstNotNullOfOrNull { l -> l[id]?.takeIf { m -> Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) } }?.knobs ?: emptyList()
+
+    /**
+     * A preset from a file or a backup as this unit takes it: without the values of knobs only another build has, for which
+     * the unit would leave the whole preset empty (core's `Preset.fitted`).
+     */
+    fun fit(p: Preset): Preset = p.fitted { id, kind, sent, second ->
+        val m = models[id] ?: return@fitted null
+        others.firstNotNullOfOrNull { l -> l[id]?.takeIf { it.symbol == m.symbol }?.let { f ->
+            Firmware.extra(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, f.knobs.map { it.id }, f.knobs.map { it.type }, kind, sent, second) } }
+    }
 
     private val bySymbol: Map<String, Int> by lazy { models.entries.associate { it.value.symbol to it.key } }
 

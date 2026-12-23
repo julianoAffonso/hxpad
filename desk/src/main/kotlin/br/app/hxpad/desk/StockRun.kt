@@ -12,6 +12,8 @@ import java.io.File
  *   firmware   what the unit runs, as the app tells it: its version, Line 6's own or a customised one, and what follows
  *   sweep      every preset selected and read, each block held against the catalog: its model known, its knobs counted
  *   smoke N    the editing a player does, in the edit buffer of empty preset N, each step read back; nothing is saved
+ *   foreign N  stored presets the unit loads empty (another build's knobs), written to the edit buffer of empty preset N as
+ *              they are and as the app fits them to the unit; nothing is saved
  * Each takes --stock FILE and --hxtra FILE, the two catalogs (app/src/main/assets/catalog-stock.json and catalog.json);
  * sweep takes --files DIR to check presets read earlier (*.hxp, *.bin) in a unit's place, as that firmware.
  */
@@ -113,6 +115,42 @@ internal object StockRun {
         } finally { s.close() }
     }
 
+    fun foreign(args: List<String>, open: () -> Session) {
+        val slot = args.getOrNull(1)?.toIntOrNull() ?: return println("usage: foreign N [--stock FILE] [--hxtra FILE]")
+        val (stock, hxtra) = catalogs(args)
+        val s = open()
+        try {
+            val firmware = firmware(s)
+            println(describe(firmware))
+            val catalog = stock.on(firmware, hxtra)
+            val start = s.current()
+            val names = s.presetNames()
+            s.select(slot)
+            if (s.preset().blocks.isNotEmpty()) { println("preset $slot is not empty: nothing done"); s.select(start.preset, start.setlist); return }
+            var asIs = 0; var kept = 0; var n = 0
+            try {
+                for (i in names.indices) {
+                    val doc = s.stored(i)?.let(Preset::decode) ?: continue
+                    val fitted = catalog.fit(doc, hxtra)
+                    if (fitted === doc) continue
+                    n++
+                    val change = doc.blocks.zip(fitted.blocks).filter { (a, b) -> a != b }.joinToString { (a, b) -> "${catalog[a.model]?.name}: ${a.values.size}->${b.values.size} values, ${a.shown}->${b.shown} shown" }
+                    s.select(slot)
+                    val plain = try { s.write(doc); asIs++; "kept" } catch (e: br.app.hxpad.core.NotTakenException) { "left empty, twice, and noticed" }
+                    s.select(slot)
+                    val now = try { s.write(fitted); s.preset() } catch (e: br.app.hxpad.core.NotTakenException) { null }
+                    val good = now != null && now.blocks == fitted.blocks && faults(catalog, now).isEmpty()
+                    if (good) kept++
+                    println("%03d \"%s\" (%s): as stored %s; fitted %s".format(i, names[i].trim(), change, plain, if (good) "kept, every block and value as sent" else if (now == null) "left empty" else "kept otherwise: ${now.blocks.size} of ${fitted.blocks.size} blocks, ${faults(catalog, now)}"))
+                }
+            } finally {
+                s.select(slot)
+                println("preset $slot holds ${s.preset().blocks.size} blocks; back on ${s.select(start.preset, start.setlist)}")
+            }
+            println("$n presets with another build's knobs: $asIs kept as stored, $kept kept fitted")
+        } finally { s.close() }
+    }
+
     fun smoke(args: List<String>, open: () -> Session) {
         val slot = args.getOrNull(1)?.toIntOrNull() ?: return println("usage: smoke N [--stock FILE] [--hxtra FILE]")
         val (stock, hxtra) = catalogs(args)
@@ -190,7 +228,7 @@ internal object StockRun {
                 val crossover = id("HD2_AppDSPFlowSplitXOver")
                 s.write(p.withSplit(crossover, catalog[crossover]!!.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0.0); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default.toFloat()) } }))
                 p = s.preset()
-                check("the split changes kind", p.routing(Preset.SPLIT)?.model == crossover, "${p.routing(Preset.SPLIT)}")
+                check("the split changes kind", p.routing(Preset.SPLIT)?.model == crossover, "${p.blocks.size} blocks, ${p.routing(Preset.SPLIT)}")
                 val mix = p.routing(Preset.MERGE)
                 check("the merge is there, with its catalog's knobs", mix != null && catalog.agrees(mix.model, 0, mix.values), "$mix")
                 s.setValue(Preset.MERGE, 0, Mp.F32(-3f)); Thread.sleep(300)
@@ -216,7 +254,8 @@ internal object StockRun {
                 s.move(1, 2)
                 check("a block moves to a free cell", block(2)?.model == drive && block(1) == null)
                 s.write(s.preset().withoutBlock(2))
-                check("a block is removed", block(2) == null && block(3)?.model == delay)
+                p = s.preset()
+                check("a block is removed", p.blocks.none { cell(it) == 2 } && p.blocks.any { cell(it) == 3 && it.model == delay }, "it holds ${p.blocks.map { cell(it) to it.model }}")
             } finally {
                 println("leaving")
                 s.select(slot)
