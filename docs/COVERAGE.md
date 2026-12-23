@@ -1,6 +1,6 @@
 # Coverage: what HXpad does, and how each thing is known to work
 
-As of 2026-12-22, on `dev` plus the branch `coverage`. This is the list to read before trusting HXpad as the only editor
+As of 2026-12-23, on `dev` plus the branch `coverage`. This is the list to read before trusting HXpad as the only editor
 of an HX Stomp: every capability of the app, the code that does it, what it sends the unit, what checks it, and whether it
 has ever run against a real unit. Three tables: the app's capabilities, HX Edit's capabilities against the app's, and a
 customised firmware's (HXtra's) features against what the app shows of them.
@@ -90,9 +90,9 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Rotary knobs: drag, fine drag, arc, stepped whole numbers, two keys, switch | `Knob.kt`, `Panel.kt` | 0x1e | `Pictures` (a knob turns under a finger and tells accessibility what it is) | panel, knobs | never (replaced the sliders on 22/12) | sound | Pictures only |
 | Typed value, with "Default: x" | `Panel`, `Fields` | 0x1e | NONE | value dialog | app 22/12 (the dialog of before the knobs) | sound | Pictures only |
 | Lock: closed, a drag changes nothing | `Panel` | – | `Pictures` (locked) | panel locked | app 21/12 | sound | Covered |
-| List values (mic, voicing, note division…) | `Panel` | 0x1e | – | – | – | cosmetic | **Shown as numbers**: the catalog carries no option names |
+| List values by name (mic, voicing, note division…); two-state choices as two keys | `Panel`, `Knob`, `Catalog.Knob.labels` (made by `tools/catalog.py` from the firmware) | 0x1e | `ChoiceNamesTest`; `tools/catalog_test.py` (which names a knob gets) | panel | never | sound | Logic only |
 | IR and capture slot pickers | `pickIr`, `Panel` | 0x1e, librarian 0x0d | `HxViewModelTest` "a wav goes to the first free IR slot and the block is pointed at it" | IR list | app 22/12 | sound | Covered |
-| Knobs a customised firmware adds or hides | `Catalog` (made by `tools/catalog.py` from the firmware) | 0x1e | NONE (`tools/catalog.py` has no test) | – | app 21/12 (v4's catalog) | sound | Untested |
+| Knobs a customised firmware adds or hides | `Catalog` (made by `tools/catalog.py` from the firmware) | 0x1e | `tools/catalog_test.py` (names and lists only; no test makes a whole catalog) | – | app 21/12 (v4's catalog) | sound | Untested |
 | A value's units and names as the unit shows them (0–10, dB, Hz, ms) | `Panel` | – | – | – | – | cosmetic | Shown as the stored number |
 
 ### A block's copy, favourites, defaults
@@ -143,8 +143,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
 |---|---|---|---|---|---|---|---|
 | A slot's command set and cleared (6 Instant, FS1..FS5, EXP 1/2) | `setCommand`, `Session.setCommand` | 0x31 | `SessionTest` "a command is sent as its type and seven numbers…"; `HxViewModelTest` "a command set by the unit's own command…"; `PresetTest`, `HlxCommandsTest` | command center (114 before the merge) | smoke 22/12 (Instant 1 MIDI CC, FS1 Snapshot, node made); @W-cmd@ | sound | Covered |
-| Every kind: MIDI CC, CC Toggle, Bank/Prog, Note On, MMC, Hotkey, Preset, Snapshot, Looper | `Commands.TYPES`, `CommandEditor` | 0x31 | `Commands` run by the pictures (91 %); values against the firmware's tables: NONE | command editor | only types 18, 15 and (@W-cmd3@) 3; none ever seen to fire | sound | Logic only |
-| The drawing of the unit with each source touchable; the list | `CommandCenter.kt`, `UnitDrawing.kt` | – | `Pictures` | command center, every size | never | cosmetic | Pictures only |
+| Every kind: MIDI CC, CC Toggle, Bank/Prog, Note On, MMC, Hotkey, Preset, Snapshot, Looper; their values by name | `Commands.TYPES`, `CommandEditor` | 0x31 | `CommandNamesTest` (names and ranges, from the firmware's tables and HX Edit's) | command editor | only types 18, 15 and (@W-cmd3@) 3; none ever seen to fire; no value of the lists read back from a unit's screen | sound | Logic only |
+| The drawing of the unit with each source touchable; its lines dim until one is touched; the list | `CommandCenter.kt`, `UnitDrawing.kt` | – | `CommandCenterBusyTest` (which jacks light) | command center, every size, thirteen commands at once | never | cosmetic | Logic only |
 | Copy, paste, clear all commands | – | – | – | – | – | – | Not implemented |
 
 ### Global Settings
@@ -153,11 +153,11 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 |---|---|---|---|---|---|---|---|
 | Read every setting the catalog names | `loadSettings`, `Session.global` | 0x18 | `SessionTest` "a setting the unit does not have reads as none…" | settings | app 21/12; desk 22/12 (172 answered) | cosmetic | Covered |
 | Write a setting, in the type the unit holds; a refusal goes back on the screen | `setSetting`, `Session.setGlobal` | 0x19 | `HxViewModelTest` "a setting is written in the type given, and a refused one goes back…" | settings | app 21/12 and 22/12 (three settings; no other was ever written) | storage | Covered |
-| The eight pages as drawn on 22/12 (cards, segmented choices, knobs, search) | `SettingsScreen`, `SettingsPages`, `SettingsControls` | 0x18, 0x19 | `Pictures` (89 of the settings); what a control writes: NONE | settings, every size | never in this form | storage | Pictures only |
+| The eight pages as drawn on 22/12 (cards, segmented choices, knobs), with a search on every size | `SettingsScreen`, `SettingsPages`, `SettingsControls` | 0x18, 0x19 | `SettingsTest` (6: the value a control builds); `SettingsSearchPhoneTest` (what a search finds); no test taps a control and looks at the write | settings, every size | never in this form | storage | Logic only |
 | A customised firmware's own settings (hold functions, Volume Controls, meters, DSP display, More Blocks) | the same; `writesOwnSettings` from 0x36 | 0x19 (IDs 210–254) | `HxViewModelTest` "the VOLUME knob's choices…", "a customised unit tells…" | settings | app 21/12 (hold function), 22/12 (Volume: Nothing); the others never written | storage | Covered (three of them) |
 | Global EQ: on, where it acts, three bands and two cuts, the curve | `SettingsPages` (EQ), `EqCurve` | 0x19 (190–203) | `EqCurveTest` (5) | global EQ | app 22/12 (the switch, read back, before its labels were turned round); never by ear | sound | Logic only |
 | VOLUME: level, what the knob controls | `setVolume`, `setVolumeControls` | 0x18/0x19 (157, 156, 244) | `HxViewModelTest` "the VOLUME knob's choices go to the setting the firmware keeps them in" | top bar | app 21/12 (read), 22/12 ("Nothing" there and back); dragging the level: never | sound | Covered |
-| Portuguese for every page, setting and value | `labels.json`, `Labels` | – | `tools/translations_check.py` (fails on a missing one) | settings pt | app: the owner saw English (22/12); not seen since | cosmetic | Logic only |
+| Portuguese for every page, setting and value; a change of language with the app open | `labels.json`, `Labels` | – | `tools/translations_check.py` (fails on a missing one); `LabelsLanguageTest` | settings pt | app: the owner saw English (22/12), the cause since found and corrected; not seen since | cosmetic | Logic only |
 | Tempo: BPM, Tempo Select | settings 15, 14 | 0x19 | as any setting | settings MIDI/Tempo | never | sound | Logic only |
 | Tap tempo; tuner | – | – | – | – | – | – | **Not implemented** (a hold function can be the unit's own tuner) |
 
@@ -190,6 +190,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Make a backup: every stored preset and setting in a zip | `Backup.write` | librarian 0x04, 0x18 | `HxViewModelTest` "a backup holds every stored preset and setting, and reading it changes nothing…" | progress | app 22/12 (126 presets, 172 settings) | cosmetic | Covered |
 | Open one; one preset into the edit buffer | `Backup.open`, `restorePreset` | 0x15 | `HxViewModelTest` "one preset of a backup comes into the edit buffer and is not saved" | restore list | app 22/12 | edits | Covered |
 | Restore all: only what differs, each preset by load and save with its own tempo, then the settings, never the VOLUME level | `restoreAll`, `Backup.restore`, `Session.restore`, `Backup.sameForAPlayer` | librarian 0x04; 0x18, 0x15, 0x16, 0x19 (16), 0x47; librarian 0x06; 0x19 | `SessionTest` (5 on restore); `HxViewModelTest` "a whole restore writes only what differs…", "a restore over a unit that is as its backup writes nothing", "a whole restore whose preset the unit drops…" | restore dialog | the routine: desk 22/12, 98 slots put back after the incident, before the write guard; the app's button: never | **storage** | Logic only |
+| Restore all of HX Edit's backup (`.hxb`): each preset that differs is built block by block, checked and saved; the first failure ends it; the loaded preset comes back; its Global Settings are not applied | `restoreHxb`, `HxbRestore.run`, `build(bare)`, `Session.restore` | librarian 0x04; as opening an `.hlx`; then as Restore all | `HxbRestoreTest` (13); `HxViewModelTest` (4: "HX Edit's whole backup…", "a preset of two rows…"), end to end on the fake unit | restore dialog | never; by files only: a real `.hxb` against the same unit's 125 stored presets finds nothing to write | **storage** | Logic only |
 | IRs in the backup | – | – | – | – | – | – | **Not implemented** |
 | A slot that was empty when the backup was made is emptied again | – | – | – | – | – | – | Not done: nothing known empties a slot safely |
 
@@ -206,7 +207,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | The app's own update from GitHub releases | `Update.kt`, `Versions` | – | `VersionsTest` (5); the download and the install: NONE (7 % of `Update.kt`) | update dialog | never (no version published) | cosmetic | Logic only |
 | Error reports to the maker | `ErrorReports` | – | `ErrorReportsTest` (7) | – | never | cosmetic | Logic only |
 | English and Brazilian Portuguese | `values`, `values-pt-rBR`, `labels.json` | – | `tools/translations_check.py` | pt pictures | app 21/12 | cosmetic | Covered |
-| Phone standing and lying, tablet standing and lying | `Layout.kt`, every screen | – | `Pictures` (every screen at four sizes) | all | tablet lying: app 21/12; the others: a phone's size simulated on the tablet only | cosmetic | Pictures only (tablet lying: Covered) |
+| Phone standing and lying, tablet standing and lying; every dialog at one width | `Layout.kt`, every screen | – | `Pictures` (every screen at four sizes); `DialogPictures` (every window with a field, at a phone's sizes) | all | tablet lying: app 21/12; the others: a phone's size simulated on the tablet only | cosmetic | Pictures only (tablet lying: Covered) |
 
 ### Totals
 
@@ -220,14 +221,12 @@ From the owner's list of requests against the code.
 
 - IRs inside the backup, and their restore. Nothing has read an IR back from a unit yet.
 - Moving a preset to another position without overwriting, and deleting one.
-- Setlist files (`.hls`); the Global Settings of an HX Edit backup (`.hxb`).
+- Setlist files (`.hls`); the Global Settings and the IRs of an HX Edit backup (`.hxb`), whose presets do go back whole.
 - Installing a firmware from the app (only the trial from RAM exists, and it has not run on a unit).
 - A second catalog for the stock firmware, and hiding on a stock unit what only a customised one has (More Blocks, NAM,
   "Nothing" on VOLUME, the hold footswitches, the measured load). Today the app offers them and the unit refuses.
 - Using the firmware's own list of features (0x50) in place of the guesses.
 - Controllers on values of the split, the merge, the input and the output.
-- Names for the options of a list value, and a model's short name. **This stands in the way of a new effect**: a knob
-  such as a voice selector would show 0, 1, 2…
 - The IN and OUT bars seen moving; More Blocks switched on and a ninth block placed (see the totals for what the walk did).
 
 **Implemented and not on the list**
@@ -247,8 +246,8 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Cut / Copy / Paste a block, Paste Before / After | Differently | copy and paste on a free position or over a block, with the assignments; no "before/after" that shifts the others |
 | Clear All Blocks | No | block by block |
 | Undo / Redo of each edit | No | one Undo: reload the stored preset |
-| Every parameter with its unit and its option names | **No** | plain numbers; list values (mic, voicing, note division) are numbers |
-| Tempo-synced values as note divisions | **No** | |
+| Every parameter with its unit and its option names | Partly | list values by name since 22/12; a number still has no unit (0.55, not 5.5; no dB, Hz, ms) |
+| Tempo-synced values as note divisions | Yes | by the names in the firmware's list; not looked at on a unit |
 | Amp+Cab, dual cab, Link Dual Cabs | Yes | Link Dual Cabs is a Global Setting |
 | Split kinds, Mixer, moving the split and the merge | Yes | |
 | Input and output blocks: source, gate, level, pan | Yes | |
@@ -276,8 +275,8 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | IR list: import, rename, clear | Yes | `.wav` and `.nam`; also TONE3000 |
 | IR list: export, copy and paste, drag to reorder, multi-import | No | one file at a time into the first free slot |
 | Create Backup (`.hxb`: presets, IRs, favourites, defaults, Global Settings) | Differently | presets and Global Settings in a zip; **no IRs**, no favourites or user defaults of the unit |
-| Restore From Backup, with a choice of what | Differently | one preset, or everything that differs; not run from the app yet |
-| Extract Files From Backup | Differently | the zip is a zip; HX Edit's `.hxb` is opened and one preset taken |
+| Restore From Backup, with a choice of what | Differently | one preset, or everything that differs, from the app's zip or an `.hxb`; neither whole restore has run from the app yet |
+| Extract Files From Backup | Differently | the zip is a zip; of an `.hxb`, one preset or all of them, straight into the unit |
 | Firmware update | No | Line 6 Updater; the app only tries a firmware from RAM, not yet run |
 | Line 6 account, Marketplace, authorisation | No | not wanted |
 | Hardware Compatibility, Helix Native, Variax, Powercab, DT pages | – | do not apply to an HX Stomp |
@@ -286,9 +285,10 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 
 **What matters for "only HXpad"**, most first:
 
-1. Values as plain numbers: no option names, no note divisions, no units. Every new effect with a selector meets this.
+1. Restore all has never run from the app, for its own backup or HX Edit's, and it is the only way back from a bad day.
 2. No IRs in the backup: a unit restored from HXpad's backup alone loses its IRs and captures.
-3. Restore all has never run from the app, and it is the only way back from a bad day.
+3. Numbers without their unit (dB, Hz, ms). A new effect's selector shows its names, if the firmware's record carries them and
+   the catalog is made again from that firmware.
 4. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
 5. No reordering of presets or IRs, no setlist files.
 6. Firmware install stays with Line 6 Updater.
@@ -301,7 +301,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | NAM A2 Lite, 2 slots (`HX_NAM_SLOTS`) | a shelf of its own in the browser; `.nam` import and conversion; TONE3000 | `NamTest`; app 22/12 | Covered |
 | Overload guard (`HX_OVERLOAD_GUARD`) | nothing of its own: a refused block is told as any refusal | – | Nothing to cover |
 | DSP meter, load meter (`HX_DSP_METER`, `HX_LOAD_METER`) | "measured" beside the DSP count; settings page DSP Usage Display (227–229) | `SessionTest` (extras); app 21/12; the three settings never written | Covered (the settings: Pictures only) |
-| Real costs (`HX_REAL_COSTS`) | each model's cost in the browser, from the catalog made from the firmware | `tools/catalog.py` has no test; a catalog from another build must be made again | Untested |
+| Real costs (`HX_REAL_COSTS`) | each model's cost in the browser, from the catalog made from the firmware | no test compares a cost with the firmware's; a catalog from another build must be made again | Untested |
 | More Blocks (`HX_MORE_BLOCKS`) | setting 245; 16 positions offered | `HxViewModelTest`; @W-more@ | @S-more@ |
 | FX Loop gate, Input Sidechain (`HX_FX_GATE`, `HX_GATE_SC`) | the knobs they add, by the catalog | app 21/12 saw the added knobs; never set from the app | Untested |
 | Real names (`HX_REAL_NAMES`) | a footswitch's default label is the model's name, as the unit writes it | `PresetTest`; seen in the comparison after the restore of 22/12 | Covered |
@@ -311,7 +311,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | I/O meters (`HX_IO_METER`) | the IN and OUT bars, fed by 0x36; settings 253, 254 | `SessionTest` (extras); app 21/12 (bars fed; not seen moving with a guitar) | Logic only |
 | Editor extras (`HX_EDITOR_EXTRAS`) | 0x36 asked ten times a second; writes of the firmware's own settings | `SessionTest`, `HxViewModelTest`; app 21/12; @W-read@ | Covered |
 | Build info (v5) | About, error reports, `desk buildinfo` | `BuildInfoTest`, `SessionTest`; v4 refuses | Logic only |
-| A model HX Edit does not know (the next effect) | the catalog made from the firmware names it and its knobs | no test makes a catalog; list values would be numbers | Untested |
+| A model HX Edit does not know (the next effect) | the catalog made from the firmware names it, its knobs and the names of a list's values | `tools/catalog_test.py` (a name of several words, a list's names, only the values the knob takes); no test makes a catalog from an image | Logic only |
 
 ## 5. What the tests do not reach
 
@@ -363,5 +363,5 @@ What is still dark, by risk:
 - **cosmetic** `ErrorReports.kt` (47 %): the text and the queue are tested; the crash handler, the picture of the window
   and the sending itself are not. A report's picture is of the app's own window, which shows the preset on the screen:
   the README says a report never carries a preset.
-- `tools/catalog.py` and `tools/settings.py`, which make the two catalogs the app ships from a firmware image, have no
-  test: a model the firmware adds reaches the app only through them.
+- `tools/catalog.py` and `tools/settings.py` make the two catalogs the app ships from a firmware image. The first has a test
+  of two of its rules (`tools/catalog_test.py`), the second none: a model the firmware adds reaches the app only through them.

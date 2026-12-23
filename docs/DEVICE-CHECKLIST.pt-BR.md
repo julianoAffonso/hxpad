@@ -31,13 +31,14 @@ Fazer primeiro, com a cabeça fresca. Depois de cada item, conferir no visor do 
 5. **[GRAVA]** Lista: segurar W → Renomear → nome novo na lista e no visor, sem carregar W.
 6. **[GRAVA]** **[1ª vez]** Restaurar tudo: abrir o backup feito agora (Abrir arquivo de preset… → o zip) → Restaurar tudo… → confirmar → mensagem com W e V "gravados" e o resto "já iguais"; V e W vazios de novo; seu preset principal igual; BPM e VOLUME como anotados.
 7. **[GRAVA]** **[1ª vez]** Restaurar tudo de novo, sem mudar nada → "0 gravados", e nada pisca no aparelho.
-8. **[GRAVA]** Configurações → Preferências: trocar uma opção e destrocar → o visor do aparelho acompanha as duas vezes.
-9. **[GRAVA]** Configurações → Global EQ: ligar com um corte forte de agudos → o som muda; desligar → volta. ("Ligado" tem de ser EQ atuando.)
-10. **[GRAVA]** Footswitch → Ao segurar (FS2): escolher "função do aparelho: Afinador" → o app avisa que vale para todos os presets e pede confirmação; segurar FS2 → afinador. Voltar ao que era.
-11. **[GRAVA]** **[1ª vez]** Footswitch → Ao segurar (FS2): "ligar e desligar este bloco" → o app escolhe um footswitch escondido sozinho; segurar FS2 → o bloco liga e desliga. Desfazer; conferir que Configurações → Footswitches voltou ao anotado.
-12. **[GRAVA]** Bloco de IR em V: lista de IRs → importar um `.wav` do tablet → aparece no primeiro slot livre e o bloco aponta para ele; segurar → renomear; segurar → remover.
-13. **[GRAVA]** Bloco NAM em V: importar um `.nam` do tablet → idem; a carga medida sobe; remover.
-14. **[GRAVA]** Configurações → More Blocks: ligar → num preset de 8 blocos aparece "+"; adicionar o nono → aceito, DSP sobe. Desligar de novo se era o estado anotado.
+8. **[GRAVA]** **[1ª vez]** Restaurar tudo a partir do `.hxb` do próprio HX Edit, feito deste aparelho: antes, mude um botão de um preset que está no backup e salve; depois abra o `.hxb` → Restaurar tudo… → esse (e o que mais diferir) é gravado, o resto fica "já igual", uma posição vazia no backup fica como está, e o aparelho volta ao preset em que estava. Se parar, anote a posição e o motivo.
+9. **[GRAVA]** Configurações → Preferências: trocar uma opção e destrocar → o visor do aparelho acompanha as duas vezes.
+10. **[GRAVA]** Configurações → Global EQ: ligar com um corte forte de agudos → o som muda; desligar → volta. ("Ligado" tem de ser EQ atuando.)
+11. **[GRAVA]** Footswitch → Ao segurar (FS2): escolher "função do aparelho: Afinador" → o app avisa que vale para todos os presets e pede confirmação; segurar FS2 → afinador. Voltar ao que era.
+12. **[GRAVA]** **[1ª vez]** Footswitch → Ao segurar (FS2): "ligar e desligar este bloco" → o app escolhe um footswitch escondido sozinho; segurar FS2 → o bloco liga e desliga. Desfazer; conferir que Configurações → Footswitches voltou ao anotado.
+13. **[GRAVA]** Bloco de IR em V: lista de IRs → importar um `.wav` do tablet → aparece no primeiro slot livre e o bloco aponta para ele; segurar → renomear; segurar → remover.
+14. **[GRAVA]** Bloco NAM em V: importar um `.nam` do tablet → idem; a carga medida sobe; remover.
+15. **[GRAVA]** Configurações → More Blocks: ligar → num preset de 8 blocos aparece "+"; adicionar o nono → aceito, DSP sobe. Desligar de novo se era o estado anotado.
 
 Ao fim: `tools/unit-check.sh` do computador (ou a comparação com o backup) confirma que nada além de V e W mudou.
 
@@ -45,75 +46,76 @@ Ao fim: `tools/unit-check.sh` do computador (ou a comparação com o backup) con
 
 Tudo em V, sem salvar. No fim, Desfazer.
 
-15. Adicionar bloco (Distorção), trocar o modelo, arrastar para outra posição e para a fileira de baixo, remover → a cadeia do app e o visor do aparelho iguais a cada passo.
-16. **[1ª vez]** Botão giratório: arrastar para cima e para baixo (faixa inteira em uns 200 dp), devagar (ajuste fino), começando de lado (segue o arco) → o som acompanha sem atraso; um toque só não muda nada.
-17. **[1ª vez]** Dois toques (ou segurar) num botão → janela do valor digitado com "Padrão: x"; digitar → o valor exato no visor.
-18. Cadeado fechado → arrastar não muda valor; rolar um modelo de muitos botões sem girar nenhum.
-19. **[1ª vez]** Bloco ⋯ → Copiar; segurar uma posição livre → Colar → modelo, valores e ligado/desligado iguais.
-20. **[1ª vez]** Colar por cima de um bloco de outro modelo → confirmação; depois o bloco novo, sem as atribuições do antigo.
-21. **[1ª vez]** Copiar um bloco que tem footswitch e um botão no pedal, de um preset seu; colar em V → vêm o FS, a cor, o nome, o controlador com mínimo e máximo; pisar e mexer no pedal confirma.
-22. **[1ª vez]** Colar o mesmo bloco onde o FS já está em uso → o bloco entra e um aviso diz o que não veio e por quê.
-23. **[1ª vez]** Estrela num modelo da lista → prateleira "★ Favoritos" no topo; fechar e abrir o app → continua lá.
-24. **[1ª vez]** ⋯ → "Salvar como meu padrão" num modelo; adicionar o mesmo modelo em outra posição → nasce com esses valores; ⋯ → limpar → nasce de fábrica.
-25. Amp: "+ Cab" → par montado; alternar as metades; mexer no cab; "Cab…" → tirar.
-26. Duas fileiras: S abre o split, trocar para Crossover e A/B; setas mudam a posição do split e do mix → o visor mostra o mesmo desenho; o som de cada lado confere.
-27. Painel IN: "De:" Return L/R e USB 5/6 → o som some/entra conforme a origem; gate, threshold e decay mudam o som. Painel OUT: level e pan.
-28. Topo: arrastar o VOLUME → o nível muda; segurar → o que o botão físico controla, inclusive "Nada".
-29. Tocando: as barras de IN e OUT se mexem; "medido" ao lado do DSP muda ao ligar um bloco pesado.
-30. **[1ª vez]** Abrir de arquivo um preset que tenha delay ou modulação com sincronia de tempo (o tipo que o firmware v4 descarta) → ou carrega inteiro, ou aparece a mensagem "O aparelho não guardou o preset…"; nunca um preset vazio em silêncio.
+16. Adicionar bloco (Distorção), trocar o modelo, arrastar para outra posição e para a fileira de baixo, remover → a cadeia do app e o visor do aparelho iguais a cada passo.
+17. **[1ª vez]** Botão giratório: arrastar para cima e para baixo (faixa inteira em uns 200 dp), devagar (ajuste fino), começando de lado (segue o arco) → o som acompanha sem atraso; um toque só não muda nada.
+18. **[1ª vez]** Dois toques (ou segurar) num botão → janela do valor digitado com "Padrão: x"; digitar → o valor exato no visor.
+19. **[1ª vez]** Um botão que é uma escolha (o Mic de um cab, a divisão de nota de um delay) → os valores pelo nome, e o visor do aparelho mostra o mesmo nome para cada um escolhido.
+20. Cadeado fechado → arrastar não muda valor; rolar um modelo de muitos botões sem girar nenhum.
+21. **[1ª vez]** Bloco ⋯ → Copiar; segurar uma posição livre → Colar → modelo, valores e ligado/desligado iguais.
+22. **[1ª vez]** Colar por cima de um bloco de outro modelo → confirmação; depois o bloco novo, sem as atribuições do antigo.
+23. **[1ª vez]** Copiar um bloco que tem footswitch e um botão no pedal, de um preset seu; colar em V → vêm o FS, a cor, o nome, o controlador com mínimo e máximo; pisar e mexer no pedal confirma.
+24. **[1ª vez]** Colar o mesmo bloco onde o FS já está em uso → o bloco entra e um aviso diz o que não veio e por quê.
+25. **[1ª vez]** Estrela num modelo da lista → prateleira "★ Favoritos" no topo; fechar e abrir o app → continua lá.
+26. **[1ª vez]** ⋯ → "Salvar como meu padrão" num modelo; adicionar o mesmo modelo em outra posição → nasce com esses valores; ⋯ → limpar → nasce de fábrica.
+27. Amp: "+ Cab" → par montado; alternar as metades; mexer no cab; "Cab…" → tirar.
+28. Duas fileiras: S abre o split, trocar para Crossover e A/B; setas mudam a posição do split e do mix → o visor mostra o mesmo desenho; o som de cada lado confere.
+29. Painel IN: "De:" Return L/R e USB 5/6 → o som some/entra conforme a origem; gate, threshold e decay mudam o som. Painel OUT: level e pan.
+30. Topo: arrastar o VOLUME → o nível muda; segurar → o que o botão físico controla, inclusive "Nada".
+31. Tocando: as barras de IN e OUT se mexem; "medido" ao lado do DSP muda ao ligar um bloco pesado.
+32. **[1ª vez]** Abrir de arquivo um preset que tenha delay ou modulação com sincronia de tempo (o tipo que o firmware v4 descarta) → ou carrega inteiro, ou aparece a mensagem "O aparelho não guardou o preset…"; nunca um preset vazio em silêncio.
 
 ## 3. Footswitches, controladores, snapshots (15 min)
 
-31. Bloco → FS1 → o LED do FS1 acende na cor da categoria; pisar liga e desliga o bloco. Momentâneo → só enquanto pisado.
-32. Lápis do FS: nome e cor próprios → o visor e o LED mostram.
-33. Botão → "O que controla" → EXP 1 com mínimo e máximo → o pedal varre só essa faixa.
-34. Botão → FS2 → pisar alterna entre as duas pontas. Botão → Snapshots → cada snapshot guarda o seu valor.
-35. Botão → MIDI CC (se houver de onde mandar CC) → o valor obedece ao CC.
-36. Snapshot 2 → renomear, cor → visor e LED; Copiar no 1, Colar no 3 → igual ao 1.
-37. **[1ª vez]** Num snapshot, desligar um bloco; trocar de snapshot e voltar → o bloco volta desligado só naquele.
+33. Bloco → FS1 → o LED do FS1 acende na cor da categoria; pisar liga e desliga o bloco. Momentâneo → só enquanto pisado.
+34. Lápis do FS: nome e cor próprios → o visor e o LED mostram.
+35. Botão → "O que controla" → EXP 1 com mínimo e máximo → o pedal varre só essa faixa.
+36. Botão → FS2 → pisar alterna entre as duas pontas. Botão → Snapshots → cada snapshot guarda o seu valor.
+37. Botão → MIDI CC (se houver de onde mandar CC) → o valor obedece ao CC.
+38. Snapshot 2 → renomear, cor → visor e LED; Copiar no 1, Colar no 3 → igual ao 1.
+39. **[1ª vez]** Num snapshot, desligar um bloco; trocar de snapshot e voltar → o bloco volta desligado só naquele.
 
 ## 4. Command Center (10 min)
 
-38. **[1ª vez]** A tela nova: o desenho do aparelho, cada origem tocável; no celular, a lista.
-39. Ao carregar o preset → MIDI CC (Instant 1) → fica aceso no desenho; sai pelo MIDI OUT ao recarregar o preset (se houver onde ver).
-40. FS3 → Snapshot → pisar FS3 troca de snapshot (o aparelho cria o nó do footswitch sozinho).
-41. **[1ª vez]** FS3 → Ao segurar → "enviar um comando" → segurar dispara; tirar → não dispara mais.
-42. **[1ª vez]** Depois de mexer só num comando, o ícone Salvar está aceso.
+40. **[1ª vez]** A tela nova: o desenho do aparelho, cada origem tocável, com a linha e o conector dela acendendo sob o dedo; no celular, a lista. Os valores de um comando pelo nome (Tocar, Parar, uma tecla) → a página Command Center do aparelho diz o mesmo.
+41. Ao carregar o preset → MIDI CC (Instant 1) → fica aceso no desenho; sai pelo MIDI OUT ao recarregar o preset (se houver onde ver).
+42. FS3 → Snapshot → pisar FS3 troca de snapshot (o aparelho cria o nó do footswitch sozinho).
+43. **[1ª vez]** FS3 → Ao segurar → "enviar um comando" → segurar dispara; tirar → não dispara mais.
+44. **[1ª vez]** Depois de mexer só num comando, o ícone Salvar está aceso.
 
 ## 5. Arquivos e backup (15 min)
 
-43. Lista → Exportar `.hxp` de um preset seu; em V, Abrir arquivo → a cadeia inteira; nada salvo.
-44. **[1ª vez]** Abrir em V um `.hlx` exportado pelo HX Edit de verdade → cadeia, valores, footswitches, snapshots; o aviso lista o que não veio; **ouvir** e conferir o BPM.
-45. **[1ª vez]** Abrir o backup `.hxb` do HX Edit → lista dos presets → um deles entra em V.
-46. **[1ª vez]** Exportar `.hlx` daqui e abrir **no HX Edit** → abre sem erro e soa igual. (A última vez que o HX Edit é preciso.)
-47. Backup → escolher o Google Drive → progresso até o fim, "ok"; o zip abre de volta e lista os presets pelo nome.
-48. Do backup aberto, tocar num preset → entra em V, não salvo.
+45. Lista → Exportar `.hxp` de um preset seu; em V, Abrir arquivo → a cadeia inteira; nada salvo.
+46. **[1ª vez]** Abrir em V um `.hlx` exportado pelo HX Edit de verdade → cadeia, valores, footswitches, snapshots; o aviso lista o que não veio; **ouvir** e conferir o BPM.
+47. **[1ª vez]** Abrir o backup `.hxb` do HX Edit → lista dos presets → um deles entra em V.
+48. **[1ª vez]** Exportar `.hlx` daqui e abrir **no HX Edit** → abre sem erro e soa igual. (A última vez que o HX Edit é preciso.)
+49. Backup → escolher o Google Drive → progresso até o fim, "ok"; o zip abre de volta e lista os presets pelo nome.
+50. Do backup aberto, tocar num preset → entra em V, não salvo.
 
 ## 6. Pela rede (15 min, precisa do computador)
 
-49. **[1ª vez]** No computador com o aparelho no USB: `desk bridge`. No tablet, sem cabo: Conectar pela rede → a ponte aparece sozinha → digitar o código → conecta.
-50. **[1ª vez]** Girar um botão e trocar de preset → parece ao vivo, como no cabo.
-51. **[1ª vez]** Deixar parado 5 minutos → continua conectado.
-52. **[1ª vez]** Desligar o Wi-Fi do tablet 10 s e religar → mensagem clara; "Tentar de novo" reconecta.
-53. **[1ª vez]** Sobre → Desconectar → a ponte mostra a saída; um segundo aparelho Android consegue entrar. QR code pela câmera → o app pergunta antes de parear.
+51. **[1ª vez]** No computador com o aparelho no USB: `desk bridge`. No tablet, sem cabo: Conectar pela rede → a ponte aparece sozinha → digitar o código → conecta.
+52. **[1ª vez]** Girar um botão e trocar de preset → parece ao vivo, como no cabo.
+53. **[1ª vez]** Deixar parado 5 minutos → continua conectado.
+54. **[1ª vez]** Desligar o Wi-Fi do tablet 10 s e religar → mensagem clara; "Tentar de novo" reconecta.
+55. **[1ª vez]** Sobre → Desconectar → a ponte mostra a saída; um segundo aparelho Android consegue entrar. QR code pela câmera → o app pergunta antes de parear.
 
 ## 7. Telas e tamanhos (15 min)
 
-54. **[1ª vez]** Celular de verdade em pé: topo em duas linhas, cadeia de quatro por linha com a linha do sinal contínua, "+ Caminho B", ações que cabem e "⋯".
-55. **[1ª vez]** Celular deitado: voltar visível, oito por linha; um diálogo de texto com o teclado aberto ainda mostra o campo e o OK.
-56. **[1ª vez]** Celular: abrir um comando do Command Center → a janela para quieta (não fica redesenhando) e os campos têm largura fixa.
-57. **[1ª vez]** Tablet em pé: a cadeia cabe em uma linha de oito; girar o tablet no meio de uma edição não perde nada.
-58. **[1ª vez]** Arrastar um bloco segurando até o caminho B recolhido no celular → hoje não abre: confirmar que "Mover" resolve.
-59. **[1ª vez]** Configurações redesenhadas: as nove páginas abrem; busca; com o tablet em português, tudo em português (trocar o idioma do Android e reabrir o app); ler as linhas de ajuda e marcar as erradas.
-60. Ícone na tela inicial do tablet.
+56. **[1ª vez]** Celular de verdade em pé: topo em duas linhas, cadeia de quatro por linha com a linha do sinal contínua, "+ Caminho B", ações que cabem e "⋯".
+57. **[1ª vez]** Celular deitado: voltar visível, oito por linha; um diálogo de texto com o teclado aberto ainda mostra o campo e o OK.
+58. **[1ª vez]** Celular: abrir um comando do Command Center → a janela para quieta (não fica redesenhando) e os campos têm largura fixa.
+59. **[1ª vez]** Tablet em pé: a cadeia cabe em uma linha de oito; girar o tablet no meio de uma edição não perde nada.
+60. **[1ª vez]** Arrastar um bloco segurando até o caminho B recolhido no celular → hoje não abre: confirmar que "Mover" resolve.
+61. **[1ª vez]** Configurações redesenhadas: as nove páginas abrem; busca; com o tablet em português, tudo em português (trocar o idioma do Android com o app aberto: os nomes das configurações acompanham); ler as linhas de ajuda e marcar as erradas.
+62. Ícone na tela inicial do tablet.
 
 ## 8. Sobre, atualização, firmware (10 min; os dois últimos em sessão própria)
 
-61. **[1ª vez]** Sobre → Procurar atualização → "em dia" ou a oferta com as novidades; "Agora não" some até amanhã. (Precisa de uma versão publicada.)
-62. **[1ª vez]** Com um firmware que responde ao comando de recursos (v5): Sobre mostra a lista de recursos e os slots NAM. Com a v4: nada aparece e o app funciona igual.
-63. **[1ª vez]** Sobre → Experimentar um firmware pela RAM: os cinco arquivos, o plano, a execução; religar pela tomada desfaz. Sessão própria, depois de rodar pelo computador (`desk ramrun`).
-64. **[1ª vez]** O firmware original 3.80 pela RAM e uma volta pelas telas: o que o app oferece e o aparelho recusa.
+63. **[1ª vez]** Sobre → Procurar atualização → "em dia" ou a oferta com as novidades; "Agora não" some até amanhã. (Precisa de uma versão publicada.)
+64. **[1ª vez]** Com um firmware que responde ao comando de recursos (v5): Sobre mostra a lista de recursos e os slots NAM. Com a v4: nada aparece e o app funciona igual.
+65. **[1ª vez]** Sobre → Experimentar um firmware pela RAM: os cinco arquivos, o plano, a execução; religar pela tomada desfaz. Sessão própria, depois de rodar pelo computador (`desk ramrun`).
+66. **[1ª vez]** O firmware original 3.80 pela RAM e uma volta pelas telas: o que o app oferece e o aparelho recusa.
 
 ## Conta
 
-64 itens; 14 gravam a memória; 34 nunca rodaram num aparelho. Sem os dois últimos: cerca de 2 h 10 min.
+66 itens; 15 gravam a memória; 36 nunca rodaram num aparelho. Sem os dois últimos: cerca de 2 h 20 min.
