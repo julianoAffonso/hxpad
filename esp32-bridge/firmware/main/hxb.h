@@ -9,6 +9,7 @@
 #define HXB_PRODUCT     0x4246
 #define HXB_PORT        4246        // the unit's USB product id, as a decimal
 #define HXB_WIRE_VERSION 1
+#define HXB_TRANSFER    512         // the IN transfer size, and the "mtu" the app is told (UsbLink.mtu on a computer)
 #define HXB_NONCE       32
 #define HXB_MAX_SEND    640
 #define HXB_MAX_FRAME   4096        // the protocol allows 65535; the unit's transfers are 512 at most
@@ -52,7 +53,7 @@ int wire_send(mbedtls_ssl_context *ssl, uint8_t type, const uint8_t *data, size_
 typedef struct { uint16_t len; uint8_t data[512]; } hxb_in_t;
 esp_err_t usb_link_start(void);
 bool usb_link_ready(void);                          // the unit is attached and its interface 0 is claimed
-int usb_link_mtu(void);                             // wMaxPacketSize of the IN endpoint: 64 at full speed, 512 at high speed
+int usb_link_mtu(void);                             // the IN transfer size, 512 as on a computer (the packets are 64 bytes at full speed)
 bool usb_link_pop(hxb_in_t *item);                  // the next IN transfer, if one has come
 bool usb_link_overflowed(void);                     // IN transfers came faster than the network took them
 void usb_link_flush(void);

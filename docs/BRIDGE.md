@@ -120,6 +120,10 @@ it in between), `connected: <device>` and `disconnected: <device> ... after N s`
 "interface 0 is taken: quit HX Edit and Line 6 Updater", "USB access refused" (with what to do on that system), "no libusb".
 Ctrl-C (or closing the window) stops it: the connected app is sent away and the unit is let go.
 
+## An old Android phone as a bridge
+
+A study, not a feature: [BRIDGE-ANDROID.md](BRIDGE-ANDROID.md). The app already has most of the parts.
+
 ## On a Raspberry Pi
 
 The Linux arm64 package (a Raspberry Pi with a 64-bit system, for example a Pi 4 or Pi 5) should run as any Linux does; it

@@ -76,12 +76,14 @@ static void open_unit(uint8_t addr)
     int in_mps = USB_EP_DESC_GET_MPS(ein);
     ESP_LOGI(TAG, "HX Stomp: bulk IN packet %d bytes, bulk OUT packet %d bytes", in_mps, USB_EP_DESC_GET_MPS(eout));
     if (usb_host_interface_claim(client, dev, 0, 0) != ESP_OK) { why = "interface 0 of the unit could not be claimed"; close_unit(); return; }
-    // an IN transfer is a whole number of packets: one packet's worth is read at a time, as the unit sends them
-    if (usb_host_transfer_alloc(in_mps, 0, &in_xfer) != ESP_OK || usb_host_transfer_alloc(HXB_MAX_FRAME, 0, &out_xfer) != ESP_OK) { why = "out of memory"; close_unit(); return; }
-    in_xfer->device_handle = dev; in_xfer->bEndpointAddress = EP_IN; in_xfer->num_bytes = in_mps; in_xfer->callback = in_cb; in_xfer->timeout_ms = 0;
+    // An IN transfer is a whole number of packets and ends on a short packet, as libusb's bulk transfer does on the computer: 512
+    // bytes, which is 8 packets at full speed and 1 at high speed. (One packet per transfer would leave the bus idle between
+    // submissions: about 64 KB/s at full speed.)
+    if (usb_host_transfer_alloc(HXB_TRANSFER, 0, &in_xfer) != ESP_OK || usb_host_transfer_alloc(HXB_MAX_FRAME, 0, &out_xfer) != ESP_OK) { why = "out of memory"; close_unit(); return; }
+    in_xfer->device_handle = dev; in_xfer->bEndpointAddress = EP_IN; in_xfer->num_bytes = HXB_TRANSFER; in_xfer->callback = in_cb; in_xfer->timeout_ms = 0;
     out_xfer->device_handle = dev; out_xfer->bEndpointAddress = EP_OUT; out_xfer->callback = out_cb; out_xfer->timeout_ms = 5000;
     xQueueReset(in_queue);
-    gone = false; overflow = false; mtu = in_mps;
+    gone = false; overflow = false; mtu = HXB_TRANSFER;       // what the app tells the unit its transfers are, as with the cable
     if (usb_host_transfer_submit(in_xfer) != ESP_OK) { why = "the unit's IN endpoint could not be read"; close_unit(); return; }
     ready = true;
     why = "";

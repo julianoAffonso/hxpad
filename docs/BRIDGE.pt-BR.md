@@ -125,6 +125,10 @@ palavras: "interface 0 is taken: quit HX Edit and Line 6 Updater", "USB access r
 
 (As mensagens da ponte saem em inglês.)
 
+## Um celular Android antigo como ponte
+
+Um estudo, não um recurso: [BRIDGE-ANDROID.md](BRIDGE-ANDROID.md) (em inglês). O app já tem quase todas as peças.
+
 ## Num Raspberry Pi
 
 O pacote Linux arm64 (um Raspberry Pi com sistema de 64 bits, como um Pi 4 ou Pi 5) deve rodar como qualquer Linux; não foi
