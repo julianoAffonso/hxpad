@@ -19,7 +19,9 @@ unit has been seen to give. It does not say a unit does what the fake does.
 **On a real unit** says when the thing last ran on an HX Stomp, and how: *app* is the app on a tablet with the unit on
 its USB port (by hand, or by `tools/smoke.sh`); *walk* is `tools/unit-check.sh`, which runs core, the code under the app,
 from a computer, each step read back from the unit; *desk* is a single `desk` command. A walk checks the protocol, not the
-screen, the sound or the LED. Firmware: the owner's HXtra build v4, unless said.
+screen, the sound or the LED; *sweep* and *smoke* are `desk sweep` and `desk smoke`, the same by another route. Firmware: the
+owner's HXtra build v4, unless said; *stock* is Line 6's 3.80.0, run from RAM on the same unit. The app has not run on stock.
+The fake unit plays both (`FakeUnit.hxtra`).
 
 **Risk if wrong**: *cosmetic* (looks wrong); *sound* (the unit plays something other than what the screen says);
 *edits* (unsaved edits are lost); *storage* (stored presets, IRs or Global Settings can be damaged).
@@ -72,6 +74,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Move to a free position (button and drag), both rows | `moveTo`, `drop`, `Session.move` | 0x2b | `SessionTest` "a block moves to a free cell…"; `HxViewModelTest` "a move onto a taken cell is not sent" | editor | app 21/12 (slot 123); @W-block@ | sound | Covered |
 | Remove a block | `remove`, `Preset.withoutBlock`, `Session.write` | 0x16, 0x15 | `PresetTest`; `HxViewModelTest` "a block is added, turned…" | – | app 21/12; @W-block@ | edits | Covered |
 | A whole preset the unit accepts and drops: read back, sent again, never saved empty | `Session.write`, `NotTakenException`, `emptied` | 0x15, 0x16 | `SessionTest` (5, "a whole preset…", "dropped twice…"); `HxViewModelTest` "a block's removal the unit drops…", "a preset the unit keeps dropping…" | – | @W-whole@ | storage | @S-whole@ |
+| A whole preset the unit accepts while it keeps the one it had: noticed by reading the buffer before and after, said, never saved for the new one | `Session.write`, `NotAppliedException`, `ignored` | 0x16, 0x15, 0x16 | `SessionTest` (4: "a whole preset accepted while the unit keeps…", "each thing a write changes…", "a preset that differs only…", "a restore over which…"); `HxViewModelTest` "a change the unit says yes to and does not make…", "a restore in place of which…" | – | the defect: smoke 23/12 on v4 (the same delay on both rows: the split's kind, a block's removal; sent again three times to no effect); the guard: @W-twins@ | storage | @S-twins@ |
 | On and off | `setOn` | 0x29 | `SessionTest`, `HxViewModelTest` | editor | app 21/12; @W-block@ | sound | Covered |
 | Amp with cab, dual cab, take the cab away | `setCab`, `setSecondValue` | 0x28 (cab), 0x1e (part 1) | `SessionTest` "an amp takes a cab…"; `PresetTest` | panel | app 22/12; @W-cab@ | sound | Covered |
 | Split and merge: values, the split's kind | `setEndValue`, `setSplitModel`, `Preset.withSplit` | 0x1e (cells 10, 19), 0x15 | `PresetTest` "the split and the merge of a two-row preset…" | editor two paths | app 22/12 (Crossover, 1200 Hz typed); @W-rows@ | sound | Covered |
@@ -92,7 +95,9 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Lock: closed, a drag changes nothing | `Panel` | – | `Pictures` (locked) | panel locked | app 21/12 | sound | Covered |
 | List values by name (mic, voicing, note division…); two-state choices as two keys | `Panel`, `Knob`, `Catalog.Knob.labels` (made by `tools/catalog.py` from the firmware) | 0x1e | `ChoiceNamesTest`; `tools/catalog_test.py` (which names a knob gets) | panel | never | sound | Logic only |
 | IR and capture slot pickers | `pickIr`, `Panel` | 0x1e, librarian 0x0d | `HxViewModelTest` "a wav goes to the first free IR slot and the block is pointed at it" | IR list | app 22/12 | sound | Covered |
-| Knobs a customised firmware adds or hides | `Catalog` (made by `tools/catalog.py` from the firmware) | 0x1e | `tools/catalog_test.py` (names and lists only; no test makes a whole catalog) | – | app 21/12 (v4's catalog) | sound | Untested |
+| Which firmware the unit runs: Line 6's until it proves otherwise; another version or device: said, and nothing written that the catalogs would decide | `Firmware.of`, `HxViewModel.use`, `unknownFirmware` | 0x16, 0x50, 0x36, 0x18 (210, 244, 245, 229, 253) | `FirmwareTest` (every model of both catalogs); `SessionTest` "the fake unit plays both firmwares…"; `HxViewModelTest` "a stock unit connects…", "a customised unit tells…"; an unknown version: NONE | `StockPictures` | desk 22/12 on v4 and on stock: each told right | storage | Covered (unknown version: Untested) |
+| The catalog of the unit's own firmware: models, knobs, costs, settings; a block's knobs named only when its values are that model's | `Catalog.on`, `Catalog.knobs`, `Settings.on` (made by `tools/catalog.py`, `tools/settings.py` from each image) | – | `FirmwareTest`; `SettingsTest`; `tools/catalog_test.py` | `StockPictures` | sweep 22/12: 126 of 126 presets agree on v4 (768 blocks) and on stock (720; 8 presets load empty there, next row) | sound | Covered |
+| A preset with HXtra's extra gate values on Line 6's firmware: the values taken off before it is written (file, backup, copy); one that a pedal or a snapshot moves by such a value is refused, never saved empty | `Catalog.fit`, `Preset.fitted`, `Session.load` | 0x14, librarian 0x04, 0x15 | `PresetTest`, `FirmwareTest`; `HxViewModelTest` "on Line 6's firmware a preset of HXtra's is copied…", "a preset of HXtra's that cannot do without…", "on Line 6's firmware a backup of HXtra's…" | – | desk 23/12 on stock: 8 of 8 empty as stored, 8 of 8 kept fitted, in the edit buffer; the copy and the restore, which save: never | storage | Logic only |
 | A value's units and names as the unit shows them (0–10, dB, Hz, ms) | `Panel` | – | – | – | – | cosmetic | Shown as the stored number |
 
 ### A block's copy, favourites, defaults
@@ -198,7 +203,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 
 | Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
 |---|---|---|---|---|---|---|---|
-| What a customised firmware says it has | `Session.buildInfo`, `BuildInfo`, About | 0x50 | `BuildInfoTest` (2); `SessionTest` "a stock firmware has no build info…", "a customised firmware tells…"; `HxViewModelTest` (2) | about | v4 refuses it (desk 22/12; @W-buildinfo@); a build that answers: by another tool only | cosmetic | Logic only |
+| What a customised firmware says it has | `Session.buildInfo`, `BuildInfo`, About | 0x50 | `BuildInfoTest` (2); `SessionTest` "a stock firmware has no build info…", "a customised firmware tells…"; `HxViewModelTest` (2); `FirmwareTest` (each feature by its name) | about | v4 refuses it (desk 22/12; again 23/12, as stock does); a build that answers: by another tool only | cosmetic | Logic only |
 | Measured DSP load, peaks, "takes its own settings" | `Session.extras`, `extras` | 0x36 | `SessionTest` (3); `HxViewModelTest` (asked once on a stock unit) | top bar | app 21/12; @W-read@ | cosmetic | Covered |
 | The unit's own DSP count | `refresh` | 0x17 (key 83) | `HxViewModelTest` | top bar | app 21/12; @W-read@ | cosmetic | Covered |
 | Level meters from the unit's USB audio | `Meter.record` | – | NONE | top bar | never seen lit | cosmetic | Untested |
@@ -223,9 +228,6 @@ From the owner's list of requests against the code.
 - Moving a preset to another position without overwriting, and deleting one.
 - Setlist files (`.hls`); the Global Settings and the IRs of an HX Edit backup (`.hxb`), whose presets do go back whole.
 - Installing a firmware from the app (only the trial from RAM exists, and it has not run on a unit).
-- A second catalog for the stock firmware, and hiding on a stock unit what only a customised one has (More Blocks, NAM,
-  "Nothing" on VOLUME, the hold footswitches, the measured load). Today the app offers them and the unit refuses.
-- Using the firmware's own list of features (0x50) in place of the guesses.
 - Controllers on values of the split, the merge, the input and the output.
 - The IN and OUT bars seen moving; More Blocks switched on and a ninth block placed (see the totals for what the walk did).
 
@@ -278,6 +280,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Restore From Backup, with a choice of what | Differently | one preset, or everything that differs, from the app's zip or an `.hxb`; neither whole restore has run from the app yet |
 | Extract Files From Backup | Differently | the zip is a zip; of an `.hxb`, one preset or all of them, straight into the unit |
 | Firmware update | No | Line 6 Updater; the app only tries a firmware from RAM, not yet run |
+| Runs on Line 6's own firmware | Yes | its own catalog since 23/12; checked by `desk` on stock 3.80.0, never from the app |
 | Line 6 account, Marketplace, authorisation | No | not wanted |
 | Hardware Compatibility, Helix Native, Variax, Powercab, DT pages | – | do not apply to an HX Stomp |
 | Works with the unit's screen in step (changes on the unit show) | Yes | |
@@ -292,7 +295,9 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 4. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
 5. No reordering of presets or IRs, no setlist files.
 6. Firmware install stays with Line 6 Updater.
-7. No tuner, no tap tempo, no undo of one step, no Snapshot Bypass, no MIDI Learn.
+7. On v4, some whole writes do nothing (the same delay on both rows): the app now says so, and the way out is another model or
+   the corrected firmware.
+8. No tuner, no tap tempo, no undo of one step, no Snapshot Bypass, no MIDI Learn.
 
 ## 4. A customised firmware's features (HXtra, the owner's build)
 
@@ -301,13 +306,13 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | NAM A2 Lite, 2 slots (`HX_NAM_SLOTS`) | a shelf of its own in the browser; `.nam` import and conversion; TONE3000 | `NamTest`; app 22/12 | Covered |
 | Overload guard (`HX_OVERLOAD_GUARD`) | nothing of its own: a refused block is told as any refusal | – | Nothing to cover |
 | DSP meter, load meter (`HX_DSP_METER`, `HX_LOAD_METER`) | "measured" beside the DSP count; settings page DSP Usage Display (227–229) | `SessionTest` (extras); app 21/12; the three settings never written | Covered (the settings: Pictures only) |
-| Real costs (`HX_REAL_COSTS`) | each model's cost in the browser, from the catalog made from the firmware | no test compares a cost with the firmware's; a catalog from another build must be made again | Untested |
+| Real costs (`HX_REAL_COSTS`) | each model's cost in the browser: the measured ones only when the build says it counts by them | `FirmwareTest`; no test compares a cost with an image's; a catalog from another build must be made again | Logic only |
 | More Blocks (`HX_MORE_BLOCKS`) | setting 245; 16 positions offered | `HxViewModelTest`; @W-more@ | @S-more@ |
-| FX Loop gate, Input Sidechain (`HX_FX_GATE`, `HX_GATE_SC`) | the knobs they add, by the catalog | app 21/12 saw the added knobs; never set from the app | Untested |
+| FX Loop gate, Input Sidechain (`HX_FX_GATE`, `HX_GATE_SC`) | the knobs they add, only on a build that has them | `FirmwareTest`; sweep 22/12 on v4 (every block with them agrees); never set from the app | Covered (reading; setting one: Untested) |
 | Real names (`HX_REAL_NAMES`) | a footswitch's default label is the model's name, as the unit writes it | `PresetTest`; seen in the comparison after the restore of 22/12 | Covered |
 | Long press (`HX_LONG_PRESS`) | hold functions (210–214), FS6..FS10 (218–222), hold time (252); a hold chosen by its result | `HoldsTest`; app 21/12 and 22/12 for three settings; the new choice never | Logic only |
 | Volume Off (`HX_VOLUME_OFF`) | "Nothing" among what VOLUME controls (244) | `HxViewModelTest`; app 22/12 | Covered |
-| Edit Keep (`HX_EDIT_KEEP`) | nothing shown; its defect in v4 (a whole preset accepted and dropped) is what `Session.write` guards against | `SessionTest`, `HxViewModelTest`; @W-whole@ | @S-whole@ |
+| Edit Keep (`HX_EDIT_KEEP`) | nothing shown; its two defects in v4 (a whole preset accepted, then dropped, or the old one kept) are what `Session.write` guards against: the app notices and says so, it does not get round the second | `SessionTest`, `HxViewModelTest`; @W-whole@ @W-twins@ | @S-whole@ |
 | I/O meters (`HX_IO_METER`) | the IN and OUT bars, fed by 0x36; settings 253, 254 | `SessionTest` (extras); app 21/12 (bars fed; not seen moving with a guitar) | Logic only |
 | Editor extras (`HX_EDITOR_EXTRAS`) | 0x36 asked ten times a second; writes of the firmware's own settings | `SessionTest`, `HxViewModelTest`; app 21/12; @W-read@ | Covered |
 | Build info (v5) | About, error reports, `desk buildinfo` | `BuildInfoTest`, `SessionTest`; v4 refuses | Logic only |

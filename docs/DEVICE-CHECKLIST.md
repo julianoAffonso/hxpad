@@ -114,7 +114,7 @@ All in V, without saving. Undo at the end.
 63. **[first time]** About → Check for updates → "up to date" or the offer with what is new; "Not now" hides it until tomorrow. (Needs a published version.)
 64. **[first time]** With a firmware that answers the features command (v5): About lists the features and the NAM slots. With v4: nothing shows and the app works the same.
 65. **[first time]** About → Try a firmware from RAM: the five files, the plan, the run; switching the unit off and on undoes it. A session of its own, after it ran from the computer (`desk ramrun`).
-66. **[first time]** The stock firmware 3.80 from RAM and a walk through the screens: what the app offers and the unit refuses.
+66. **[first time]** The stock firmware 3.80 from RAM and a walk through the screens: nothing of HXtra's is offered (no More Blocks, no NAM, no "Nothing" on VOLUME, no hold), and nothing offered is refused.
 
 ## Count
 

@@ -114,7 +114,7 @@ Tudo em V, sem salvar. No fim, Desfazer.
 63. **[1ª vez]** Sobre → Procurar atualização → "em dia" ou a oferta com as novidades; "Agora não" some até amanhã. (Precisa de uma versão publicada.)
 64. **[1ª vez]** Com um firmware que responde ao comando de recursos (v5): Sobre mostra a lista de recursos e os slots NAM. Com a v4: nada aparece e o app funciona igual.
 65. **[1ª vez]** Sobre → Experimentar um firmware pela RAM: os cinco arquivos, o plano, a execução; religar pela tomada desfaz. Sessão própria, depois de rodar pelo computador (`desk ramrun`).
-66. **[1ª vez]** O firmware original 3.80 pela RAM e uma volta pelas telas: o que o app oferece e o aparelho recusa.
+66. **[1ª vez]** O firmware original 3.80 pela RAM e uma volta pelas telas: nada do HXtra aparece (nem More Blocks, nem NAM, nem "Nada" no VOLUME, nem segurar), e nada do que aparece é recusado.
 
 ## Conta
 
