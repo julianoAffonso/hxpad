@@ -110,6 +110,17 @@
     <string name="preset_paste_text">A copy of %3$03d “%4$s” will replace %1$03d “%2$s”. This cannot be undone.</string>
     <string name="preset_paste_edits">The edits not saved in “%1$s” are lost.</string>
     <string name="preset_paste_go">Replace</string>
+    <string name="preset_move">Move to another position…</string>
+    <string name="move_carrying">Moving %1$03d “%2$s”. Tap the position where you want it.</string>
+    <string name="move_title">Move “%1$s” to %2$03d?</string>
+    <string name="move_text">Move here: the presets between the two positions shift by one.\n\nSwap places: only this one and %1$03d “%2$s” change.\n\nNo preset is deleted.</string>
+    <string name="move_go">Move here</string>
+    <string name="move_swap">Swap places</string>
+    <string name="move_running">Moving the presets</string>
+    <string name="move_stopped">! The move stopped halfway\n\n%1$s\n\nNo preset was lost: they are all kept on this device.\n\n→ Reconnect the unit and tap Finish.</string>
+    <string name="move_unfinished_title">Finish moving the presets?</string>
+    <string name="move_unfinished">A move stopped halfway. All the presets are kept on this device, and the app can put them in their places now.</string>
+    <string name="move_finish">Finish</string>
     <string name="fs_none_short">FS –</string>
     <string name="fs_none">No footswitch</string>
     <string name="fs_title">Footswitch for this block</string>

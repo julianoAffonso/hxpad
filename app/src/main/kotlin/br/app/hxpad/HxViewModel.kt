@@ -102,6 +102,12 @@ data class UiState(
     val inputSource: Int = 1,
     val commands: List<Preset.Command> = emptyList(),
     val copied: Int = -1,
+    /** the preset picked to be moved to another position, or -1 */
+    val carried: Int = -1,
+    /** the progress on the screen is of presets changing places */
+    val reordering: Boolean = false,
+    /** a move of presets was cut short: how many positions it was changing; 0 none */
+    val unfinishedMove: Int = 0,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
     /** what the footswitches do in this preset */
@@ -278,6 +284,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 val names = s.presetNames()
                 _state.update { it.copy(link = Link.Connected, names = names) }
                 runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
+                lookForUnfinishedMove(s)
                 meter.start()
                 while (running) {
                     val job = jobs.poll()
@@ -1085,7 +1092,63 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
     private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    fun copyPreset(n: Int) = _state.update { it.copy(copied = n) }
+    fun copyPreset(n: Int) = _state.update { it.copy(copied = n, carried = -1) }
+
+    // ---- presets changing places (Reorder)
+
+    /** Where the presets being moved are kept while the unit does not hold them all. */
+    private val moveFile get() = java.io.File(getApplication<Application>().filesDir, "preset-move.zip")
+
+    fun carryPreset(n: Int) = _state.update { it.copy(carried = n, copied = -1) }
+
+    /** The picked preset to that position, the ones between one step along; or the two exchanged. */
+    fun movePreset(to: Int, swap: Boolean) {
+        val from = _state.value.carried
+        _state.update { it.copy(carried = -1) }
+        if (from < 0 || from == to || unknownFirmware()) return
+        val plan = Reorder.plan(from, to, swap)
+        _state.update { it.copy(selected = 0, end = 0, reordering = true, backup = 0 to plan.size) }
+        jobs += { s ->
+            // the loaded preset stays the loaded one, wherever it goes
+            val was = runCatching { s.current().preset }.getOrDefault(from)
+            val then = plan.entries.firstOrNull { it.value == was }?.key ?: was
+            val places = try { Reorder.read(s, plan, s.presetNames()).also { Reorder.keep(moveFile, it) } } catch (e: Exception) {
+                // nothing was written yet
+                _state.update { it.copy(backup = null, reordering = false, message = why(e)) }
+                runCatching { s.select(was); refresh(s) }
+                null
+            }
+            if (places != null) reorder(s, places, then)
+        }
+    }
+
+    private fun reorder(s: Session, places: List<Reorder.Place>, then: Int) {
+        try {
+            touched = false
+            Reorder.apply(s, places, catalog::fit) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
+            moveFile.delete()
+            _state.update { it.copy(unfinishedMove = 0) }
+        } catch (e: Exception) {
+            _state.update { it.copy(notice = getApplication<Application>().getString(R.string.move_stopped, why(e)), unfinishedMove = places.size) }
+        }
+        runCatching { s.select(then) }
+        val names = runCatching { s.presetNames() }.getOrNull()
+        _state.update { it.copy(backup = null, reordering = false, names = names ?: it.names) }
+        runCatching { refresh(s) }
+    }
+
+    private fun lookForUnfinishedMove(s: Session) {
+        val places = Reorder.kept(moveFile)
+        val count = if (places != null && runCatching { Reorder.belongs(s, places) }.getOrDefault(false)) places.size else 0
+        _state.update { it.copy(unfinishedMove = count) }
+    }
+
+    /** The move that was cut short, taken to its end. */
+    fun finishMove() {
+        val places = Reorder.kept(moveFile) ?: return _state.update { it.copy(unfinishedMove = 0) }
+        _state.update { it.copy(unfinishedMove = 0, selected = 0, end = 0, reordering = true, backup = 0 to places.size) }
+        jobs += { s -> if (Reorder.belongs(s, places)) reorder(s, places, s.current().preset) else _state.update { it.copy(backup = null, reordering = false) } }
+    }
 
     /**
      * The copied preset written over another position, under its own name: the unit loads the one, saves it at the other and

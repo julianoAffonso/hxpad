@@ -109,6 +109,17 @@
     <string name="preset_paste_text">Uma cópia de %3$03d “%4$s” vai substituir %1$03d “%2$s”. Não dá para desfazer.</string>
     <string name="preset_paste_edits">As alterações não salvas em “%1$s” serão perdidas.</string>
     <string name="preset_paste_go">Substituir</string>
+    <string name="preset_move">Mover para outra posição…</string>
+    <string name="move_carrying">Movendo %1$03d “%2$s”. Toque na posição onde quer deixá-lo.</string>
+    <string name="move_title">Mover “%1$s” para %2$03d?</string>
+    <string name="move_text">Mover para cá: os presets entre as duas posições andam uma casa.\n\nTrocar de lugar: só este e o %1$03d “%2$s” mudam.\n\nNenhum preset é apagado.</string>
+    <string name="move_go">Mover para cá</string>
+    <string name="move_swap">Trocar de lugar</string>
+    <string name="move_running">Movendo os presets</string>
+    <string name="move_stopped">! A mudança parou no meio\n\n%1$s\n\nNenhum preset se perdeu: todos estão guardados neste dispositivo.\n\n→ Reconecte o aparelho e toque em Terminar.</string>
+    <string name="move_unfinished_title">Terminar de mover os presets?</string>
+    <string name="move_unfinished">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo, e o app pode colocá-los no lugar agora.</string>
+    <string name="move_finish">Terminar</string>
     <string name="fs_none_short">FS –</string>
     <string name="fs_none">Nenhum footswitch</string>
     <string name="fs_title">Footswitch deste bloco</string>

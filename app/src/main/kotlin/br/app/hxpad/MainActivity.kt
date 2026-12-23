@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,6 +84,10 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
     st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate) }
     if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
+    // presets half way to their new places: finished before anything else is done with them
+    else if (st.unfinishedMove > 0 && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = {},
+        title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(R.string.move_unfinished)) },
+        confirmButton = { TextButton(onClick = model::finishMove) { Text(stringResource(R.string.move_finish)) } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
     if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false })
     else if (st.restore.isNotEmpty()) AppDialog(onDismissRequest = { model.restorePreset(null) },
@@ -114,7 +119,8 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
         if (st.link != Link.Connected) { Waiting(st, model::connect, onNet = { net = true }, onAbout = { screen = Screen.About }); return@Column }
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {
-            Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) })
+            Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
+                onCarry = model::carryPreset, onMove = model::movePreset)
             // a negative cell asks for a cab for the block at that cell
             Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { HxViewModel.cell(it) == -browserCell }?.secondModel?.takeIf { it >= 0 },
                 onPick = { screen = Screen.Editor; model.setCab(-browserCell, it) }, onClose = { screen = Screen.Editor },

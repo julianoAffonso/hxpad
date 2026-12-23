@@ -276,12 +276,8 @@ internal fun SettingKnob(d: Settings.Def, look: SettingsLook, name: String = d.n
     fun put(x: Float) = look.onChange(d.id, if (v is Mp.Int) Mp.Int(Math.round(x).toLong(), v.format) else Mp.F32(x))
     var typing by remember(d.id) { mutableStateOf(false) }
     Column(Modifier.width(width).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(contentAlignment = Alignment.BottomCenter) {
-            Knob(value, lo..hi, ::put, name, text(value), enabled = enabled, steps = if (whole) (hi - lo).toInt().coerceIn(1, 201) else 0,
-                default = d.default, fromCentre = lo < 0f && lo == -hi, tint = look.tint, size = look.ring, onType = { typing = true }, state = text(value) + (unit?.let { " $it" } ?: ""))
-            if (unit != null) Text(unit, Modifier.clearAndSetSemantics {}.alpha(0.6f), fontSize = with(LocalDensity.current) { (look.ring * 0.14f).toSp() }, lineHeight = with(LocalDensity.current) { (look.ring * 0.16f).toSp() },
-                fontWeight = FontWeight.Bold, maxLines = 1)
-        }
+        Knob(value, lo..hi, ::put, name, text(value), enabled = enabled, steps = if (whole) (hi - lo).toInt().coerceIn(1, 201) else 0,
+            default = d.default, fromCentre = lo < 0f && lo == -hi, tint = look.tint, size = look.ring, onType = { typing = true }, state = text(value) + (unit?.let { " $it" } ?: ""), unit = unit.orEmpty())
         Text(name, Modifier.padding(top = 2.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
     }
     if (typing && v != null) {
