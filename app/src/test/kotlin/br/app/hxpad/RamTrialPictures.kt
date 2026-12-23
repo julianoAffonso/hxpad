@@ -60,5 +60,5 @@ class RamTrialPictures {
     @Config(qualifiers = "pt-rBR-w1280dp-h800dp-mdpi") @Test fun installChecked() = install("install-tablet-checked", InstallState(file = hxf, step = 3, end = InstallEnd.Checked), false)
     @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") @Test fun installHalf() = install("install-phone-half", InstallState(file = hxf, writing = true, step = 3, end = InstallEnd.Failed, error = "o aparelho parou de responder no USB", wrote = true), true)
 
-    @Test fun `the install stays locked until it was proven on a unit`() = org.junit.Assert.assertFalse(INSTALL_PROVEN)
+    @Test fun `the install is open, proven on a unit on 2026-12-23`() = org.junit.Assert.assertTrue(INSTALL_PROVEN)
 }

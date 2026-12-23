@@ -47,10 +47,10 @@ import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
- * Whether the app offers to write. Only the reading half was seen on a unit (2026-12-23): this becomes true when an install was
- * carried to its end on one with its owner beside it, and not before.
+ * Whether the app offers to write. The core's install was carried to its end on a unit on 2026-12-23, from a computer; from Android's
+ * own USB not yet.
  */
-const val INSTALL_PROVEN = false
+const val INSTALL_PROVEN = true
 
 enum class InstallEnd { Checked, Installed, NotBack, Failed }
 

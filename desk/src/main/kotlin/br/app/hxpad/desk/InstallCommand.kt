@@ -23,7 +23,12 @@ private fun usage(): Nothing {
 private class InstallHost(private val base: DeskHost = DeskHost()) : Installer.Host, RamRun.Host by base {
     private var loaded = false
 
-    override fun updaterPresent() = loaded && base.present(RamRun.UNIT)
+    /** The updater app and the running unit have the same USB id: the updater's device class is 0, the unit's is not. */
+    override fun updaterPresent(): Boolean {
+        if (!loaded || !base.present(RamRun.UNIT)) return false
+        val port = try { base.control(RamRun.UNIT) } catch (_: IOException) { return false }
+        return try { port.into(0x80, 6, 0x0100, 0, 18, 1000).let { it.size == 18 && it[4].toInt() == 0 } } catch (_: IOException) { false } finally { port.close() }
+    }
 
     override fun updater(): Link = UsbLink(RamRun.UNIT.product)
 
