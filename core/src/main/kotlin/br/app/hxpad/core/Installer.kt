@@ -723,7 +723,10 @@ object Installer {
         val link = host.updater()
         try {
             stage(Stage.Write)
-            write(open(link, host::now), plan, options, progress)
+            val report = write(open(link, host::now), plan, options, progress)
+            val (send, leave) = report.decisions.partition { it.send }
+            log((if (options.dryRun) "would write: " else "wrote: ") + send.joinToString { "image ${it.image.index} (${it.image.header.bytes / 1024} KiB, ${it.why})" }.ifEmpty { "nothing" })
+            log("left as they are: " + leave.joinToString { "${it.image.index}" }.ifEmpty { "none" })
         } finally { runCatching { link.close() } }
         if (options.dryRun) return false
         stage(Stage.Back)
