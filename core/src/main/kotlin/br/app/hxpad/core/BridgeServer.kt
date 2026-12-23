@@ -29,6 +29,8 @@ class BridgeServer(
     private val handshakeMs: Int = 5000,
     /** how long a read of the unit waits before the thread looks at what else is due */
     private val pollMs: Int = 100,
+    /** installs a firmware an app sends; null on a bridge that does not */
+    private val installs: InstallJobs? = null,
 ) : AutoCloseable {
     private val identity = BridgeTls.server()
     private val random = SecureRandom()
@@ -74,7 +76,8 @@ class BridgeServer(
             val input = DataInputStream(BufferedInputStream(socket.inputStream))
             val hello = BridgeWire.read(input)
             if (hello.type != BridgeWire.HELLO || hello.data.size < 1 + BridgeWire.NONCE) return
-            if (hello.data[0].toInt() != BridgeWire.VERSION) {
+            val install = hello.data[0].toInt() == BridgeWire.VERSION_INSTALL && installs != null
+            if (hello.data[0].toInt() != BridgeWire.VERSION && !install) {
                 log("refused $from: it speaks version ${hello.data[0]}, this bridge version ${BridgeWire.VERSION}")
                 return refuse(out, BridgeWire.NO_VERSION, "this bridge speaks version ${BridgeWire.VERSION} of the protocol: update the bridge or the app")
             }
@@ -98,7 +101,13 @@ class BridgeServer(
                 log("refused ${client.who}: ${busy.who} is connected")
                 return refuse(out, BridgeWire.NO_BUSY, "another device is using the bridge: ${busy.who}")
             }
-            try { client.run() } finally { release(client) }
+            try {
+                if (install) installs!!.serve(socket, input, out, client.who, pingMs, silenceMs, log) { client.heard() }
+                else if (installs?.running == true) {
+                    log("refused ${client.who}: a firmware is being installed")
+                    refuse(out, BridgeWire.NO_BUSY, "a firmware is being installed in the unit")
+                } else client.run()
+            } finally { release(client) }
         } catch (e: IOException) {
             // it went away, or was never a bridge's client: nothing to tell, but for one that saw this bridge's proof and left,
             // which is what the app does when the code it holds is another
@@ -134,6 +143,7 @@ class BridgeServer(
     /** Stops listening and sends the connected app away. */
     override fun close() {
         closing = true
+        installs?.finish(log)           // an install that is writing is seen to its end first
         synchronized(sockets) { sockets.forEach { runCatching { it.close() } }; sockets.clear() }
         synchronized(lock) {
             val now = current ?: return
@@ -155,6 +165,7 @@ class BridgeServer(
         private var rttSum = 0L
         private var rttMax = 0L
 
+        fun heard() { lastHeard = System.nanoTime() }
         fun silentMs() = (System.nanoTime() - lastHeard) / 1_000_000
 
         private fun send(type: Int, data: ByteArray = ByteArray(0)) {

@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,10 +37,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import br.app.hxpad.core.BridgeException
+import br.app.hxpad.core.InstallPhase
 import br.app.hxpad.core.Installer
 import br.app.hxpad.core.Installer.Kind
+import br.app.hxpad.core.PairingCode
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RamRunException
+import br.app.hxpad.core.RemoteInstall
+import br.app.hxpad.core.RemoteState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -68,6 +74,8 @@ data class InstallState(
     val wrote: Boolean = false,
     /** nothing had reached the unit: the file itself was refused */
     val untouched: Boolean = false,
+    /** the install goes on at the bridge, out of this device's sight */
+    val lost: Boolean = false,
 )
 
 /** A firmware file checked against the unit and installed in it (core's Installer, which cannot send the bootloader). */
@@ -95,17 +103,26 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** write = false: the same way up to the unit's updater, which is only asked what it holds. */
-    fun start(write: Boolean, lend: () -> Unit, takeBack: () -> Unit) {
+    fun start(write: Boolean, lend: () -> Unit, takeBack: () -> Unit, bridge: Bridges.Bridge? = null) {
         val (uri, name) = _state.value.file ?: return
         if (_state.value.busy || (write && !INSTALL_PROVEN)) return
         cancelled = false
         _state.update { InstallState(file = it.file, busy = true, writing = write, step = 0) }
         thread(name = "install") {
-            var lent = false; var end = InstallEnd.Failed; var error = ""; var wrote = false; var untouched = true
+            var lent = false; var end = InstallEnd.Failed; var error = ""; var wrote = false; var untouched = true; var lost = false
             var host: UnitUsb? = null
             try {
                 val plan = Installer.plan({ getApplication<Application>().contentResolver.openInputStream(uri) ?: throw IOException(text(R.string.why_file)) }, name, null)
                 if (cancelled) throw RamRunException(text(R.string.ram_trial_cancelled))
+                if (bridge != null) {
+                    lend(); lent = true
+                    val far = through(bridge, uri, name, write)
+                    untouched = far.phase == InstallPhase.FAILED && far.kind in FILE_KINDS
+                    if (far.phase == InstallPhase.FAILED) throw Installer.InstallException(Kind.entries.firstOrNull { it.name == far.kind } ?: Kind.REFUSED, Installer.Step.STOPPED, far.message, wrote = far.wrote)
+                    end = when (far.phase) { InstallPhase.CHECKED -> InstallEnd.Checked; InstallPhase.INSTALLED -> InstallEnd.Installed; else -> InstallEnd.NotBack }
+                    if (end == InstallEnd.Installed) Thread.sleep(3000)
+                    return@thread
+                }
                 lend(); lent = true; untouched = false
                 host = UnitUsb(getApplication(), asking = { on -> _state.update { it.copy(asking = on) } }, gaveUp = { cancelled })
                 val back = Installer.install(host, plan, Installer.Options(dryRun = !write, cancelled = { cancelled }),
@@ -114,49 +131,65 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
                 end = if (!write) InstallEnd.Checked else if (back) InstallEnd.Installed else InstallEnd.NotBack
                 if (back) Thread.sleep(3000)        // on USB a few seconds before it answers
             } catch (e: Installer.InstallException) { error = why(e); wrote = e.wrote
+            } catch (e: BridgeException) {
+                error = if (e.reason == BridgeException.Reason.NO_INSTALL) text(R.string.install_bridge_old) else Bridges(getApplication()).said(e, bridge) ?: e.message.orEmpty()
+            } catch (e: RemoteInstall.LostSight) { lost = true
             } catch (e: RamRunException) { error = e.message.orEmpty(); wrote = write && _state.value.step >= 3
             } catch (e: ProtocolException) { error = e.message.orEmpty(); wrote = write && _state.value.step >= 3
-            } catch (e: IOException) { error = text(R.string.ram_trial_usb_failed, e.message.orEmpty()); wrote = write && _state.value.step >= 3
+            } catch (e: IOException) { error = if (bridge != null) text(R.string.net_err_lost) else text(R.string.ram_trial_usb_failed, e.message.orEmpty()); wrote = write && _state.value.step >= 3
             } catch (e: OutOfMemoryError) { error = text(R.string.ram_trial_no_memory)
             } catch (e: Exception) {
                 ErrorReports.background(e); error = e.message ?: e.toString(); wrote = write && _state.value.step >= 3
             } finally {
                 host?.close()
-                _state.update { it.copy(busy = false, asking = false, progress = null, end = end, error = error, wrote = wrote, untouched = untouched) }
+                _state.update { it.copy(busy = false, asking = false, progress = null, end = end, error = error, wrote = wrote, untouched = untouched, lost = lost) }
                 // after a check, or a stop, the unit is in its updater until it is turned off and on
                 if (lent && end == InstallEnd.Installed) takeBack()
             }
         }
     }
 
+    /** The same through a bridge: the file goes whole to its computer, which installs by its own cable. */
+    private fun through(b: Bridges.Bridge, uri: Uri, name: String, write: Boolean): RemoteState {
+        val app = getApplication<Application>()
+        val code = PairingCode.parse(b.code) ?: throw BridgeException(BridgeException.Reason.CODE, "")
+        return RemoteInstall(b.host, b.port, code, Build.MODEL).run({ app.contentResolver.openInputStream(uri) ?: throw IOException(text(R.string.why_file)) }, name, write, { cancelled },
+            sent = { p -> _state.update { it.copy(progress = p) } },
+            told = { s -> _state.update { it.copy(
+                step = when (s.phase) { InstallPhase.REBOOT -> 1; InstallPhase.UPDATER -> 2; InstallPhase.WRITE -> 3; InstallPhase.BACK -> 4; else -> it.step },
+                progress = if (write && s.phase == InstallPhase.WRITE && s.total > 0) s.done / s.total.toFloat() else null) } })
+    }
+
     fun cancel() { cancelled = true }
+
+    private companion object { val FILE_KINDS = listOf(Kind.BAD_FILE, Kind.WRONG_IMAGE_COUNT, Kind.WRONG_PRODUCT, Kind.DAMAGED_FILE).map { it.name } }
 }
 
 @Composable
-fun InstallScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: InstallModel = viewModel()) {
+fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: InstallModel = viewModel()) {
     val st by model.state.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::pick) }
     // leaving after a check or a stop: the app looks for the unit again
-    val leave = { if (st.end != null && st.end != InstallEnd.Installed && !st.untouched) takeBack(); onClose() }
+    val leave = { if (st.end != null && st.end != InstallEnd.Installed && (!st.untouched || bridge != null)) takeBack(); onClose() }
     BackHandler { if (!st.busy) leave() }
     if (confirm) AppDialog(onDismissRequest = { confirm = false }, title = { Text(stringResource(R.string.install_confirm_title)) },
-        text = { SaidBody(Said.of(stringResource(R.string.install_confirm)), Modifier.rolling()) },
-        confirmButton = { TextButton(onClick = { confirm = false; model.start(true, lend, takeBack) }) { Text(stringResource(R.string.install_go)) } },
+        text = { SaidBody(Said.of(stringResource(if (bridge != null) R.string.install_confirm_bridge else R.string.install_confirm)), Modifier.rolling()) },
+        confirmButton = { TextButton(onClick = { confirm = false; model.start(true, lend, takeBack, bridge) }) { Text(stringResource(R.string.install_go)) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } })
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(enabled = !st.busy, onClick = leave).padding(16.dp)) { Text("‹  " + stringResource(R.string.install_title), style = MaterialTheme.typography.headlineSmall) }
         if (st.busy) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            InstallBody(st, onPick = { picker.launch(arrayOf("*/*")) }, onCheck = { model.start(false, lend, takeBack) }, onInstall = { confirm = true }, onCancel = model::cancel)
+            InstallBody(st, onPick = { picker.launch(arrayOf("*/*")) }, onCheck = { model.start(false, lend, takeBack, bridge) }, onInstall = { confirm = true }, onCancel = model::cancel, bridge = bridge?.address)
         }
     }
 }
 
 /** The screen's content, apart from what needs an activity. */
 @Composable
-fun InstallBody(st: InstallState, onPick: () -> Unit, onCheck: () -> Unit, onInstall: () -> Unit, onCancel: () -> Unit, proven: Boolean = INSTALL_PROVEN) {
-    Text(stringResource(R.string.install_what))
+fun InstallBody(st: InstallState, onPick: () -> Unit, onCheck: () -> Unit, onInstall: () -> Unit, onCancel: () -> Unit, proven: Boolean = INSTALL_PROVEN, bridge: String? = null) {
+    Text(if (bridge != null) stringResource(R.string.install_what_bridge, bridge) else stringResource(R.string.install_what))
     if (!proven) Text(stringResource(R.string.install_locked), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     HorizontalDivider()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -174,7 +207,7 @@ fun InstallBody(st: InstallState, onPick: () -> Unit, onCheck: () -> Unit, onIns
     }
     if (st.step >= 0) {
         HorizontalDivider()
-        val steps = listOf(R.string.ram_trial_step_files, R.string.ram_trial_step_reboot, R.string.install_step_updater) +
+        val steps = listOf(if (bridge != null) R.string.install_step_send else R.string.ram_trial_step_files, R.string.ram_trial_step_reboot, R.string.install_step_updater) +
             if (st.writing) listOf(R.string.install_step_write, R.string.ram_trial_step_back) else listOf(R.string.install_step_read)
         val well = st.end == InstallEnd.Checked || st.end == InstallEnd.Installed
         steps.forEachIndexed { i, label ->
@@ -186,13 +219,14 @@ fun InstallBody(st: InstallState, onPick: () -> Unit, onCheck: () -> Unit, onIns
             if (now) st.progress?.let { p -> LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth()) }
         }
         if (st.busy && st.writing && st.step >= 3) Text(stringResource(R.string.install_keep_on), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+        if (st.busy && st.writing && st.step >= 3 && bridge != null) Text(stringResource(R.string.install_bridge_goes_on))
         if (st.asking) Text(stringResource(R.string.ram_trial_allow), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
     }
     when (st.end) {
         InstallEnd.Checked -> Text(stringResource(R.string.install_checked), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         InstallEnd.Installed -> Text(stringResource(R.string.install_done), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         InstallEnd.NotBack -> Text(stringResource(R.string.install_not_back), color = MaterialTheme.colorScheme.error)
-        InstallEnd.Failed -> {
+        InstallEnd.Failed -> if (st.lost) Text(stringResource(R.string.install_bridge_lost), color = MaterialTheme.colorScheme.error) else {
             Text(stringResource(R.string.install_stopped, st.error), color = MaterialTheme.colorScheme.error)
             Text(stringResource(if (st.untouched) R.string.install_untouched else if (st.wrote) R.string.install_half else R.string.install_nothing_written))
         }

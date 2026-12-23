@@ -289,7 +289,7 @@
     <string name="ram_trial_usb_failed">The USB connection failed (%1$s)</string>
     <string name="ram_trial_no_memory">This device does not have enough free memory to read the firmware files</string>
     <string name="install_title">Install firmware</string>
-    <string name="install_what">Installs a firmware file (.hxf) in an HX Stomp connected by USB cable to this device. It does not work through the bridge.\n\nMake a backup first.</string>
+    <string name="install_what">Installs a firmware file (.hxf) in an HX Stomp connected to this device by USB cable.\n\nMake a backup first.</string>
     <string name="install_locked">Installing is not enabled yet: it still has to be proven on a real unit. For now you can check the file and the unit. Nothing is written.</string>
     <string name="install_file">Firmware (.hxf)</string>
     <string name="install_check">Check</string>
@@ -312,6 +312,12 @@
     <string name="install_refused">the unit did not accept it (%1$s)</string>
     <string name="install_confirm_title">Install this firmware?</string>
     <string name="install_confirm">It takes several minutes and the unit has no sound meanwhile.\n\n• Connect the unit to its own power supply.\n• Charge this device, or keep it on the charger.\n• Do not turn anything off and do not unplug the cable.</string>
+    <string name="install_what_bridge">Installs a firmware file (.hxf) in the HX Stomp connected to the bridge\'s computer (%1$s).\n\nThe whole file goes to the computer, which writes it over its cable. If the Wi-Fi drops on the way, the writing goes on.\n\nMake a backup first.</string>
+    <string name="install_confirm_bridge">It takes several minutes, and the unit has no sound meanwhile.\n\n• Power the unit from its own supply.\n• Do not turn off the unit or the bridge\'s computer.\n• Do not unplug the cable between them.</string>
+    <string name="install_step_send">Sending the file to the bridge</string>
+    <string name="install_bridge_goes_on">The bridge\'s computer does the writing: do not turn it off or let it sleep.</string>
+    <string name="install_bridge_old">the bridge does not install firmware. Update the bridge program on the computer</string>
+    <string name="install_bridge_lost">Contact with the bridge was lost, but the install goes on at the computer. Do not turn anything off: see the result in the bridge\'s window.</string>
     <string name="net_connect">Connect over the network</string>
     <string name="net_how">Plug the HX Stomp into a computer running the HXpad bridge, on the same Wi-Fi as this device. The bridge shows its address and code.</string>
     <string name="net_saved">Bridges you paired</string>

@@ -65,6 +65,7 @@ class Bridges(private val context: Context) {
         BridgeException.Reason.NOT_A_BRIDGE -> context.getString(R.string.net_err_not_bridge, b?.address.orEmpty())
         BridgeException.Reason.CODE -> context.getString(R.string.net_err_code)
         BridgeException.Reason.BUSY -> context.getString(R.string.net_err_busy)
+        BridgeException.Reason.NO_INSTALL -> context.getString(R.string.install_bridge_old)
         BridgeException.Reason.NO_UNIT -> context.getString(R.string.net_err_no_unit, e.message.orEmpty())
         BridgeException.Reason.UNIT_GONE -> context.getString(R.string.net_err_unit_gone)
         BridgeException.Reason.LOST -> context.getString(R.string.net_err_lost)

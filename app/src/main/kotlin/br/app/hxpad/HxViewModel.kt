@@ -17,6 +17,7 @@ import br.app.hxpad.core.Hxb
 import br.app.hxpad.core.HxbRestore
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
+import br.app.hxpad.core.RamRun
 import br.app.hxpad.core.RefusedException
 import br.app.hxpad.core.Session
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -242,6 +243,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         bridge = b
         start { bridges.open(b, Build.MODEL) }
     }
+
+    /** The bridge a firmware install goes through: the one in use, unless an HX Stomp (running or in update mode) is on this device's own USB. */
+    fun installBridge(): Bridges.Bridge? = bridge?.takeIf { usb.deviceList.values.none { d ->
+        listOf(RamRun.UNIT, RamRun.UNIT_XL, RamRun.DFU).any { it.vendor == d.vendorId && it.product == d.productId } } }
 
     /** Leaves the bridge, which is then free for another device. */
     fun leaveBridge() {

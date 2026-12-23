@@ -3,6 +3,8 @@ package br.app.hxpad.bridge
 import br.app.hxpad.core.BridgeServer
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.core.FakeUnit
+import br.app.hxpad.core.InstallJobs
+import br.app.hxpad.core.Installer
 import br.app.hxpad.core.PairingCode
 import br.app.hxpad.core.ProtocolException
 import java.io.File
@@ -37,6 +39,8 @@ data class BridgeOptions(
     val hideCode: Boolean = false,
     val config: File? = null,
     val source: UnitSource = UnitSource.REAL,
+    /** whether an app may have a firmware installed in the unit */
+    val install: Boolean = true,
 )
 
 /**
@@ -47,7 +51,7 @@ data class BridgeOptions(
  * Both `hxpad-bridge` (this module's main) and the developer tool's `desk bridge` run this.
  */
 object BridgeCommand {
-    const val USAGE = "usage: bridge [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--config DIR] [--fake | --no-usb]\n" +
+    const val USAGE = "usage: bridge [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config DIR] [--fake | --no-usb]\n" +
         "       bridge code [--config DIR]       shows the pairing code kept by an earlier start\n" +
         "       bridge --check-libusb            whether libusb is found, and where (touches no USB device)\n" +
         "       bridge --version"
@@ -70,6 +74,7 @@ object BridgeCommand {
                 "--name" -> o.copy(name = value() ?: return bad())
                 "--new-code" -> o.copy(newCode = true)
                 "--no-announce" -> o.copy(announce = false)
+                "--no-install" -> o.copy(install = false)
                 "--hide-code" -> o.copy(hideCode = true)
                 "--config" -> o.copy(config = File(value() ?: return bad()))
                 "--fake" -> o.copy(source = UnitSource.FAKE)
@@ -165,7 +170,11 @@ object BridgeCommand {
         val os = Os.current()
         val usb: Lazy<LibUsb?> = lazy { try { LibUsbLocator.load(os) } catch (e: LinkageError) { null } }
         val fake = if (o.source == UnitSource.FAKE) FakeUnit().hxtra() else null
-        val server = BridgeServer(code, open = {
+        val jobs = if (!o.install || o.source == UnitSource.NONE) null else InstallJobs(File(file.parentFile, "incoming")) { plan, options, stage, progress, log ->
+            if (o.source == UnitSource.FAKE) pretend(plan, options, stage, progress)
+            else awake { Installer.install(UsbHost(), plan, options, stage, progress, log) }
+        }
+        val server = BridgeServer(code, installs = jobs, open = {
             when (o.source) {
                 UnitSource.FAKE -> fake!!.also { it.again() }
                 UnitSource.NONE -> throw ProtocolException("this bridge was started with --no-usb: it has no unit")
@@ -217,6 +226,7 @@ object BridgeCommand {
             var first = true
             try {
                 while (true) {
+                    if (jobs?.running == true) { Thread.sleep(WATCH_MS); continue }      // it leaves and comes back several times
                     val now = look()
                     if (first || now != last) {
                         out.println(stamp() + "  " + when (now) {
@@ -237,6 +247,26 @@ object BridgeCommand {
     }
 
     private const val WATCH_MS = 2000L
+
+    /** `--fake`: the steps of an install and their pace, with no unit and nothing written. */
+    private fun pretend(plan: Installer.Plan, options: Installer.Options, stage: (Installer.Stage) -> Unit, progress: (Installer.Progress) -> Unit): Boolean {
+        for (s in listOf(Installer.Stage.Reboot, Installer.Stage.Dfu, Installer.Stage.Updater)) {
+            if (options.cancelled()) throw Installer.InstallException(Installer.Kind.CANCELLED, Installer.Step.STOPPED, "cancelled")
+            stage(s); Thread.sleep(700)
+        }
+        stage(Installer.Stage.Write)
+        if (options.dryRun) return false
+        val total = plan.images.sumOf { it.header.bytes }
+        for (i in 0..40) { progress(Installer.Progress(Installer.Step.CHUNK, 0, 0, 1, total * i / 40, total)); Thread.sleep(250) }
+        stage(Installer.Stage.Back); Thread.sleep(1000)
+        return true
+    }
+
+    /** Keeps a Mac from going to sleep for as long as [work] takes. Elsewhere the program can only ask the user (docs/BRIDGE.md). */
+    private fun <T> awake(work: () -> T): T {
+        val p = if (Os.current() == Os.MAC) runCatching { ProcessBuilder("caffeinate", "-is").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.getOrNull() else null
+        try { return work() } finally { p?.destroy() }
+    }
 
     /**
      * The address this computer has on its private network. The one it reaches the rest of the world from, when that is a

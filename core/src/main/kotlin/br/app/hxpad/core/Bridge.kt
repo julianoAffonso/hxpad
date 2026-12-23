@@ -33,9 +33,14 @@ import javax.crypto.spec.SecretKeySpec
  *     bridge  GONE       the unit stopped answering on USB, with what the USB side said
  *
  * A frame of a type an end does not know is passed over, so a later version can add to this one.
+ *
+ * An app that says version [VERSION_INSTALL] in its HELLO wants no unit but a firmware installed (RemoteInstall.kt): after the
+ * same handshake the READY has a packet size of 0 and the frames are others. A bridge that does not install refuses that
+ * version, as one that does not know it does.
  */
 object BridgeWire {
     const val VERSION = 1
+    const val VERSION_INSTALL = 2
     const val PORT = 4246                   // the HX Stomp's USB product id, read as a decimal
     const val SERVICE = "_hxpad._tcp"       // what a bridge is announced as (DNS-SD)
     const val MAX = 0xFFFF
@@ -51,6 +56,13 @@ object BridgeWire {
     const val PONG = 0x13
     const val CLOSE = 0x14
     const val GONE = 0x15
+
+    // an install (RemoteInstall.kt)
+    const val FILE = 0x20
+    const val PART = 0x21
+    const val START = 0x22
+    const val STOP = 0x23
+    const val STATE = 0x24
 
     // why a bridge refuses
     const val NO_VERSION = 1
@@ -148,6 +160,8 @@ class BridgeException(val reason: Reason, message: String) : IOException(message
         BUSY,
         /** the bridge is there and has no unit on its USB */
         NO_UNIT,
+        /** the bridge cannot install a firmware: it is an older one, or was told not to */
+        NO_INSTALL,
         /** the unit left the bridge's USB during the session */
         UNIT_GONE,
         /** the connection to the bridge dropped */

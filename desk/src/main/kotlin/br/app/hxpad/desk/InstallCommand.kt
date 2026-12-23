@@ -1,10 +1,13 @@
 package br.app.hxpad.desk
 
+import br.app.hxpad.bridge.UsbHost
 import br.app.hxpad.bridge.UsbLink
-import br.app.hxpad.core.ControlPort
+import br.app.hxpad.core.BridgeWire
+import br.app.hxpad.core.InstallPhase
 import br.app.hxpad.core.Installer
-import br.app.hxpad.core.Link
+import br.app.hxpad.core.PairingCode
 import br.app.hxpad.core.RamRun
+import br.app.hxpad.core.RemoteInstall
 import java.io.File
 import java.io.IOException
 
@@ -12,34 +15,14 @@ private fun usage(): Nothing {
     System.err.println("""usage: install plan  FILE.hxf [--baseline OLD.hxf]
        install probe FILE.hxf
        install write FILE.hxf [--baseline OLD.hxf] [--dry-run] --owner-is-beside-the-unit
+       install check FILE.hxf --bridge HOST:PORT --code CODE
   plan: reads the file through and says what would be sent. Touches no device. The bootloader (image 1) is never sent.
   probe: asks the unit in update mode (Page Right held at power-on) only what it holds, with the commands that read. It loads
          FILE's updater app into the unit's RAM first. Nothing is written; turn the unit off and on afterwards.
   write: installs. Refused unless --owner-is-beside-the-unit says someone is by the unit who can power it off and on.
-         --dry-run sends only the commands that read and says what it would write.""")
+         --dry-run sends only the commands that read and says what it would write.
+  check: what the app's Check does through a bridge: the file goes to the bridge, which asks the unit only what it holds. It cannot write.""")
     kotlin.system.exitProcess(2)
-}
-
-/** The unit's devices from a computer, for an install that starts with the unit in update mode (1fc9:000c). */
-private class InstallHost(private val base: DeskHost = DeskHost()) : Installer.Host, RamRun.Host by base {
-    private var loaded = false
-
-    /** The updater app and the running unit have the same USB id: the updater's device class is 0, the unit's is not. */
-    override fun updaterPresent(): Boolean {
-        if (!loaded || !base.present(RamRun.UNIT)) return false
-        val port = try { base.control(RamRun.UNIT) } catch (_: IOException) { return false }
-        return try { port.into(0x80, 6, 0x0100, 0, 18, 1000).let { it.size == 18 && it[4].toInt() == 0 } } catch (_: IOException) { false } finally { port.close() }
-    }
-
-    override fun updater(): Link = UsbLink(RamRun.UNIT.product)
-
-    override fun control(id: RamRun.UsbId): ControlPort {
-        val port = base.control(id)
-        if (id != RamRun.DFU) return port
-        return object : ControlPort by port {
-            override fun close() { port.close(); loaded = true }
-        }
-    }
 }
 
 /** `install plan`, `install probe`, `install write`: the firmware installer of core/Installer.kt. */
@@ -52,11 +35,13 @@ fun installCommand(args: Array<String>) {
         val a = args[i]
         when {
             a == "--baseline" -> { options["baseline"] = args.getOrNull(i + 1) ?: usage(); i += 2 }
+            a == "--bridge" || a == "--code" -> { options[a.drop(2)] = args.getOrNull(i + 1) ?: usage(); i += 2 }
             a.startsWith("--") -> { options[a.drop(2)] = null; i++ }
             else -> { files += a; i++ }
         }
     }
     val file = files.singleOrNull()?.let(::File)?.takeIf { it.isFile } ?: usage()
+    if (what == "check") return check(file, options["bridge"] ?: usage(), options["code"] ?: usage())
     val baseline = options["baseline"]?.let(::File)
     try {
         val plan = Installer.plan({ file.inputStream() }, file.name, baseline?.let { b -> { b.inputStream() } })
@@ -64,7 +49,7 @@ fun installCommand(args: Array<String>) {
         when (what) {
             "plan" -> return
             "probe" -> {
-                val host = InstallHost()
+                val host = UsbHost()
                 if (host.present(RamRun.DFU)) {
                     println("the unit is in update mode: loading the updater app into its RAM (nothing is written)")
                     val port = host.control(RamRun.DFU)
@@ -84,7 +69,7 @@ fun installCommand(args: Array<String>) {
                     System.err.println("install write: refused. It writes the unit's storage for several minutes; it needs --owner-is-beside-the-unit, said by someone who is by the unit and can turn it off and on (hold Page Right at power-on to recover). Use --dry-run to see what it would write.")
                     kotlin.system.exitProcess(2)
                 }
-                val host = InstallHost()
+                val host = UsbHost()
                 if (!host.present(RamRun.DFU)) {
                     System.err.println("install write: put the unit in update mode first (turn it off, hold Page Right, turn it on): this does not restart a running unit.")
                     kotlin.system.exitProcess(2)
@@ -109,6 +94,19 @@ fun installCommand(args: Array<String>) {
         kotlin.system.exitProcess(1)
     } catch (e: br.app.hxpad.core.ProtocolException) {
         System.err.println("install ${args[1]}: ${e.message}")
+        kotlin.system.exitProcess(1)
+    }
+}
+
+/** The app's part in an install through a bridge, reading only: there is no way to ask for more from here. */
+private fun check(file: File, bridge: String, code: String) {
+    val host = bridge.substringBeforeLast(':', bridge)
+    val port = if (':' in bridge) bridge.substringAfterLast(':').toInt() else BridgeWire.PORT
+    try {
+        val end = RemoteInstall(host, port, PairingCode.parse(code) ?: usage(), "desk check").run({ file.inputStream() }, file.name, write = false, cancelled = { false }, sent = {}, told = { println("  ${it.phase}") })
+        println(if (end.phase == InstallPhase.CHECKED) "the unit can take it. Nothing was written: turn the unit off and on" else "${end.kind} ${end.message}")
+    } catch (e: IOException) {
+        System.err.println("install check: ${e.message}")
         kotlin.system.exitProcess(1)
     }
 }

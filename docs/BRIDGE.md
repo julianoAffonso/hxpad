@@ -129,9 +129,23 @@ The Linux arm64 package (a Raspberry Pi with a 64-bit system, for example a Pi 4
 has not been tried on one. There is no service file or memory tuning for it: the plan for a device left at the pedalboard
 is the ESP32 one (above), not a Pi.
 
+## Installing a firmware through it
+
+About → Install firmware, in the app, works through the bridge too. The app sends the whole file; the bridge's computer checks
+it and writes it with its own cable. So a Wi-Fi that drops does not leave the firmware half written: the writing goes on, and
+the app comes back to it. While it writes, the bridge takes no other device, and Ctrl-C waits for the end.
+
+- Make a backup first, and power the unit from its own supply.
+- Do not turn off the unit or the computer, and do not let the computer sleep (on a Mac the bridge keeps it awake; on Linux
+  and Windows see to it yourself).
+- If it stops half way: turn the unit off, hold PAGE > while turning it on, and install again.
+- The bootloader is never sent. A bridge started with `--no-install` refuses every install.
+- **Check** goes the same way and writes nothing: afterwards turn the unit off and on.
+- An ESP32 bridge will not do this: it has nowhere to keep the file, and the writing would hang on the Wi-Fi.
+
 ## Options
 
-    hxpad-bridge [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--config DIR] [--fake | --no-usb]
+    hxpad-bridge [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config DIR] [--fake | --no-usb]
     hxpad-bridge code [--config DIR]
     hxpad-bridge --check-libusb | --version
 
@@ -147,6 +161,7 @@ is the ESP32 one (above), not a Pi.
 - `--hide-code`: does not print the code or the QR code (for a bridge whose screen others can see); `hxpad-bridge code`
   shows them when you ask.
 - `--config DIR`: where the pairing code is kept (`~/.config/hxpad` on a Mac or Linux, `%APPDATA%\hxpad` on Windows).
+- `--no-install`: no firmware can be installed through this bridge.
 - `--fake`, `--no-usb`: see above. `--check-libusb`: says which libusb file is loaded and its version, without touching USB.
 
 ## Who can do what
