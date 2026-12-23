@@ -89,3 +89,6 @@ val jpackageBridge by tasks.registering(Exec::class) {
         commandLine(args)
     }
 }
+
+// the guard test reads this module's own sources
+tasks.test { systemProperty("hxpad.bridge.src", file("src/main").path) }

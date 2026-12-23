@@ -1,0 +1,11 @@
+menu "HXpad bridge"
+    config HXB_LED_GPIO
+        int "Status LED GPIO (-1: none)"
+        default 2
+    config HXB_BUTTON_GPIO
+        int "Button GPIO, active low (the BOOT button on most boards)"
+        default 0
+    config HXB_AP_CHANNEL
+        int "Channel of the board's own network"
+        default 6
+endmenu

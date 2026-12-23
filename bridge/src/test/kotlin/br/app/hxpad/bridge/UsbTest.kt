@@ -22,6 +22,7 @@ class UsbTest {
         private val pointers = devices.indices.map { Pointer(0x1000L + it) }
         private val vid = HashMap<Long, Pair<Int, Int>>().also { m -> devices.forEachIndexed { i, d -> m[0x1000L + i] = d } }
 
+        override fun libusb_get_version(): Pointer = Memory(32)
         override fun libusb_init(ctx: PointerByReference?): Int { calls += "init"; return 0 }
         override fun libusb_exit(ctx: Pointer?) { calls += "exit" }
         override fun libusb_get_device_list(ctx: Pointer?, list: PointerByReference): Long {

@@ -1,0 +1,23 @@
+# What every target shares. Per target: sdkconfig.defaults.esp32s3, .esp32s31, .esp32p4.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# the session's timing is measured in milliseconds: a 1 ms tick
+CONFIG_FREERTOS_HZ=1000
+# the board is the USB host: the library's own tasks, and a transfer buffer for the unit's biggest answer
+CONFIG_USB_HOST_CONTROL_TRANSFER_MAX_SIZE=1024
+# TLS 1.2 and 1.3, the certificate is made at each start: no certificate bundle, buffers allocated as they are needed
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+CONFIG_MBEDTLS_SSL_KEEP_PEER_CERTIFICATE=n
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=n
+CONFIG_MBEDTLS_HARDWARE_AES=y
+CONFIG_MBEDTLS_HARDWARE_SHA=y
+# Wi-Fi: latency matters more than power (the unit ends a session after about 4 s of silence)
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=8192
+CONFIG_LWIP_TCP_WND_DEFAULT=8192
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
+# the certificate is written on the board at each start
+CONFIG_MBEDTLS_X509_CREATE_C=y
+CONFIG_MBEDTLS_X509_CRT_WRITE_C=y

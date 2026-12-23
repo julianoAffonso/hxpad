@@ -1,0 +1,2 @@
+# ESP32-S31: high speed USB (480 Mb/s) and Wi-Fi 6 on the chip. A board whose USB-A host port is wired to the chip's high-speed OTG is needed.
+CONFIG_IDF_TARGET="esp32s31"

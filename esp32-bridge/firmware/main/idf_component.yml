@@ -1,0 +1,3 @@
+dependencies:
+  espressif/usb: "^1.0.0"          # the USB host library (it left ESP-IDF itself in v6)
+  espressif/mdns: "^1.4.0"         # announces the bridge as _hxpad._tcp, as the other bridges do
