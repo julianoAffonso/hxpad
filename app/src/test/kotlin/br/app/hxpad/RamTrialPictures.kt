@@ -51,14 +51,16 @@ class RamTrialPictures {
     @Test fun stopped() = shoot("ram-trial-tablet-stopped", TrialState(files = files, step = 1, end = TrialEnd.Failed, error = "the unit refused update mode (-3)"))
     @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun phone() = shoot("ram-trial-phone-standing", TrialState(files = files - TrialFile.Hook))
 
-    private fun install(name: String, st: InstallState, proven: Boolean) {
+    private fun install(name: String, st: InstallState, proven: Boolean, bridge: String? = null) {
         compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { InstallBody(st, {}, {}, {}, {}, proven) } } } }
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { InstallBody(st, {}, {}, {}, {}, proven, bridge) } } } }
         compose.onRoot().captureRoboImage("$dir/$name.png")
     }
     private val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
     @Config(qualifiers = "pt-rBR-w1280dp-h800dp-mdpi") @Test fun installChecked() = install("install-tablet-checked", InstallState(file = hxf, step = 3, end = InstallEnd.Checked), false)
     @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") @Test fun installHalf() = install("install-phone-half", InstallState(file = hxf, writing = true, step = 3, end = InstallEnd.Failed, error = "o aparelho parou de responder no USB", wrote = true), true)
 
+    @Config(qualifiers = "pt-rBR-w1280dp-h800dp-mdpi") @Test fun installBridge() = install("install-tablet-bridge", InstallState(file = hxf, busy = true, writing = true, step = 3, progress = 0.4f), true, "192.0.2.10")
+    @Config(qualifiers = "en-w360dp-h740dp-xhdpi") @Test fun installBridgeLost() = install("install-phone-bridge-lost", InstallState(file = hxf, writing = true, step = 3, end = InstallEnd.Failed, lost = true), true, "192.0.2.10")
     @Test fun `the install is open, proven on a unit on 2026-12-23`() = org.junit.Assert.assertTrue(INSTALL_PROVEN)
 }

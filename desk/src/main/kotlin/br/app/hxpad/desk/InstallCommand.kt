@@ -1,9 +1,8 @@
 package br.app.hxpad.desk
 
+import br.app.hxpad.bridge.UsbHost
 import br.app.hxpad.bridge.UsbLink
-import br.app.hxpad.core.ControlPort
 import br.app.hxpad.core.Installer
-import br.app.hxpad.core.Link
 import br.app.hxpad.core.RamRun
 import java.io.File
 import java.io.IOException
@@ -18,28 +17,6 @@ private fun usage(): Nothing {
   write: installs. Refused unless --owner-is-beside-the-unit says someone is by the unit who can power it off and on.
          --dry-run sends only the commands that read and says what it would write.""")
     kotlin.system.exitProcess(2)
-}
-
-/** The unit's devices from a computer, for an install that starts with the unit in update mode (1fc9:000c). */
-private class InstallHost(private val base: DeskHost = DeskHost()) : Installer.Host, RamRun.Host by base {
-    private var loaded = false
-
-    /** The updater app and the running unit have the same USB id: the updater's device class is 0, the unit's is not. */
-    override fun updaterPresent(): Boolean {
-        if (!loaded || !base.present(RamRun.UNIT)) return false
-        val port = try { base.control(RamRun.UNIT) } catch (_: IOException) { return false }
-        return try { port.into(0x80, 6, 0x0100, 0, 18, 1000).let { it.size == 18 && it[4].toInt() == 0 } } catch (_: IOException) { false } finally { port.close() }
-    }
-
-    override fun updater(): Link = UsbLink(RamRun.UNIT.product)
-
-    override fun control(id: RamRun.UsbId): ControlPort {
-        val port = base.control(id)
-        if (id != RamRun.DFU) return port
-        return object : ControlPort by port {
-            override fun close() { port.close(); loaded = true }
-        }
-    }
 }
 
 /** `install plan`, `install probe`, `install write`: the firmware installer of core/Installer.kt. */
@@ -64,7 +41,7 @@ fun installCommand(args: Array<String>) {
         when (what) {
             "plan" -> return
             "probe" -> {
-                val host = InstallHost()
+                val host = UsbHost()
                 if (host.present(RamRun.DFU)) {
                     println("the unit is in update mode: loading the updater app into its RAM (nothing is written)")
                     val port = host.control(RamRun.DFU)
@@ -84,7 +61,7 @@ fun installCommand(args: Array<String>) {
                     System.err.println("install write: refused. It writes the unit's storage for several minutes; it needs --owner-is-beside-the-unit, said by someone who is by the unit and can turn it off and on (hold Page Right at power-on to recover). Use --dry-run to see what it would write.")
                     kotlin.system.exitProcess(2)
                 }
-                val host = InstallHost()
+                val host = UsbHost()
                 if (!host.present(RamRun.DFU)) {
                     System.err.println("install write: put the unit in update mode first (turn it off, hold Page Right, turn it on): this does not restart a running unit.")
                     kotlin.system.exitProcess(2)

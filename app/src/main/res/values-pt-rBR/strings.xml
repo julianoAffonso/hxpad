@@ -288,7 +288,7 @@
     <string name="ram_trial_usb_failed">A conexão USB falhou (%1$s)</string>
     <string name="ram_trial_no_memory">Não há memória livre suficiente para ler os arquivos de firmware</string>
     <string name="install_title">Instalar firmware</string>
-    <string name="install_what">Instala um arquivo de firmware (.hxf) num HX Stomp ligado por cabo USB a este dispositivo. Não funciona pela ponte.\n\nFaça um backup antes.</string>
+    <string name="install_what">Instala um arquivo de firmware (.hxf) num HX Stomp ligado por cabo USB a este dispositivo.\n\nFaça um backup antes.</string>
     <string name="install_locked">A instalação ainda não está liberada: falta comprová-la num aparelho real. Por enquanto dá para conferir o arquivo e o aparelho. Nada é gravado.</string>
     <string name="install_file">Firmware (.hxf)</string>
     <string name="install_check">Conferir</string>
@@ -311,6 +311,12 @@
     <string name="install_refused">o aparelho não aceitou (%1$s)</string>
     <string name="install_confirm_title">Instalar este firmware?</string>
     <string name="install_confirm">Leva vários minutos, e o aparelho fica sem som durante esse tempo.\n\n• Ligue o aparelho na fonte dele.\n• Carregue este dispositivo ou deixe-o no carregador.\n• Não desligue nada nem desconecte o cabo.</string>
+    <string name="install_what_bridge">Instala um arquivo de firmware (.hxf) no HX Stomp ligado ao computador da ponte (%1$s).\n\nO arquivo vai inteiro para o computador, que grava pelo cabo. Se o Wi-Fi cair no meio, a gravação continua.\n\nFaça um backup antes.</string>
+    <string name="install_confirm_bridge">Leva vários minutos, e o aparelho fica sem som durante esse tempo.\n\n• Ligue o aparelho na fonte dele.\n• Não desligue o aparelho nem o computador da ponte.\n• Não desconecte o cabo entre os dois.</string>
+    <string name="install_step_send">Enviando o arquivo para a ponte</string>
+    <string name="install_bridge_goes_on">Quem grava é o computador da ponte: não o desligue nem o deixe dormir.</string>
+    <string name="install_bridge_old">a ponte não instala firmware. Atualize o programa da ponte no computador</string>
+    <string name="install_bridge_lost">Perdemos contato com a ponte, mas a instalação continua no computador. Não desligue nada: veja o resultado na janela da ponte.</string>
     <string name="net_connect">Conectar pela rede</string>
     <string name="net_how">Ligue o HX Stomp na porta USB de um computador com a ponte do HXpad aberta, no mesmo Wi-Fi deste tablet ou celular. A ponte mostra o endereço e o código.</string>
     <string name="net_saved">Pontes já pareadas</string>

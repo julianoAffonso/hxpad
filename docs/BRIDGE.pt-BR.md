@@ -134,9 +134,23 @@ O pacote Linux arm64 (um Raspberry Pi com sistema de 64 bits, como um Pi 4 ou Pi
 testado em um. Não há arquivo de serviço nem ajuste de memória para ele: o plano para um aparelho deixado no pedalboard é o
 do ESP32 (acima), não um Pi.
 
+## Instalar um firmware por ela
+
+No app, Sobre → Instalar firmware também funciona pela ponte. O app manda o arquivo inteiro; o computador da ponte confere e
+grava pelo próprio cabo. Por isso, se o Wi-Fi cair, o firmware não fica pela metade: a gravação continua e o app volta a
+acompanhar. Enquanto grava, a ponte não aceita outro aparelho, e o Ctrl-C espera terminar.
+
+- Faça um backup antes e ligue o HX Stomp na fonte dele.
+- Não desligue o aparelho nem o computador, e não deixe o computador dormir (no Mac a ponte cuida disso; no Linux e no
+  Windows, cuide você).
+- Se parar no meio: desligue o aparelho, ligue segurando PAGE > e instale de novo.
+- O bootloader nunca é enviado. Uma ponte iniciada com `--no-install` recusa qualquer instalação.
+- **Conferir** faz o mesmo caminho e não grava nada: depois, desligue e ligue o aparelho.
+- Uma ponte em ESP32 não fará isso: ela não tem onde guardar o arquivo, e a gravação dependeria do Wi-Fi.
+
 ## Opções
 
-    hxpad-bridge [--port N] [--bind ENDEREÇO] [--name NOME] [--new-code] [--no-announce] [--hide-code] [--config PASTA] [--fake | --no-usb]
+    hxpad-bridge [--port N] [--bind ENDEREÇO] [--name NOME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config PASTA] [--fake | --no-usb]
     hxpad-bridge code [--config PASTA]
     hxpad-bridge --check-libusb | --version
 
@@ -153,6 +167,7 @@ do ESP32 (acima), não um Pi.
   mostra quando você pedir.
 - `--config PASTA`: onde o código de pareamento fica guardado (`~/.config/hxpad` no Mac e no Linux, `%APPDATA%\hxpad` no
   Windows).
+- `--no-install`: nenhum firmware pode ser instalado por esta ponte.
 - `--fake`, `--no-usb`: veja acima. `--check-libusb`: diz qual arquivo da libusb foi carregado e a versão, sem tocar na USB.
 
 ## Quem pode o quê

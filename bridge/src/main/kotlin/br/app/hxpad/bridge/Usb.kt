@@ -80,10 +80,13 @@ object LibUsbLocator {
     }
 
     /** The first of the places that loads, and which it was. A LinkageError, with every failure told, when none does. */
-    fun find(os: Os = Os.current()): Pair<LibUsb, String> {
+    fun find(os: Os = Os.current()): Pair<LibUsb, String> = find(LibUsb::class.java, os)
+
+    /** The same library seen through another set of its functions. */
+    fun <T : Library> find(functions: Class<T>, os: Os = Os.current()): Pair<T, String> {
         val tried = ArrayList<String>()
         for (c in candidates(os, System.getProperty("os.arch").orEmpty(), System::getProperty, System::getenv)) {
-            try { return Native.load(c, LibUsb::class.java) to c } catch (e: LinkageError) { tried += c }
+            try { return Native.load(c, functions) to c } catch (e: LinkageError) { tried += c }
         }
         throw UnsatisfiedLinkError(hint(os) + " (tried: ${tried.joinToString()})")
     }
@@ -201,20 +204,23 @@ class UsbLink(product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.lo
         }
 
         /** Whether the unit is on the USB port. It only looks at the list: the unit is not opened, so a program that has it is not disturbed. */
-        fun present(product: Int = PRODUCT, usb: LibUsb): Boolean {
+        fun present(product: Int = PRODUCT, usb: LibUsb): Boolean = classOf(VENDOR, product, usb) != null
+
+        /** The device class of the first such device on the list, null when there is none. The running unit's is 0xEF, its updater's 0. Nothing is opened. */
+        fun classOf(vendor: Int, product: Int, usb: LibUsb): Int? {
             usb.libusb_init(null)
             try {
                 val list = PointerByReference()
                 val count = usb.libusb_get_device_list(null, list)
-                if (count < 0) return false
+                if (count < 0) return null
                 try {
                     val desc = Memory(18)
                     for (i in 0 until count.toInt()) {
                         val d = list.value.getPointer(i * Native.POINTER_SIZE.toLong()) ?: break
                         if (usb.libusb_get_device_descriptor(d, desc) == 0 &&
-                            (desc.getShort(8).toInt() and 0xFFFF) == VENDOR && (desc.getShort(10).toInt() and 0xFFFF) == product) return true
+                            (desc.getShort(8).toInt() and 0xFFFF) == vendor && (desc.getShort(10).toInt() and 0xFFFF) == product) return desc.getByte(4).toInt() and 0xFF
                     }
-                    return false
+                    return null
                 } finally {
                     usb.libusb_free_device_list(list.value, 1)
                 }

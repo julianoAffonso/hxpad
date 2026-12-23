@@ -1,67 +1,13 @@
 package br.app.hxpad.desk
 
+import br.app.hxpad.bridge.UsbHost
 import br.app.hxpad.bridge.UsbLink
-import br.app.hxpad.core.ControlPort
-import br.app.hxpad.core.Link
 import br.app.hxpad.core.RamImage
 import br.app.hxpad.core.RamRun
 import br.app.hxpad.core.RamRunException
 import br.app.hxpad.core.Session
-import com.sun.jna.Library
-import com.sun.jna.Native
-import com.sun.jna.Pointer
-import com.sun.jna.ptr.IntByReference
-import com.sun.jna.ptr.PointerByReference
 import java.io.File
 import java.io.IOException
-
-/** libusb, as much of it as a device's control pipe needs. */
-private interface LibUsbControl : Library {
-    fun libusb_init(ctx: PointerByReference?): Int
-    fun libusb_open_device_with_vid_pid(ctx: Pointer?, vid: Short, pid: Short): Pointer?
-    fun libusb_get_configuration(dev: Pointer, config: IntByReference): Int
-    fun libusb_set_configuration(dev: Pointer, config: Int): Int
-    fun libusb_claim_interface(dev: Pointer, iface: Int): Int
-    fun libusb_release_interface(dev: Pointer, iface: Int): Int
-    fun libusb_control_transfer(dev: Pointer, requestType: Byte, request: Byte, value: Short, index: Short, data: ByteArray?, length: Short, timeout: Int): Int
-    fun libusb_close(dev: Pointer)
-}
-
-/** The unit's three USB devices from a computer, through libusb. */
-internal class DeskHost : RamRun.Host {
-    private val usb = Native.load("usb-1.0", LibUsbControl::class.java).also { it.libusb_init(null) }
-
-    private fun open(id: RamRun.UsbId) = usb.libusb_open_device_with_vid_pid(null, id.vendor.toShort(), id.product.toShort())
-
-    override fun present(id: RamRun.UsbId): Boolean = open(id)?.also { usb.libusb_close(it) } != null
-
-    override fun unit(id: RamRun.UsbId): Link = UsbLink(id.product)
-
-    override fun control(id: RamRun.UsbId): ControlPort {
-        val dev = open(id) ?: throw IOException("$id is not on USB")
-        val config = IntByReference()
-        if (usb.libusb_get_configuration(dev, config) == 0 && config.value == 0) usb.libusb_set_configuration(dev, 1)
-        val claimed = usb.libusb_claim_interface(dev, 0) == 0       // requests to the device itself need no interface
-        return object : ControlPort {
-            override fun out(requestType: Int, request: Int, value: Int, index: Int, data: ByteArray, timeoutMs: Int) {
-                val n = usb.libusb_control_transfer(dev, requestType.toByte(), request.toByte(), value.toShort(), index.toShort(), data.takeIf { it.isNotEmpty() }, data.size.toShort(), timeoutMs)
-                if (n != data.size) throw IOException("$id: request 0x%02x failed ($n)".format(request))
-            }
-
-            override fun into(requestType: Int, request: Int, value: Int, index: Int, length: Int, timeoutMs: Int): ByteArray {
-                val buf = ByteArray(length)
-                val n = usb.libusb_control_transfer(dev, requestType.toByte(), request.toByte(), value.toShort(), index.toShort(), buf, length.toShort(), timeoutMs)
-                if (n < 0) throw IOException("$id: request 0x%02x failed ($n)".format(request))
-                return buf.copyOf(n)
-            }
-
-            override fun close() {
-                if (claimed) usb.libusb_release_interface(dev, 0)
-                usb.libusb_close(dev)
-            }
-        }
-    }
-}
 
 private fun usage(): Nothing {
     System.err.println("""usage: ramplan IMAGE.hxf --stock STOCK.hxf [--installed INSTALLED.hxf] [--hook ramboot-hook.bin]
@@ -96,7 +42,7 @@ fun ramCommand(args: Array<String>) {
         println("${plan.bytes / 1024} KiB to send in ${plan.regions.size} regions")
         if (args[0] == "ramplan") return
         val loader = hxtra("loader", "firmware-ramboot.dfu").readBytes()
-        val host = DeskHost()
+        val host = UsbHost()
         val back = RamRun.run(host, plan, loader, object : RamRun.Listener {
             private var shown = -1
             override fun stage(stage: RamRun.Stage) {
