@@ -27,5 +27,6 @@ run {
 
 rootProject.name = "hxpad"
 include(":core")    // the HX Stomp's USB protocol and preset format: plain Kotlin, no Android
+include(":bridge")  // the Bridge as a program for people: the unit on a computer's USB, served to the app over the network
 include(":desk")    // a command-line tool that runs :core against a unit from a computer (libusb)
 include(":app")     // the Android app: the unit over the phone's or tablet's USB port

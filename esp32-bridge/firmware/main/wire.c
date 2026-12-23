@@ -1,0 +1,44 @@
+#include "hxb.h"
+#include <string.h>
+#include "mbedtls/ssl.h"
+
+int wire_poll(mbedtls_ssl_context *ssl, hxb_reader_t *r, hxb_frame_t *f)
+{
+    for (;;) {
+        uint8_t *dst; size_t want;
+        if (!r->in_body) { dst = r->hdr + r->have; want = 3 - r->have; }
+        else { dst = f->data + r->have; want = r->need - r->have; }
+        if (want > 0) {
+            int n = mbedtls_ssl_read(ssl, dst, want);
+            if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE || n == MBEDTLS_ERR_SSL_TIMEOUT) return 0;
+            if (n <= 0) return -1;
+            r->have += n;
+            if (r->have < (r->in_body ? r->need : 3)) continue;
+        }
+        if (!r->in_body) {
+            f->type = r->hdr[0];
+            f->len = ((uint16_t)r->hdr[1] << 8) | r->hdr[2];
+            if (f->len > HXB_MAX_FRAME) return -1;
+            r->need = f->len; r->have = 0; r->in_body = true;
+            if (f->len > 0) continue;
+        }
+        r->have = 0; r->in_body = false;
+        return 1;
+    }
+}
+
+int wire_send(mbedtls_ssl_context *ssl, uint8_t type, const uint8_t *data, size_t len)
+{
+    uint8_t b[3 + HXB_MAX_SEND];        // what the bridge sends is small: an IN transfer (512 at most), a refusal, a ping
+    if (len > HXB_MAX_SEND) return -1;
+    b[0] = type; b[1] = len >> 8; b[2] = len & 0xFF;
+    if (len) memcpy(b + 3, data, len);
+    size_t sent = 0, total = 3 + len;
+    while (sent < total) {      // one frame in one write when the stack allows: one TLS record
+        int n = mbedtls_ssl_write(ssl, b + sent, total - sent);
+        if (n == MBEDTLS_ERR_SSL_WANT_WRITE || n == MBEDTLS_ERR_SSL_WANT_READ) continue;
+        if (n <= 0) return -1;
+        sent += n;
+    }
+    return 0;
+}

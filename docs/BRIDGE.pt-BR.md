@@ -3,99 +3,158 @@
 [English](BRIDGE.md) · **Português (Brasil)**
 
 O HX Stomp não tem rádio. A ponte é um programa pequeno num computador que tem o aparelho na porta USB; o app, num celular
-ou tablet na mesma rede, chega ao aparelho por ela, e tudo funciona como pelo cabo. O computador pode ser um Mac (ou
-qualquer computador com Java e libusb) ou um Raspberry Pi deixado no pedalboard.
+ou tablet na mesma rede, chega ao aparelho por ela, e tudo funciona como pelo cabo. Ela vem como programa para macOS,
+Linux (x64 e arm64) e Windows, sem precisar de Java, e também como um comando da ferramenta de desenvolvimento.
 
 **Para que ela existe.** A ponte nasceu para o desenvolvimento do HXpad: com ela o app roda num tablet ou no emulador
-enquanto o aparelho fica ligado no computador de quem programa. Nada impede o uso no dia a dia, e ela funciona bem assim;
-só não é o caminho principal, que continua sendo o cabo USB direto no celular ou tablet.
+enquanto o aparelho fica ligado no computador de quem programa. Nada impede o uso no dia a dia, e ela pode funcionar assim
+(por exemplo um notebook ou um computador sobrando perto do pedalboard); só não é o caminho principal, que continua sendo o
+cabo USB direto no celular ou tablet.
 
-**O que vem depois.** O plano é uma ponte sem computador: um firmware para ESP32, neste mesmo repositório, numa placa
-pequena ligada ao HX Stomp que leva o aparelho ao Wi-Fi. Ainda não existe.
+**O que vem depois.** O plano é uma pequena ponte sem fio, dedicada, sem computador: uma placa ESP32 ligada ao HX Stomp que
+só leva a USB do aparelho pelo Wi-Fi, uma "antena burra", com o mesmo pareamento e o mesmo app. Ainda não existe: o plano e
+um primeiro esboço de firmware estão em [esp32-bridge/PROJETO.md](../esp32-bridge/PROJETO.md).
 
 O que não vem pela rede: os medidores de nível, que o app lê do áudio USB do aparelho (um firmware customizado que
 informa os níveis continua mostrando).
 
-## Num Mac
+## O que já foi testado
 
-1. Uma vez: `brew install libusb`, e Java 21 para compilar (`brew install openjdk@21`).
-2. Numa cópia deste repositório: `./gradlew :desk:installDist`.
-3. Feche o HX Edit e o Line 6 Updater (só um programa por vez fala com o aparelho), ligue o HX Stomp no Mac e rode
-   `desk/build/install/desk/bin/desk bridge`.
+Vale saber antes de instalar: os pacotes são novos.
 
-A ponte mostra o endereço, o código de pareamento e um QR code, e depois uma linha para cada aparelho que entra e sai.
-Se o firewall do macOS perguntar se o `java` pode aceitar conexões, permita. Ctrl-C encerra a ponte.
+| | Montado | Rodado |
+|---|---|---|
+| macOS, Apple silicon | sim | sim: abre, acha a libusb, atende um aparelho simulado, para direito. **Ainda não com um aparelho de verdade** |
+| macOS, Intel | pelo workflow | não rodado |
+| Linux x64 e arm64 | pelo workflow | não rodado |
+| Windows x64 | pelo workflow | não rodado |
 
-O áudio USB do HX Stomp continua funcionando no Mac enquanto a ponte roda.
+"Com um aparelho de verdade" quer dizer que a parte da USB em si (abrir o HX Stomp pela libusb do pacote) ainda precisa ser
+testada em cada sistema. O pareamento, a rede e o protocolo são o mesmo código que já rodou com o `desk bridge`.
+
+## Instalando
+
+Os pacotes são montados pelo workflow "Bridge packages" do repositório (Actions → Bridge packages → Run workflow); por
+enquanto nada é publicado, então você pega os arquivos nos artefatos da execução. Nenhum é assinado.
+
+### macOS
+
+1. Descompacte `hxpad-bridge-<versão>-mac-arm64.zip` (Apple silicon) ou `-mac-x64.zip` (Intel).
+2. Na primeira vez o macOS recusa programa sem assinatura. Clique com o botão direito em `Start-HXpad-Bridge.command` →
+   Abrir → Abrir. Se ainda recusar, uma vez, no Terminal: `xattr -dr com.apple.quarantine <a pasta descompactada>`.
+3. Feche o HX Edit e o Line 6 Updater (só um programa por vez fala com o aparelho), ligue o HX Stomp no Mac e abra
+   `Start-HXpad-Bridge.command`. Uma janela do Terminal mostra o endereço, o código de pareamento e um QR code.
+
+A libusb já vem dentro do pacote (`HXpad Bridge.app/Contents/app/libusb-1.0.dylib`). Se o firewall do macOS perguntar se o
+programa pode aceitar conexões, permita. O áudio USB do aparelho continua funcionando no Mac enquanto a ponte roda.
+
+### Linux (x64 e arm64)
+
+Com o `.deb` (Debian, Ubuntu, Raspberry Pi OS):
+
+    sudo apt install ./hxpad-bridge_<versão>_amd64.deb      # ou _arm64.deb
+    hxpad-bridge
+
+O pacote depende de `libusb-1.0-0` e de `avahi-utils` (é por ele que o app acha a ponte sozinho), instala uma regra do udev
+(`/etc/udev/rules.d/60-hxpad-bridge.rules`, para o fabricante `0e41`) para não precisar de root, e coloca `hxpad-bridge` no
+caminho. Depois de instalar, tire o aparelho da USB e ligue de novo. Quem está sentado no computador abre o aparelho
+direto; outro usuário precisa estar no grupo `plugdev`.
+
+Com o `.tar.gz` (qualquer distribuição): descompacte, `sudo apt install libusb-1.0-0` (ou o pacote de mesmo nome do seu
+sistema), copie `60-hxpad-bridge.rules` para `/etc/udev/rules.d/`, rode
+`sudo udevadm control --reload && sudo udevadm trigger`, tire o aparelho e ligue de novo, e rode
+`hxpad-bridge/bin/hxpad-bridge`.
+
+Se aparecer "acesso à USB recusado", é a regra do udev ou o grupo. `hxpad-bridge --check-libusb` diz se a libusb foi achada.
+
+### Windows (x64)
+
+1. Descompacte `hxpad-bridge-<versão>-windows-x64.zip` e abra `Start-HXpad-Bridge.bat`. O Windows pode avisar de editor
+   desconhecido: o programa não é assinado.
+2. Feche o HX Edit e o Line 6 Updater e ligue o HX Stomp.
+
+A libusb (`libusb-1.0.dll`) já vem no pacote. **O driver é a dúvida em aberto no Windows.** A libusb abre um aparelho USB
+pelo WinUSB da Microsoft (ou libusbK / libusb-win32), e a interface do HX Stomp que a ponte usa, com os drivers da Line 6
+instalados, fica com o driver da Line 6. O que se descobriu, e com que certeza:
+
+- Lido, não testado: o HX Stomp é um dispositivo composto (várias interfaces; o Windows as lista como
+  `USB\VID_0E41&PID_4246&MI_xx`), e o pacote de driver da Line 6 para ele é o `l6hxstomp.inf`. A documentação da própria
+  libusb diz que um aparelho que não é HID nem WinUSB "precisa" receber um driver compatível com a libusb antes de ela
+  conseguir falar com ele, e que o Zadig é a ferramenta para isso; o Windows dá a cada interface de um dispositivo composto
+  o seu próprio driver.
+- Não se sabe: qual interface carrega os endpoints bulk que a ponte usa no Windows (o código usa a interface 0) e se o driver
+  da Line 6 se prende a essa interface ou ao aparelho inteiro. Também não se sabe se trocar o driver só dessa interface por
+  WinUSB (Zadig, "Replace Driver", só nela) deixa o áudio do aparelho e o HX Edit funcionando. Se tirar o driver do HX Edit,
+  o instalador da Line 6 o recoloca.
+- Então, no Windows, a ponte pode responder "a interface USB do HX Stomp não tem driver que a libusb possa usar". Não instale
+  driver que você não consiga desfazer: crie um ponto de restauração antes, e conte com ter que reinstalar o driver da
+  Line 6 para o HX Edit depois. Isso precisa de uma pessoa com um computador Windows e um aparelho; até lá o Windows é o
+  sistema menos certo dos três.
+
+### A partir de uma cópia do repositório (quem desenvolve)
+
+1. Java 21 (`brew install openjdk@21` no Mac) e, no Mac, `brew install libusb`.
+2. `./gradlew :desk:installDist` e depois `desk/build/install/desk/bin/desk bridge`; ou só a ponte,
+   `./gradlew :bridge:installDist` e `bridge/build/install/bridge/bin/bridge`. É o mesmo programa nos dois.
+
+A libusb é procurada onde o sistema a guarda (a do Homebrew, a da distribuição); outro arquivo pode ser indicado com
+`-Dhxpad.libusb=ARQUIVO` ou com a variável de ambiente `HXPAD_LIBUSB`.
+
+### Experimentando sem aparelho
+
+`hxpad-bridge --fake` atende um aparelho simulado (o mesmo que os testes do projeto usam): dá para parear o app e passear
+por ele sem nenhum HX Stomp, e nada na USB é tocado. `--no-usb` não atende nada, para ver a mensagem de "sem aparelho" do app.
 
 ## No app
 
-Sem nada na porta USB do celular ou tablet, a primeira tela tem **Conectar pela rede**. Uma ponte na mesma rede aparece
-ali sozinha: toque nela e digite o código de pareamento, uma vez. Ou digite o endereço que a ponte mostrou. Ou aponte a
-câmera do aparelho para o QR code e abra o link que ela ler. Daí em diante a ponte fica na lista, a um toque;
-**Esquecer** apaga a ponte e o código do aparelho. **Sobre → Desconectar** deixa a ponte livre para outro aparelho (um
-por vez).
+Com nada na porta USB do próprio celular ou tablet, a primeira tela tem **Conectar pela rede**. Uma ponte na mesma rede
+aparece ali sozinha: toque nela e digite o código de pareamento, uma vez. Ou digite o endereço que a ponte mostrou. Ou
+aponte a câmera do aparelho para o QR code e abra o link que ela ler. Dali em diante a ponte fica na lista, a um toque;
+**Esquecer** tira a ponte e o código do aparelho. **Sobre → Desconectar** deixa a ponte livre para outro aparelho (um de
+cada vez).
 
-O Android 17 pergunta se o HXpad pode acessar aparelhos da rede local: para isto, precisa do sim.
+O Android 17 pergunta se o HXpad pode acessar dispositivos da rede local: para isso ele precisa de um sim.
 
-## Num Raspberry Pi Zero 2 W
+## O que a ponte conta
 
-Ainda não rodou num Pi: estes são os passos como devem ser, para quem rodar primeiro corrigir.
+Depois do endereço e do código, uma linha a cada mudança: `unit: HX Stomp is on USB` / `unit: no HX Stomp on USB (off or
+unplugged?)` (ela só olha a lista de dispositivos USB; o aparelho é aberto quando o app conecta, então o HX Edit pode ficar
+com ele nesse meio-tempo), `connected: <aparelho>` e `disconnected: <aparelho> ... after N s`, e o que deu errado, em
+palavras: "interface 0 is taken: quit HX Edit and Line 6 Updater", "USB access refused" (com o que fazer naquele sistema),
+"no libusb". Ctrl-C (ou fechar a janela) para a ponte: o app conectado é despachado e o aparelho é solto.
 
-**Ligação e energia.** O Pi Zero 2 W tem duas portas micro-USB. A `PWR IN` recebe a fonte de 5 V do próprio Pi (2,5 A): a
-porta USB do HX Stomp não fornece energia, então o Pi não funciona alimentado pelo aparelho. A `USB` é a de dados: nela
-vão um adaptador OTG micro-USB (plugue micro-B para tomada USB-A) e o cabo USB de sempre do aparelho. Com o Pi na única
-porta USB do HX Stomp, nenhum computador fica nela: sem HX Edit e sem áudio USB para o computador enquanto o Pi estiver
-ligado.
+(As mensagens da ponte saem em inglês.)
 
-**Programas.** Raspberry Pi OS Lite (64 bits), com o Wi-Fi configurado no Raspberry Pi Imager. Depois, no Pi:
+## Um celular Android antigo como ponte
 
-    sudo apt install default-jre-headless libusb-1.0-0 avahi-utils
-    echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0e41", MODE="0660", GROUP="plugdev"' | sudo tee /etc/udev/rules.d/60-hx-stomp.rules
-    sudo udevadm control --reload && sudo udevadm trigger
+Um estudo, não um recurso: [BRIDGE-ANDROID.md](BRIDGE-ANDROID.md) (em inglês). O app já tem quase todas as peças.
 
-A regra deixa um usuário do grupo `plugdev` (o usuário padrão está nele) abrir o aparelho sem ser root. O `avahi-utils`
-é o que anuncia a ponte para o app; sem ele o endereço é digitado.
+## Num Raspberry Pi
 
-No computador que tem a cópia do repositório, compile a ponte e copie para o Pi (o nome e o usuário são os que você deu
-ao Pi):
-
-    ./gradlew :desk:installDist
-    scp -r desk/build/install/desk pi@raspberrypi.local:hxpad-bridge
-
-Rode uma vez à mão no Pi, para ver funcionar e parear o app: `~/hxpad-bridge/bin/desk bridge`.
-
-**Ao ligar.** `/etc/systemd/system/hxpad-bridge.service`:
-
-    [Unit]
-    Description=HXpad bridge
-    After=network-online.target
-    Wants=network-online.target
-
-    [Service]
-    User=pi
-    ExecStart=/home/pi/hxpad-bridge/bin/desk bridge
-    Restart=always
-    RestartSec=3
-
-    [Install]
-    WantedBy=multi-user.target
-
-Depois `sudo systemctl enable --now hxpad-bridge`. O código de pareamento é o mesmo de uma partida para a outra (fica em
-`~/.config/hxpad/bridge-code`, que só aquele usuário lê), então o app pareado à mão continua funcionando.
-`journalctl -u hxpad-bridge -o cat` mostra o que a ponte escreveu, com o QR code. A ponte escuta no endereço que o Pi
-tinha quando ela começou; se o roteador der outro ao Pi, reinicie o serviço (ou fixe o endereço do Pi no roteador).
+O pacote Linux arm64 (um Raspberry Pi com sistema de 64 bits, como um Pi 4 ou Pi 5) deve rodar como qualquer Linux; não foi
+testado em um. Não há arquivo de serviço nem ajuste de memória para ele: o plano para um aparelho deixado no pedalboard é o
+do ESP32 (acima), não um Pi.
 
 ## Opções
 
-    desk bridge [--port N] [--bind ENDEREÇO] [--name NOME] [--new-code] [--no-announce]
+    hxpad-bridge [--port N] [--bind ENDEREÇO] [--name NOME] [--new-code] [--no-announce] [--hide-code] [--config PASTA] [--fake | --no-usb]
+    hxpad-bridge code [--config PASTA]
+    hxpad-bridge --check-libusb | --version
+
+(O `desk bridge` aceita as mesmas.)
 
 - `--port N`: outra porta que não a 4246.
-- `--bind ENDEREÇO`: o endereço em que escutar. Sem isso a ponte acha o endereço do computador na rede privada (10.x,
-  172.16-31.x, 192.168.x) e escuta só nele: nunca num endereço público, no de uma VPN ou em todos.
-- `--name NOME`: o nome que o app mostra para esta ponte (sem isso, o nome do computador).
+- `--bind ENDEREÇO`: o endereço em que escutar. Por padrão a ponte acha o endereço do computador na rede privada (10.x,
+  172.16-31.x, 192.168.x) e escuta só ali: nunca num endereço público, no de uma VPN ou em todos.
+- `--name NOME`: o nome que o app mostra para esta ponte (o nome do computador, por padrão).
 - `--new-code`: joga o código de pareamento fora e faz outro. Todo aparelho pareado antes precisa receber o novo.
-- `--no-announce`: não anuncia a ponte na rede; o app então precisa do endereço digitado.
+- `--no-announce`: não anuncia a ponte na rede; o app então precisa do endereço digitado. (O anúncio usa o `dns-sd` no Mac e
+  o `avahi-publish-service` no Linux; o Windows não tem nenhum dos dois por padrão, então digite o endereço ou leia o QR.)
+- `--hide-code`: não mostra o código nem o QR code (para uma ponte cuja tela outras pessoas veem); `hxpad-bridge code`
+  mostra quando você pedir.
+- `--config PASTA`: onde o código de pareamento fica guardado (`~/.config/hxpad` no Mac e no Linux, `%APPDATA%\hxpad` no
+  Windows).
+- `--fake`, `--no-usb`: veja acima. `--check-libusb`: diz qual arquivo da libusb foi carregado e a versão, sem tocar na USB.
 
 ## Quem pode o quê
 
@@ -126,3 +185,11 @@ Achou um jeito de contornar algo disto? Veja a [política de segurança](../SECU
 - Valores atrasados ou sessão que cai: o HX Stomp encerra uma sessão de que não tem notícia por quatro segundos, então
   um Wi-Fi que trava por esse tempo encerra. A linha da ponte para cada aparelho que sai diz quanto demorou a ida e
   volta; numa rede boa são poucos milissegundos.
+- **"Acesso à USB recusado"**: no Linux, falta a regra do udev ou você não está no grupo `plugdev` (tire o aparelho da
+  tomada USB e ligue de novo depois de instalar a regra); no Mac, outro programa está com o aparelho; no Windows, veja as
+  notas sobre o driver acima.
+- **"Sem libusb"**: `hxpad-bridge --check-libusb` mostra onde ela procurou. No Linux: `sudo apt install libusb-1.0-0`.
+- **O app não acha a ponte sozinho** (mas digitando o endereço funciona): o anúncio precisa do `dns-sd` (Mac) ou do
+  `avahi-publish-service` (Linux, pacote `avahi-utils`); no Windows não há nenhum. Ou o Wi-Fi bloqueia multicast.
+- **A ponte mostrou outro endereço que o de ontem**: ela escuta no endereço que o computador tinha quando ela começou; o
+  roteador pode ter dado outro. Reinicie a ponte, ou fixe o endereço do computador no roteador.

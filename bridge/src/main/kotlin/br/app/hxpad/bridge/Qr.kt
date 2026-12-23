@@ -1,4 +1,4 @@
-package br.app.hxpad.desk
+package br.app.hxpad.bridge
 
 /**
  * A QR code for a short text, drawn in a terminal: bytes, error correction level L, versions 1 to 5 (up to 106 bytes), which is

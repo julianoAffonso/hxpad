@@ -13,6 +13,7 @@ kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":bridge"))      // the Bridge and the libusb link, shared with the Bridge's own program
     implementation(libs.jna)
     testImplementation(libs.junit)
     testImplementation(testFixtures(project(":core")))      // the fake unit: the walk is walked on it before it meets a real one
@@ -23,5 +24,5 @@ tasks.test { systemProperty("hxpad.catalog", rootProject.file("app/src/main/asse
 
 application {
     mainClass.set("br.app.hxpad.desk.MainKt")
-    applicationDefaultJvmArgs = listOf("-Djna.library.path=/opt/homebrew/lib")
+    // libusb is found by the :bridge module's locator (Homebrew's, the system's, -Dhxpad.libusb=FILE or HXPAD_LIBUSB), not by a path here
 }

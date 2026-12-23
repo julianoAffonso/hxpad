@@ -1,64 +1,13 @@
 package br.app.hxpad.desk
 
-import br.app.hxpad.core.Link
-import br.app.hxpad.core.ProtocolException
+import br.app.hxpad.bridge.BridgeCommand
+import br.app.hxpad.bridge.UsbLink
 import br.app.hxpad.core.Session
-import com.sun.jna.Library
-import com.sun.jna.Native
-import com.sun.jna.Pointer
-import com.sun.jna.ptr.IntByReference
-import com.sun.jna.ptr.PointerByReference
-
-/** libusb, as much of it as the unit's two bulk endpoints need. */
-private interface LibUsb : Library {
-    fun libusb_init(ctx: PointerByReference?): Int
-    fun libusb_open_device_with_vid_pid(ctx: Pointer?, vid: Short, pid: Short): Pointer?
-    fun libusb_claim_interface(dev: Pointer, iface: Int): Int
-    fun libusb_release_interface(dev: Pointer, iface: Int): Int
-    fun libusb_bulk_transfer(dev: Pointer, endpoint: Byte, data: ByteArray, length: Int, transferred: IntByReference, timeout: Int): Int
-    fun libusb_close(dev: Pointer)
-    fun libusb_exit(ctx: Pointer?)
-}
-
-/** The HX Stomp's vendor interface from a computer: interface 0, bulk OUT 0x01 and bulk IN 0x81, 512-byte packets. */
-class UsbLink(product: Int = 0x4246) : Link {
-    private val usb = Native.load("usb-1.0", LibUsb::class.java)
-    private val dev: Pointer
-    override val mtu = 512
-
-    init {
-        usb.libusb_init(null)
-        dev = usb.libusb_open_device_with_vid_pid(null, 0x0E41, product.toShort()) ?: throw ProtocolException("no HX Stomp on USB")
-        if (usb.libusb_claim_interface(dev, 0) != 0) throw ProtocolException("interface 0 is taken: quit HX Edit and Line 6 Updater")
-        val end = System.currentTimeMillis() + 500      // stale inbound data, as Line 6 Updater discards it
-        while (System.currentTimeMillis() < end) read(100)
-    }
-
-    override fun write(data: ByteArray) {
-        val n = IntByReference()
-        val r = usb.libusb_bulk_transfer(dev, 0x01, data, data.size, n, 5000)
-        if (r != 0 || n.value != data.size) throw ProtocolException("bulk OUT failed ($r, ${n.value} of ${data.size})")
-    }
-
-    override fun read(timeoutMs: Int): ByteArray {
-        val buf = ByteArray(mtu)
-        val n = IntByReference()
-        val r = usb.libusb_bulk_transfer(dev, 0x81.toByte(), buf, buf.size, n, timeoutMs)
-        if (r != 0 && r != -7) throw ProtocolException("bulk IN failed ($r)")        // -7: timeout
-        return buf.copyOf(n.value)
-    }
-
-    override fun close() {
-        usb.libusb_release_interface(dev, 0)
-        usb.libusb_close(dev)
-        usb.libusb_exit(null)
-    }
-}
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "install") return installCommand(args)        // plan opens no device; probe and write open the unit themselves
     if (args.firstOrNull() in setOf("ramplan", "ramrun")) return ramCommand(args)       // these open the devices themselves
-    if (args.firstOrNull() == "bridge") return Bridge.run(args.drop(1))     // serves the unit to the app over the network; opens it only then
+    if (args.firstOrNull() == "bridge") return BridgeCommand.main(args.drop(1)).let { if (it != 0) System.exit(it) }     // (the :bridge module) serves the unit to the app over the network; opens it only then
     if (args.firstOrNull() in setOf("check", "rt", "idle")) return Check.run(args.toList())     // by the cable or through a bridge: they open the link themselves
     // a unit held against the catalog of its firmware (StockRun.kt); sweep --files opens no unit
     if (args.firstOrNull() == "sweep") return StockRun.sweep(args.toList()) { Session(UsbLink()) }
