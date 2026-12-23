@@ -1064,8 +1064,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var checking = false
 
     /**
-     * Looks for a newer published version. On its own (the app opened): quiet when there is none, when there is no internet,
-     * or when this version was put off today. By hand (About): always answers.
+     * Looks for a newer published version. On its own (the app opened or came back to the front): quiet when there is none, when
+     * there is no internet, or when this version was put off or its window closed today. By hand (About): always answers.
      */
     fun checkUpdate(byHand: Boolean = false) {
         if (checking || _state.value.update.let { it != null && it !is UpdateOffer.UpToDate }) return
@@ -1077,7 +1077,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 when {
                     p == null -> if (byHand) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_offline)) }
                     p.versionCode <= updater.installedCode -> { updater.clean(); if (byHand) _state.update { it.copy(update = UpdateOffer.UpToDate) } }
-                    !byHand && updater.declinedToday(p.versionCode) -> Unit
+                    !byHand && (updater.declinedToday(p.versionCode) || closed == p.versionCode to today()) -> Unit
                     else -> { offered = p.versionCode; _state.update { it.copy(update = UpdateOffer.Available(p.versionName, p.notesSince(updater.installedCode))) } }
                 }
             } finally { checking = false; _state.update { it.copy(updateChecking = false) } }
@@ -1087,8 +1087,21 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** "Not now": the same version is only offered again tomorrow. */
     fun declineUpdate() { updater.decline(offered); _state.update { it.copy(update = null) } }
 
-    /** The window closed without "Not now": it comes back the next time the app opens. */
-    fun closeUpdate() = _state.update { it.copy(update = null) }
+    /** The window closed without "Not now": it comes back the next time the app opens, or tomorrow, not at every return to it. */
+    fun closeUpdate() { closed = offered to today(); _state.update { it.copy(update = null) } }
+    @Volatile private var closed = 0L to 0L          // the version whose window was closed, and the day
+    private fun today() = System.currentTimeMillis() / 86_400_000L
+
+    /** The app came to the front: an install left waiting on Android's screen can be asked for again, and a new version is looked for. */
+    fun cameToFront() {
+        if (leftInstalling) { leftInstalling = false; installStopped() }
+        checkUpdate()
+    }
+    fun leftFront() { leftInstalling = _state.value.update is UpdateOffer.Installing }
+    @Volatile private var leftInstalling = false
+
+    /** Android did not take the update: Install can be tapped again. */
+    private fun installStopped() = _state.update { st -> (st.update as? UpdateOffer.Installing)?.let { st.copy(update = UpdateOffer.Ready(it.apk)) } ?: st }
 
     /** "Update": downloads, with the progress in the window, and leaves it ready for Android's installer. */
     fun acceptUpdate() {
@@ -1107,6 +1120,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun installUpdate(context: android.content.Context) {
         val apk = (_state.value.update as? UpdateOffer.Ready)?.apk ?: return
+        if (_state.value.working || UnitWork.running.value > 0) return      // the install closes the app: never over work on the unit
         if (!installing.compareAndSet(false, true)) return      // a second tap would abandon the session being written
         when (br.app.hxpad.core.InstallPlan.choose(android.os.Build.VERSION.SDK_INT, updater.canInstall(), InstallResults.sessionFailed)) {
             br.app.hxpad.core.InstallPlan.NEEDS_SOURCE_PERMISSION -> {
@@ -1114,8 +1128,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.fromParts("package", context.packageName, null))) }
             }
             br.app.hxpad.core.InstallPlan.SESSION -> thread(name = "update-install") {
-                InstallResults.onFailed = { _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_install_failed)) } }
-                try { if (!updater.installWithSession(apk)) runCatching { context.startActivity(updater.installIntent(apk)) } } finally { installing.set(false) }
+                InstallResults.onEnded = { failed -> installStopped(); if (failed) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_install_failed)) } }
+                _state.update { it.copy(update = UpdateOffer.Installing(apk)) }      // before the session: the install can close the app at any moment
+                try { if (!updater.installWithSession(apk)) { installStopped(); runCatching { context.startActivity(updater.installIntent(apk)) } } } finally { installing.set(false) }
             }
             br.app.hxpad.core.InstallPlan.SCREEN -> { installing.set(false); runCatching { context.startActivity(updater.installIntent(apk)) } }
         }

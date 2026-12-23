@@ -108,6 +108,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.busy || (write && !INSTALL_PROVEN)) return
         cancelled = false
         _state.update { InstallState(file = it.file, busy = true, writing = write, step = 0) }
+        UnitWork.begin()
         thread(name = "install") {
             var lent = false; var end = InstallEnd.Failed; var error = ""; var wrote = false; var untouched = true; var lost = false
             var host: UnitUsb? = null
@@ -145,6 +146,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(busy = false, asking = false, progress = null, end = end, error = error, wrote = wrote, untouched = untouched, lost = lost) }
                 // after a check, or a stop, the unit is in its updater until it is turned off and on
                 if (lent && end == InstallEnd.Installed) takeBack()
+                UnitWork.end()
             }
         }
     }

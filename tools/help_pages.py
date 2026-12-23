@@ -55,11 +55,13 @@ SECTIONS = [
         topic("install-app", "Instalar o app", "Installing the app", [
             f"O HXpad é gratuito e fica no GitHub. No tablet ou celular, baixe o `hxpad.apk` da [versão mais nova]({REPO}/releases/latest) e abra o arquivo.",
             "Na primeira vez o Android pede para permitir instalar apps dessa fonte (o navegador ou o app de arquivos). Permita, volte e toque em Instalar.",
-            "Depois disso, o app avisa quando sai uma versão nova. Você também pode procurar em Sobre → Procurar atualização.",
+            "Depois disso, o app avisa quando sai uma versão nova. Você também pode procurar em Sobre → Procurar atualização. Durante um backup, uma restauração ou a gravação de um firmware, o aviso espera o trabalho terminar.",
+            "Num Samsung, o Bloqueador automático pode impedir a instalação. Desligue-o nas configurações do Android, instale e, se quiser, ligue de novo depois.",
         ], [
             f"HXpad is a free download from GitHub. On the tablet or phone, download `hxpad.apk` from the [latest version]({REPO}/releases/latest) and open the file.",
             "The first time, Android asks for permission to install apps from that source (the browser or the files app). Allow it, go back and tap Install.",
-            "After that, the app tells you when a new version is out. You can also look in About → Check for updates.",
+            "After that, the app tells you when a new version is out. You can also look in About → Check for updates. During a backup, a restore or a firmware install, the notice waits for the work to finish.",
+            "On a Samsung, Auto Blocker may stop the install. Turn it off in Android's settings, install, and turn it back on afterwards if you like.",
         ]),
         topic("connect", "Conectar pelo cabo", "Connecting by cable", [
             "- Ligue o HX Stomp na fonte dele e espere terminar de iniciar.",

@@ -210,6 +210,9 @@
     <string name="update_install">Install</string>
     <string name="update_offer_ready">Downloaded. Tap Install and confirm on the Android screen.</string>
     <string name="update_help">Android always asks you to confirm. The first time, allow \"install apps from this source\" and come back.</string>
+    <string name="update_installing">Installing the update. If Android asks, confirm. HXpad closes when it finishes, and you can open it again.</string>
+    <string name="update_auto_blocker">If the install is blocked, turn off Samsung\'s Auto Blocker and come back.</string>
+    <string name="update_auto_blocker_open">Open Auto Blocker</string>
     <string name="update_failed">The download didn\'t finish. Check your internet and try again.</string>
     <string name="update_latest">You already have the latest version.</string>
     <string name="update_offline">! Couldn\'t check for updates\n\n→ Check your internet and try again.</string>

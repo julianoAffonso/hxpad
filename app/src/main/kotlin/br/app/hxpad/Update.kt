@@ -25,6 +25,7 @@ sealed interface UpdateOffer {
     class Available(val versionName: String, val notes: List<VersionNotes> = emptyList()) : UpdateOffer
     class Downloading(val percent: Int) : UpdateOffer
     class Ready(val apk: File) : UpdateOffer         // downloaded: Android's "Install" is still needed
+    class Installing(val apk: File) : UpdateOffer    // handed to Android, which has not answered yet
     object Failed : UpdateOffer
     /** asked for by hand, and the installed version is the published one */
     object UpToDate : UpdateOffer
@@ -198,12 +199,13 @@ object InstallResults {
     @Volatile var session = NO_SESSION
         internal set
 
-    /** told when a session failed, on whatever thread the system answers on */
-    @Volatile var onFailed: () -> Unit = {}
+    /** told when a session ended with the app still here (true: it failed; false: the user said no), on whatever thread the system answers on */
+    @Volatile var onEnded: (failed: Boolean) -> Unit = {}
 
     fun isAbout(sessionId: Int): Boolean = session == NO_SESSION || session == sessionId
 
-    fun failed() { sessionFailed = true; onFailed() }
+    fun failed() { sessionFailed = true; onEnded(true) }
+    fun declined() = onEnded(false)
 
     const val ACTION = "br.app.hxpad.INSTALL_RESULT"
     const val NO_SESSION = 0
@@ -225,7 +227,8 @@ class InstallResultReceiver : BroadcastReceiver() {
                 runCatching { confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let(context::startActivity) }
                     .onFailure { Log.w("hxpad", "couldn't open the install confirmation", it); InstallResults.failed() }
             }
-            PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> Unit      // done, or the user said no
+            PackageInstaller.STATUS_SUCCESS -> Unit
+            PackageInstaller.STATUS_FAILURE_ABORTED -> if (InstallResults.isAbout(about)) InstallResults.declined()      // the user said no
             else -> {
                 Log.w("hxpad", "update install failed: status=$status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 if (InstallResults.isAbout(about)) InstallResults.failed()

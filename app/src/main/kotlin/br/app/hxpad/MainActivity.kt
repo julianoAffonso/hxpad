@@ -50,7 +50,6 @@ class MainActivity : ComponentActivity() {
         // no orientation is asked for: a phone and a tablet are held either way, and the screens lay themselves out by the window
         ErrorReports.start(application)
         kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
-        model.checkUpdate()
         model.askSave = { name -> saveHxp.launch(name) }
         model.askOpen = { openHxp.launch(arrayOf("*/*")) }
         if (savedInstanceState == null) intent?.data?.let(Bridges::fromLink)?.let { model.bridgeOffer.value = it }      // opened by a bridge's QR code
@@ -61,6 +60,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() { super.onStart(); model.cameToFront() }
+    override fun onStop() { if (!isChangingConfigurations) model.leftFront(); super.onStop() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -82,7 +84,11 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
-    st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate) }
+    val unitWork by UnitWork.running.collectAsStateWithLifecycle()
+    val autoBlocker = remember { AutoBlocker.available(context) }
+    // over work on the unit there is no window to tap: it shows when the work ends
+    if (!st.working && unitWork == 0) st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate,
+        onAutoBlocker = if (autoBlocker) ({ AutoBlocker.open(context) }) else null) }
     if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
     // presets half way to their new places: finished before anything else is done with them
     else if (st.unfinishedMove > 0 && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = {},

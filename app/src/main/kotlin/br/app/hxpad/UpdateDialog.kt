@@ -19,13 +19,13 @@ import br.app.hxpad.core.VersionNotes
 
 /** New app version: asks, shows the download and opens the Android installer. */
 @Composable
-fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, onInstall: () -> Unit, onClose: () -> Unit) {
-    val downloading = offer is UpdateOffer.Downloading
+fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, onInstall: () -> Unit, onClose: () -> Unit, onAutoBlocker: (() -> Unit)? = null) {
+    val busy = offer is UpdateOffer.Downloading || offer is UpdateOffer.Installing
     AppDialog(
-        // downloading: tapping outside doesn't close it. Only "Not now" puts the version off: a stray tap outside would
+        // downloading or installing: tapping outside doesn't close it. Only "Not now" puts the version off: a stray tap outside would
         // hide it until tomorrow
-        onDismissRequest = { if (!downloading) onClose() },
-        dismissOnClickOutside = !downloading,
+        onDismissRequest = { if (!busy) onClose() },
+        dismissOnClickOutside = !busy,
         title = { Text(stringResource(if (offer is UpdateOffer.UpToDate) R.string.update_check else R.string.update_offer_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -44,6 +44,14 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                     is UpdateOffer.Ready -> {
                         Text(stringResource(R.string.update_offer_ready), style = MaterialTheme.typography.bodyLarge)
                         Text(stringResource(R.string.update_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (onAutoBlocker != null) {
+                            Text(stringResource(R.string.update_auto_blocker), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = onAutoBlocker) { Text(stringResource(R.string.update_auto_blocker_open)) }
+                        }
+                    }
+                    is UpdateOffer.Installing -> {
+                        Text(stringResource(R.string.update_installing), style = MaterialTheme.typography.bodyLarge)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     UpdateOffer.Failed -> Text(stringResource(R.string.update_failed), style = MaterialTheme.typography.bodyLarge)
                     UpdateOffer.UpToDate -> Text(stringResource(R.string.update_latest), style = MaterialTheme.typography.bodyLarge)
@@ -56,7 +64,7 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                 is UpdateOffer.Ready -> TextButton(onClick = onInstall) { Text(stringResource(R.string.update_install)) }
                 UpdateOffer.Failed -> TextButton(onClick = onUpdate) { Text(stringResource(R.string.update_offer_retry)) }
                 UpdateOffer.UpToDate -> TextButton(onClick = onClose) { Text("OK") }
-                is UpdateOffer.Downloading -> Unit
+                is UpdateOffer.Downloading, is UpdateOffer.Installing -> Unit
             }
         },
         dismissButton = {
