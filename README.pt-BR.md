@@ -35,6 +35,7 @@ o que ela traz (Sobre → Procurar atualização).
   remover.
 - Configurações globais, página por página como no menu do próprio aparelho, e o Global EQ.
 - Backup de todos os presets e configurações num zip, e o caminho de volta: um preset ou tudo.
+- Instalar um arquivo de firmware (`.hxf`), pelo cabo ou pela ponte. Leia antes o aviso acima.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
 
 ## Qual firmware
@@ -44,14 +45,18 @@ O app pergunta ao aparelho o que ele roda ao conectar e oferece o que aquele fir
 - **O 3.80.0 original da Line 6 num HX Stomp**: o aparelho recebeu a imagem da Line 6, rodada da RAM (iniciada pela USB, sem
   instalar), e foi comandado de um computador com o próprio código de protocolo do app: os 126 presets foram carregados e todos
   os blocos tinham os modelos e os botões do catálogo do app, e a edição que um músico faz (blocos, valores, footswitches,
-  controladores, split e merge, snapshots, comandos) entrou no buffer de edição e foi lida de volta. Salvar não foi testado
-  ali. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem botões ou configurações a mais.
+  controladores, split e merge, snapshots, comandos) entrou no buffer de edição e foi lida de volta. Depois o app
+  Android foi usado nesse firmware, também rodado da RAM, num tablet e pela [ponte](docs/BRIDGE.pt-BR.md): adicionou um bloco,
+  salvou e recarregou um preset, importou um IR, mudou uma configuração global, fez um backup e restaurou tudo, do backup dele e
+  de um feito pelo HX Edit. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem botões ou configurações a mais.
 - **HXtra** (um firmware customizado feito do 3.80.0): instalado no aparelho com que o app é feito. Um preset salvo
   ali com os botões a mais do HXtra carrega vazio no firmware da Line 6; aberto de um arquivo ou backup, o app deixa esses botões
   de fora para que ele carregue.
-- **Não testado**: o app Android num aparelho com o firmware da Line 6, um aparelho com esse firmware instalado, qualquer outra
-  versão e qualquer outro aparelho (HX Stomp XL, HX Effects, Helix). Numa versão ou num aparelho que não conhece, o app avisa, mostra e
+- **Não testado**: um aparelho com o firmware da Line 6 instalado em vez de rodado da RAM, qualquer outra versão e qualquer outro aparelho (HX Stomp XL, HX Effects, Helix). Numa versão ou num aparelho que não conhece, o app avisa, mostra e
   seleciona os presets, e não grava o que teria de adivinhar.
+
+Instalar um firmware pelo app foi feito uma vez num aparelho de verdade, pela ponte. Com o cabo direto no tablet ou celular, ainda
+não foi testado.
 
 ## Privacidade
 
