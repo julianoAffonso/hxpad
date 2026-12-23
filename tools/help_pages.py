@@ -1,0 +1,661 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+The help: docs/ajuda/ (Portuguese) and docs/help/ (English), one page each, made from the texts below and from the app's own
+screens as HelpPictures.kt draws them (tools/screenshots.sh runs both). Every screen is there on a tablet and on a phone, and the
+reader switches between the two. Needs a Mac (sips makes the JPEGs).
+    tools/help_pages.py [folder with pt-BR/ and en/]      (default: app/build/outputs/pictures/help)
+
+In a text: "### " opens a small subtitle, lines starting with "- " make a list, "! " makes a warning, the rest are paragraphs;
+**bold**, `code` and [text](#topic or https://…) work in all of them.
+"""
+import html
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CAPS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "app/build/outputs/pictures/help"
+OUT = {"pt-BR": ROOT / "docs/ajuda", "en": ROOT / "docs/help"}
+REPO = "https://github.com/julianoAffonso/hxpad"
+
+
+def fig(name, pt, en):
+    """A screen: its name in HelpPictures.kt, and its caption."""
+    return f"tablet_{name}", f"phone_{name}", pt, en
+
+
+def topic(tid, pt, en, text_pt, text_en, *figs):
+    return {"id": tid, "pt": pt, "en": en, "text_pt": text_pt, "text_en": text_en, "figs": figs}
+
+
+def section(sid, pt, en, text_pt, text_en, figs=(), subs=()):
+    return {**topic(sid, pt, en, text_pt, text_en, *figs), "subs": subs}
+
+
+SECTIONS = [
+    section("warning", "Antes de tudo", "Before anything else", [
+        "! O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6, Helix, HX Stomp e HX Edit são marcas registradas da Yamaha Guitar Group, Inc.",
+        "! Instalar firmware sempre traz risco. Mesmo testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de funcionar. Faça um backup antes e não desligue nada durante a gravação. **O uso é por sua conta e risco. A responsabilidade por qualquer dano ao aparelho ou perda de dados é de quem usa.**",
+        "Para editar presets você não precisa instalar firmware nenhum, porque o HXpad funciona com o firmware original da Line 6.",
+        "Antes de mexer pela primeira vez, [faça um backup](#backup) e guarde uma cópia fora do tablet ou celular.",
+    ], [
+        "! HXpad is an independent project, not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, Inc.",
+        "! Installing firmware always carries a risk. It has been tested on a real HX Stomp, but something can still go wrong and the unit may stop working. Make a backup first, and don't turn anything off during the install. **You use it at your own risk, and you are responsible for any damage to the unit or loss of data.**",
+        "You don't need to install any firmware to edit presets. HXpad works with Line 6's original firmware.",
+        "Before your first edit, [make a backup](#backup) and keep a copy somewhere other than the tablet or phone.",
+    ]),
+    section("start", "Começar", "Getting started", [
+        "Você precisa de um HX Stomp com o firmware 3.80, um tablet ou celular com Android 9 ou mais novo e porta USB que aceite acessórios (USB host), e um cabo USB de dados. Alguns cabos só carregam, e com eles o aparelho não aparece.",
+    ], [
+        "You need an HX Stomp on firmware 3.80, a tablet or phone with Android 9 or newer and a USB port that supports accessories (USB host), and a USB data cable. Charge-only cables won't work.",
+    ], subs=[
+        topic("install-app", "Instalar o app", "Installing the app", [
+            f"O HXpad é gratuito e fica no GitHub. No tablet ou celular, baixe o `hxpad.apk` da [versão mais nova]({REPO}/releases/latest) e abra o arquivo.",
+            "Na primeira vez o Android pede para permitir instalar apps dessa fonte (o navegador ou o app de arquivos). Permita, volte e toque em Instalar.",
+            "Depois disso, o app avisa quando sai uma versão nova. Você também pode procurar em Sobre → Procurar atualização.",
+        ], [
+            f"HXpad is a free download from GitHub. On the tablet or phone, download `hxpad.apk` from the [latest version]({REPO}/releases/latest) and open the file.",
+            "The first time, Android asks for permission to install apps from that source (the browser or the files app). Allow it, go back and tap Install.",
+            "After that, the app tells you when a new version is out. You can also look in About → Check for updates.",
+        ]),
+        topic("connect", "Conectar pelo cabo", "Connecting by cable", [
+            "- Ligue o HX Stomp na fonte dele e espere terminar de iniciar.",
+            "- Ligue o cabo USB do HX Stomp no tablet ou celular.",
+            "- Quando o Android perguntar, permita que o HXpad use o HX Stomp.",
+            "O preset atual aparece na tela. Se nada acontecer, toque em Tentar de novo ou veja [Quando algo não funciona](#problems).",
+            "Se a porta USB estiver ocupada ou o HX Stomp estiver longe, você pode [conectar pela rede](#bridge) usando um computador.",
+        ], [
+            "- Plug the HX Stomp into its own power supply and wait for it to start.",
+            "- Connect it to the tablet or phone with the USB cable.",
+            "- When Android asks, let HXpad use the HX Stomp.",
+            "The current preset appears on the screen. If nothing happens, tap Try again or see [When something does not work](#problems).",
+            "If the USB port is taken or the HX Stomp is across the room, you can [connect over the network](#bridge) through a computer.",
+        ], fig("connect", "A primeira tela, sem o HX Stomp ligado", "The first screen, with no HX Stomp connected")),
+        topic("screen", "A tela principal", "The main screen", [
+            "A barra de cima mostra o preset, com setas para o anterior e o próximo, o volume, os níveis de entrada e saída e o DSP previsto. Nela também ficam Desfazer, Salvar e o menu ⋮. Os snapshots vêm logo abaixo.",
+            "No meio está a cadeia de sinal, de IN a OUT. Toque em um bloco e os controles dele aparecem na parte de baixo.",
+            "Tudo o que você muda vai na hora para o HX Stomp, mas só fica guardado quando você [salva](#save).",
+        ], [
+            "The top bar shows the preset, with arrows for the previous and next ones, the volume, the input and output levels and the counted DSP. Undo, Save and the ⋮ menu are there too. The snapshots sit just below it.",
+            "The signal chain runs across the middle, from IN to OUT. Tap a block and its controls appear at the bottom.",
+            "You hear every change on the HX Stomp immediately, but nothing is kept until you [save](#save).",
+        ], fig("editor", "O preset aberto, com um amp escolhido", "An open preset with an amp selected"), fig("menu", "O menu ⋮", "The ⋮ menu")),
+    ]),
+    section("blocks", "Blocos e controles", "Blocks and controls", [], [], subs=[
+        topic("values", "Mexer nos controles", "Turning the controls", [
+            "Os controles começam travados, para o dedo que rola a tela não mudar o som. **Toque no cadeado para destravar.**",
+            "- **Girar:** arraste o botão para cima ou para baixo.",
+            "- **Digitar o valor:** segure o dedo no botão. A janela mostra também o valor padrão.",
+            "- **Ligar e desligar o bloco:** a chave ao lado do cadeado.",
+            "No celular em pé, a seta antes do nome do bloco dá a tela inteira aos controles.",
+        ], [
+            "The controls start locked, so you don't change the sound by accident while scrolling. **Tap the padlock to unlock them.**",
+            "- **Turn:** drag the knob up or down.",
+            "- **Type the value:** hold your finger on the knob. The window also shows the default value.",
+            "- **Turn the block on and off:** the switch next to the padlock.",
+            "On a phone held upright, tap the arrow before the block's name to give the controls the whole screen.",
+        ]),
+        topic("add-block", "Adicionar, trocar e remover", "Adding, changing and removing", [
+            "- **Adicionar:** toque em uma posição livre da cadeia e escolha o modelo.",
+            "- **Trocar o modelo:** escolha o bloco e toque em Modelo.",
+            "- **Mover:** toque em Mover e depois em uma posição livre, ou segure o bloco e arraste.",
+            "- **Remover:** toque em Remover e confirme.",
+            "A lista de modelos mostra quanto DSP cada um gasta. Toque na estrela para guardar os que você mais usa em Favoritos, no topo da lista.",
+        ], [
+            "- **Add:** tap a free position on the chain and pick the model.",
+            "- **Change the model:** select the block and tap Model.",
+            "- **Move:** tap Move and then a free position, or hold the block and drag it.",
+            "- **Remove:** tap Remove and confirm.",
+            "The list shows how much DSP each model takes. Tap the star on the ones you use most and they'll be in Favourites, at the top.",
+        ], fig("models", "A lista de modelos, com os favoritos", "The model list, showing favourites")),
+        topic("copy-block", "Copiar um bloco e guardar um padrão", "Copying a block and keeping a default", [
+            "Escolha o bloco e toque em ⋯:",
+            "- **Copiar este bloco** leva o modelo, os valores e as atribuições. Para colar, segure o dedo em uma posição livre, ou abra ⋯ em outro bloco para substituí-lo. Funciona também em outro preset.",
+            "- **Usar estes valores como padrão** faz o modelo já entrar com eles na próxima vez que você o adicionar.",
+            "Se o footswitch ou o pedal da cópia já estiver em uso no preset, o bloco é colado mesmo assim e o app diz o que ficou de fora.",
+        ], [
+            "Select the block and tap ⋯:",
+            "- **Copy this block** copies the model, the values and the assignments. To paste, hold your finger on a free position, or open ⋯ on another block to replace it. You can paste into another preset too.",
+            "- **Save these values as my default** applies them whenever you add that model again.",
+            "If the preset already uses the copied block's footswitch or pedal, the block is still pasted and the app tells you what was left out.",
+        ], fig("block_menu", "O menu ⋯ de um bloco", "A block's ⋯ menu")),
+        topic("amp-cab", "Amp com cab", "Amp with cab", [
+            "Num amp ou num cab, **+ Cab** junta um cab no mesmo bloco. Toque no botão com o nome da outra metade para alternar entre os controles do amp e os do cab. **Cab…** troca ou remove o cab.",
+        ], [
+            "On an amp or cab, **+ Cab** adds a cab to the same block. Tap the button with the other half's name to switch between the amp's controls and the cab's. **Cab…** changes or removes the cab.",
+        ]),
+        topic("two-paths", "Dois caminhos, entrada e saída", "Two paths, input and output", [
+            "Ponha um bloco na linha de baixo para abrir o caminho B (no celular, toque antes em + Caminho B). O sinal se divide em **S** e volta a se juntar em **M**. Toque em um deles para ver os controles ou mudar a posição.",
+            "Toque em **IN** para o gate da entrada e a origem do sinal, e em **OUT** para o nível e o pan da saída.",
+        ], [
+            "Put a block on the lower line to open path B (on a phone, tap + Path B first). The signal splits at **S** and joins again at **M**. Tap either one to see its controls or move it.",
+            "Tap **IN** for the input gate and source, and **OUT** for the output level and pan.",
+        ], fig("two_paths", "Um preset com dois caminhos", "A preset with two paths")),
+        topic("dsp", "DSP e volume", "DSP and volume", [
+            "**Previsto** é quanto DSP o HX Stomp calcula que o preset gasta, e é o que ele usa para decidir se cabe mais um bloco. Com firmware customizado, **medido** mostra o gasto real.",
+            "Toque em **VOL** para o volume geral e para escolher o que o botão VOLUME do aparelho controla.",
+            "As barras IN e OUT mostram os níveis. O firmware original não informa isso, então o app mede pelo áudio USB e o Android pede acesso ao microfone. Nada é gravado. Pela ponte, essas barras ficam paradas.",
+        ], [
+            "**Counted** is the HX Stomp's own estimate of the DSP a preset needs. It uses that figure to decide whether another block fits. With customised firmware, **measured** shows the actual load.",
+            "Tap **VOL** for the overall volume and to choose what the unit's VOLUME knob controls.",
+            "The IN and OUT bars show the levels. The original firmware doesn't report them, so the app reads them from the USB audio, and Android asks for microphone access. Nothing is recorded. The bars don't move when you connect through the bridge.",
+        ]),
+    ]),
+    section("play", "Tocar: footswitches, pedais e snapshots", "Playing: footswitches, pedals and snapshots", [], [], subs=[
+        topic("footswitch", "Ligar um bloco com o pé", "Turning a block on with your foot", [
+            "Escolha o bloco e toque em **FS –**. Escolha de FS1 a FS5; o FS4 e o FS5 são externos. **Momentâneo** deixa o bloco ligado só enquanto você pisa.",
+            "O lápis ao lado do footswitch muda o nome e a cor que aparecem no aparelho.",
+        ], [
+            "Select the block and tap **FS –**. Pick FS1 to FS5; FS4 and FS5 are external. **Momentary** keeps the block on only while you hold the switch down.",
+            "The pencil next to the footswitch changes the name and colour shown on the unit.",
+        ], fig("footswitch", "Escolhendo o footswitch de um bloco", "Choosing a block's footswitch")),
+        topic("controllers", "Mudar um valor com o pedal", "Controlling a value with a pedal", [
+            "Toque no **nome** de um controle para escolher o que mexe nele:",
+            "- **EXP 1 ou EXP 2:** o pedal de expressão varia o valor entre o mínimo e o máximo que você escolher.",
+            "- **FS1 a FS5:** o footswitch alterna entre dois valores.",
+            "- **Snapshots:** cada snapshot guarda o próprio valor.",
+            "- **MIDI CC:** o valor segue o número de CC que você digitar.",
+        ], [
+            "Tap a control's **name** to choose what controls it:",
+            "- **EXP 1 or EXP 2:** the expression pedal moves the value between the minimum and the maximum you choose.",
+            "- **FS1 to FS5:** the footswitch switches between two values.",
+            "- **Snapshots:** each snapshot keeps its own value.",
+            "- **MIDI CC:** the value follows the CC number you type.",
+        ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal")),
+        topic("snapshots", "Snapshots", "Snapshots", [
+            "Toque em um snapshot para ir a ele. Toque de novo no que já está escolhido para renomear, copiar ou mudar a cor. Para colar, vá a outro snapshot, toque nele de novo e escolha Substituir.",
+        ], [
+            "Tap a snapshot to switch to it. Tap it again to rename it, copy it or change its colour. To paste, go to another snapshot, tap it again and choose Paste.",
+        ], fig("snapshot", "O menu de um snapshot", "A snapshot's menu")),
+        topic("tempo", "Andamento", "Tempo", [
+            "Menu ⋮ → Andamento e tap. Toque em TAP no ritmo da música, ou toque no número para digitar. O andamento é salvo com o preset, a não ser que o aparelho esteja configurado para usar o mesmo em todos.",
+        ], [
+            "Menu ⋮ → Tempo and tap. Tap TAP in time with the music, or tap the number to type a tempo. The tempo is saved with the preset, unless the unit is set to use the same one for all of them.",
+        ], fig("tempo", "A janela do andamento", "The tempo window")),
+        topic("commands", "Command Center", "Command Center", [
+            "Menu ⋮ → Command Center. O HX Stomp pode mandar comandos MIDI, teclas para o computador ou comandos para ele mesmo:",
+            "- **ao carregar o preset:** os seis raios (Instant 1 a 6);",
+            "- **ao pisar em um footswitch;**",
+            "- **ao mover um pedal de expressão.**",
+            "Toque em um raio, footswitch ou pedal, escolha o que enviar e os valores, e toque em Aplicar. O quadro “O que será enviado” mostra o comando por extenso e o conector por onde ele sai. Os comandos fazem parte do preset, então salve para guardar.",
+        ], [
+            "Menu ⋮ → Command Center. The HX Stomp can send MIDI commands, keys to a computer, or commands to itself:",
+            "- **when the preset loads:** the six bolts (Instant 1 to 6);",
+            "- **when you press a footswitch;**",
+            "- **when you move an expression pedal.**",
+            "Tap a bolt, a footswitch or a pedal, choose what to send and its values, and tap Apply. “What will be sent” spells out the command and the jack it goes through. Commands are part of the preset, so save it to keep them.",
+        ], fig("commands", "O Command Center", "The Command Center"), fig("command", "Um comando aberto", "An open command")),
+    ]),
+    section("presets", "Presets", "Presets", [], [], subs=[
+        topic("preset-list", "A lista", "The list", [
+            "Toque no nome do preset para abrir a lista e escolha qual carregar. Se o atual tiver alterações, o app pergunta se você quer salvar.",
+            "Segure o dedo em um preset da lista para copiar, mover, renomear ou exportar.",
+        ], [
+            "Tap the preset's name to open the list, then tap a preset to load it. If the current one has unsaved changes, the app asks if you want to save them.",
+            "Hold your finger on a preset in the list to copy, move, rename or export it.",
+        ], fig("presets", "A lista de presets", "The list of presets"), fig("preset_menu", "Segurando o dedo em um preset", "Holding a preset")),
+        topic("save", "Salvar e desfazer", "Saving and undoing", [
+            "- **Salvar** (o disquete) abre uma janela com o nome e a posição. O preset que estiver nessa posição será substituído, e o app avisa qual é.",
+            "- **Salvar como…**, no menu ⋮, abre a mesma janela, para guardar em outra posição.",
+            "- **Desfazer** (a seta curva) descarta as alterações e volta à última versão salva.",
+        ], [
+            "- **Save** (the floppy disk) opens a window with the name and the position. Whatever preset is in that position will be replaced, and the app tells you which one.",
+            "- **Save as…**, in the ⋮ menu, opens the same window, for saving to another position.",
+            "- **Undo** (the curved arrow) discards your changes and goes back to the last saved version.",
+        ], fig("save_as", "Salvar no aparelho", "Saving to the unit")),
+        topic("move-preset", "Copiar e mudar de lugar", "Copying and moving", [
+            "**Copiar:** segure um preset → Copiar. Depois segure a posição de destino → Colar. O preset que estava lá é substituído, e não dá para desfazer.",
+            "**Mover:** segure um preset → Mover para outra posição… e toque no destino. Com **Mover para cá**, os presets do caminho andam uma posição. Com **Trocar de lugar**, só os dois mudam. Nenhum preset é apagado.",
+            "Se o cabo cair no meio de uma mudança, reconecte e toque em Terminar. O tablet ou celular guarda uma cópia dos presets.",
+        ], [
+            "**Copy:** hold a preset → Copy. Then hold the destination → Paste. This replaces the preset that was there and can't be undone.",
+            "**Move:** hold a preset → Move to another position… and tap where it goes. **Move here** shifts the presets in between by one position. **Swap places** only affects the two. No preset is erased.",
+            "If the cable comes out during a move, reconnect and tap Finish. The tablet or phone keeps a copy of the presets.",
+        ], fig("preset_move", "Mover ou trocar de lugar", "Move here or swap places")),
+        topic("files", "Arquivos e HX Edit", "Files and HX Edit", [
+            "- **Exportar para arquivo** guarda o preset em `.hxp`, no formato do próprio aparelho.",
+            "- **Exportar para o HX Edit** guarda em `.hlx`.",
+            "- **Menu ⋮ → Abrir preset de arquivo…** abre `.hxp`, `.hlx`, o backup do HXpad (`.zip`) e o do HX Edit (`.hxb`).",
+            "O preset abre no lugar do que você está editando, mas nada é gravado. Ouça e, se gostar, salve. Se alguma coisa do arquivo não couber no HX Stomp, o app lista o que ficou de fora.",
+        ], [
+            "- **Export to a file** saves the preset as `.hxp`, the unit's own format.",
+            "- **Export for HX Edit** saves it as `.hlx`.",
+            "- **Menu ⋮ → Open a preset file…** opens `.hxp`, `.hlx`, HXpad's backup (`.zip`) and HX Edit's (`.hxb`).",
+            "The preset opens in place of the one you're editing, but isn't saved, so you can listen before deciding. If something in the file isn't supported on the HX Stomp, the app lists what was left out.",
+        ]),
+    ]),
+    section("backup", "Backup e restauração", "Backup and restore", [
+        "**Menu ⋮ → Fazer backup do aparelho** guarda num só arquivo todos os presets, os IRs e as configurações globais. Ele pode ficar na memória do tablet ou celular, no Google Drive ou em outro app de arquivos. Não desconecte o cabo até terminar.",
+        "! Guarde uma cópia em outro lugar também. Se você perder o tablet ou celular, perde o backup que só estava nele.",
+    ], [
+        "**Menu ⋮ → Back up the unit** saves all your presets, IRs and Global Settings in a single file. You can put it on the tablet or phone, on Google Drive or in another files app. Don't unplug the cable until it finishes.",
+        "! Keep a copy somewhere else too. If the tablet or phone is lost, a backup stored only there goes with it.",
+    ], subs=[
+        topic("restore", "Restaurar", "Restoring", [
+            "Menu ⋮ → Abrir preset de arquivo… e escolha o backup. O app mostra os presets que estão nele.",
+            "- **Um preset só:** toque nele para abrir e ouvir. Ele só fica guardado se você salvar.",
+            "- **Restaurar tudo…:** grava tudo o que estiver diferente do aparelho e substitui os presets e IRs dessas posições.",
+            "O backup do HX Edit (`.hxb`) restaura os presets, mas não as configurações globais.",
+        ], [
+            "Menu ⋮ → Open a preset file… and pick the backup. You'll see a list of its presets.",
+            "- **A single preset:** tap it to open and listen. It isn't kept unless you save it.",
+            "- **Restore everything…:** writes everything that differs from the unit, replacing the presets and IRs in those positions.",
+            "An HX Edit backup (`.hxb`) restores the presets, but not the Global Settings.",
+        ], fig("restore", "A confirmação antes de restaurar tudo", "Confirming before restoring everything")),
+    ]),
+    section("irs", "IRs e TONE3000", "IRs and TONE3000", [
+        "Adicione um bloco de IR e toque no nome do IR para abrir a lista do aparelho.",
+        "- **Importar arquivo .wav:** escolha o arquivo no tablet ou celular. Ele vai para o primeiro slot livre. São 128 no total.",
+        "- **Renomear ou remover:** segure o dedo em um IR da lista. Se um preset usar um IR removido, esse bloco fica sem som.",
+        "- **TONE3000:** toque em Entrar no TONE3000 com um código. Em qualquer aparelho, abra tone3000.com/activate, entre na sua conta e digite o código. Depois volte ao app para buscar e importar.",
+        "Capturas NAM (`.nam`) só funcionam com [firmware customizado](#hxtra).",
+    ], [
+        "Add an IR block and tap the IR's name to open the unit's list.",
+        "- **Import a .wav file:** pick the file on the tablet or phone. It goes into the first free slot out of 128.",
+        "- **Rename or remove:** hold your finger on an IR in the list. If a preset uses an IR you've removed, that block makes no sound.",
+        "- **TONE3000:** tap Sign in to TONE3000 with a code. On any device, open tone3000.com/activate, sign in to your account and type the code. Then come back to the app to search and import.",
+        "NAM captures (`.nam`) only work with [customised firmware](#hxtra).",
+    ], figs=[fig("irs", "A lista de IRs", "The IR list")]),
+    section("settings", "Configurações globais", "Global Settings", [
+        "Menu ⋮ → Configurações globais. Elas valem para todos os presets, e **cada mudança já fica gravada**, sem passar por Salvar.",
+        "As páginas são as mesmas do menu do aparelho, com entradas e saídas, preferências, MIDI e andamento, footswitches, pedais de expressão, telas e o EQ global. A busca no topo procura em todas elas.",
+        "Se o som mudou em todos os presets de uma vez, confira aqui o nível das entradas e saídas e o EQ global.",
+    ], [
+        "Menu ⋮ → Global Settings. They apply to every preset, and **changes are stored as you make them**, without tapping Save.",
+        "The pages match the unit's own menu, with inputs and outputs, preferences, MIDI and tempo, footswitches, expression pedals, displays and the Global EQ. The search at the top looks through all of them.",
+        "If every preset suddenly sounds different, check the input and output levels and the Global EQ.",
+    ], figs=[fig("settings", "Entradas e saídas", "Inputs and outputs"), fig("settings_eq", "O EQ global", "The Global EQ")]),
+    section("bridge", "Conectar pela rede: o Bridge", "Over the network: the Bridge", [
+        "O HX Stomp não tem Wi-Fi. O HXpad Bridge (a ponte) é um programa para o computador. Você liga o HX Stomp no USB do computador, e o app fala com ele pela rede de casa.",
+        "**Ele existe essencialmente para o desenvolvimento do app, mas pode ser usado de forma prática.** Para tocar, prefira o cabo direto no tablet ou celular.",
+        "Uma ponte sem fio pequena, com um ESP32 no lugar do computador, está nos planos, mas ainda não existe.",
+    ], [
+        "The HX Stomp has no Wi-Fi. HXpad Bridge is a program for your computer. You plug the HX Stomp into the computer's USB port, and the app talks to it over your home network.",
+        "**It was made mainly for developing the app, but you can use it day to day.** For playing, we still recommend plugging the cable straight into the tablet or phone.",
+        "A small wireless bridge based on an ESP32, with no computer needed, is planned but doesn't exist yet.",
+    ], subs=[
+        topic("bridge-tested", "Em que sistemas funciona", "Which systems it works on", [
+            "- **Mac com Apple silicon:** testado com um HX Stomp de verdade.",
+            "- **Mac Intel e Linux:** ainda não testados.",
+            "- **Windows:** ainda não testado, e pode não funcionar, porque o driver da Line 6 talvez impeça a ponte de abrir o aparelho. Só troque o driver se souber desfazer a troca.",
+            f"Os detalhes de cada sistema estão no [guia do Bridge]({REPO}/blob/main/docs/BRIDGE.pt-BR.md).",
+        ], [
+            "- **Mac with Apple silicon:** tested with a real HX Stomp.",
+            "- **Intel Mac and Linux:** not tested yet.",
+            "- **Windows:** not tested yet, and it may not work, because Line 6's driver might keep the bridge from opening the unit. Don't replace the driver unless you know how to put it back.",
+            f"The [Bridge guide]({REPO}/blob/main/docs/BRIDGE.md) covers each system in detail.",
+        ]),
+        topic("bridge-install", "Instalar no computador", "Installing it on the computer", [
+            f"Os pacotes prontos ainda não são publicados junto com o app. O [guia do Bridge]({REPO}/blob/main/docs/BRIDGE.pt-BR.md) explica como obter ou montar o do seu sistema. Depois:",
+            "- **Mac:** descompacte, clique com o botão direito em `Start-HXpad-Bridge.command` → Abrir → Abrir. O programa não é assinado, por isso o macOS pergunta.",
+            "- **Linux:** instale o pacote `.deb` e rode `hxpad-bridge`. Depois de instalar, tire o HX Stomp do USB e ligue de novo.",
+            "- **Windows:** descompacte e abra `Start-HXpad-Bridge.bat`.",
+            "Antes de abrir, feche o HX Edit e o Line 6 Updater, porque o aparelho só fala com um programa por vez. A janela mostra o endereço, o código de pareamento e um QR code. Deixe-a aberta enquanto usa.",
+        ], [
+            f"The packages aren't published with the app yet. The [Bridge guide]({REPO}/blob/main/docs/BRIDGE.md) explains how to get or build the one for your system. Once you have it:",
+            "- **Mac:** unzip it, right-click `Start-HXpad-Bridge.command` → Open → Open. macOS asks because the program isn't signed.",
+            "- **Linux:** install the `.deb` package and run `hxpad-bridge`. After installing, unplug the HX Stomp's USB cable and plug it back in.",
+            "- **Windows:** unzip it and open `Start-HXpad-Bridge.bat`.",
+            "Quit HX Edit and Line 6 Updater first, because the unit can only talk to one program at a time. The window shows the address, the pairing code and a QR code. Leave it open while you use it.",
+        ]),
+        topic("bridge-pair", "Parear o app", "Pairing the app", [
+            "- Deixe o tablet ou celular no mesmo Wi-Fi do computador, sem nada no USB dele.",
+            "- Na primeira tela, toque em **Conectar pela rede**.",
+            "- Toque na ponte encontrada, ou digite o endereço que a janela mostra.",
+            "- Digite o código de pareamento, ou aponte a câmera para o QR code e abra o link.",
+            "Você só faz isso uma vez. Depois a ponte aparece na lista e basta tocar nela. Só um tablet ou celular usa a ponte por vez. Para liberar, vá em Sobre → Desconectar.",
+            "! Quem tem o código pode mudar tudo no seu HX Stomp. Não publique fotos da janela da ponte. Se o código vazar, abra a ponte com `--new-code` para criar outro.",
+        ], [
+            "- Put the tablet or phone on the same Wi-Fi as the computer, with nothing plugged into its USB port.",
+            "- On the first screen, tap **Connect over the network**.",
+            "- Tap the bridge in the list, or type the address shown in the bridge's window.",
+            "- Type the pairing code, or point the camera at the QR code and open the link.",
+            "You only do this once. After that, tap the bridge in the list to connect. Only one tablet or phone can use the bridge at a time. To free it, go to About → Disconnect.",
+            "! Anyone with the code can change everything on your HX Stomp, so don't post pictures of the bridge's window. If the code leaks, start the bridge with `--new-code` to get a new one.",
+        ], fig("network", "Conectar pela rede", "Connecting over the network")),
+        topic("bridge-problems", "Se a ponte não conectar", "If the bridge does not connect", [
+            "- **Nenhuma ponte respondeu:** confira se a janela da ponte está aberta e se os dois estão no mesmo Wi-Fi. Redes de convidados costumam impedir que um aparelho veja o outro, e o firewall do computador pode bloquear a conexão.",
+            "- **A ponte não aparece na lista:** digite o endereço. Com a ponte no Windows, é sempre preciso.",
+            "- **A ponte não encontrou o HX Stomp:** veja se ele está ligado e no USB do computador, e feche o HX Edit e o Line 6 Updater.",
+            "- **A ponte já está em uso:** no outro aparelho, Sobre → Desconectar.",
+            "- **A conexão cai de vez em quando:** o HX Stomp encerra a conexão depois de uns quatro segundos sem resposta do app. Chegue mais perto do roteador.",
+        ], [
+            "- **No bridge answered:** check that the bridge's window is open and both are on the same Wi-Fi. Guest networks often keep devices from seeing each other, and the computer's firewall may be blocking the connection.",
+            "- **The bridge isn't in the list:** type the address. With the bridge on Windows you always have to.",
+            "- **The bridge did not find the HX Stomp:** make sure it is on and plugged into the computer, and quit HX Edit and Line 6 Updater.",
+            "- **The bridge is already in use:** on the other device, About → Disconnect.",
+            "- **The connection drops now and then:** the HX Stomp hangs up after about four seconds without hearing from the app. Move closer to the router.",
+        ]),
+    ]),
+    section("firmware", "Firmware", "Firmware", [
+        "O HXpad foi feito para o firmware **3.80 do HX Stomp**. Em Sobre você vê o que o seu aparelho roda. Em outra versão ou modelo, o app avisa, mostra os presets e não grava nada que não reconheça.",
+        "O app foi testado com o firmware original rodando na memória temporária do HX Stomp. Com ele instalado, o teste ainda não foi feito.",
+        "HX Stomp XL, HX Effects e Helix não foram testados.",
+    ], [
+        "HXpad was made for firmware **3.80 on the HX Stomp**. You can see what your unit runs in About. On any other version or model, the app warns you, shows the presets and won't write anything it doesn't recognise.",
+        "The app has been tested with the original firmware running from the HX Stomp's temporary memory. It hasn't been tested with that firmware installed yet.",
+        "HX Stomp XL, HX Effects and Helix have not been tested.",
+    ], subs=[
+        topic("install-firmware", "Instalar um firmware", "Installing a firmware", [
+            "! Só faça isto se precisar, e por sua conta e risco. Antes, leia [Antes de tudo](#warning) e faça um [backup](#backup).",
+            "- Ligue o HX Stomp na fonte dele, numa tomada confiável. Se a energia estiver instável, deixe para outro dia.",
+            "- Em Sobre → Instalar firmware, toque em Escolher e pegue o arquivo `.hxf`.",
+            "- **Conferir** percorre todo o processo sem gravar nada. Quando terminar, desligue e ligue o HX Stomp.",
+            "- **Instalar** grava o firmware e leva vários minutos. É normal o aparelho reiniciar sozinho.",
+            "- Não desligue nada nem tire o cabo até o app dizer que terminou.",
+            "Pela ponte, o arquivo vai inteiro para o computador antes de começar, e a gravação continua mesmo se o Wi-Fi cair. Já instalamos um firmware assim. Com o cabo direto no tablet ou celular, a instalação ainda não foi testada.",
+        ], [
+            "! Only do this if you need to, and at your own risk. First read [Before anything else](#warning) and make a [backup](#backup).",
+            "- Plug the HX Stomp into its own power supply, on a reliable outlet. If your power has been flickering, leave it for another day.",
+            "- In About → Install firmware, tap Choose and pick the `.hxf` file.",
+            "- **Check** runs through the whole process without writing anything. Turn the HX Stomp off and on afterwards.",
+            "- **Install** writes the firmware and takes several minutes. The unit will restart by itself, which is normal.",
+            "- Don't turn anything off or unplug the cable until the app says it has finished.",
+            "Through the bridge, the whole file is copied to the computer before it starts, so the install carries on even if the Wi-Fi drops. We have installed firmware this way. Installing with the cable plugged straight into the tablet or phone hasn't been tested yet.",
+        ], fig("install", "Antes de instalar", "Before installing"), fig("installing", "Durante a gravação", "During the install")),
+        topic("recover", "Se a instalação parar no meio", "If the install stops halfway", [
+            "- Desligue o HX Stomp.",
+            "- Ligue segurando **PAGE >**. Ele entra no modo de atualização.",
+            "- Instale de novo.",
+            "O HXpad nunca grava o bootloader, que é o que faz esse modo funcionar. Por isso a recuperação deve ser possível, mas não há garantia.",
+        ], [
+            "- Turn the HX Stomp off.",
+            "- Hold **PAGE >** while you turn it on. It starts in update mode.",
+            "- Install again.",
+            "HXpad never writes to the bootloader, which is what makes update mode work. That should let you recover, but there is no guarantee.",
+        ]),
+        topic("hxtra", "O que muda com o HXtra", "What HXtra adds", [
+            "O [HXtra](https://github.com/wisemandenny/hxtra) é um firmware customizado feito por outro projeto. Quando o app o encontra, mostra também:",
+            "- até 16 blocos por preset, se a opção More Blocks estiver ligada;",
+            "- capturas NAM;",
+            "- funções ao **segurar** um footswitch;",
+            "- controles a mais em alguns blocos, o DSP medido e os níveis sem precisar do microfone.",
+            "Um preset salvo com os controles a mais do HXtra abre vazio no firmware original. Se você abrir esse preset no HXpad, de um arquivo ou backup, ele carrega sem esses controles.",
+        ], [
+            "[HXtra](https://github.com/wisemandenny/hxtra) is customised firmware made by another project. On a unit running it, the app also shows:",
+            "- up to 16 blocks per preset, if the More Blocks option is on;",
+            "- NAM captures;",
+            "- functions for when you **hold** a footswitch;",
+            "- extra controls on some blocks, the measured DSP, and levels that don't need microphone access.",
+            "A preset saved with HXtra's extra controls comes up empty on the original firmware. If you open it in HXpad from a file or backup, it loads without those controls.",
+        ], fig("more_blocks", "Um preset com 12 blocos", "A preset with 12 blocks"), fig("hold", "O que acontece ao segurar o FS1", "What holding FS1 does")),
+        topic("ram-trial", "Experimentar sem instalar", "Trying one without installing", [
+            "Sobre → Experimentar um firmware sem instalar é para quem monta o próprio firmware com o projeto HXtra. Ele roda na memória temporária, e o aparelho volta ao firmware instalado quando você desliga e liga. **Presets, IRs e configurações salvos durante o teste se perdem.**",
+        ], [
+            "About → Try a firmware without installing is for people who build their own firmware with the HXtra project. It runs in temporary memory, and the unit goes back to its installed firmware when you turn it off and on. **Any presets, IRs and settings you save during the trial are lost.**",
+        ]),
+    ]),
+    section("about", "Atualização e privacidade", "Updates and privacy", [
+        "Em Sobre ficam a versão do app, o firmware do aparelho e Procurar atualização. Atualizar o app não muda nada no HX Stomp.",
+        "O HXpad não tem conta, propaganda nem rastreamento. Ele usa a internet só para:",
+        "- buscar tones no TONE3000, quando você pede;",
+        "- ver no GitHub se há versão nova;",
+        "- enviar um relatório curto quando o app falha, com o erro, a tela, o modelo do tablet ou celular e as versões do app e do firmware.",
+        "Seus presets, IRs e configurações nunca são enviados.",
+    ], [
+        "About shows the app's version and the unit's firmware, and has Check for updates. Updating the app doesn't change anything on the HX Stomp.",
+        "HXpad has no account, no ads and no tracking. It only uses the internet to:",
+        "- search for tones on TONE3000, when you ask;",
+        "- check GitHub for a new version;",
+        "- send a short report when the app crashes, with the error, the screen, the tablet's or phone's model and the versions of the app and the firmware.",
+        "Your presets, IRs and settings are never sent.",
+    ], figs=[fig("about", "A tela Sobre", "The About screen")]),
+    section("problems", "Quando algo não funciona", "When something does not work", [
+        "- **O HX Stomp não aparece:** use um cabo de dados, ligado direto, sem hub, e confira se o HX Stomp terminou de iniciar. Alguns celulares não têm USB host.",
+        "- **O app pede permissão e nada acontece:** tire o cabo, ligue de novo e permita.",
+        "- **O botão não gira:** os controles estão travados. Toque no cadeado.",
+        "- **Não consigo adicionar um bloco:** o DSP acabou, ou o preset já está com o máximo de blocos (8 no firmware original).",
+        "- **O aparelho não aceitou a mudança:** pode acontecer com dois blocos na mesma coluna ou com as duas linhas em série. Mova um deles para uma coluna livre.",
+        "- **As mudanças sumiram:** fora as configurações globais, elas só ficam guardadas quando você salva.",
+        "- **As barras IN e OUT estão paradas:** toque nelas. No firmware original elas precisam do acesso ao microfone e do cabo direto.",
+        "- **A ponte não conecta:** veja [Se a ponte não conectar](#bridge-problems).",
+        f"Se nada disso resolver, [abra uma issue]({REPO}/issues/new/choose), em português ou inglês, com a versão do app, o firmware e o que você fez antes do problema.",
+    ], [
+        "- **The HX Stomp doesn't show up:** use a data cable, plug it in directly rather than through a hub, and make sure the HX Stomp has finished starting. Some phones don't support USB host.",
+        "- **The app asks for permission and nothing happens:** unplug the cable, plug it in again and allow it.",
+        "- **A knob does not turn:** the controls are locked. Tap the padlock.",
+        "- **I can't add a block:** the preset is out of DSP, or already has the maximum number of blocks (8 on the original firmware).",
+        "- **The unit didn't accept the change:** this can happen with two blocks in the same column or with the two lines in series. Move one of the blocks to a free column.",
+        "- **My changes are gone:** apart from the Global Settings, changes are only kept when you save.",
+        "- **The IN and OUT bars don't move:** tap them. On the original firmware they need microphone access and a direct cable connection.",
+        "- **The bridge does not connect:** see [If the bridge does not connect](#bridge-problems).",
+        f"If none of this helps, [open an issue]({REPO}/issues/new/choose), in English or Portuguese, with the app's version, the firmware and what you were doing when it happened.",
+    ]),
+]
+
+
+UI = {
+    "pt-BR": {"title": "Ajuda do HXpad", "lead": "Como usar cada parte do app.", "contents": "Nesta página",
+              "tablet": "Tablet", "phone": "Celular", "other": "English", "other_href": "../help/", "lang": "pt-BR",
+              "home": "HXpad — página inicial", "repo": "Código do HXpad no GitHub",
+              "search": "Buscar na ajuda", "none": "Nada encontrado."},
+    "en": {"title": "HXpad help", "lead": "How to use each part of the app.", "contents": "On this page",
+           "tablet": "Tablet", "phone": "Phone", "other": "Português", "other_href": "../ajuda/", "lang": "en",
+           "home": "HXpad — home page", "repo": "HXpad source code on GitHub",
+           "search": "Search the help", "none": "Nothing found."},
+}
+
+CSS = """
+:root { --bg:#141218; --surface:#1D1B20; --raised:#2B2930; --fg:#E6E0E9; --muted:#AEA9B4; --accent:#D0BCFF; --on-accent:#381E72; --warn:#FFB74D;
+        --line:#36343B; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 32px max(16px, env(safe-area-inset-left, 0px)) 8px; max-width: 1180px; margin: 0 auto; display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+header img { width:72px; height:72px; border-radius:18px; display:block; }
+header a.home { border-radius:18px; } header a.home:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+h1 { margin:0; font-size: 30px; } .lead { margin:4px 0 0; color:var(--muted); }
+.repo { margin-left:auto; color:var(--accent); } .repo + .lang { margin-left:0; }
+.lang { margin-left:auto; color:var(--accent); }
+.wrap { max-width:1180px; margin:0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px));
+        display:grid; grid-template-columns: 220px 1fr; gap: 32px; }
+nav.toc { position: sticky; top: 16px; align-self:start; background:var(--surface); border-radius:20px; padding:16px; max-height: calc(100vh - 32px); overflow-y:auto; }
+nav.toc b { display:block; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:8px; }
+nav.toc a { display:block; color:var(--fg); text-decoration:none; padding:4px 8px; border-radius:10px; }
+nav.toc a:hover { background:var(--raised); }
+nav.toc a.sub { padding-left:20px; font-size:14px; color:var(--muted); }
+section { padding-top: 32px; min-width: 0; }
+section + section { border-top: 1px solid var(--line); margin-top: 32px; }
+[id] { scroll-margin-top: 16px; }
+section a { color: var(--accent); }
+h2 { font-size: 24px; margin: 0 0 8px; color: var(--accent); text-wrap: balance; }
+h3 { font-size: 19px; margin: 28px 0 4px; }
+h4 { font-size: 16px; margin: 20px 0 4px; color: var(--muted); }
+.warn { border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); background:color-mix(in srgb, var(--warn) 9%, transparent); border-radius:16px; padding:12px 16px; margin:12px 0; max-width:74ch; }
+.warn p { margin:0; } .warn p + p { margin-top:10px; }
+section ul { margin: 4px 0 12px; padding-left: 20px; }
+section li { margin-bottom: 4px; }
+p { max-width: 70ch; } code { background:var(--raised); padding:1px 6px; border-radius:6px; font-size: 14px; }
+/* two lying captures per row on a tablet; a standing one (phone) keeps its own width, no empty frame around it */
+.figs { display:flex; flex-wrap:wrap; gap: 20px; margin: 16px 0 8px; align-items:flex-start; }
+figure { margin:0; background:var(--surface); border-radius:20px; padding:12px; flex: 1 1 360px; min-width:0; max-width:min(100%, 560px); }
+figure.tall { flex: 0 1 auto; }
+figure img { width:100%; height:auto; border-radius:12px; display:block; }
+figure.tall img { height: 440px; width:auto; max-width:100%; }
+figcaption { color:var(--muted); font-size:14px; margin-top:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.switch { margin-left:auto; display:flex; background:var(--raised); border-radius:999px; padding:2px; }
+.switch button { border:0; background:none; color:var(--fg); font: 600 12px system-ui, sans-serif; padding:4px 10px; border-radius:999px; cursor:pointer; }
+.switch button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+/* the search: the results take the place of the contents while there is something typed */
+nav.toc input { width:100%; margin: 0 0 10px; padding: 8px 12px; border-radius: 999px; border:1px solid var(--line); background:var(--raised);
+                color:var(--fg); font: inherit; font-size:15px; }
+nav.toc input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+nav.toc.searching #links { display:none; }
+#res { display:none; } nav.toc.searching #res { display:block; }
+#res a { padding: 6px 8px; } #res a small { display:block; color:var(--muted); font-size:12px; }
+#res a span { display:block; font-size:14px; overflow-wrap:anywhere; }
+#res p { color:var(--muted); margin:4px 8px; font-size:14px; }
+mark { background: var(--accent); color: var(--on-accent); border-radius: 4px; padding: 0 2px; }
+.hit { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+/* standing tablet or phone: the contents become a compact strip of links instead of a tall list */
+@media (max-width: 800px) { .wrap { grid-template-columns: 1fr; } nav.toc { position: static; padding: 12px; }
+  nav.toc { max-height: none; }
+  nav.toc a, nav.toc a.sub { display:inline-block; background:var(--raised); margin: 0 4px 6px 0; padding: 4px 12px; border-radius: 999px; font-size: 14px; }
+  nav.toc a.sub { display:none; } }
+"""
+
+JS = r"""
+document.querySelectorAll('figure[data-tablet][data-phone]').forEach(f => {
+  const img = f.querySelector('img');
+  f.querySelectorAll('.switch button').forEach(b => b.onclick = () => {
+    const phone = b.dataset.d === 'phone';
+    img.src = phone ? f.dataset.phone : f.dataset.tablet;
+    f.classList.toggle('tall', phone);
+    f.querySelectorAll('.switch button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
+});
+
+// search: every heading, paragraph, list item and caption of the page, matched without accents or case; all the words
+// must be in it. A result jumps to its place (and lights it for a moment); the contents come back when the box empties
+(() => {
+  const q = document.getElementById('q'), res = document.getElementById('res'), nav = q.closest('nav');
+  const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const items = []; let head = '';
+  document.querySelectorAll('main h2, main h3, main h4, main p, main li, main figcaption').forEach(el => {
+    const isHead = /^H/.test(el.tagName), text = el.textContent.replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    if (isHead) head = text;
+    items.push({ el, text, n: norm(text), head: isHead ? '' : head, isHead });
+  });
+  const close = () => { q.value = ''; nav.classList.remove('searching'); res.replaceChildren(); };
+  const show = el => { close(); el.scrollIntoView({ block: 'center' }); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 2200); };
+  const snippet = (it, words) => {
+    const out = document.createElement('span');
+    const same = it.n.length === it.text.length;
+    const at = Math.max(0, Math.min(...words.map(w => it.n.indexOf(w)).filter(i => i >= 0)));
+    const from = same ? Math.max(0, at - 40) : 0;
+    const piece = it.text.slice(from, from + 150), n = norm(piece);
+    const marks = [];
+    words.forEach(w => { for (let i = n.indexOf(w); i >= 0; i = n.indexOf(w, i + w.length)) marks.push([i, i + w.length]); });
+    marks.sort((a, b) => a[0] - b[0]);
+    let pos = 0;
+    if (from > 0) out.append('… ');
+    marks.forEach(([a, b]) => { if (a < pos) return; out.append(piece.slice(pos, a)); const m = document.createElement('mark'); m.textContent = piece.slice(a, b); out.append(m); pos = b; });
+    out.append(piece.slice(pos) + (from + 150 < it.text.length ? ' …' : ''));
+    return out;
+  };
+  const run = () => {
+    const words = norm(q.value).split(/\s+/).filter(w => w.length > 1);
+    res.replaceChildren();
+    nav.classList.toggle('searching', q.value.trim().length > 0);
+    if (!words.length) return;
+    const hits = items.filter(it => words.every(w => it.n.includes(w))).sort((a, b) => b.isHead - a.isHead).slice(0, 40);
+    if (!hits.length) { const p = document.createElement('p'); p.textContent = q.dataset.none; res.append(p); return; }
+    hits.forEach(it => {
+      const a = document.createElement('a'); a.href = '#';
+      if (it.head) { const h = document.createElement('small'); h.textContent = it.head; a.append(h); }
+      a.append(snippet(it, words));
+      a.onclick = e => { e.preventDefault(); show(it.el); };
+      res.append(a);
+    });
+  };
+  q.addEventListener('input', run);
+  q.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  document.addEventListener('keydown', e => { if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
+})();
+"""
+
+
+def md(text):
+    """**bold**, `code` and [text](https://link or #topic) (the only marks the texts use)."""
+    out = html.escape(text)
+    out = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", out)
+    out = re.sub(r"\[([^\[\]]+?)\]\(((?:https://|#)[^)\s]+)\)", r'<a href="\2">\1</a>', out)
+    return re.sub(r"`(.+?)`", r"<code>\1</code>", out)
+
+
+def blocks(lines):
+    """A text's lines: "### " is a small subtitle, lines in a row starting with "- " are a list, with "! " a warning, the rest are paragraphs."""
+    out, items, warned = [], [], []
+    for line in lines + [""]:
+        if line.startswith("! "):
+            warned.append(f"<p>{md(line[2:])}</p>")
+            continue
+        if warned:
+            out.append(f'<div class="warn" role="note">{"".join(warned)}</div>')
+            warned = []
+        if line.startswith("- "):
+            items.append(f"<li>{md(line[2:])}</li>")
+            continue
+        if items:
+            out.append(f"<ul>{''.join(items)}</ul>")
+            items = []
+        if line.startswith("### "):
+            out.append(f"<h4>{md(line[4:])}</h4>")
+        elif line:
+            out.append(f"<p>{md(line)}</p>")
+    return "".join(out)
+
+
+def picture(lang, name, img_dir):
+    """Copies a capture into the help as a JPEG no larger than 1400 px (light pages); returns its file name."""
+    src = next((CAPS / lang).rglob(f"{name}.png"), None)
+    if src is None:
+        raise SystemExit(f"no such capture: {lang}/{name}.png (run tools/screenshots.sh)")
+    dst = img_dir / f"{name}.jpg"
+    size = ["-Z", "1400"] if max(pixels(src)) > 1400 else []      # sips would make a smaller one larger
+    subprocess.run(["sips", *size, "-s", "format", "jpeg", "-s", "formatOptions", "82", str(src), "--out", str(dst)],
+                   check=True, capture_output=True)
+    return dst.name
+
+
+def pixels(path):
+    out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(path)], check=True, capture_output=True, text=True).stdout
+    return tuple(int(re.search(rf"{k}: (\d+)", out).group(1)) for k in ("pixelWidth", "pixelHeight"))
+
+
+def figures(part, ui, key, lang, img_dir):
+    """The captures of a section or topic, right under its text."""
+    figs = []
+    for tablet, phone, cap_pt, cap_en in part["figs"]:
+        cap = html.escape(cap_pt if key == "pt" else cap_en)
+        t_img = f"img/{picture(lang, tablet, img_dir)}" if tablet else None
+        p_img = f"img/{picture(lang, phone, img_dir)}" if phone else None
+        first = t_img or p_img
+        switch = ""
+        attrs = ""
+        if t_img and p_img:
+            attrs = f' data-tablet="{t_img}" data-phone="{p_img}"'
+            switch = (f'<span class="switch"><button data-d="tablet" aria-pressed="true">{ui["tablet"]}</button>'
+                      f'<button data-d="phone" aria-pressed="false">{ui["phone"]}</button></span>')
+        figs.append(f'<figure{attrs}><img src="{first}" alt="{cap}" loading="lazy"><figcaption>{cap}{switch}</figcaption></figure>')
+    return f'<div class="figs">{"".join(figs)}</div>' if figs else ""
+
+
+def build(lang):
+    ui, out = UI[lang], OUT[lang]
+    key = "pt" if lang == "pt-BR" else "en"
+    if out.exists(): shutil.rmtree(out)
+    img_dir = out / "img"
+    img_dir.mkdir(parents=True)
+    toc, body = [], []
+    for s in SECTIONS:
+        toc.append(f'<a href="#{s["id"]}">{html.escape(s[key])}</a>')
+        subs = s.get("subs", [])
+        toc += [f'<a class="sub" href="#{t["id"]}">{html.escape(t[key])}</a>' for t in subs]
+        topics = "".join(
+            f'<h3 id="{t["id"]}">{html.escape(t[key])}</h3>{blocks(t["text_" + key])}{figures(t, ui, key, lang, img_dir)}'
+            for t in subs
+        )
+        body.append(f'<section id="{s["id"]}"><h2>{html.escape(s[key])}</h2>{blocks(s["text_" + key])}{figures(s, ui, key, lang, img_dir)}{topics}</section>')
+    page = f"""<!doctype html>
+<html lang="{ui['lang']}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{ui['title']}</title><link rel="icon" href="../logo.svg"><style>{CSS}</style></head>
+<body>
+<header><a class="home" href="../" aria-label="{ui['home']}"><img src="../logo.svg" alt=""></a><div><h1>{ui['title']}</h1><p class="lead">{ui['lead']}</p></div>
+<a class="repo" href="{REPO}" aria-label="{ui['repo']}">GitHub</a><a class="lang" href="{ui['other_href']}">{ui['other']}</a></header>
+<div class="wrap"><nav class="toc"><input id="q" type="search" placeholder="{ui['search']}" aria-label="{ui['search']}" data-none="{ui['none']}" autocomplete="off"><div id="res" role="region" aria-live="polite"></div><div id="links"><b>{ui['contents']}</b>{''.join(toc)}</div></nav><main>{''.join(body)}</main></div>
+<script>{JS}</script>
+</body></html>
+"""
+    (out / "index.html").write_text(page, encoding="utf-8")
+    size = sum(f.stat().st_size for f in img_dir.iterdir()) / 1e6
+    print(f"{lang}: {out.relative_to(ROOT)}/index.html, {len(list(img_dir.iterdir()))} imagens ({size:.1f} MB)")
+
+
+if __name__ == "__main__":
+    for lang in OUT:
+        build(lang)
