@@ -102,7 +102,7 @@ internal fun CommandEditor(stored: Preset.Command, labels: Labels, usbMidi: Bool
         if (fields.isNotEmpty()) {
             Caps(stringResource(R.string.cmd_values))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((i, f) in fields.withIndex()) NumberField(f, labels(f.name), now[i], tint) { values[i] = it }
+                for ((i, f) in fields.withIndex()) NumberField(f, labels(f.name), now[i], tint, { labels(it) }) { values[i] = it }
             }
         }
     }
@@ -127,12 +127,15 @@ private fun KindTile(type: Int, name: String, chosen: Boolean, onClick: () -> Un
     }
 }
 
-/** One value of a command: a knob over its range, a key either side for exactly one less and one more; a value of two is two keys. */
+/**
+ * One value of a command: a knob over its range, a key either side for exactly one less and one more; a value of two is two
+ * keys. A value says its name where it has one (a choice, a note, a preset), in the reader's language where it is a word ([say]).
+ */
 @Composable
-private fun NumberField(f: CommandField, name: String, value: Int, tint: Color, onChange: (Int) -> Unit) {
+private fun NumberField(f: CommandField, name: String, value: Int, tint: Color, say: (String) -> String, onChange: (Int) -> Unit) {
     if (f.min == 0 && f.max == 1) {
-        Column(Modifier.width(148.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.height(60.dp), contentAlignment = Alignment.Center) { Segmented(name, listOf(0 to "0", 1 to "1"), value, true, tint, onChange) }
+        Column(Modifier.width(if (f.names.isEmpty()) 148.dp else 220.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.height(60.dp), contentAlignment = Alignment.Center) { Segmented(name, listOf(0 to f.text(0, say), 1 to f.text(1, say)), value, true, tint, onChange) }
             Text(name, Modifier.padding(top = 2.dp).clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.labelMedium)
         }
         return
@@ -140,7 +143,7 @@ private fun NumberField(f: CommandField, name: String, value: Int, tint: Color, 
     Column(Modifier.width(148.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepKey("−", stringResource(R.string.cmd_less, name), value > f.min) { onChange(value - 1) }
-            Knob(value.toFloat(), f.min.toFloat()..f.top.toFloat(), { onChange(Math.round(it)) }, name, f.text(value), steps = f.top - f.min, default = f.start.toFloat(), tint = tint, size = 60.dp)
+            Knob(value.toFloat(), f.min.toFloat()..f.top.toFloat(), { onChange(Math.round(it)) }, name, f.text(value, say), steps = f.top - f.min, default = f.start.toFloat(), tint = tint, size = 60.dp)
             StepKey("+", stringResource(R.string.cmd_more, name), value < f.top) { onChange(value + 1) }
         }
         Text(name, Modifier.padding(top = 2.dp).clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)

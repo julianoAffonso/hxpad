@@ -227,8 +227,25 @@ fun Knob(
         contentAlignment = Alignment.Center,
     ) {
         // inside a ring of a fixed size the text takes the ring's measure, not the reader's font scale: it must never spill over the arc
-        val height = size * when { text.length <= 4 -> 0.25f; text.length == 5 -> 0.21f; else -> 0.18f }
-        Text(text, Modifier.clearAndSetSemantics {}, fontSize = with(LocalDensity.current) { height.toSp() }, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            softWrap = false, textAlign = TextAlign.Center, color = ink.copy(alpha = if (enabled) 1f else 0.8f))
+        // a name longer than the ring's seven characters goes on two lines where it has two words, and smaller
+        val fit = remember(text) { ringText(text) }
+        val height = size * fit.second
+        Text(fit.first, Modifier.clearAndSetSemantics {}, fontSize = with(LocalDensity.current) { height.toSp() }, fontWeight = FontWeight.SemiBold,
+            softWrap = false, textAlign = TextAlign.Center, color = ink.copy(alpha = if (enabled) 1f else 0.8f),
+            lineHeight = with(LocalDensity.current) { (height * 1.1f).toSp() }, maxLines = 2)
     }
+}
+
+/**
+ * A value's text as it fits inside a knob's ring, and the height of its letters as a share of the knob's size. Up to seven
+ * characters stand on one line, as on the unit's screen; a longer name ("Melodic Minor", "47 Cond FET") is broken in two
+ * where its halves come out most even, and written as small as its longer line needs, down to a size still read.
+ */
+internal fun ringText(text: String): Pair<String, Float> {
+    if (text.length <= 7) return text to when { text.length <= 4 -> 0.25f; text.length == 5 -> 0.21f; else -> 0.18f }
+    val words = text.split(' ').filter { it.isNotEmpty() }
+    val lines = (1 until words.size).map { words.take(it).joinToString(" ") to words.drop(it).joinToString(" ") }
+        .minByOrNull { maxOf(it.first.length, it.second.length) }
+    val longest = lines?.let { maxOf(it.first.length, it.second.length) } ?: text.length
+    return (lines?.let { it.first + "\n" + it.second } ?: text) to (1.15f / longest).coerceIn(0.1f, if (lines == null) 0.18f else 0.17f)
 }

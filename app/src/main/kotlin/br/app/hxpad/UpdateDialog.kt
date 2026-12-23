@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,18 +15,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import br.app.hxpad.core.VersionNotes
 
 /** New app version: asks, shows the download and opens the Android installer. */
 @Composable
 fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, onInstall: () -> Unit, onClose: () -> Unit) {
     val downloading = offer is UpdateOffer.Downloading
-    AlertDialog(
+    AppDialog(
         // downloading: tapping outside doesn't close it. Only "Not now" puts the version off: a stray tap outside would
         // hide it until tomorrow
         onDismissRequest = { if (!downloading) onClose() },
-        properties = DialogProperties(dismissOnClickOutside = !downloading),
+        dismissOnClickOutside = !downloading,
         title = { Text(stringResource(if (offer is UpdateOffer.UpToDate) R.string.update_check else R.string.update_offer_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

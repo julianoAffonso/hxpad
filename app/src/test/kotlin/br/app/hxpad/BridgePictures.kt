@@ -31,10 +31,7 @@ class BridgePictures {
     private val dir = System.getProperty("pictures.dir") ?: "build/outputs/pictures"
     private val code = "0123A-BCDEF-GHJKM-NPQRS-TVWXY"
 
-    /**
-     * At a tablet's size only: at a phone's, a Material text field inside a dialog never comes to rest under Robolectric (a
-     * bare OutlinedTextField in an AlertDialog does the same), so there is no picture of it to take.
-     */
+    /** At a tablet's size, with a bridge the network announces; at a phone's sizes it is drawn with the other windows that have a field (DialogPictures). */
     @Test fun connectTablet() {
         val model = HxViewModel(RuntimeEnvironment.getApplication())
         model.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, code))

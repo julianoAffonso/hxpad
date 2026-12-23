@@ -283,6 +283,27 @@
 "MIDI": "MIDI",
 "USB": "USB",
 "BPM": "BPM",
-"1/4\"+Send": "1/4\"+Send"
+"1/4\"+Send": "1/4\"+Send",
+"Stop": "Parar",
+"Play": "Tocar",
+"Forward": "Para frente",
+"Rewind": "Retroceder",
+"Pause": "Pausar",
+"Record": "Gravar",
+"Latching": "Com trava",
+"Momentary": "Momentâneo",
+"Next": "Próximo",
+"Previous": "Anterior",
+"Press/Release": "Pisar/Soltar",
+"Press/Hold": "Pisar/Segurar",
+"Play/Stop": "Tocar/Parar",
+"Record/Overdub": "Gravar/Overdub",
+"Play Once": "Tocar uma vez",
+"Reverse": "Reverso",
+"Forward/Reverse": "Frente/Reverso",
+"Half Speed": "Meia velocidade",
+"Full Speed": "Velocidade normal",
+"Half/Full Speed": "Meia/Normal",
+"Undo": "Desfazer"
 }
 }

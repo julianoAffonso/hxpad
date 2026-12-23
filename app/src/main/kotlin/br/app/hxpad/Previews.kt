@@ -31,8 +31,8 @@ internal val PREVIEW_KNOBS = listOf(
     Catalog.Knob("Presence", "float", 0f, 1f, "knob", 0.4f), Catalog.Knob("Ch Vol", "float", 0f, 1f, "knob", 0.74f),
     Catalog.Knob("Level", "float", -60f, 6f, "db", 0f), Catalog.Knob("High Cut", "float", 500f, 20100f, "hz", 8000f),
     Catalog.Knob("Pan", "float", 0f, 1f, "pan", 0.5f), Catalog.Knob("Pitch", "float", -12f, 12f, "", 0f),
-    Catalog.Knob("Voice", "int", 0f, 4f, "list", 3f), Catalog.Knob("Interval", "int", -24f, 24f, "", 12f),
-    Catalog.Knob("Fuzz Type", "int", 0f, 1f, "list", 0f), Catalog.Knob("Bright", "bool", 0f, 1f, "knob", 1f),
+    Catalog.Knob("Voice", "int", 0f, 4f, "list", 3f, labels = mapOf(0 to "Sine", 1 to "Triangle", 2 to "Melodic Minor", 3 to "Saw Up", 4 to "Distortion")), Catalog.Knob("Interval", "int", -24f, 24f, "", 12f),
+    Catalog.Knob("Fuzz Type", "int", 0f, 1f, "list", 0f, labels = mapOf(0 to "Fuzz 1", 1 to "Fuzz 2")), Catalog.Knob("Bright", "bool", 0f, 1f, "knob", 1f),
     Catalog.Knob("IR Select", "int", 1f, 128f, "dynamicList", 1f), Catalog.Knob("Wow Fluttr", "float", 0f, 1f, "knob", 0.36f),
 )
 internal val PREVIEW_VALUES: List<Mp> = listOf(Mp.F32(0.62f), Mp.F32(0.3f), Mp.F32(0.56f), Mp.F32(0.81f), Mp.F32(0f), Mp.F32(1f),

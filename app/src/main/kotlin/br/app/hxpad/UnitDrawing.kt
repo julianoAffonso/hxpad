@@ -251,7 +251,7 @@ internal object JackStrip {
                     val r = minOf(cell * 0.38f, 15.dp.toPx())
                     val glow = lit[j]
                     if (glow != null) {
-                        drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = 0.5f), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
+                        drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = glow.alpha * 0.5f), Color.Transparent), c, r * 1.9f), r * 1.9f, c)
                         drawCircle(glow, r + 2.5.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                     }
                     socket(j.socket, c, r, pit, edge, ink)

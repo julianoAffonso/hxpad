@@ -167,6 +167,10 @@
     <string name="restore_running">Restoring the backup</string>
     <string name="restore_done">Backup restored.\n\nPresets: %1$d written, %2$d already the same.\nGlobal Settings: %3$d changed, %4$d already the same.</string>
     <string name="restore_refused">Not restored:</string>
+    <string name="restore_hxb_how">Writes into the unit every one of the %1$d presets of this HX Edit backup that is different there. The presets now in those positions are replaced. The Global Settings in this backup are NOT restored: the unit keeps the ones it has. Each preset is built block by block, so this can take a while. If one fails, the restore stops there and says so. Do not pull the cable.</string>
+    <string name="restore_hxb_done">HX Edit backup restored.\n\nPresets: %1$d written, %2$d already the same.\nGlobal Settings: not in this restore, left as they were.</string>
+    <string name="restore_hxb_stopped">The restore STOPPED at preset %1$s: %2$s\n\nThat preset was not confirmed: check it on the unit.\nBefore it: %3$d written, %4$d already the same.\nAfter it, not restored and left as they were: %5$d.\nGlobal Settings: not in this restore, left as they were.</string>
+    <string name="restore_hxb_partly">Restored without some details:</string>
     <string name="update_offer_title">New HXpad version</string>
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
@@ -281,6 +285,7 @@
     <string name="net_leave">Disconnect</string>
     <!-- Global Settings: the pages' groups, their drawings and one line of help per setting -->
     <string name="settings_search">Search settings</string>
+    <string name="settings_search_close">Close the search</string>
     <string name="settings_search_clear">Clear the search</string>
     <string name="settings_search_none">No setting has “%1$s” in its name.</string>
     <string name="settings_pages">Pages of the settings</string>
@@ -362,14 +367,14 @@
     <string name="cmd_legend_load">The six lightning slots are sent as the preset loads.</string>
     <string name="cmd_legend_fs">A footswitch sends its command when pressed. Tap one to see what a press and what a hold do.</string>
     <string name="cmd_legend_jack">FS4, FS5 and the two pedals are what is plugged in the EXP 1/2 · FS 4/5 jack.</string>
-    <string name="cmd_legend_line">A line goes from each command to the jack it leaves by, or into the screen for one the unit obeys itself.</string>
+    <string name="cmd_legend_line">A thin line goes from each command to the jack it leaves by, or into the screen for one the unit obeys itself. Touch a place and its line lights up.</string>
     <string name="cmd_ch">ch %1$s</string>
     <string name="cmd_s_cc">CC %1$d = %2$d · %3$s</string>
     <string name="cmd_s_toggle">CC %1$d: %2$d ⇄ %3$d · %4$s</string>
     <string name="cmd_s_sweep">CC %1$d: %2$d–%3$d · %4$s</string>
     <string name="cmd_s_pc">PC %1$s</string>
     <string name="cmd_s_pc_bank">PC %1$s · bank %2$s/%3$s</string>
-    <string name="cmd_s_note">Note %1$d · vel %2$d · %3$s</string>
+    <string name="cmd_s_note">Note %1$s · vel %2$d · %3$s</string>
     <string name="cmd_when_load">when the preset loads</string>
     <string name="cmd_when_press">when %1$s is pressed</string>
     <string name="cmd_when_hold">when %1$s is held</string>
@@ -383,11 +388,11 @@
     <string name="cmd_p_pc">Sends Program Change %1$d on %2$s</string>
     <string name="cmd_p_pc_off">Sends no Program Change (Program is Off) on %1$s</string>
     <string name="cmd_p_bank"> with Bank Select CC00 %1$s and CC32 %2$s</string>
-    <string name="cmd_p_note">Sends Note On %1$d, velocity %2$d, on %3$s</string>
-    <string name="cmd_p_mmc">Sends MIDI Machine Control message %1$d</string>
-    <string name="cmd_p_hotkey">Sends a keystroke to the computer over USB (key %1$d)</string>
+    <string name="cmd_p_note">Sends Note On %1$s, velocity %2$d, on %3$s</string>
+    <string name="cmd_p_mmc">Sends the MIDI Machine Control message “%1$s”</string>
+    <string name="cmd_p_hotkey">Sends a keystroke to the computer over USB (%1$s)</string>
     <string name="cmd_p_unit">Tells the HX Stomp itself: %1$s (%2$s)</string>
-    <string name="cmd_p_wait">, wait time %1$d</string>
+    <string name="cmd_p_wait">, wait time %1$s</string>
     <string name="cmd_p_usb_too">It goes out by USB as well (MIDI over USB is on).</string>
     <string name="cmd_kind">What it sends</string>
     <string name="cmd_values">Its values</string>

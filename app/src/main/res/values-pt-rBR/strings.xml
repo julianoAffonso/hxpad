@@ -166,6 +166,10 @@
     <string name="restore_running">Restaurando o backup</string>
     <string name="restore_done">Backup restaurado.\n\nPresets: %1$d gravados, %2$d já estavam iguais.\nConfigurações globais: %3$d alteradas, %4$d já estavam iguais.</string>
     <string name="restore_refused">Não restaurado:</string>
+    <string name="restore_hxb_how">Grava no aparelho cada um dos %1$d presets deste backup do HX Edit que estiver diferente lá. Os presets que estão hoje nessas posições são substituídos. As configurações globais deste backup NÃO são restauradas: o aparelho fica com as que tem. Cada preset é montado bloco a bloco, então pode demorar. Se um falhar, a restauração para ali e avisa. Não tire o cabo.</string>
+    <string name="restore_hxb_done">Backup do HX Edit restaurado.\n\nPresets: %1$d gravados, %2$d já estavam iguais.\nConfigurações globais: não entram nesta restauração, ficaram como estavam.</string>
+    <string name="restore_hxb_stopped">A restauração PAROU no preset %1$s: %2$s\n\nEsse preset não foi confirmado: confira no aparelho.\nAntes dele: %3$d gravados, %4$d já estavam iguais.\nDepois dele, não restaurados e deixados como estavam: %5$d.\nConfigurações globais: não entram nesta restauração, ficaram como estavam.</string>
+    <string name="restore_hxb_partly">Restaurados sem alguns detalhes:</string>
     <string name="update_offer_title">Nova versão do HXpad</string>
     <string name="update_check">Procurar atualização</string>
     <string name="update_checking">Procurando…</string>
@@ -280,6 +284,7 @@
     <string name="net_leave">Desconectar</string>
     <!-- Global Settings: the pages' groups, their drawings and one line of help per setting -->
     <string name="settings_search">Buscar configuração</string>
+    <string name="settings_search_close">Fechar a busca</string>
     <string name="settings_search_clear">Limpar a busca</string>
     <string name="settings_search_none">Nenhuma configuração tem “%1$s” no nome.</string>
     <string name="settings_pages">Páginas das configurações</string>
@@ -360,14 +365,14 @@
     <string name="cmd_legend_load">Os seis raios são enviados ao carregar o preset.</string>
     <string name="cmd_legend_fs">Um footswitch envia o comando dele ao pisar. Toque num deles para ver o que pisar e o que segurar fazem.</string>
     <string name="cmd_legend_jack">FS4, FS5 e os dois pedais são o que está ligado no conector EXP 1/2 · FS 4/5.</string>
-    <string name="cmd_legend_line">Uma linha vai de cada comando até o conector por onde ele sai, ou até a tela quando é o próprio aparelho que obedece.</string>
+    <string name="cmd_legend_line">Uma linha fina vai de cada comando até o conector por onde ele sai, ou até a tela quando é o próprio aparelho que obedece. Toque num lugar e a linha dele acende.</string>
     <string name="cmd_ch">can. %1$s</string>
     <string name="cmd_s_cc">CC %1$d = %2$d · %3$s</string>
     <string name="cmd_s_toggle">CC %1$d: %2$d ⇄ %3$d · %4$s</string>
     <string name="cmd_s_sweep">CC %1$d: %2$d–%3$d · %4$s</string>
     <string name="cmd_s_pc">PC %1$s</string>
     <string name="cmd_s_pc_bank">PC %1$s · banco %2$s/%3$s</string>
-    <string name="cmd_s_note">Nota %1$d · vel %2$d · %3$s</string>
+    <string name="cmd_s_note">Nota %1$s · vel %2$d · %3$s</string>
     <string name="cmd_when_load">ao carregar o preset</string>
     <string name="cmd_when_press">ao pisar no %1$s</string>
     <string name="cmd_when_hold">ao segurar o %1$s</string>
@@ -381,11 +386,11 @@
     <string name="cmd_p_pc">Envia Program Change %1$d no %2$s</string>
     <string name="cmd_p_pc_off">Não envia Program Change (Program está em Off) no %1$s</string>
     <string name="cmd_p_bank"> com Bank Select CC00 %1$s e CC32 %2$s</string>
-    <string name="cmd_p_note">Envia Note On %1$d, velocity %2$d, no %3$s</string>
-    <string name="cmd_p_mmc">Envia a mensagem %1$d de MIDI Machine Control</string>
-    <string name="cmd_p_hotkey">Envia uma tecla ao computador pelo USB (tecla %1$d)</string>
+    <string name="cmd_p_note">Envia Note On %1$s, velocity %2$d, no %3$s</string>
+    <string name="cmd_p_mmc">Envia a mensagem “%1$s” de MIDI Machine Control</string>
+    <string name="cmd_p_hotkey">Envia uma tecla ao computador pelo USB (%1$s)</string>
     <string name="cmd_p_unit">Manda ao próprio HX Stomp: %1$s (%2$s)</string>
-    <string name="cmd_p_wait">, tempo de espera %1$d</string>
+    <string name="cmd_p_wait">, tempo de espera %1$s</string>
     <string name="cmd_p_usb_too">Sai também pelo USB (MIDI por USB está ligado).</string>
     <string name="cmd_kind">O que envia</string>
     <string name="cmd_values">Os valores</string>
