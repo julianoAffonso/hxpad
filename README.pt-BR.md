@@ -1,19 +1,34 @@
-# HXpad
+<p align="center"><a href="README.md"><b>Read in English</b></a> &nbsp;|&nbsp; <b>Português</b></p>
 
-[English](README.md)
+<p align="center"><img src="docs/readme/banner-pt.png" alt="HXpad. Seu HX Stomp, fora do chão."></p>
 
-Editor do HX Stomp para Android, pelo cabo USB, falando o protocolo que o HX Edit fala. Gratuito, sem conta, sem propaganda, sem
-rastreio.
+<h1 align="center">HXpad</h1>
+
+<p align="center">Editor do HX Stomp para tablet e celular Android.<br>Grátis, sem conta, sem propaganda, sem rastreio.</p>
+
+<p align="center">
+<a href="https://github.com/julianoAffonso/hxpad/releases/latest"><img src="https://img.shields.io/badge/Baixar-hxpad.apk-D0BCFF?style=for-the-badge&labelColor=1B1530" alt="Baixar o hxpad.apk"></a>
+<a href="https://github.com/julianoAffonso/hxpad/releases/latest"><img src="https://img.shields.io/badge/Android-9%2B-1FC16B?style=for-the-badge&logo=android&logoColor=white&labelColor=1B1530" alt="Android 9+"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/Licen%C3%A7a-GPL--3.0-2F7BF5?style=for-the-badge&labelColor=1B1530" alt="Licença GPL-3.0-or-later"></a>
+<a href="https://buymeacoffee.com/julianoaffonso"><img src="https://img.shields.io/badge/Me_pague_um-caf%C3%A9-FFB829?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=1B1530" alt="Me pague um café"></a>
+</p>
+
+<table>
+<tr><td width="50%"><img src="docs/ajuda/img/tablet_two_paths.jpg" alt="Um preset com dois caminhos"><br><b>A cadeia inteira de uma vez</b></td>
+<td width="50%"><img src="docs/ajuda/img/tablet_commands.jpg" alt="Command Center"><br><b>O que cada pedal faz</b></td></tr>
+<tr><td width="50%"><img src="docs/ajuda/img/tablet_settings_eq.jpg" alt="O EQ global"><br><b>Um EQ para cada palco</b></td>
+<td width="50%"><img src="docs/ajuda/img/tablet_presets.jpg" alt="A lista de presets"><br><b>Presets em ordem</b></td></tr>
+</table>
 
 > [!WARNING]
-> **Aviso.** O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6,
-> Helix, HX Stomp e HX Edit são marcas registradas da Yamaha Guitar Group, Inc.
+> O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6, Helix, HX Stomp
+> e HX Edit são marcas registradas da Yamaha Guitar Group, Inc.
 >
-> Instalar firmware sempre traz risco: apesar de testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de
-> funcionar. Faça um backup antes e não desligue nada durante a gravação. **O uso é por sua conta e risco: a responsabilidade por
+> Instalar firmware sempre traz risco. Mesmo testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de
+> funcionar. Faça um backup antes e não desligue nada durante a gravação. **O uso é por sua conta e risco. A responsabilidade por
 > qualquer dano ao aparelho ou perda de dados é de quem usa.**
 >
-> O HXpad nunca grava o bootloader, o que deve permitir instalar de novo segurando PAGE > ao ligar, mas isso não é garantia.
+> O HXpad nunca grava o bootloader, o que deve permitir instalar de novo segurando PAGE > ao ligar, mas não há garantia.
 
 ## Instalar
 
@@ -97,6 +112,3 @@ está sob ela: veja o [NOTICE](NOTICE).
 ## Apoio
 
 O HXpad é gratuito. Se ele ajuda nos seus ensaios e shows: [Buy Me a Coffee](https://buymeacoffee.com/julianoaffonso).
-
-O HXpad é um projeto independente, sem vínculo com a Line 6 nem com a Yamaha Guitar Group. HX Stomp, HX Edit, Helix e Line 6 são
-marcas dos seus donos.
