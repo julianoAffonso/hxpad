@@ -50,4 +50,15 @@ class RamTrialPictures {
     @Test fun sending() = shoot("ram-trial-tablet-sending", TrialState(files = files, busy = true, step = 3, progress = 0.4f, log = listOf("RAM loader v1: core 204 MHz, EMC 102 MHz")))
     @Test fun stopped() = shoot("ram-trial-tablet-stopped", TrialState(files = files, step = 1, end = TrialEnd.Failed, error = "the unit refused update mode (-3)"))
     @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun phone() = shoot("ram-trial-phone-standing", TrialState(files = files - TrialFile.Hook))
+
+    private fun install(name: String, st: InstallState, proven: Boolean) {
+        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { InstallBody(st, {}, {}, {}, {}, proven) } } } }
+        compose.onRoot().captureRoboImage("$dir/$name.png")
+    }
+    private val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
+    @Config(qualifiers = "pt-rBR-w1280dp-h800dp-mdpi") @Test fun installChecked() = install("install-tablet-checked", InstallState(file = hxf, step = 3, end = InstallEnd.Checked), false)
+    @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") @Test fun installHalf() = install("install-phone-half", InstallState(file = hxf, writing = true, step = 3, end = InstallEnd.Failed, error = "o aparelho parou de responder no USB", wrote = true), true)
+
+    @Test fun `the install stays locked until it was proven on a unit`() = org.junit.Assert.assertFalse(INSTALL_PROVEN)
 }
