@@ -315,47 +315,49 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 
 ## 5. What the tests do not reach
 
-Line coverage (`./gradlew :core:koverXmlReport :app:koverXmlReportDebug && tools/coverage.py`), before this branch and after:
+Line coverage (`./gradlew :core:koverXmlReport :app:koverXmlReportDebug && tools/coverage.py`), before this branch (`48a2429`) and now, with
+what `dev` brought since (its own tests and new code are in the second number):
 
 | File | Lines | Before | After |
 |---|---|---|---|
-| **core, all** | 2252 | 88 % | 96 % |
-| **app, all** | 4716 | 61 % | 72 % |
+| **core, all** | 2372 | 88 % | 96 % |
+| **app, all** | 4871 | 61 % | 78 % |
 | `app/Backup.kt` | 88 | 0 % | 97 % |
 | `app/BlockPrefs.kt` | 20 | 40 % | 75 % |
 | `app/Bridges.kt` | 67 | 60 % | 63 % |
-| `app/Catalog.kt` | 28 | 96 % | 100 % |
+| `app/Catalog.kt` | 32 | 96 % | 100 % |
 | `app/ErrorReports.kt` | 91 | 0 % | 47 % |
-| `app/HxViewModel.kt` | 691 | 13 % | 70 % |
+| `app/HxViewModel.kt` | 725 | 13 % | 72 % |
 | `app/Meter.kt` | 53 | 4 % | 9 % |
 | `core/Mp.kt` | 123 | 76 % | 77 % |
+| `core/HxbRestore.kt` | 120 | – | 97 % |
 | `core/Session.kt` | 206 | 1 % | 94 % |
 | `core/Streams.kt` | 69 | 90 % | 94 % |
 | `app/About.kt` | 30 | 0 % | 0 % |
-| `app/MainActivity.kt` | 113 | 0 % | 0 % |
+| `app/MainActivity.kt` | 116 | 0 % | 17 % |
 | `app/UpdateDialog.kt` | 57 | 0 % | 0 % |
-| `app/Tone3000.kt` | 91 | 2 % | 2 % |
+| `app/Tone3000.kt` | 91 | 2 % | 4 % |
 | `app/AndroidLink.kt` | 41 | 5 % | 5 % |
 | `app/Update.kt` | 101 | 7 % | 7 % |
 | `app/RamTrial.kt` | 184 | 33 % | 33 % |
 | `app/TopBar.kt` | 55 | 65 % | 65 % |
-| `app/Editor.kt` | 751 | 67 % | 67 % |
+| `app/Editor.kt` | 757 | 67 % | 83 % |
 
-The first rows are the files the new tests reach; the rest are the files still under 75 %. Every other file is at 82 % or more.
+The first rows are the files the new tests reach; the rest are the files still under 75 %. Every other file is at 83 % or more.
 
 What is still dark, by risk:
 
-- **storage** `Tone3000.kt` (2 %): the search, the pairing and the download end in an IR written to the unit. It ran by hand on
-  22/12; no test runs it. `HxViewModel`'s TONE3000 functions are most of what is left of its 30 %.
+- **storage** `Tone3000.kt` (4 %): the search, the pairing and the download end in an IR written to the unit. It ran by hand on
+  22/12; no test runs it. `HxViewModel`'s TONE3000 functions are most of what is left dark there.
 - **storage** The Global Settings screen: `SettingsTest` checks the value a control builds, the pictures draw every page, and
   `HxViewModelTest` checks the write; nothing taps a control and looks at what was written.
 - **storage** `FootswitchPanel`: a hold's plan is tested (`HoldsTest`), and so is each write it uses; the panel applying a
   plan, with its confirmation, is only drawn.
 - **storage** `AndroidLink.kt` (5 %): Android's USB transfers run on a device only. A fault there loses bytes on the cable,
   which the streams would show as a sequence gap, as on 21/12.
-- **edits** `MainActivity.kt` (0 %): navigation, the file pickers, the links a QR code opens.
+- **edits** `MainActivity.kt` (17 %): navigation, the file pickers, the links a QR code opens.
 - **edits** `RamTrial.kt` (33 %): the screen and the USB of a firmware run from RAM; core's part is at 94 to 99 %.
-- **sound** `Editor.kt` (67 %), `Panel.kt`, `Knob.kt` (82 to 83 %): drawn at every size, with a few gestures tried; what a
+- **sound** `Editor.kt` (83 %), `Panel.kt` (93 %), `Knob.kt` (88 %): drawn at every size, with a few gestures tried; what a
   drag on the chain or a turn of a knob sends is checked only below them, in the view model.
 - **cosmetic** `Update.kt` (7 %), `UpdateDialog.kt`, `About.kt` (0 %): the download and the install of a new version. The
   choice of how to install and the version file are tested in core.
