@@ -54,6 +54,8 @@ jobs:
       # every language the app ships has every text of the base, with its placeholders (docs/TRANSLATING.md)
       - run: python3 -I tools/translations_check_test.py
       - run: python3 -I tools/translations_check.py
+      # what the catalog's tool makes of a firmware's parameter record (names, a choice's value names)
+      - run: python3 -I tools/catalog_test.py
       - if: github.event_name == 'pull_request'
         run: python3 -I tools/release_notes.py check "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0

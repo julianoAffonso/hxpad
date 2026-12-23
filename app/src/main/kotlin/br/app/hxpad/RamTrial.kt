@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -274,7 +273,7 @@ fun RamTrialScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, 
     var confirm by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> picking?.let { if (uri != null) model.pick(it, uri) }; picking = null }
     BackHandler { if (!st.busy) onClose() }       // a run is not left half way
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+    if (confirm) AppDialog(onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.ram_trial_start)) },
         text = { Text(stringResource(R.string.ram_trial_confirm)) },
         confirmButton = { TextButton(onClick = { confirm = false; model.start(lend, takeBack) }) { Text(stringResource(R.string.ram_trial_start)) } },

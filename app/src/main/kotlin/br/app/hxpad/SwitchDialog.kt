@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +53,7 @@ internal fun SwitchDialog(st: UiState, defs: List<Settings.Def>, labels: Labels,
     val holds = remember(defs, st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(defs, st) }
     var asked by remember { mutableStateOf<Asked?>(null) }
     var momentary by remember(cell) { mutableStateOf(now?.momentary ?: false) }
-    AlertDialog(onDismissRequest = onDismiss,
+    AppDialog(onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.fs_title)) },
         text = {
             Column(Modifier.rolling()) {

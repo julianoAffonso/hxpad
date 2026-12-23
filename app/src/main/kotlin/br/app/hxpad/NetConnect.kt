@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -61,7 +60,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     val parsed = PairingCode.parse(code)
     fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
 
-    AlertDialog(onDismissRequest = onClose,
+    AppDialog(onDismissRequest = onClose,
         title = { Text(stringResource(R.string.net_connect)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -108,7 +107,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
 /** A link asked to pair with a bridge (the bridge's QR code, read by the camera): asked first, as whoever made the link chose the bridge. */
 @Composable
 fun BridgeOffer(offer: Bridges.Bridge, onAccept: () -> Unit, onClose: () -> Unit) {
-    AlertDialog(onDismissRequest = onClose,
+    AppDialog(onDismissRequest = onClose,
         title = { Text(stringResource(R.string.net_connect)) },
         text = { Text(stringResource(R.string.net_offer, offer.address)) },
         confirmButton = { TextButton(onClick = onAccept) { Text(stringResource(R.string.net_go)) } },

@@ -13,6 +13,7 @@ import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Hlx
 import br.app.hxpad.core.Hxb
+import br.app.hxpad.core.HxbRestore
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
@@ -88,7 +89,7 @@ data class UiState(
     val update: UpdateOffer? = null,
     val updateChecking: Boolean = false,
     val restore: List<Pair<String, ByteArray>> = emptyList(),
-    /** the opened backup can also go back whole (the app's own zip; not HX Edit's .hxb, whose presets are loaded one at a time) */
+    /** the opened backup goes back whole, Global Settings and all (the app's own zip); HX Edit's .hxb gives every preset but not its settings */
     val restoreWhole: Boolean = false,
     /** the progress on the screen is a restore's, not a backup's */
     val restoring: Boolean = false,
@@ -121,6 +122,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     val settingDefs = Settings.load(app)
     val meter = Meter(app)
     val labels = Labels.load(app)
+    // this object outlives the screen: when the reader changes the language with the app alive, the unit's texts change with it
+    private val languageFollower = object : android.content.ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = labels.use(newConfig)
+        @Deprecated("the interface still asks for it") override fun onLowMemory() {}
+    }.also { app.registerComponentCallbacks(it) }
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
@@ -744,12 +750,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * `Hlx.plan`). The rest is written into the preset in one go (`Hlx.dress`): the footswitches, the controllers with each
      * snapshot's values, the Instant commands, the tempo, the input. What only the unit makes is then asked of it by the
      * commands the app already has for them (`Hlx.asked`): a value moved by a MIDI CC, a footswitch's or a pedal's command.
-     * Then each snapshot's blocks on and off. Returns what could not be carried over, for the user to read.
+     * Then each snapshot's blocks on and off. Returns what could not be carried over, for the user to read. `bare`: nothing of
+     * the preset that was in the buffer stays, not even a command or a snapshot's name (a whole restore saves what is built),
+     * and what the unit refuses is an error, not a detail left out.
      */
-    private fun build(s: Session, file: Hlx.Preset): List<Hlx.Left> {
+    private fun build(s: Session, file: Hlx.Preset, bare: Boolean = false): List<Hlx.Left> {
+        // one preset for the player to hear goes on without what the unit refuses; what will be saved over a stored one does not
+        fun tried(what: () -> Unit) { try { what() } catch (e: Exception) { if (bare) throw e } }
         val plan = Hlx.plan(file, hlxModels)
         val left = (file.left + plan.left).toMutableList()
-        var p = s.preset()
+        var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels) else it }
         for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { cell(it) == c }) p = p.withoutBlock(c)
         s.write(p)
         val placed = HashMap<Pair<Int, Int>, Int>()
@@ -773,7 +783,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             }
             file.join?.let { r ->
                 val knobs = catalog[151]?.knobs ?: return@let
-                for ((name, v) in r.values) { val i = knobs.indexOfFirst { it.id == name }; if (i >= 0) runCatching { s.setValue(Preset.MERGE, i, typed(knobs[i], v)) } }
+                for ((name, v) in r.values) { val i = knobs.indexOfFirst { it.id == name }; if (i >= 0) tried { s.setValue(Preset.MERGE, i, typed(knobs[i], v)) } }
             }
         }
         // the rest of what the file says, in one writing of the preset
@@ -782,8 +792,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         s.write(q)
         // what the unit makes itself; one it refuses stays unmade, and `finish` says so
         val asked = Hlx.asked(q, file, hlxModels)
-        for (m in asked.controllers) try { s.assignController(m.cell, m.index, Preset.MIDI_CC, m.cc); touched = true } catch (e: RefusedException) { }
-        for (c in asked.commands) try { s.setCommand(c.slot, c.type, c.values); touched = true } catch (e: RefusedException) { }
+        for (m in asked.controllers) try { s.assignController(m.cell, m.index, Preset.MIDI_CC, m.cc); touched = true } catch (e: RefusedException) { if (bare) throw e }
+        for (c in asked.commands) try { s.setCommand(c.slot, c.type, c.values); touched = true } catch (e: RefusedException) { if (bare) throw e }
         if (asked.controllers.isNotEmpty() || asked.commands.isNotEmpty()) {
             val made = s.preset()
             val (finished, rest) = Hlx.finish(made, file, hlxModels)
@@ -792,9 +802,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
         // each snapshot's blocks on and off: recalled, then set, as a player would
         file.snapshots.forEachIndexed { i, snap ->
-            if (!snap.valid) return@forEachIndexed
+            if (!snap.valid) {
+                if (bare && snap.name.isNotBlank()) tried { s.renameSnapshot(i, snap.name.take(10)) }
+                return@forEachIndexed
+            }
             s.recallSnapshot(i)
-            if (snap.name.isNotBlank()) runCatching { s.renameSnapshot(i, snap.name.take(10)) }
+            if (snap.name.isNotBlank()) tried { s.renameSnapshot(i, snap.name.take(10)) }
             val now = s.preset().blocks.associate { cell(it) to it.on }
             for ((where, on) in snap.states) { val at = placed[where] ?: continue; if (now[at] != on) s.setOn(at, on) }
         }
@@ -866,6 +879,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * since its slot may have changed under it.
      */
     fun restoreAll() {
+        openedHxb?.let { return restoreHxb(it) }
         val backup = opened ?: return
         val app = getApplication<Application>()
         _state.update { it.copy(restore = emptyList(), backup = 0 to backup.presets.size + 1, restoring = true) }
@@ -876,6 +890,39 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame) +
                     if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
             } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            val names = runCatching { s.presetNames() }.getOrNull()
+            _state.update { it.copy(backup = null, restoring = false, notice = said, selected = 0, end = 0, names = names ?: it.names) }
+            refresh(s)
+        }
+    }
+
+    /**
+     * Every preset of HX Edit's backup that differs into its slot: built in the edit buffer as one picked from the list is,
+     * then saved the way the app's own backup is ([Session.restore]). The backup's Global Settings are not applied (no table
+     * says which of the unit's they are). The first failure ends it, and the screen says where, what was restored and what was
+     * not. The preset that was loaded is loaded again at the end, however it ended.
+     */
+    private fun restoreHxb(backup: Hxb.Opened) {
+        val app = getApplication<Application>()
+        openedHxb = null
+        _state.update { it.copy(restore = emptyList(), backup = 0 to backup.presets.size, restoring = true) }
+        jobs += { s ->
+            val was = runCatching { s.current().preset }.getOrNull()
+            val said = try {
+                val r = HxbRestore.run(backup, object : HxbRestore.Target {
+                    override fun stored(slot: Int) = s.stored(slot)
+                    override fun build(file: Hlx.Preset) = build(s, file, bare = true)
+                    override fun built() = s.preset()
+                    override fun save(slot: Int, name: String, document: ByteArray) = s.restore(slot, name, document)
+                }, s.presetNames(), hlxModels) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
+                fun where(i: HxbRestore.Item) = "%03d %s".format(i.slot, i.name)
+                val stop = r.stopped
+                (if (stop == null) app.getString(R.string.restore_hxb_done, r.written, r.same)
+                 else app.getString(R.string.restore_hxb_stopped, where(stop.first), stop.second, r.written, r.same, r.untouched.size)) +
+                    (if (r.skipped.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.skipped.joinToString("\n• ") { (i, why) -> "${where(i)}: $why" }) +
+                    if (r.partly.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_hxb_partly) + "\n• " + r.partly.joinToString("\n• ") { (i, left) -> where(i) + ": " + left.map { said(it) }.distinct().joinToString("; ") }
+            } catch (e: Exception) { app.getString(R.string.file_failed, e.message ?: e.toString()) }
+            runCatching { s.select(was ?: s.current().preset); touched = false }
             val names = runCatching { s.presetNames() }.getOrNull()
             _state.update { it.copy(backup = null, restoring = false, notice = said, selected = 0, end = 0, names = names ?: it.names) }
             refresh(s)
@@ -1235,6 +1282,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         running = false
         runCatching { getApplication<Application>().unregisterReceiver(receiver) }
+        getApplication<Application>().unregisterComponentCallbacks(languageFollower)
     }
 
     companion object {

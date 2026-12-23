@@ -23,7 +23,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -239,7 +238,7 @@ internal fun Picker(name: String, options: List<Pair<Int, String>>, now: Int, en
 @Composable
 internal fun PickList(name: String, options: List<Pair<Int, String>>, now: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val short = windowClass().compactHeight
-    AlertDialog(onDismissRequest = onDismiss,
+    AppDialog(onDismissRequest = onDismiss,
         title = { Text(name, maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis, style = if (short) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall) },
         text = {
             Column(Modifier.rolling().selectableGroup()) {
@@ -290,7 +289,7 @@ internal fun SettingKnob(d: Settings.Def, look: SettingsLook, name: String = d.n
         val typed = field.replace(',', '.').toFloatOrNull()
         val default = d.default?.takeIf { it in lo..hi }
         val signText = stringResource(R.string.settings_sign)
-        AlertDialog(onDismissRequest = { typing = false },
+        AppDialog(onDismissRequest = { typing = false },
             title = { Text(name + (unit?.let { " ($it)" } ?: "")) },
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
