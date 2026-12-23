@@ -86,17 +86,17 @@ class Pictures {
     @Config(qualifiers = TABLET_STANDING) @Test fun panelTabletStanding() = shoot("panel-tablet-standing") { PreviewPanel() }
     @Test fun panelTablet() = shoot("panel-tablet") { PreviewPanel() }
 
-    private val model by lazy { HxViewModel(RuntimeEnvironment.getApplication()) }
+    /** These are the screens of a unit with a customised firmware, every feature in; StockPictures.kt has Line 6's. */
+    private val model by lazy { HxViewModel(RuntimeEnvironment.getApplication()).also { it.use(HXTRA) } }
 
     /** A preset of the catalog's own models: [first] on the first row, [second] on the second, the block at [selected] open. */
     private fun preset(first: List<String>, second: List<String> = emptyList(), selected: Int = 0, max: Int = 8, moving: Int = 0, from: Int = 2, split: Int = 3, merge: Int = 7): UiState {
         val ids = model.catalog.browser.flatMap { it.second }.associate { it.second.name to it.first }
         fun block(row: Int, column: Int, what: String): Preset.Block {
             val id = ids.getValue(what)
-            val values = model.catalog[id]!!.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
-            return Preset.Block(row, column, id, -1, 0, column != 2, values, values.size)
+            return Preset.Block(row, column, id, -1, kindOf(model.catalog[id]!!), column != 2, valuesOf(model.catalog[id]!!), model.catalog[id]!!.knobs.size)
         }
-        return UiState(link = Link.Connected, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, load = 58, volume = 0.75f, volumeControls = 1,
+        return UiState(link = Link.Connected, runs = HXTRA, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, load = 58, volume = 0.75f, volumeControls = 1,
             names = List(126) { if (it == 12) "Sweet Child Lead" else if (it % 5 == 0) "WWWWWWWWWWWWWWWW" else "Preset $it" }, maxBlocks = max, selected = selected, moving = moving,
             blocks = first.mapIndexed { i, n -> block(0, i, n) } + second.mapIndexed { i, n -> block(1, i + from, n) },
             snapshots = listOf("Clean", "Crunch", "Lead", "Ambient").map { Preset.Snapshot(it, true) }, snapshot = 2,
@@ -431,8 +431,21 @@ class Pictures {
     }
 }
 
+/** A unit with a customised firmware of the version the catalogs were read from, from before it told what it has: every feature. */
+internal val HXTRA = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA_UNTOLD, version = br.app.hxpad.core.Firmware.KNOWN_VERSION, device = br.app.hxpad.core.Firmware.KNOWN_DEVICE)
+
+/** The kind of block a unit makes of a model, as far as the count of its values goes: a delay, a reverb and an FX Loop keep their trails. */
+internal fun kindOf(m: Catalog.Model) = when (m.category) { "delay", "reverb" -> 8; "fxloop" -> 9; else -> 1 }
+
+/** A model's values as a unit sends them, at their defaults: as many as it keeps for the model (core's Firmware.values). */
+internal fun valuesOf(m: Catalog.Model): List<Mp> {
+    val all = m.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+    val n = br.app.hxpad.core.Firmware.values(m.category, m.knobs.map { it.id }, kindOf(m))
+    return all.take(n) + List(maxOf(0, n - all.size)) { Mp.Bool(true) }
+}
+
 @Composable
-private fun Themed(content: @Composable () -> Unit) = MaterialTheme(colorScheme = darkColorScheme()) {
+internal fun Themed(content: @Composable () -> Unit) = MaterialTheme(colorScheme = darkColorScheme()) {
     Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { content() } }
 }
 

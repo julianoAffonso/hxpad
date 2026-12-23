@@ -31,6 +31,16 @@
     <string name="no_settings">Esta versão não tem o catálogo de configurações.</string>
     <string name="version">Versão %1$s</string>
     <string name="about_firmware">O aparelho roda um firmware modificado com: %1$s</string>
+    <string name="about_unit_stock">O aparelho roda o firmware %1$s da Line 6.</string>
+    <string name="about_unit_custom">O aparelho roda um firmware customizado (HXtra) feito do %1$s da Line 6.</string>
+    <string name="about_unit_untold">O aparelho roda um firmware customizado (HXtra) feito do %1$s da Line 6, de uma versão que não diz o que tem: o app o trata como completo e mostra valores sem nome onde o aparelho discorda.</string>
+    <string name="about_unit_unknown">O aparelho roda o firmware %1$s (aparelho %2$s). Esta versão do HXpad foi feita com o 3.80.0 do HX Stomp e não conhece os modelos e as configurações desse.</string>
+    <string name="firmware_unknown">Este aparelho roda o firmware %1$s (aparelho %2$s). O HXpad foi feito com o 3.80.0 do HX Stomp e não conhece os modelos e as configurações deste.\n\nVocê pode ver e escolher seus presets, ligar e desligar blocos e mexer nos valores que o aparelho envia. Um bloco de que o app não tem certeza aparece com valores sem nome. Incluir ou trocar modelos, colar blocos, abrir arquivos, restaurar backup e as configurações globais ficam desligados.</string>
+    <string name="firmware_unknown_write">Não foi feito. Este aparelho roda o firmware %1$s, que o HXpad não conhece (ele foi feito com o 3.80.0): ele não grava o que teria de adivinhar.</string>
+    <string name="nam_needs_firmware">Uma captura NAM só toca no bloco NAM A2 Lite de um firmware customizado (HXtra). Este aparelho não tem esse bloco. Um IR (.wav) pode ser importado.</string>
+    <string name="meters_title">Níveis de entrada e saída</string>
+    <string name="meters_text">O firmware deste aparelho não informa os níveis. O HXpad pode ouvi-los pelo áudio USB do aparelho. O Android chama isso de gravação e pede a permissão do microfone; nada é guardado e nada sai do app.</string>
+    <string name="meters_hear">Mostrar os níveis</string>
     <string name="about_what">Um editor do HX Stomp pelo cabo USB: presets, blocos, botões, snapshots e configurações globais, com os extras que um firmware customizado traz.</string>
     <string name="about_free">O HXpad é gratuito e sem propaganda. Se ele ajuda nos seus ensaios e shows, que tal me pagar um café?</string>
     <string name="donate">Me pague um café</string>

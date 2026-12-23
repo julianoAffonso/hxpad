@@ -93,8 +93,9 @@ object Backup {
      * Everything of a backup back into the unit: each preset whose stored document or name differs is written into its slot
      * (loaded and saved there, as a paste goes: the unit ends on the last slot written), then each Global Setting that differs. What is already the same is left
      * alone, so a restore over an unchanged unit writes nothing. The settings in `keep` are never written.
+     * `fit` makes a preset one this unit takes, when a build with more knobs saved it ([Catalog.fit]).
      */
-    fun restore(s: Session, backup: Opened, names: List<String>, keep: Set<Int>, progress: (done: Int, of: Int) -> Unit): Report {
+    fun restore(s: Session, backup: Opened, names: List<String>, keep: Set<Int>, fit: (Preset) -> Preset = { it }, progress: (done: Int, of: Int) -> Unit): Report {
         var written = 0; var same = 0; var set = 0; var setSame = 0
         val refused = ArrayList<String>()
         val of = backup.presets.size + 1
@@ -102,9 +103,12 @@ object Backup {
             progress(i, of)
             try {
                 val now = s.stored(p.slot)
+                // as this unit takes it; the backup's own bytes when that changes nothing
+                val read = Preset.decode(p.doc); val fitted = fit(read)
+                val doc = if (fitted === read) p.doc else fitted.encode()
                 val name = p.name.ifEmpty { names.getOrNull(p.slot).orEmpty() }
                 when {
-                    now == null || !sameForAPlayer(now, p.doc) -> { s.restore(p.slot, name, p.doc); written++ }
+                    now == null || !sameForAPlayer(now, doc) -> { s.restore(p.slot, name, doc); written++ }
                     name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }
                     else -> same++
                 }

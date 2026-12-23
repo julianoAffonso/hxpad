@@ -1,6 +1,7 @@
 package br.app.hxpad
 
 import android.content.Context
+import br.app.hxpad.core.Firmware
 import org.json.JSONArray
 
 /**
@@ -14,8 +15,51 @@ object Settings {
                    /** the value the unit starts a number at, where the catalog tells it */
                    val default: Float? = null)
 
-    fun load(context: Context): List<Def> = runCatching {
-        val root = JSONArray(context.assets.open("settings.json").bufferedReader().use { it.readText() })
+    /** Line 6's Global Settings, read from its firmware as it is. */
+    const val STOCK = "settings-stock.json"
+    /** Those of a customised firmware (HXtra) with every feature that has settings of its own. */
+    const val CUSTOM = "settings.json"
+
+    /**
+     * Which feature of a customised firmware a setting of its own belongs to, by the setting's ID (HXtra's virtual settings,
+     * 0xcc and up): the held footswitches, the I/O meters, the DSP display, More Blocks, the VOLUME knob's Off.
+     */
+    fun feature(id: Int): String? = when (id) {
+        in 210..222, 252 -> Firmware.LONG_PRESS
+        253, 254 -> Firmware.IO_METER
+        in 227..229 -> DSP_METER
+        245 -> Firmware.MORE_BLOCKS
+        244 -> Firmware.VOLUME_OFF
+        else -> null
+    }
+    private const val DSP_METER = "dsp_meter"
+    /** HXtra's Volume Controls (with Off) stands where Line 6's is in the menu. */
+    private const val VOLUME_CONTROLS = 156
+    private const val VOLUME_CONTROLS_CUSTOM = 244
+
+    /**
+     * The settings a unit on that firmware has, from Line 6's list and a customised firmware's: Line 6's alone on its own
+     * firmware; on a customised one, of that firmware's own settings only those of a feature it has (a build that does not
+     * say what it has is taken as having them, as before it could be asked), and Line 6's Volume Controls where the build
+     * has not replaced it. The Global EQ, which every firmware has, is in both lists.
+     */
+    fun on(firmware: Firmware, stock: List<Def>, custom: List<Def>): List<Def> {
+        if (!firmware.customised) return stock
+        if (firmware.kind == Firmware.Kind.HXTRA_UNTOLD) return custom
+        val volume = stock.firstOrNull { it.id == VOLUME_CONTROLS }
+        return custom.mapNotNull { d ->
+            val f = feature(d.id)
+            when {
+                f == null && !d.readonly -> d
+                f != null && firmware.has(f) -> d
+                d.id == VOLUME_CONTROLS_CUSTOM -> volume
+                else -> null
+            }
+        }
+    }
+
+    fun load(context: Context, file: String = STOCK): List<Def> = runCatching {
+        val root = JSONArray(context.assets.open(file).bufferedReader().use { it.readText() })
         List(root.length()) { i ->
             val d = root.getJSONObject(i)
             val o = d.optJSONArray("options")

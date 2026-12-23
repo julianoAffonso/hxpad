@@ -150,6 +150,17 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         return current()
     }
 
+    /**
+     * A stored preset into the edit buffer, sure that it is there: a firmware with fewer knobs than the one that saved it
+     * answers the selection as done and holds an empty preset. Then the stored document is written instead, as `fit` makes it
+     * for this unit; if that is not kept either, [NotTakenException], and nobody saves the empty one over another slot.
+     */
+    fun load(preset: Int, fit: (Preset) -> Preset = { it }) {
+        select(preset)
+        val stored = stored(preset)?.let(Preset::decode) ?: return
+        if (emptied(stored, preset())) write(fit(stored))
+    }
+
     /** The edit buffer. */
     fun preset(): Preset {
         val r = editor.request(0x16, timeout = maxOf(timeoutMs, 5000))
@@ -286,6 +297,16 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val peaks = flags and 2 != 0
         return Extras(r[0]?.long?.toInt() ?: 0, r[2]?.long?.toInt()?.takeIf { flags and 1 != 0 },
             (r[3] as? Mp.F32)?.value?.takeIf { peaks }, (r[4] as? Mp.F32)?.value?.takeIf { peaks }, r[5]?.long ?: 0, flags and 4 != 0)
+    }
+
+    /**
+     * What the unit runs (see [Firmware]): asked once, as a session starts. Line 6's own firmware is asked two commands and
+     * five settings it does not have, and refuses each; nothing is written.
+     */
+    fun firmware(): Firmware {
+        val info = buildInfo()
+        val extras = extras() != null
+        return Firmware.of(info, extras, preset(), ownSetting = info == null && !extras && Firmware.OWN_SETTINGS.any { global(it) != null })
     }
 
     /** What the unit's customised firmware says it has (HXtra's build info, command 0x50); null on a firmware without the command. */

@@ -59,9 +59,14 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() in setOf("ramplan", "ramrun")) return ramCommand(args)       // these open the devices themselves
     if (args.firstOrNull() == "bridge") return Bridge.run(args.drop(1))     // serves the unit to the app over the network; opens it only then
     if (args.firstOrNull() in setOf("check", "rt", "idle")) return Check.run(args.toList())     // by the cable or through a bridge: they open the link themselves
+    // a unit held against the catalog of its firmware (StockRun.kt); sweep --files opens no unit
+    if (args.firstOrNull() == "sweep") return StockRun.sweep(args.toList()) { Session(UsbLink()) }
+    if (args.firstOrNull() == "foreign") return StockRun.foreign(args.toList()) { Session(UsbLink()) }
+    if (args.firstOrNull() == "smoke") return StockRun.smoke(args.toList()) { Session(UsbLink()) }
     val s = Session(UsbLink())
     try {
         when (args.firstOrNull() ?: "status") {
+            "firmware" -> println(StockRun.describe(StockRun.firmware(s)))
             "status" -> {
                 val c = s.current()
                 println("setlist ${c.setlist} preset ${c.preset} \"${c.name}\"")
@@ -144,7 +149,7 @@ fun main(args: Array<String>) {
                 val (r, n) = s.probe(args[1] == "l", args[2].toInt(16), params)
                 println(show(r)); n.forEach { println("  notify ${show(it)}") }
             }
-            else -> println("usage: check SLOT [--parts a,b] [--from PART] [--whole N,N] [--bridge HOST:PORT --code CODE] | rt [N] | idle [SECONDS] | bridge [--port N] | buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
+            else -> println("usage: check SLOT [--parts a,b] [--from PART] [--whole N,N] [--bridge HOST:PORT --code CODE] | rt [N] | idle [SECONDS] | bridge [--port N] | firmware | sweep [--files DIR [--as KIND]] | smoke N | foreign N | buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
         }
     } finally {
         s.close()

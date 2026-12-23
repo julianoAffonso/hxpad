@@ -14,7 +14,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class SettingsTest {
-    private val defs = Settings.load(RuntimeEnvironment.getApplication())
+    /** Line 6's settings and a customised firmware's: each catalog must hold by itself. */
+    private val both = listOf(Settings.STOCK, Settings.CUSTOM).map { Settings.load(RuntimeEnvironment.getApplication(), it) }
 
     @Test fun aChoiceGoesBackInTheTypeAndWidthTheUnitGave() {
         assertEquals(Mp.Bool(true), typed(Mp.Bool(false), 1))
@@ -32,13 +33,13 @@ class SettingsTest {
     }
 
     @Test fun theCatalogIsThereAndEverySettingHasOneLine() {
-        assertTrue("the settings catalog is in the app", defs.size > 50)
-        assertEquals("a setting listed twice would be written twice", defs.size, defs.map { it.id }.toSet().size)
-        assertTrue(defs.all { it.page.isNotEmpty() && it.name.isNotEmpty() })
+        assertTrue("both settings catalogs are in the app, the customised one with more", both[0].size > 30 && both[1].size > both[0].size)
+        for (defs in both) assertEquals("a setting listed twice would be written twice", defs.size, defs.map { it.id }.toSet().size)
+        for (defs in both) assertTrue(defs.all { it.page.isNotEmpty() && it.name.isNotEmpty() })
     }
 
     /** `typed` takes a bool or a whole number: a setting picked from a list of texts must never be one the unit holds as a float. */
-    @Test fun aSettingPickedFromTextsIsNeverAFloat() {
+    @Test fun aSettingPickedFromTextsIsNeverAFloat() = both.forEach { defs ->
         val picked = defs.filter { it.options.isNotEmpty() }
         assertTrue(picked.isNotEmpty())
         assertEquals(emptyList<String>(), picked.filter { it.type !in setOf("bool", "enum", "int") }.map { "${it.id} ${it.name}: ${it.type}" })
@@ -46,7 +47,7 @@ class SettingsTest {
         assertEquals(emptyList<String>(), defs.filter { it.type in setOf("bool", "enum") && it.options.isEmpty() }.map { "${it.id} ${it.name}" })
     }
 
-    @Test fun aNumberWithNoTextsIsAKnob() {
+    @Test fun aNumberWithNoTextsIsAKnob() = both.forEach { defs ->
         val bpm = defs.first { it.id == 15 }
         assertTrue(isKnob(bpm, Mp.F32(120f)))
         val picked = defs.first { it.options.isNotEmpty() }
@@ -54,7 +55,7 @@ class SettingsTest {
     }
 
     /** The VOLUME knob's level and the running tempo are not menu settings: a page must not offer them as one. */
-    @Test fun whatTheUnitKeepsOutsideItsMenuIsOnNoPage() {
+    @Test fun whatTheUnitKeepsOutsideItsMenuIsOnNoPage() = both.forEach { defs ->
         assertTrue(defs.none { it.id == 157 || it.id == 16 })
     }
 }

@@ -52,6 +52,40 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = newCell }))))
     }
 
+    /**
+     * This preset without the values a firmware with fewer knobs would refuse a block for: `extra` says which of a block's
+     * values those are ([Firmware.extra]), or null. Line 6's loader takes a block with a value too many for no block at all
+     * and leaves the whole preset empty. A preset where a footswitch, a pedal or a snapshot moves one of those values is
+     * given back as it is: what hangs on it cannot be taken away unseen.
+     */
+    fun fitted(extra: (model: Int, kind: Int, values: List<Mp>, second: Boolean) -> IntRange?): Preset {
+        var p = this
+        for (b in blocks) for (part in 0..1) {
+            val sent = if (part == 1) b.second else b.values
+            val cut = extra(if (part == 1) b.secondModel else b.model, b.kind, sent, part == 1) ?: continue
+            val cell = (if (b.row == 0) ROW_A else ROW_B)[b.column]
+            if (controllers.any { !it.bypass && it.cell == cell && it.part == part && it.param in cut }) return this
+            p = p.withoutValues(cell, if (part == 1) 12L else 11L, cut)
+        }
+        return p
+    }
+
+    private fun withoutValues(cell: Int, key: Long, cut: IntRange): Preset {
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        val e = g.items[cell].map!!
+        val body = e[20]!!.map!!
+        val vals = body[key]?.map ?: return this
+        val list = vals[4] as? Mp.Arr ?: return this
+        var kept: Mp.Map = vals.with(4, list.copy(items = list.items.filterIndexed { i, _ -> i !in cut }))
+        // the record says how many values it has and how many of them are shown: a count that does not match leaves the preset empty
+        val all = vals[2]
+        if (all is Mp.Int) kept = kept.with(2, Mp.Int(all.value - cut.count()))
+        val shown = vals[3]
+        if (shown is Mp.Int && shown.value > cut.first) kept = kept.with(3, Mp.Int(shown.value - minOf(shown.value - cut.first, cut.count().toLong())))
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = e.with(20, body.with(key, kept)) }))))
+    }
+
     /** This preset with the grid cell emptied: written back, the unit drops the block. */
     fun withoutBlock(cell: Int): Preset {
         if (cell !in ROW_A && cell !in ROW_B) throw ProtocolException("cell $cell holds no block")
@@ -500,6 +534,14 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
 
     /** The firmware that last saved the preset, as it names its own build. */
     val savedBy: String get() = text(sections[7]?.map?.get(37))
+
+    /**
+     * The version of the firmware that wrote the document, one byte a part (0x03800000 is 3.80.0), and its device ("P33" is an
+     * HX Stomp). In the edit buffer they are the running firmware's own, whatever saved the preset; a stored preset keeps
+     * those of the firmware that saved it. Null and empty in a document without them.
+     */
+    val firmwareVersion: Int? get() = sections[7]?.map?.get(35)?.long?.toInt()
+    val device: String get() = text(sections[7]?.map?.get(36))
 
     fun encode(): ByteArray {
         val head = Mp.encode(magic)

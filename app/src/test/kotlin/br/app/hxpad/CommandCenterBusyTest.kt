@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 class CommandCenterBusyTest {
     @get:Rule val compose = createComposeRule()
     private val dir = System.getProperty("pictures.dir") ?: "build/outputs/pictures"
-    private val model by lazy { HxViewModel(RuntimeEnvironment.getApplication()) }
+    private val model by lazy { HxViewModel(RuntimeEnvironment.getApplication()).also { it.use(HXTRA) } }
 
     private fun pick(id: Int, text: String) = id to Mp.Int(model.settingDefs.first { it.id == id }.options.first { it.second == text }.first.toLong())
 
@@ -47,7 +47,7 @@ class CommandCenterBusyTest {
         val values = mapOf(0 to (18 to listOf(1, 64, 127, 0)), 1 to (19 to listOf(0, 1, 2, 12, 0)), 2 to (20 to listOf(1, 0)), 3 to (13 to listOf(1, 0, 0, 5, 0)), 4 to (17 to listOf(1, 0)), 5 to (18 to listOf(2, 7, 100, 0)),
             6 to (1 to listOf(1, 20, 127)), 7 to (2 to listOf(16, 80, 0, 127, 1)), 8 to (4 to listOf(0, 1, 0, 99)), 9 to (14 to listOf(5)), 10 to (5 to listOf(1, 60, 100, 1)), 11 to (3 to listOf(0, 11, 0, 127)), 12 to (3 to listOf(2, 7, 0, 100)))
         val settings = model.settingDefs.associate { d -> d.id to when { d.options.isNotEmpty() -> Mp.Int(d.options[d.options.size / 2].first.toLong()); d.type == "bool" -> Mp.Bool(true); d.type == "float" -> Mp.F32(((d.min ?: 0f) + (d.max ?: 1f)) / 2); else -> Mp.Int((d.min ?: 0f).toLong()) } }
-        return UiState(link = Link.Connected, preset = 12, name = "Sweet Child Lead", writesOwnSettings = true,
+        return UiState(link = Link.Connected, runs = HXTRA, preset = 12, name = "Sweet Child Lead", writesOwnSettings = true,
             settings = settings + mapOf(pick(210, "PresetDn"), pick(211, "FS6"), pick(212, "FS4"), pick(213, "Off"), pick(214, "FS7"), pick(218, "Stomp 6"), pick(219, "Bank Up"), pick(220, "Stomp 8"),
                 pick(221, "Stomp 9"), pick(222, "Stomp 10"), pick(97, "TAP/Tunr"), pick(98, "Stomp 4"), pick(99, "Stomp 5"), pick(95, "FS4"), pick(96, "EXP 2"), pick(252, "0.7 s"), 11 to Mp.Bool(true)),
             commands = List(13) { Preset.Command(it, values.getValue(it).first, values.getValue(it).second) })

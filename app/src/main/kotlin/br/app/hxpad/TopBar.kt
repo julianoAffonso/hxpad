@@ -60,6 +60,8 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
                /** in a line with little room (a phone standing): the meters take what the line leaves, down to a short bar */
                tight: Boolean = false) {
     var open by remember { mutableStateOf(false) }
+    // the meters of a unit that does not tell its levels are heard on its USB audio: said before Android asks for the microphone
+    var hearing by remember { mutableStateOf(false) }
     val off = st.volumeControls == 2
     fun text(level: Float) = when {
         level < 0f -> "…"
@@ -74,10 +76,15 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
         }
         // the two meters, the input over the output
         Column(if (tight) Modifier.weight(1f) else Modifier.width(132.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MeterBar("IN", levels?.input, levels != null, onMeters)
-            MeterBar("OUT", levels?.output, levels != null, onMeters)
+            MeterBar("IN", levels?.input, levels != null) { hearing = true }
+            MeterBar("OUT", levels?.output, levels != null) { hearing = true }
         }
     }
+    if (hearing) AppDialog(onDismissRequest = { hearing = false },
+        title = { Text(stringResource(R.string.meters_title)) },
+        text = { Text(stringResource(R.string.meters_text)) },
+        confirmButton = { TextButton(onClick = { hearing = false; onMeters() }) { Text(stringResource(R.string.meters_hear)) } },
+        dismissButton = { TextButton(onClick = { hearing = false }) { Text(stringResource(R.string.cancel)) } })
     if (open) AppDialog(onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.volume_title)) },
         text = {
@@ -85,7 +92,9 @@ fun LevelStrip(st: UiState, levels: Meter.Levels?, onVolume: (Float) -> Unit, on
                 Row { Text(stringResource(R.string.volume_level), Modifier.weight(1f)); Text(if (off) stringResource(R.string.volume_off_short) else text(st.volume)) }
                 Slider(value = st.volume.coerceIn(0f, 1f), enabled = !off && st.volume >= 0f, onValueChange = onVolume)
                 Text(stringResource(R.string.volume_knob_what), Modifier.padding(top = 12.dp, bottom = 4.dp).alpha(0.8f))
-                for ((i, label) in listOf(R.string.volume_phones, R.string.volume_main, R.string.volume_off).withIndex()) {
+                // Off is a customised firmware's choice: a unit without it is not offered it
+                val choices = listOf(R.string.volume_phones, R.string.volume_main, R.string.volume_off).take(if (st.runs.has(br.app.hxpad.core.Firmware.VOLUME_OFF) || off) 3 else 2)
+                for ((i, label) in choices.withIndex()) {
                     // Off is a customised firmware's choice: the unit takes it from its own menu only
                     val enabled = i < 2 || st.writesOwnSettings
                     Row(Modifier.fillMaxWidth().selectable(selected = st.volumeControls == i, enabled = enabled) { onControls(i) }
