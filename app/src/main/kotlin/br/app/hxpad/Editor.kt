@@ -240,9 +240,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             else -> {}
         }
     }
-    if (st.message.isNotEmpty()) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).clickable { model.clearMessage() }.padding(12.dp)) {
-        Text(stringResource(R.string.refused, st.message), color = MaterialTheme.colorScheme.onErrorContainer)
-    }
     if (clipName != null && !alone) ClipBanner(clipName, model::forgetClip)
     HorizontalDivider()
     val block = st.blocks.firstOrNull { HxViewModel.cell(it) == st.selected }
@@ -414,7 +411,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                         HorizontalDivider(Modifier.padding(top = 6.dp))
                     }
                     if (st.importing.isNotEmpty()) { Text(stringResource(R.string.importing, st.importing), Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp)) }
-                    if (st.message.isNotEmpty()) Text(st.message, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error)
+                    if (st.message.isNotEmpty()) AlertCard(st.message, model::clearMessage, Modifier.padding(top = 8.dp))
                     if (st.irs.isEmpty() && st.importing.isEmpty()) Text(stringResource(R.string.no_irs), Modifier.padding(top = 12.dp).alpha(0.7f))
                     LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(if (st.tone == null && st.toneMine.isEmpty()) 200.dp else 100.dp)) {
                         itemsIndexed(st.irs) { _, ir ->

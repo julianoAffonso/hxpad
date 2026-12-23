@@ -184,7 +184,7 @@ class DialogPictures {
     /** HX Edit's backup going back whole: the question says its Global Settings do not, and where it stopped is said with what was and was not restored. */
     private fun restoreHxb(lang: String) {
         compose.setContent { Themed { RestoreAllDialog(125, whole = false, {}, {}) } }
-        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.restore_hxb_how, 125)).assertExists()
+        for (l in Said.of(RuntimeEnvironment.getApplication().getString(R.string.restore_hxb_how, 125)).lines) compose.onNodeWithText(l.text).assertExists()
         shoot("restore-hxb$lang", fields = 0)
     }
     @Test fun restoreHxbStanding() = restoreHxb("")

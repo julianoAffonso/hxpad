@@ -110,7 +110,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                 itemsIndexed(values, span = { i, v -> GridItemSpan(when { slots[i] != null -> minOf(3, maxLineSpan); v is Mp.Bool || v is Mp.F32 || v is Mp.Int -> 1; else -> maxLineSpan }) }) { i, v ->
                     val knob = knobs.getOrNull(i)
-                    val name = knob?.name ?: stringResource(R.string.extra_value, i + 1)
+                    val name = valueName(knobs, i, v)
                     val kind = slots[i]
                     val onName = onControl?.let { { it(i) } }
                     when {
@@ -161,7 +161,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         val knob = knobs.getOrNull(typing)
         if (v is Mp.Int && knob != null && knob.labels.isNotEmpty()) {
             val options = (knob.min.toLong()..knob.max.toLong()).map { it to (knob.label(it) ?: it.toString()) }
-            ChoiceDialog(knob.name, options, v.value, { onValue(typing, Mp.Int(it, v.format)); typing = -1 }) { typing = -1 }
+            ChoiceDialog(valueName(knobs, typing, v), options, v.value, { onValue(typing, Mp.Int(it, v.format)); typing = -1 }) { typing = -1 }
             return@let
         }
         val lo = knob?.min ?: 0f
@@ -174,7 +174,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         // the model's own value for it, one tap away
         val default = knob?.default?.takeIf { it in lo..hi }
         AppDialog(onDismissRequest = { typing = -1 },
-            title = { Text(knob?.name ?: stringResource(R.string.extra_value, typing + 1)) },
+            title = { Text(valueName(knobs, typing, v)) },
             text = { SelectedField(text, { text = it.take(12) }, supportingText = { Text(range) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
             confirmButton = { TextButton(enabled = typed != null, onClick = { put((if (tenths) typed!! / 10f else typed!!).coerceIn(lo, hi)) }) { Text(stringResource(R.string.ok)) } },
@@ -299,5 +299,21 @@ private fun TwoKeys(now: Long, first: Long, second: Long, name: String, enabled:
             Text(x.toString(), fontWeight = if (x == now) FontWeight.Bold else FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (x == now) 1f else 0.6f))
         }
+    }
+}
+
+/**
+ * What a block's value is called over its knob: the unit's own name for it, but where that name alone would mislead. The unit
+ * shows a tempo-synced time in the place of the plain one, under the same name, and here both are in sight; its switch between
+ * the two goes by a code ("TSync1"); and an on/off past a model's own knobs is its trails (`Firmware.agrees`).
+ */
+@Composable
+fun valueName(knobs: List<Catalog.Knob>, i: Int, v: Mp): String {
+    val knob = knobs.getOrNull(i)
+    return when {
+        knob == null -> if (v is Mp.Bool && knobs.isNotEmpty() && i == knobs.size) stringResource(R.string.knob_trails) else stringResource(R.string.extra_value, i + 1)
+        knob.id.startsWith("SyncSelect") -> stringResource(R.string.knob_note, knob.name)
+        knob.id.startsWith("TempoSync") -> stringResource(R.string.knob_tempo_sync)
+        else -> knob.name
     }
 }

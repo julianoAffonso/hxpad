@@ -9,7 +9,8 @@ more pedalboards. No coding needed for most of it: it's one text file.
 1. Copy `app/src/main/res/values/strings.xml` (English, the base) to `app/src/main/res/values-<code>/strings.xml`.
    The code is the language's: `es` (Spanish), `fr` (French), `de` (German). For a variant, `es-rMX`, `fr-rCA`.
 2. Translate only the text between the tags. Leave `name="…"`, `%1$s` and `%1$d` (a preset name, a number…) and `\n`
-   (line break) as they are. You can leave `app_name` out: the app's name is the same everywhere.
+   (line break) as they are, and the marks that lay a message out: `! ` and `✓ ` before a title, `• ` before an item,
+   `→ ` before what to do. You can leave `app_name` out: the app's name is the same everywhere.
 3. Open a pull request. The app follows the device's language, so the translation shows as soon as it's in a version.
 
 The file has to be complete to go in: the Check refuses a translation with a text missing, with a text the base
