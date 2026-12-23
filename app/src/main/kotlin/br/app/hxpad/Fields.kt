@@ -1,6 +1,8 @@
 package br.app.hxpad
 
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,13 +25,14 @@ import kotlinx.coroutines.delay
 fun SelectedField(
     value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier,
     label: (@Composable () -> Unit)? = null, supportingText: (@Composable () -> Unit)? = null,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default, onDone: (() -> Unit)? = null,
 ) {
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(0, value.length))) }
     // the caller may clip what was typed (a name's longest size): the field follows it
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     val focus = remember { FocusRequester() }
     OutlinedTextField(field, { field = it; onChange(it.text) }, modifier.focusRequester(focus), singleLine = true,
-        label = label, supportingText = supportingText, keyboardOptions = keyboardOptions)
+        label = label, supportingText = supportingText, keyboardOptions = if (onDone == null) keyboardOptions else keyboardOptions.copy(imeAction = ImeAction.Done),
+        keyboardActions = if (onDone == null) KeyboardActions.Default else KeyboardActions(onDone = { onDone() }))
     LaunchedEffect(Unit) { delay(150); runCatching { focus.requestFocus() } }
 }
