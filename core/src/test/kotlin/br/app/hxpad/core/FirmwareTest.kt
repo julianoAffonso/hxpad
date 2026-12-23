@@ -38,6 +38,8 @@ class FirmwareTest {
         assertEquals(Firmware.Kind.HXTRA, told().kind)
         // build info decides even if the extras were refused
         assertEquals(Firmware.Kind.HXTRA, Firmware.of(BuildInfo(1, emptyList(), 0, emptyMap()), extras = false).kind)
+        // a build from before the extras that answers for a setting of its own is a customised one too
+        assertEquals(Firmware.Kind.HXTRA_UNTOLD, Firmware.of(null, extras = false, ownSetting = true).kind)
         assertFalse(stockUnit.has(Firmware.MORE_BLOCKS)); assertFalse(stockUnit.nam)
         assertTrue(untold.has(Firmware.MORE_BLOCKS)); assertTrue(untold.nam)
         assertFalse(told(Firmware.FX_GATE).has(Firmware.MORE_BLOCKS)); assertFalse(told(Firmware.FX_GATE).nam)

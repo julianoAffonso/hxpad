@@ -83,7 +83,7 @@ internal object SettingsPages {
     )
 
     val HELP: Map<Int, Int> = mapOf(
-        31 to R.string.set_h_31, 94 to R.string.set_h_94, 154 to R.string.set_h_154, 153 to R.string.set_h_153, 158 to R.string.set_h_158, 244 to R.string.set_h_244,
+        31 to R.string.set_h_31, 94 to R.string.set_h_94, 154 to R.string.set_h_154, 153 to R.string.set_h_153, 158 to R.string.set_h_158, 244 to R.string.set_h_244, 156 to R.string.set_h_244,
         81 to R.string.set_h_81, 73 to R.string.set_h_73, 65 to R.string.set_h_65, 95 to R.string.set_h_95, 96 to R.string.set_h_96, 103 to R.string.set_h_103, 127 to R.string.set_h_127,
         17 to R.string.set_h_17, 252 to R.string.set_h_252, 10 to R.string.set_h_10, 11 to R.string.set_h_11, 13 to R.string.set_h_13, 76 to R.string.set_h_76, 12 to R.string.set_h_12,
         77 to R.string.set_h_77, 135 to R.string.set_h_135, 14 to R.string.set_h_14, 25 to R.string.set_h_25, 26 to R.string.set_h_26, 253 to R.string.set_h_253, 202 to R.string.set_h_202,
@@ -166,7 +166,7 @@ internal fun InsOutsPage(defs: List<Settings.Def>, look: SettingsLook, across: B
     val rail = MaterialTheme.colorScheme.outline
     val gap = 12.dp
     val node = JackStrip.BARE
-    val placed = setOf(31, 153, 2, 3, 154, 94, 158, 244)
+    val placed = setOf(31, 153, 2, 3, 154, 94, 158, 244, 156)        // 156: Line 6's Volume Controls, where a customised firmware has 244
 
     /** [first]: nothing above it in its column; [tap]: it hangs from the rail (USB, the phones) and is not on the signal's way. */
     @Composable
@@ -196,7 +196,7 @@ internal fun InsOutsPage(defs: List<Settings.Def>, look: SettingsLook, across: B
     @Composable fun Loop(first: Boolean) = Station(listOf(Jack.SEND, Jack.RETURN_L, Jack.RETURN_R), "Send/Return", listOf(2, 3, 154), first)
     @Composable fun Output(first: Boolean) = Station(listOf(Jack.OUTPUT_L, Jack.OUTPUT_R), stringResource(R.string.set_io_output), listOf(94), first)
     @Composable fun Usb() = Station(listOf(Jack.USB), stringResource(R.string.set_io_usb), listOf(153), first = false, tap = true)
-    @Composable fun Phones() = Station(listOf(Jack.PHONES), stringResource(R.string.set_io_phones), listOf(158, 244), first = false, tap = true)
+    @Composable fun Phones() = Station(listOf(Jack.PHONES), stringResource(R.string.set_io_phones), listOf(158, 244, 156), first = false, tap = true)
 
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         if (across) Row(Modifier.fillMaxWidth().drawBehind {

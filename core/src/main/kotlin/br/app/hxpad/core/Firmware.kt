@@ -2,12 +2,16 @@ package br.app.hxpad.core
 
 /**
  * What the unit runs, as far as it tells over USB, and what follows from it for the app: which catalog, which knobs, what is
- * offered. Three things are asked once a session:
+ * offered. These are asked once, as a session starts:
  * - the edit buffer (every firmware): its section 7 names the firmware's version (key 35: 0x03800000 is 3.80.0), the device
  *   (key 36: "P33" is an HX Stomp) and the build (key 37). A customised firmware built on 3.80.0 says 3.80.0 too.
  * - HXtra's build info (command 0x50, its newest builds): the features built in, by name, and the NAM A2 Lite slots.
  * - HXtra's editor extras (command 0x36): a customised build from before it told what it has.
- * Line 6's own firmware refuses the last two, and that is how it is known: neither answer is [Kind.STOCK].
+ * - where neither answers, one setting of each feature of HXtra that has settings of its own ([OWN_SETTINGS]): Line 6's
+ *   firmware has no setting at those numbers and refuses them, so one that answers is a customised build older still.
+ * Line 6's own firmware refuses all of these, and that is how it is known: no answer is [Kind.STOCK]. A customised build
+ * with none of them (no extras, no feature with a setting) cannot be told from Line 6's; see [agrees] for what
+ * still keeps its blocks read right.
  *
  * A customised build is not one thing: its features are chosen when it is built. With build info each is taken by its own
  * name. A build with the extras and no build info ([Kind.HXTRA_UNTOLD]) cannot say, and is taken for the build the app's
@@ -56,14 +60,23 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
         const val LONG_PRESS = "long_press"
         const val IO_METER = "io_meter"
 
-        /** What the session's three answers say. `extras`: the unit answered command 0x36. */
-        fun of(info: BuildInfo?, extras: Boolean, preset: Preset? = null): Firmware {
+        /**
+         * One Global Setting of each feature of HXtra that has its own (the held footswitches, the VOLUME knob's Off, More
+         * Blocks, the DSP display, the I/O meters): Line 6's firmware holds nothing at 0xcc and up.
+         */
+        val OWN_SETTINGS = listOf(210, 244, 245, 229, 253)
+
+        /**
+         * What the session's first answers say. `extras`: the unit answered command 0x36. `ownSetting`: it answered for one
+         * of [OWN_SETTINGS].
+         */
+        fun of(info: BuildInfo?, extras: Boolean, preset: Preset? = null, ownSetting: Boolean = false): Firmware {
             val version = preset?.firmwareVersion
             val device = preset?.device.orEmpty()
             val build = preset?.savedBy.orEmpty()
             return when {
                 info != null -> Firmware(Kind.HXTRA, info.features.toSet(), info.namSlots, version, device, build)
-                extras -> Firmware(Kind.HXTRA_UNTOLD, version = version, device = device, build = build)
+                extras || ownSetting -> Firmware(Kind.HXTRA_UNTOLD, version = version, device = device, build = build)
                 else -> Firmware(Kind.STOCK, version = version, device = device, build = build)
             }
         }

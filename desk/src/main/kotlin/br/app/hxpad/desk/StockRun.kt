@@ -24,7 +24,7 @@ internal object StockRun {
     }
 
     /** The three answers a session opens with, as the app asks them. */
-    fun firmware(s: Session): Firmware = Firmware.of(runCatching { s.buildInfo() }.getOrNull(), s.extras() != null, s.preset())
+    fun firmware(s: Session): Firmware = s.firmware()
 
     fun describe(f: Firmware) = buildString {
         append(when (f.kind) { Firmware.Kind.STOCK -> "Line 6's firmware"; Firmware.Kind.HXTRA -> "HXtra, telling what it has"; Firmware.Kind.HXTRA_UNTOLD -> "HXtra, from before it told what it has" })

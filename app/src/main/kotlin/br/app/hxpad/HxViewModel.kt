@@ -250,7 +250,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 val built = runCatching { s.buildInfo() }.getOrNull()
                 firmwareSays = built?.let { "HXtra build: " + it.features.joinToString(" ") }
                 extras(s)
-                val runs = Firmware.of(built, extras, s.preset())
+                val runs = Firmware.of(built, extras, s.preset(), ownSetting = built == null && !extras && Firmware.OWN_SETTINGS.any { s.global(it) != null })
                 use(runs)
                 if (!runs.known) {
                     firmwareSays = (firmwareSays ?: if (extras) "HXtra" else "stock") + ", unknown version ${runs.versionText} ${runs.device}"
