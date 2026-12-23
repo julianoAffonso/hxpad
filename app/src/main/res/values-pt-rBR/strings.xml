@@ -462,5 +462,6 @@
     <string name="hold_virtual_note">FS6 a FS10 não existem no aparelho: um footswitch segurado age como um deles. O app escolhe um por você; estão aqui para quem quiser ver.</string>
     <string name="hold_virtual_by">← segurar %1$s</string>
     <string name="hold_virtual_free">livre</string>
+    <string name="not_applied">O aparelho disse que sim, mas manteve o preset como estava: esta mudança não foi feita. Nada se perdeu e nada foi salvo. O mesmo bloco nas duas linhas pode causar isso: troque o modelo de um dos dois e tente de novo.</string>
     <string name="not_taken">O aparelho não guardou o preset e agora está com um vazio. Nada foi salvo: o preset gravado na posição continua como estava. Carregue-o de novo e tente outra vez.</string>
 </resources>

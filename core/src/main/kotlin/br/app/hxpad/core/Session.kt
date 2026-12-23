@@ -109,8 +109,34 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
 /** The unit said "accepted" to a whole preset and holds an empty one: see [Session.write]. */
 class NotTakenException(val blocks: Int) : Exception("the unit did not keep the preset: it holds none of its $blocks blocks")
 
+/** The unit said "accepted" to a whole preset and holds the one it had before: see [Session.write]. */
+class NotAppliedException : Exception("the unit kept the preset it had: what was written did not take")
+
 /** A preset with blocks was sent and the edit buffer has none: the one thing a dropped preset looks like. */
 fun emptied(sent: Preset, held: Preset): Boolean = sent.blocks.isNotEmpty() && held.blocks.isEmpty()
+
+/** A preset that changes something was sent and the edit buffer is as it was before, in everything that was to change. */
+fun ignored(before: Preset, sent: Preset, held: Preset): Boolean = differs(before, sent) && !differs(before, held)
+
+/**
+ * Whether two presets differ in something a write asks for: blocks, their values, the split and the merge, the ends, what is
+ * assigned, the commands, the snapshots' names. Not in what a unit makes its own way on any load (a footswitch's default label
+ * and LED, snapshots marked visited, the running tempo, a value its firmware adds after a model's own): a preset that differs
+ * from the last one only there was not ignored.
+ */
+private fun differs(a: Preset, b: Preset): Boolean {
+    fun values(x: List<Mp>, y: List<Mp>) = x.zip(y).any { (v, w) -> v != w }
+    val blocks = b.blocks.associateBy { it.row to it.column }
+    if (a.blocks.size != b.blocks.size || a.blocks.any { x -> blocks[x.row to x.column].let { y ->
+            y == null || x.model != y.model || x.secondModel != y.secondModel || x.on != y.on || values(x.values, y.values) || values(x.second, y.second) } }) return true
+    if (a.blocks.any { it.row == 1 } && listOf(Preset.SPLIT, Preset.MERGE).any { c -> val x = a.routing(c); val y = b.routing(c)
+            x?.model != y?.model || values(x?.values.orEmpty(), y?.values.orEmpty()) || a.routingPosition(c) != b.routingPosition(c) }) return true
+    if (a.inputSource != b.inputSource || values(a.endValues(0), b.endValues(0)) || values(a.endValues(9), b.endValues(9))) return true
+    fun switches(p: Preset) = p.switches.map { listOf(it.switch, it.kind, it.cell, it.param, it.part, it.custom, it.momentary, it.colour) }.toSet()
+    fun controllers(p: Preset) = p.controllers.map { it.copy(index = 0) }.toSet()
+    return switches(a) != switches(b) || controllers(a) != controllers(b) || a.commands.filter { it.type != 0 } != b.commands.filter { it.type != 0 } ||
+        a.snapshots.map { it.name to it.colour } != b.snapshots.map { it.name to it.colour }
+}
 
 class RefusedException(val command: Int, val status: Long?, val error: Long?) :
     Exception("command 0x%02x refused: status %s, error %s".format(command, status, error))
@@ -178,8 +204,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * unit then answers "accepted" and holds an empty preset under the old name. So the edit buffer is read back. An emptied one
      * holds no block for Edit Keep to note, so the same write a second time is kept; if it is not, [NotTakenException], and
      * nobody goes on to save an empty preset over a slot.
+     *
+     * The same Edit Keep was also seen to leave the preset that was there before (the same delay on both rows, then the split's
+     * kind changed or a block removed), and sending it again, three times, changed nothing. So the edit buffer is also read
+     * first: one that comes back as it was, when something was to change, is a [NotAppliedException], and nobody takes the old
+     * preset for the new one, on the screen or in a slot.
      */
     fun write(preset: Preset) {
+        val before = preset()
         val blob = preset.encode()
         fun send() {
             // HX Edit sends the blob as a MessagePack string, not a bin
@@ -187,7 +219,13 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             settle(1000)
         }
         send()
-        if (!emptied(preset, preset())) return
+        val held = preset()
+        if (!emptied(preset, held)) {
+            if (!ignored(before, preset, held)) return
+            settle(1000)                 // a unit that answers before it is done has had its time
+            if (ignored(before, preset, preset())) throw NotAppliedException()
+            return
+        }
         rewrites++
         send()
         if (emptied(preset, preset())) throw NotTakenException(preset.blocks.size)

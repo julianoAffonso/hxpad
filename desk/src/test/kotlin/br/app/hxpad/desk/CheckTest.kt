@@ -30,7 +30,7 @@ class CheckTest {
         maxBlocks = 16
     }
     private fun session() = Session(unit, 3000, 20)
-    private val all = listOf("read", "block", "footswitch", "controllers", "hold", "commands", "rows", "cab", "snapshots", "ends", "whole", "moreblocks", "buildinfo")
+    private val all = listOf("read", "block", "footswitch", "controllers", "hold", "commands", "rows", "twins", "cab", "snapshots", "ends", "whole", "moreblocks", "buildinfo")
 
     @Test fun theWholeWalkPassesAndLeavesTheUnitAsItWas() {
         assertEquals(0, Check.walk(session(), 122, all, listOf(5, 121), catalog))
@@ -55,6 +55,15 @@ class CheckTest {
         assertEquals(3, Check.walk(session(), 122, all, emptyList(), catalog))
         assertEquals("the refused command is not sent again", 1, unit.commands().count { it == 0x3f })
         assertTrue("and nothing of the parts after it", unit.commands().none { it == 0x31 })
+    }
+
+    @Test fun aPresetTheUnitKeepsTheOldOneForIsNoticedOnBothRowsAndTheWalkGoesOn() {
+        unit.ignoreWrites = 2
+        assertEquals("noticed is what the part asks for", 0, Check.walk(session(), 122, listOf("twins"), emptyList(), catalog))
+        assertEquals("neither is sent again", 2, unit.commands().count { it == 0x15 })
+        unit.again()
+        unit.ignoreWrites = 1
+        assertEquals("elsewhere the step after it fails", 1, Check.walk(session(), 122, listOf("footswitch"), emptyList(), catalog))
     }
 
     @Test fun aDroppedPresetIsNotedAndTheWalkGoesOn() {

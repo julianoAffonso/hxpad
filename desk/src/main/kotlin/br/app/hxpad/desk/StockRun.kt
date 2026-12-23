@@ -160,6 +160,8 @@ internal object StockRun {
         fun check(what: String, ok: Boolean, detail: String = "") { if (ok) { pass++; println("  ok    $what") } else { failed += what; println("  FAIL  $what${if (detail.isEmpty()) "" else " ($detail)"}") } }
         fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
         fun block(c: Int) = s.preset().blocks.firstOrNull { cell(it) == c }
+        /** what the unit kept its old preset for shows in the step after, which reads it back */
+        fun write(p: Preset) = try { s.write(p) } catch (e: br.app.hxpad.core.NotAppliedException) { println("  note  ${e.message}") }
         try {
             val firmware = firmware(s)
             println(describe(firmware))
@@ -197,9 +199,9 @@ internal object StockRun {
                 check("and on", block(1)?.on == true)
 
                 println("footswitch")
-                s.write(s.preset().withBypass(1, 0, "Alpaca Rouge", Preset.switchColour("distortion")))
+                write(s.preset().withBypass(1, 0, "Alpaca Rouge", Preset.switchColour("distortion")))
                 check("the block's on/off goes to FS1", s.preset().bypassSwitch(1) == 0)
-                s.write(s.preset().withBypass(1, -1, "Alpaca Rouge", Preset.switchColour("distortion")))
+                write(s.preset().withBypass(1, -1, "Alpaca Rouge", Preset.switchColour("distortion")))
                 check("and leaves it", s.preset().bypassSwitch(1) == -1)
 
                 println("on/off by a MIDI CC (the way a customised firmware's held footswitch reaches a block)")
@@ -210,9 +212,9 @@ internal object StockRun {
 
                 println("controllers")
                 val current = block(1)!!.values[0]
-                s.write(s.preset().withController(1, 0, 1, Mp.F32(0f), Mp.F32(1f), current, "Drive"))
+                write(s.preset().withController(1, 0, 1, Mp.F32(0f), Mp.F32(1f), current, "Drive"))
                 check("a value goes to the expression pedal", s.preset().controllers.any { !it.bypass && it.cell == 1 && it.param == 0 && it.source == 1 })
-                s.write(s.preset().withController(1, 0, 0, Mp.F32(0f), Mp.F32(1f), current, "Drive"))
+                write(s.preset().withController(1, 0, 0, Mp.F32(0f), Mp.F32(1f), current, "Drive"))
                 check("and leaves it", s.preset().controllers.none { !it.bypass && it.cell == 1 && it.param == 0 })
                 s.assignController(1, 0, Preset.MIDI_CC, 30)
                 check("a value goes to a MIDI CC", s.preset().controllers.any { !it.bypass && it.cell == 1 && it.param == 0 && it.source == Preset.MIDI_CC && it.number == 30 })
@@ -226,7 +228,7 @@ internal object StockRun {
                 val y = p.routing(Preset.SPLIT)
                 check("the split is there, with its catalog's knobs", y != null && catalog.agrees(y.model, 0, y.values), "$y")
                 val crossover = id("HD2_AppDSPFlowSplitXOver")
-                s.write(p.withSplit(crossover, catalog[crossover]!!.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0.0); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default.toFloat()) } }))
+                write(p.withSplit(crossover, catalog[crossover]!!.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0.0); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default.toFloat()) } }))
                 p = s.preset()
                 check("the split changes kind", p.routing(Preset.SPLIT)?.model == crossover, "${p.blocks.size} blocks, ${p.routing(Preset.SPLIT)}")
                 val mix = p.routing(Preset.MERGE)
@@ -253,7 +255,7 @@ internal object StockRun {
                 println("move and remove")
                 s.move(1, 2)
                 check("a block moves to a free cell", block(2)?.model == drive && block(1) == null)
-                s.write(s.preset().withoutBlock(2))
+                write(s.preset().withoutBlock(2))
                 p = s.preset()
                 check("a block is removed", p.blocks.none { cell(it) == 2 } && p.blocks.any { cell(it) == 3 && it.model == delay }, "it holds ${p.blocks.map { cell(it) to it.model }}")
             } finally {

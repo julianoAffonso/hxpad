@@ -66,6 +66,25 @@ class FakeUnit(slots: Int = 126) : Link {
 
     /** the next this-many whole-preset writes (0x15) are answered "accepted" and dropped: the edit buffer is left empty */
     var dropWrites = 0
+    /** the next this-many whole-preset writes are answered "accepted" and the edit buffer stays as it was */
+    var ignoreWrites = 0
+    /**
+     * whether the firmware's loader takes a preset; one it does not take leaves the edit buffer empty, from a slot or from a
+     * write, with no word of it. Line 6's firmware does so to a block with more values than its model has.
+     */
+    var takes: (Preset) -> Boolean = { true }
+
+    /**
+     * Plays a customised firmware (HXtra as the owner's build is: the editor extras and its own settings, no build info), or,
+     * as it starts, Line 6's own, which refuses all of them.
+     */
+    fun hxtra(moreBlocks: Boolean = false): FakeUnit {
+        extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(5), 2L to Mp.Int(40), 5L to Mp.Int(0))
+        for (id in listOf(210, 229, 244, 253)) globals[id] = Mp.Int(0)
+        globals[245] = Mp.Int(if (moreBlocks) 1 else 0)
+        if (moreBlocks) maxBlocks = 16
+        return this
+    }
     /** a command answered with this status and error instead of being done; (service, command) */
     val refuse = HashMap<Pair<Int, Int>, Pair<Long, Long>>()
     /** a save (0x47) is answered "pending" (status 1) and nothing more, as a unit that reports its end on the notify stream */
@@ -199,13 +218,15 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun doc(b: ByteArray) = Mp.Str(b, if (b.size <= 0xffff) 0xda else 0xdb)
     private fun int(m: Mp, key: Long) = m.map?.get(key)?.long?.toInt() ?: no()
 
-    private fun editor(command: Int, params: Mp): Mp = when (command) {
+    private fun editor(command: Int, params: Mp): Mp { return when (command) {
         0x14 -> { load(int(params, PRESET)); Mp.Nil }
         0x15 -> {
             val blob = (params.map?.get(BLOB) as? Mp.Str)?.bytes ?: no()
             if (params.map?.get(BLOB).let { it is Mp.Str && it.format != 0xda && it.format != 0xdb }) no()
             val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
-            if (dropWrites > 0) { dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent; dropped = false }
+            if (ignoreWrites > 0) { ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
+            ignored = false
+            if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent; dropped = false }
             modified = true
             Mp.Nil
         }
@@ -278,6 +299,7 @@ class FakeUnit(slots: Int = 126) : Link {
             val name = name(params.map?.get(NAME))
             // the unit saves the tempo it is running at, not the one of the document it was given
             val saved = (globals[TEMPO] as? Mp.F32)?.let { buffer.withTempo(it.value) } ?: buffer
+            if (ignored) violations += "the preset the unit had kept in place of the one written was saved over slot $slot"
             if (dropped) violations += "a preset the unit had dropped was saved, empty, over slot $slot"
             stored[slot] = saved.encode(); names[slot] = name
             saves += Triple(slot, name, stored[slot]!!)
@@ -297,20 +319,25 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.Nil
         }
         else -> no(-45)
-    }
+    } }
 
     private var copied: Mp.Map? = null
     /** the edit buffer is what a dropped write left: a save now is the drop gone unnoticed */
     private var dropped = false
+    /** the edit buffer is the one before an ignored write: a save now is that gone unnoticed */
+    private var ignored = false
 
     private fun load(slot: Int) {
         if (slot !in stored.indices) no()
         current = slot
         bufferName = names[slot]
-        buffer = stored[slot]?.let(Preset::decode) ?: empty()
+        val held = stored[slot]?.let(Preset::decode)
+        buffer = held?.takeIf(takes) ?: empty()
         snapshot = buffer.snapshot
         modified = false
-        dropped = false
+        // a preset the firmware does not take loads as an empty one: saved, it would be a slot emptied
+        dropped = held != null && held.blocks.isNotEmpty() && buffer.blocks.isEmpty()
+        ignored = false
         globals[TEMPO] = Mp.F32(buffer.tempo)
     }
 

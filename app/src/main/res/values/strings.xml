@@ -463,5 +463,6 @@
     <string name="hold_virtual_note">FS6 to FS10 are not on the unit: a held footswitch acts as one of them. The app picks one for you; they are shown for who wants to see.</string>
     <string name="hold_virtual_by">← hold %1$s</string>
     <string name="hold_virtual_free">free</string>
+    <string name="not_applied">The unit said yes but kept the preset as it was: this change was not made. Nothing was lost and nothing was saved. The same block on both rows can cause it: change the model of one of the two, then try again.</string>
     <string name="not_taken">The unit did not keep the preset and now holds an empty one. Nothing was saved: the preset in its slot is as it was. Load it again and try once more.</string>
 </resources>

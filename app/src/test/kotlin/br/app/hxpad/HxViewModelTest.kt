@@ -95,12 +95,12 @@ class HxViewModelTest {
     }
 
     @Test fun `a customised unit tells its features, its load and that it takes its own settings`() {
-        unit.buildInfo = Mp.map(0L to Mp.Int(1), 1L to Mp.Arr(listOf(Mp.Str("more_blocks\u0000"))), 2L to Mp.Int(2), 3L to Mp.map())
+        unit.buildInfo = Mp.map(0L to Mp.Int(1), 1L to Mp.Arr(listOf(Mp.Str("more_blocks\u0000"), Mp.Str("volume_off\u0000"))), 2L to Mp.Int(2), 3L to Mp.map())
         unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(5), 2L to Mp.Int(84), 5L to Mp.Int(40))
         unit.globals[245] = Mp.Int(1); unit.globals[157] = Mp.F32(0.5f); unit.globals[244] = Mp.Int(2)
         connect()
         until("load and volume") { st.load == 84 && st.volume == 0.5f }
-        assertEquals(listOf("more_blocks"), st.firmware?.features)
+        assertEquals(listOf("more_blocks", "volume_off"), st.firmware?.features)
         assertTrue(st.writesOwnSettings)
         assertEquals(16, st.maxBlocks)
         assertEquals(2, st.volumeControls)
@@ -211,6 +211,99 @@ class HxViewModelTest {
         until("the screen is the unit's") { st.blocks.isEmpty() }
         assertEquals(2, count(0x15))
         assertArrayEquals("the stored preset is untouched", sample.encode(), unit.stored[7])
+    }
+
+    @Test fun `a change the unit says yes to and does not make is said, and the screen shows what the unit holds`() {
+        connect()
+        vm.selectPreset(7); done()
+        unit.ignoreWrites = 1
+        vm.remove(HxViewModel.cell(sample.blocks.first()))
+        until("the user is told") { st.message == text(R.string.not_applied) }
+        done()
+        assertEquals("the block is still on the unit, and on the screen", sample.blocks, st.blocks)
+        assertEquals("it is not sent again", 1, count(0x15))
+        // the kind of the split, the other change seen kept
+        vm.clearMessage(); unit.ignoreWrites = 1
+        vm.setSplitModel(258)
+        until("the user is told again") { st.message == text(R.string.not_applied) }
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `a restore in place of which the unit keeps the old preset saves nothing over the slot`() {
+        unit.store(3, "Three", sample.withTempo(90f))
+        connect()
+        val zip = backedUp()
+        val changed = sample.withoutBlock(HxViewModel.cell(sample.blocks.first()))
+        unit.store(3, "Three", changed)
+        unit.current = 7; unit.buffer = changed
+        unit.ignoreWrites = 1
+        openBackup(zip)
+        vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertTrue(st.notice, st.notice.contains("preset 003"))
+        assertEquals(changed.blocks, Preset.decode(unit.stored[3]!!).blocks)
+        assertEquals(0, count(0x47))
+    }
+
+    // --- a preset with HXtra's extra values on Line 6's firmware
+
+    private val gate by lazy { vm.catalog.browser.flatMap { it.second }.first { it.second.symbol == "HD2_GateNoiseGateMono" }.let { (id, _) -> id } }
+
+    /** A preset as HXtra saves it, its Noise Gate with one value more than Line 6's; [moved]: a pedal moves that value. */
+    private fun gated(moved: Boolean = false): Preset {
+        val other = FakeUnit().hxtra().also { it.models[gate] = unit.models.getValue(gate) + Mp.Bool(false) }
+        val s = Session(other, 3000, 20)
+        try {
+            s.setModel(1, gate)
+            return s.preset().let { if (moved) it.withController(1, it.blocks.single().values.lastIndex, 1, Mp.Bool(false), Mp.Bool(true), Mp.Bool(false), "SC") else it }
+        } finally { s.close() }
+    }
+    private fun lineSixs() { val most = unit.models.getValue(gate).size; unit.takes = { p -> p.blocks.none { it.model == gate && it.values.size > most } } }
+
+    @Test fun `on Line 6's firmware a preset of HXtra's is copied without its extra value, and never as an empty one`() {
+        lineSixs()
+        unit.store(3, "Gated", gated()); unit.store(4, "Kept", sample)
+        connect()
+        assertEquals(br.app.hxpad.core.Firmware.Kind.STOCK, st.runs.kind)
+        vm.copyPreset(3); vm.pastePreset(4)
+        until("pasted") { unit.saves.isNotEmpty() }
+        done()
+        val got = Preset.decode(unit.stored[4]!!).blocks.single()
+        assertEquals(gate, got.model)
+        assertEquals(unit.models.getValue(gate).size, got.values.size)
+        assertEquals("the original keeps its own", unit.models.getValue(gate).size + 1, Preset.decode(unit.stored[3]!!).blocks.single().values.size)
+        assertEquals(1, unit.saves.size)
+    }
+
+    @Test fun `a preset of HXtra's that cannot do without its extra value is not copied at all, and it is said`() {
+        lineSixs()
+        unit.store(3, "Moved", gated(moved = true)); unit.store(4, "Kept", sample)
+        connect()
+        vm.copyPreset(3); vm.pastePreset(4)
+        until("the user is told") { st.message == text(R.string.not_taken) }
+        done()
+        assertEquals(0, unit.saves.size)
+        assertArrayEquals(sample.encode(), unit.stored[4])
+    }
+
+    @Test fun `on Line 6's firmware a backup of HXtra's goes back without the extra value, or not at all`() {
+        unit.store(3, "Gated", gated()); unit.store(5, "Moved", gated(moved = true))
+        connect()
+        val zip = backedUp()
+        lineSixs()
+        unit.store(3, "Gated", sample); unit.store(5, "Moved", sample)
+        openBackup(zip)
+        vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertEquals("the one that can be fitted, alone", listOf(3), unit.saves.map { it.first })
+        assertEquals(unit.models.getValue(gate).size, Preset.decode(unit.stored[3]!!).blocks.single().values.size)
+        assertArrayEquals("the other slot is as it was", sample.encode(), unit.stored[5])
+        assertTrue(st.notice, st.notice.contains("preset 005"))
+        // one picked from the list, into the edit buffer
+        openBackup(zip)
+        vm.pickRestore(0)
+        until("loaded") { unit.buffer.blocks.singleOrNull()?.model == gate }
+        assertEquals(unit.models.getValue(gate).size, unit.buffer.blocks.single().values.size)
     }
 
     // --- footswitches, controllers, commands
@@ -435,6 +528,17 @@ class HxViewModelTest {
         assertEquals("a stock unit has no third choice: nothing is written", Mp.Int(2), unit.globals[156])
         vm.setVolume(0.25f); done()
         assertEquals(Mp.F32(0.25f), unit.globals[157])
+    }
+
+    @Test fun `on a customised unit the VOLUME knob's third choice and More Blocks are there`() {
+        unit.hxtra(moreBlocks = true); unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1)
+        connect()
+        until("the knob is read") { st.volume == 0.5f }
+        assertEquals(br.app.hxpad.core.Firmware.Kind.HXTRA_UNTOLD, st.runs.kind)
+        assertEquals(16, st.maxBlocks)
+        vm.setVolumeControls(2); done()
+        assertEquals(Mp.Int(2), unit.globals[244])
+        assertEquals("Line 6's own setting is left alone", Mp.Int(1), unit.globals[156])
     }
 
     // --- files and backups

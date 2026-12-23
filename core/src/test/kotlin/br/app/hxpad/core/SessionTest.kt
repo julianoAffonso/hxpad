@@ -75,10 +75,10 @@ class SessionTest {
 
     // --- the whole-preset write and its guard
 
-    @Test fun `a whole preset the unit keeps is written once and read back once`() {
+    @Test fun `a whole preset the unit keeps is written once, read before and read back once`() {
         val s = open()
         s.write(FakeUnit.sample())
-        assertEquals(listOf(0x15, 0x16), unit.commands())
+        assertEquals(listOf(0x16, 0x15, 0x16), unit.commands())
         assertEquals(0, s.rewrites)
         assertArrayEquals(FakeUnit.sample().encode(), unit.buffer.encode())
     }
@@ -107,6 +107,62 @@ class SessionTest {
         assertTrue(unit.buffer.blocks.isEmpty())
     }
 
+    @Test fun `a whole preset accepted while the unit keeps the one it had is told, and is not sent again`() {
+        val s = open()
+        s.select(7)
+        val b = FakeUnit.sample().blocks.first()
+        val cell = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
+        unit.ignoreWrites = 1
+        thrown<NotAppliedException> { s.write(s.preset().withoutBlock(cell)) }
+        assertEquals(1, writes())
+        assertArrayEquals("the preset is the one before", FakeUnit.sample().encode(), unit.buffer.encode())
+        // the same change, heard: no complaint
+        s.write(s.preset().withoutBlock(cell))
+        assertEquals(FakeUnit.sample().blocks.size - 1, unit.buffer.blocks.size)
+    }
+
+    @Test fun `each thing a write changes is noticed when the unit does not make it`() {
+        val s = open()
+        s.select(7)
+        val p = FakeUnit.sample()
+        val b = p.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        val cell = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
+        val split = p.routing(Preset.SPLIT)!!
+        for ((what, sent) in mapOf("a value" to p.withValue(b.row, b.column, 0, Mp.F32((b.values[0] as Mp.F32).value + 0.1f)),
+            "the split's kind" to p.withSplit(split.model + 1, split.values), "the split's place" to p.withRoutingPosition(Preset.SPLIT, p.routingPosition(Preset.SPLIT) + 1),
+            "the input" to p.withInputSource(p.inputSource + 1), "a command" to p.withCommand(5, 18, listOf(1, 2, 3, 0)), "a controller" to p.withController(cell, 0, 2, Mp.F32(0.3f), Mp.F32(0.4f), b.values[0], "X"),
+            "a footswitch" to p.withBypass(cell, if (p.bypassSwitch(cell) == 4) 3 else 4, "X", 0 to 0), "a snapshot's colour" to p.withSnapshotColour(0, p.snapshots[0].colour + 1), "every block" to FakeUnit.empty())) {
+            unit.ignoreWrites = 1
+            try { s.write(sent); fail("$what: not noticed") } catch (e: NotAppliedException) { }
+        }
+    }
+
+    @Test fun `a preset that differs only in what the unit makes its own way is not taken for an ignored one`() {
+        val s = open()
+        s.select(7)
+        for (sent in listOf(FakeUnit.sample(), FakeUnit.sample().withTempo(77f))) { unit.ignoreWrites = 1; s.write(sent) }
+    }
+
+    @Test fun `a restore over which the unit keeps the old preset saves nothing`() {
+        unit.store(3, "Three", FakeUnit.empty())
+        val s = open()
+        s.select(7)
+        unit.ignoreWrites = 1
+        thrown<NotAppliedException> { s.restore(3, "Three", FakeUnit.empty().encode()) }
+        assertTrue(unit.saves.isEmpty())
+        assertTrue(unit.globalWrites.isEmpty())
+    }
+
+    @Test fun `the fake unit plays both firmwares, and the session tells them apart`() {
+        val s = open()
+        assertEquals(Firmware.Kind.STOCK, s.firmware().kind)
+        unit.hxtra()
+        assertEquals(Firmware.Kind.HXTRA_UNTOLD, s.firmware().kind)
+        unit.extras = null
+        assertEquals("by a setting of its own", Firmware.Kind.HXTRA_UNTOLD, s.firmware().kind)
+        assertTrue(s.firmware().known)
+    }
+
     @Test fun `an empty preset written is not taken for a dropped one`() {
         val s = open()
         s.select(7)
@@ -129,7 +185,7 @@ class SessionTest {
         assertEquals(slow().blocks, saved.blocks)
         assertEquals("Back again", unit.names[40])
         // the order: the buffer written and read back, the tempo given, the save, the tempo put back
-        assertEquals(listOf(0x18, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
+        assertEquals(listOf(0x18, 0x16, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
         assertTrue(unit.commands(FakeUnit.LIBRARIAN).isEmpty())
     }
 

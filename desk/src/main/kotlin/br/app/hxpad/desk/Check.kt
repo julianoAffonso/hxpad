@@ -4,6 +4,7 @@ import br.app.hxpad.core.Json
 import br.app.hxpad.core.Link
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.NetLink
+import br.app.hxpad.core.NotAppliedException
 import br.app.hxpad.core.NotTakenException
 import br.app.hxpad.core.PairingCode
 import br.app.hxpad.core.Preset
@@ -90,7 +91,7 @@ object Check {
 
     // ---- the walk
 
-    private val PARTS = listOf("read", "block", "footswitch", "controllers", "hold", "commands", "rows", "cab", "snapshots", "ends", "whole", "moreblocks", "buildinfo")
+    private val PARTS = listOf("read", "block", "footswitch", "controllers", "hold", "commands", "rows", "twins", "cab", "snapshots", "ends", "whole", "moreblocks", "buildinfo")
     /** the parts a plain `check` walks: `buildinfo` asks a command an older firmware refuses, and is walked only when named */
     private val USUAL = PARTS - "buildinfo"
 
@@ -100,6 +101,7 @@ object Check {
     private const val AMP = 0           // Cali 400 Ch1
     private const val CAB = 45          // 1x12 Blue Bell
     private const val CROSSOVER = 258
+    private const val SPLIT_AB = 256
     private const val MORE_BLOCKS = 245
 
     private fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
@@ -128,7 +130,8 @@ object Check {
         fun write(what: String, p: Preset) {
             val before = s.rewrites
             val t = System.nanoTime()
-            s.write(p)
+            // the step after reads the preset back and fails by itself; here it is only said that the session noticed
+            try { s.write(p) } catch (e: NotAppliedException) { println("  note  $what: ${e.message}, and the session said so"); return }
             if (s.rewrites > before) println("  note  $what: the unit said yes to the preset and dropped it; sent again, kept  (%.0f ms in all)".format(ms(t)))
         }
         fun defaults(model: Int): List<Mp>? = ((catalog?.get(model.toString()) as? Map<*, *>)?.get("knobs") as? List<*>)?.map { k ->
@@ -280,6 +283,20 @@ object Check {
                             ok("the split and the merge move along the path", s.preset().routingPosition(Preset.SPLIT) == 2 && s.preset().routingPosition(Preset.MERGE) == 8,
                                 "${s.preset().routingPosition(Preset.SPLIT)}, ${s.preset().routingPosition(Preset.MERGE)}")
                         }
+                        "twins" -> {
+                            // the same delay on both rows: a customised firmware's Edit Keep was seen to say yes to a whole preset
+                            // there and keep the old one. Kept or noticed, the walk goes on; what may not be is neither.
+                            fresh()
+                            s.setModel(1, DRIVE); s.setModel(3, DELAY); s.setModel(13, DELAY)
+                            fun wrote(what: String, p: Preset, there: (Preset) -> Boolean) {
+                                val said = try { s.write(p); null } catch (e: NotAppliedException) { e.message } catch (e: NotTakenException) { e.message }
+                                val took = there(s.preset())
+                                ok("$what is done, or said not to be", took == (said == null), if (took) "done" + (said?.let { ", but said not to be: $it" } ?: "") else said?.let { "NOT done, and noticed: $it" } ?: "NOT done, and nobody said")
+                            }
+                            val kind = if (s.preset().routing(Preset.SPLIT)?.model == CROSSOVER) SPLIT_AB else CROSSOVER
+                            defaults(kind)?.let { v -> wrote("with the same delay on both rows, the split's kind", s.preset().withSplit(kind, v)) { it.routing(Preset.SPLIT)?.model == kind } }
+                            wrote("a block's removal", s.preset().withoutBlock(1)) { p -> p.blocks.none { cell(it) == 1 } && p.blocks.size == 2 }
+                        }
                         "cab" -> {
                             fresh()
                             s.setModel(5, AMP, CAB)
@@ -348,6 +365,8 @@ object Check {
                                     val got = s.preset()
                                     ok("preset $n comes whole into the edit buffer", got.blocks.map { it.model } == p.blocks.map { it.model },
                                         "${p.blocks.size} blocks, %.0f ms".format(ms(t)) + if (s.rewrites > before) "; DROPPED the first time, kept the second" else "")
+                                } catch (e: NotAppliedException) {
+                                    ok("preset $n comes whole into the edit buffer", false, "the unit kept the preset before it: the guard stopped there")
                                 } catch (e: NotTakenException) {
                                     ok("preset $n comes whole into the edit buffer", false, "dropped twice: the guard stopped there (${e.message})")
                                 }
