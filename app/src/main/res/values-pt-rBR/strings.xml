@@ -395,7 +395,7 @@
     <string name="cmd_p_sweep">Envia Control Change %1$d no %4$s, de %2$d a %3$d</string>
     <string name="cmd_p_pc">Envia Program Change %1$d no %2$s</string>
     <string name="cmd_p_pc_off">Não envia Program Change (Program está em Off) no %1$s</string>
-    <string name="cmd_p_bank"> com Bank Select CC00 %1$s e CC32 %2$s</string>
+    <string name="cmd_p_bank">\u0020com Bank Select CC00 %1$s e CC32 %2$s</string>
     <string name="cmd_p_note">Envia Note On %1$s, velocity %2$d, no %3$s</string>
     <string name="cmd_p_mmc">Envia a mensagem “%1$s” de MIDI Machine Control</string>
     <string name="cmd_p_hotkey">Envia uma tecla ao computador pelo USB (%1$s)</string>
@@ -414,6 +414,7 @@
     <string name="fs_p_blocks">Neste preset ele também liga e desliga: %1$s (escolhido no painel do próprio bloco).</string>
     <string name="fs_p_function">No aparelho, em todos os presets</string>
     <string name="fs_p_mode">FS1 e FS2 fazem o que o modo de footswitch do aparelho diz. O modo se escolhe no aparelho.</string>
+    <string name="fs_choose">+ Escolher</string>
     <string name="fs_page_hint">Toque num footswitch para escolher o que pisar e o que segurar fazem.</string>
     <string name="fs_said">%1$s. Ao pisar: %2$s. Ao segurar: %3$s</string>
     <string name="fs_held_which">Qual footswitch, ao segurar, liga e desliga este bloco?</string>

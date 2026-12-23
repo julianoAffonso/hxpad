@@ -4,6 +4,7 @@ package br.app.hxpad
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
@@ -11,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -127,7 +129,7 @@ class CommandNamesTest {
             "looper" to Preset.Command(9, 16, listOf(0, 6, 0)), "preset" to Preset.Command(6, 14, listOf(5)), "note" to Preset.Command(6, 5, listOf(1, 61, 100, 1)))
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) {
-                androidx.compose.runtime.key(shot) { CommandEditor(kinds[shot].second, labels, false, Modifier) { _, _ -> } }
+                androidx.compose.runtime.key(shot) { CommandEditor(kinds[shot].second, labels, false, Modifier.padding(16.dp)) { _, _ -> } }
             } } }
         }
         for (i in kinds.indices) {

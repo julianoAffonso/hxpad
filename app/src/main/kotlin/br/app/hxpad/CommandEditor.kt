@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import br.app.hxpad.core.Preset
 
@@ -83,10 +85,10 @@ internal fun CommandEditor(stored: Preset.Command, labels: Labels, usbMidi: Bool
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Caps(stringResource(R.string.cmd_kind))
         val kinds = stringResource(R.string.cmd_kind)
-        FlowRow(Modifier.selectableGroup().semantics { contentDescription = kinds }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BoxWithConstraints { val each = share(maxWidth, 72.dp, 8.dp); FlowRow(Modifier.selectableGroup().semantics { contentDescription = kinds }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // another kind starts at the unit's own values for it
-            for (t in Commands.offered(slot)) KindTile(t, labels(Commands.name(t)), t == type) { if (t != type) { type = t; Commands.fields(t).forEachIndexed { i, f -> values[i] = f.start } } }
-        }
+            for (t in Commands.offered(slot)) KindTile(t, labels(Commands.name(t)), t == type, each) { if (t != type) { type = t; Commands.fields(t).forEachIndexed { i, f -> values[i] = f.start } } }
+        } }
         // what the unit will send, in a sentence, read out again when it changes; and the key that puts it in the unit
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
             Box(Modifier.width(5.dp).fillMaxHeight().background(tint))
@@ -101,19 +103,25 @@ internal fun CommandEditor(stored: Preset.Command, labels: Labels, usbMidi: Bool
         }
         if (fields.isNotEmpty()) {
             Caps(stringResource(R.string.cmd_values))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((i, f) in fields.withIndex()) NumberField(f, labels(f.name), now[i], tint, { labels(it) }) { values[i] = it }
-            }
+            BoxWithConstraints { val each = share(maxWidth, 148.dp, 6.dp); FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((i, f) in fields.withIndex()) NumberField(f, labels(f.name), now[i], tint, each, { labels(it) }) { values[i] = it }
+            } }
         }
     }
 }
 
+/** The width of one of as many cells, [least] wide or more, as a row of [width] takes with [gap] between them: the row ends where the page does. */
+private fun share(width: Dp, least: Dp, gap: Dp): Dp {
+    val n = ((width + gap) / (least + gap)).toInt().coerceAtLeast(1)
+    return ((width - gap * (n - 1)) / n - 0.1.dp).coerceAtLeast(least)      // a hair under, so rounding to pixels never sends the last to the next row
+}
+
 /** A kind of command as a tile, drawn as a block's cell is: its colour as a lit strip, its drawing and its name; the chosen one glows. */
 @Composable
-private fun KindTile(type: Int, name: String, chosen: Boolean, onClick: () -> Unit) {
+private fun KindTile(type: Int, name: String, chosen: Boolean, width: Dp, onClick: () -> Unit) {
     val tint = Commands.colour(type)
     val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.width(72.dp).heightIn(min = 60.dp)
+    Column(Modifier.width(width).heightIn(min = 60.dp)
         .shadow(if (chosen) 10.dp else 0.dp, shape, ambientColor = tint, spotColor = tint).clip(shape)
         .background(Brush.verticalGradient(if (chosen) listOf(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.surfaceContainerHigh) else listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer)))
         .border(if (chosen) 2.dp else 1.dp, if (chosen) tint else tint.copy(alpha = 0.3f), shape)
@@ -132,15 +140,15 @@ private fun KindTile(type: Int, name: String, chosen: Boolean, onClick: () -> Un
  * keys. A value says its name where it has one (a choice, a note, a preset), in the reader's language where it is a word ([say]).
  */
 @Composable
-private fun NumberField(f: CommandField, name: String, value: Int, tint: Color, say: (String) -> String, onChange: (Int) -> Unit) {
+private fun NumberField(f: CommandField, name: String, value: Int, tint: Color, width: Dp, say: (String) -> String, onChange: (Int) -> Unit) {
     if (f.min == 0 && f.max == 1) {
-        Column(Modifier.width(if (f.names.isEmpty()) 148.dp else 220.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(if (f.names.isEmpty()) width else maxOf(width, 220.dp)).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.height(60.dp), contentAlignment = Alignment.Center) { Segmented(name, listOf(0 to f.text(0, say), 1 to f.text(1, say)), value, true, tint, onChange) }
             Text(name, Modifier.padding(top = 2.dp).clearAndSetSemantics {}, maxLines = 1, style = MaterialTheme.typography.labelMedium)
         }
         return
     }
-    Column(Modifier.width(148.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(width).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepKey("−", stringResource(R.string.cmd_less, name), value > f.min) { onChange(value - 1) }
             Knob(value.toFloat(), f.min.toFloat()..f.top.toFloat(), { onChange(Math.round(it)) }, name, f.text(value, say), steps = f.top - f.min, default = f.start.toFloat(), tint = tint, size = 60.dp)

@@ -119,9 +119,9 @@ internal fun FootswitchPanel(n: Int, st: UiState, defs: List<Settings.Def>, labe
     var held by rememberSaveable(n, holdable) { mutableStateOf(startHeld && holdable) }
     val usbMidi = (st.settings[11] as? br.app.hxpad.core.Mp.Bool)?.value
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (holdable) Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HalfTab(stringResource(R.string.commands_press), "press", pressShort(res, labels, holds, n, blocks).ifEmpty { "—" }, !held, Modifier.weight(1f)) { held = false }
-            HalfTab(stringResource(R.string.commands_hold), "hold", holdShort(res, labels, holds, n, blocks)?.ifEmpty { "—" } ?: if (st.settingsLoading) "…" else "—", held, Modifier.weight(1f)) { held = true }
+        if (holdable) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HalfTab(stringResource(R.string.commands_press), "press", pressShort(res, labels, holds, n, blocks).ifEmpty { stringResource(R.string.fs_choose) }, !held, Modifier.weight(1f).fillMaxHeight()) { held = false }
+            HalfTab(stringResource(R.string.commands_hold), "hold", holdShort(res, labels, holds, n, blocks)?.ifEmpty { stringResource(R.string.fs_choose) } ?: if (st.settingsLoading) "…" else "—", held, Modifier.weight(1f).fillMaxHeight()) { held = true }
 
         }
         if (!held) Press(n, st, defs, labels, holds, blocks, usbMidi, actions) else Hold(n, st, defs, labels, holds, blocks, usbMidi, actions)

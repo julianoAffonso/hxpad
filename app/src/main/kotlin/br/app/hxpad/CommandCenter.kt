@@ -218,7 +218,7 @@ private fun SourceChip(scene: Scene, slot: Int, modifier: Modifier = Modifier, t
         .background(Brush.verticalGradient(if (lit) listOf(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.surfaceContainerHigh) else listOf(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.surfaceContainerLow)))
         .border(if (chosen) 2.dp else 1.dp, if (chosen) (tint ?: MaterialTheme.colorScheme.primary) else edge.copy(alpha = if (tint != null) 0.6f else 0.45f), shape)
         .clickable(interactionSource = touch, indication = LocalIndication.current, role = Role.Button) { scene.onPick(slot, false) }.semantics(mergeDescendants = true) { contentDescription = said },
-        verticalAlignment = Alignment.CenterVertically) {
+        verticalAlignment = if (fs && tall) Alignment.Top else Alignment.CenterVertically) {   // the three under the drawing keep their names on one line
         Box(Modifier.width(5.dp).fillMaxHeight().background(tint ?: MaterialTheme.colorScheme.outline.copy(alpha = if (lit) 0.7f else 0.3f)))
         Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp).clearAndSetSemantics {}) {
             @Composable fun Line(head: String, text: String, dim: Boolean) = Row(verticalAlignment = Alignment.CenterVertically) {
@@ -234,7 +234,7 @@ private fun SourceChip(scene: Scene, slot: Int, modifier: Modifier = Modifier, t
                 }
                 for ((head, text) in listOfNotNull(pressed to press, hold?.let { heldText to it })) {
                     Caps(head, Modifier.padding(top = 3.dp))
-                    Text(text.ifEmpty { "+" }, Modifier.alpha(if (text.isEmpty()) 0.5f else 1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    Text(text.ifEmpty { stringResource(R.string.fs_choose) }, Modifier.alpha(if (text.isEmpty()) 0.7f else 1f), minLines = if (head == pressed) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                         lineHeight = MaterialTheme.typography.labelMedium.lineHeight)
                 }
             } else {
