@@ -108,6 +108,11 @@ Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 [GPL-3.0-or-later](LICENSE): free to use, study, change and share; what is shared, changed or not, stays under the same
 licence, with its source. HXpad builds on [HXtra](https://github.com/wisemandenny/hxtra), which is under it too: see [NOTICE](NOTICE).
 
+## Also for the stage
+
+[Stagebook](https://stagebook.app.br/), from the same maker: lyrics, chords, PDF scores, setlists and backing tracks on an Android
+tablet or phone, with page turns by pedal. Free, with no account.
+
 ## Support
 
 HXpad is free. If it helps your rehearsals and gigs: [Buy Me a Coffee](https://buymeacoffee.com/julianoaffonso).

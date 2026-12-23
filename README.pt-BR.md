@@ -109,6 +109,11 @@ verificações por que passam: [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md). T
 continua sob a mesma licença, com o código. O HXpad se apoia no [HXtra](https://github.com/wisemandenny/hxtra), que também
 está sob ela: veja o [NOTICE](NOTICE).
 
+## Também para o palco
+
+[Stagebook](https://stagebook.app.br/), do mesmo autor: letras, cifras, partituras em PDF, setlists e backing tracks no tablet ou
+celular Android, com a página virando no pedal. Grátis e sem cadastro.
+
 ## Apoio
 
 O HXpad é gratuito. Se ele ajuda nos seus ensaios e shows: [Buy Me a Coffee](https://buymeacoffee.com/julianoaffonso).

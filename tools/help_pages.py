@@ -432,10 +432,12 @@ SECTIONS = [
 UI = {
     "pt-BR": {"title": "Ajuda do HXpad", "lead": "Como usar cada parte do app.", "contents": "Nesta página",
               "tablet": "Tablet", "phone": "Celular", "other": "English", "other_href": "../help/", "lang": "pt-BR",
+              "also": 'Também de quem fez o HXpad: <a href="https://stagebook.app.br/">Stagebook</a>, letras, cifras e setlists no palco. Grátis, para Android.',
               "home": "HXpad — página inicial", "repo": "Código do HXpad no GitHub",
               "search": "Buscar na ajuda", "none": "Nada encontrado."},
     "en": {"title": "HXpad help", "lead": "How to use each part of the app.", "contents": "On this page",
            "tablet": "Tablet", "phone": "Phone", "other": "Português", "other_href": "../ajuda/", "lang": "en",
+           "also": 'Also from the maker of HXpad: <a href="https://stagebook.app.br/">Stagebook</a>, lyrics, chords and setlists on stage. Free, for Android.',
            "home": "HXpad — home page", "repo": "HXpad source code on GitHub",
            "search": "Search the help", "none": "Nothing found."},
 }
@@ -454,6 +456,7 @@ h1 { margin:0; font-size: 30px; } .lead { margin:4px 0 0; color:var(--muted); }
 .wrap { max-width:1180px; margin:0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 64px max(16px, env(safe-area-inset-left, 0px));
         display:grid; grid-template-columns: 220px 1fr; gap: 32px; }
 nav.toc { position: sticky; top: 16px; align-self:start; background:var(--surface); border-radius:20px; padding:16px; max-height: calc(100vh - 32px); overflow-y:auto; }
+.also { color:var(--muted); margin:32px 0 0; }
 nav.toc b { display:block; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:8px; }
 nav.toc a { display:block; color:var(--fg); text-decoration:none; padding:4px 8px; border-radius:10px; }
 nav.toc a:hover { background:var(--raised); }
@@ -649,7 +652,7 @@ def build(lang):
 <body>
 <header><a class="home" href="../" aria-label="{ui['home']}"><img src="../logo.svg" alt=""></a><div><h1>{ui['title']}</h1><p class="lead">{ui['lead']}</p></div>
 <a class="repo" href="{REPO}" aria-label="{ui['repo']}">GitHub</a><a class="lang" href="{ui['other_href']}">{ui['other']}</a></header>
-<div class="wrap"><nav class="toc"><input id="q" type="search" placeholder="{ui['search']}" aria-label="{ui['search']}" data-none="{ui['none']}" autocomplete="off"><div id="res" role="region" aria-live="polite"></div><div id="links"><b>{ui['contents']}</b>{''.join(toc)}</div></nav><main>{''.join(body)}</main></div>
+<div class="wrap"><nav class="toc"><input id="q" type="search" placeholder="{ui['search']}" aria-label="{ui['search']}" data-none="{ui['none']}" autocomplete="off"><div id="res" role="region" aria-live="polite"></div><div id="links"><b>{ui['contents']}</b>{''.join(toc)}</div></nav><main>{''.join(body)}<p class="also">{ui['also']}</p></main></div>
 <script>{JS}</script>
 </body></html>
 """
