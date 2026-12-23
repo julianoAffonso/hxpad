@@ -19,6 +19,10 @@ GPL-3.0-or-later):
   block plays, ported from HXtra's tools/nam2ir.py.
 - core/.../RamImage.kt, RamRun.kt and tools/ramrun_trace.py: a firmware run
   from the unit's RAM, ported from HXtra's tools/hxf_ram.py and web/ramrun.js.
+- core/.../Installer.kt: the updater app's command stream (update protocol,
+  begin / chunk / end), ported from tools/flash.py of HX Effects NAM Lite
+  (https://github.com/scottlynn73/hx-effects-nam-lite, GPL-3.0-or-later),
+  and checked against the updater app's own code.
 - tools/catalog.py, tools/settings.py: read a firmware image by importing
   HXtra's own tools from a checkout of it, with the addresses its notes give.
 

@@ -27,7 +27,7 @@ private interface LibUsbControl : Library {
 }
 
 /** The unit's three USB devices from a computer, through libusb. */
-private class DeskHost : RamRun.Host {
+internal class DeskHost : RamRun.Host {
     private val usb = Native.load("usb-1.0", LibUsbControl::class.java).also { it.libusb_init(null) }
 
     private fun open(id: RamRun.UsbId) = usb.libusb_open_device_with_vid_pid(null, id.vendor.toShort(), id.product.toShort())
