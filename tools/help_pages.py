@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-The help: docs/ajuda/ (Portuguese) and docs/help/ (English), one page each, made from the texts below and from the app's own
-screens as HelpPictures.kt draws them (tools/screenshots.sh runs both). Every screen is there on a tablet and on a phone, and the
-reader switches between the two. Needs a Mac (sips makes the JPEGs).
+The help: docs/ajuda/ (Portuguese) and docs/help/ (English), one page each, made from the texts below, from the app's own
+screens as HelpPictures.kt draws them and from the Bridge's window and icons as its PicturesTest.kt draws them
+(tools/screenshots.sh runs all three). Every screen of the app is there on a tablet and on a phone, and the reader switches
+between the two. Needs a Mac (sips makes the JPEGs).
     tools/help_pages.py [folder with pt-BR/ and en/]      (default: app/build/outputs/pictures/help)
 
 In a text: "### " opens a small subtitle, lines starting with "- " make a list, "! " makes a warning, the rest are paragraphs;
@@ -21,11 +22,24 @@ CAPS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "app/build/outputs/pic
 OUT = {"pt-BR": ROOT / "docs/ajuda", "en": ROOT / "docs/help"}
 REPO = "https://github.com/julianoAffonso/hxpad"
 BRIDGE = f"{REPO}/releases/download/bridge/hxpad-bridge-"      # the names bridge-packages.yml publishes
+BRIDGE_CAPS = ROOT / "bridge/build/pictures"                    # where :bridge:test draws the window and the icons
+INSTALL = "curl -fsSL https://hxpad.app.br/bridge.sh | sh"
 
 
 def fig(name, pt, en):
     """A screen: its name in HelpPictures.kt, and its caption."""
     return f"tablet_{name}", f"phone_{name}", pt, en
+
+
+def window(state, pt, en):
+    """The Bridge's window in one of the states PicturesTest.kt draws, and its caption: a computer's, so there is only one."""
+    return "window", state, pt, en
+
+
+# the four icons of the bar, in the order they are shown
+ICONS = ("icons", (("ready", "Pronta", "Ready"), ("connected", "Um aparelho conectado", "A device connected"),
+                   ("no_unit", "Sem HX Stomp", "No HX Stomp"), ("problem", "Um problema", "A problem")),
+         "O ícone da ponte, como aparece no Windows e no Linux", "The bridge's icon, as Windows and Linux show it")
 
 
 def topic(tid, pt, en, text_pt, text_en, *figs):
@@ -294,59 +308,133 @@ SECTIONS = [
         "The HX Stomp has no Wi-Fi. HXpad Bridge is a program for your computer. You plug the HX Stomp into the computer's USB port, and the app talks to it over your home network.",
         "**It was made mainly for developing the app, but you can use it day to day.** For playing, we still recommend plugging the cable straight into the tablet or phone.",
         "A small wireless bridge based on an ESP32, with no computer needed, is planned but doesn't exist yet.",
-    ], subs=[
+    ], figs=[window("ready", "A janela da ponte, pronta para o app. O código e o endereço desta figura são inventados",
+                    "The bridge's window, ready for the app. The code and address in this picture are made up")], subs=[
         topic("bridge-tested", "Em que sistemas funciona", "Which systems it works on", [
-            "- **Mac com Apple silicon:** testado com um HX Stomp de verdade.",
+            "- **Mac com Apple silicon:** a conexão foi testada com um HX Stomp de verdade. O programa com ícone e janela é mais novo e por enquanto só rodou com um aparelho simulado.",
             "- **Mac Intel e Linux:** ainda não testados.",
             "- **Windows:** ainda não testado, e pode não funcionar, porque o driver da Line 6 talvez impeça a ponte de abrir o aparelho. Só troque o driver se souber desfazer a troca.",
             f"Os detalhes de cada sistema estão no [guia do Bridge]({REPO}/blob/main/docs/BRIDGE.pt-BR.md).",
         ], [
-            "- **Mac with Apple silicon:** tested with a real HX Stomp.",
+            "- **Mac with Apple silicon:** the connection has been tested with a real HX Stomp. The program with the icon and window is newer, and so far has only run with a simulated unit.",
             "- **Intel Mac and Linux:** not tested yet.",
             "- **Windows:** not tested yet, and it may not work, because Line 6's driver might keep the bridge from opening the unit. Don't replace the driver unless you know how to put it back.",
             f"The [Bridge guide]({REPO}/blob/main/docs/BRIDGE.md) covers each system in detail.",
         ]),
         topic("bridge-install", "Instalar no computador", "Installing it on the computer", [
-            f"Baixe o do seu computador: [Mac com Apple silicon]({BRIDGE}mac-arm64.zip), [Mac Intel]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian ou Ubuntu]({BRIDGE}linux-x64.deb), [Raspberry Pi de 64 bits]({BRIDGE}linux-arm64.deb). Os outros arquivos estão na [página do Bridge]({REPO}/releases/tag/bridge). Depois:",
-            "- **Mac:** descompacte e abra `Start-HXpad-Bridge.command`. O programa não é assinado, então o macOS bloqueia na primeira vez. Feche o aviso, vá em Ajustes do Sistema → Privacidade e Segurança, role até Segurança e clique em **Abrir Mesmo Assim**. Se o aviso voltar com o nome HXpad Bridge, faça o mesmo de novo.",
-            "- **Linux:** instale o pacote `.deb` e rode `hxpad-bridge`. Depois de instalar, tire o HX Stomp do USB e ligue de novo.",
-            "- **Windows:** descompacte e abra `Start-HXpad-Bridge.bat`.",
-            "Antes de abrir, feche o HX Edit e o Line 6 Updater, porque o aparelho só fala com um programa por vez. A janela mostra o endereço, o código de pareamento e um QR code. Deixe-a aberta enquanto usa.",
+            f"Baixe o do seu computador: [Mac com Apple silicon]({BRIDGE}mac-arm64.zip), [Mac Intel]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian ou Ubuntu]({BRIDGE}linux-x64.deb), [Raspberry Pi de 64 bits]({BRIDGE}linux-arm64.deb). Os outros arquivos estão na [página do Bridge]({REPO}/releases/tag/bridge). Não precisa instalar Java.",
+            "### Mac",
+            "- Descompacte o arquivo e abra o **HXpad Bridge**. Se quiser, antes leve-o para Aplicativos.",
+            "- O programa não é assinado, então o macOS bloqueia na primeira vez. Feche o aviso, vá em Ajustes do Sistema → Privacidade e Segurança, role até Segurança e clique em **Abrir Mesmo Assim**.",
+            "- Desde o macOS 15, clicar com o botão direito e escolher Abrir já não libera o programa. No macOS 14 ou mais antigo ainda funciona.",
+            "- Se o macOS perguntar sobre a rede local ou sobre aceitar conexões, permita.",
+            "### Windows",
+            "- Descompacte o arquivo e abra `hxpad-bridge\\hxpad-bridge.exe`.",
+            "- O Windows pode avisar que o editor é desconhecido. Se o firewall perguntar, permita redes privadas.",
+            "### Linux",
+            "- Instale o pacote `.deb` e abra **HXpad Bridge** no menu de aplicativos.",
+            "- Depois de instalar, tire o HX Stomp do USB e ligue de novo.",
+            "Feche o HX Edit e o Line 6 Updater antes de usar, porque o aparelho só fala com um programa por vez.",
         ], [
-            f"Download the one for your computer: [Mac with Apple silicon]({BRIDGE}mac-arm64.zip), [Intel Mac]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian or Ubuntu]({BRIDGE}linux-x64.deb), [64-bit Raspberry Pi]({BRIDGE}linux-arm64.deb). The other files are on the [Bridge page]({REPO}/releases/tag/bridge). Then:",
-            "- **Mac:** unzip it and open `Start-HXpad-Bridge.command`. The program isn't signed, so macOS blocks it the first time. Close the warning, go to System Settings → Privacy & Security, scroll down to Security and click **Open Anyway**. If the warning comes back naming HXpad Bridge, do the same again.",
-            "- **Linux:** install the `.deb` package and run `hxpad-bridge`. After installing, unplug the HX Stomp's USB cable and plug it back in.",
-            "- **Windows:** unzip it and open `Start-HXpad-Bridge.bat`.",
-            "Quit HX Edit and Line 6 Updater first, because the unit can only talk to one program at a time. The window shows the address, the pairing code and a QR code. Leave it open while you use it.",
+            f"Download the one for your computer: [Mac with Apple silicon]({BRIDGE}mac-arm64.zip), [Intel Mac]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian or Ubuntu]({BRIDGE}linux-x64.deb), [64-bit Raspberry Pi]({BRIDGE}linux-arm64.deb). The other files are on the [Bridge page]({REPO}/releases/tag/bridge). You don't need to install Java.",
+            "### Mac",
+            "- Unzip the file and open **HXpad Bridge**. You can move it to Applications first if you like.",
+            "- The program isn't signed, so macOS blocks it the first time. Close the warning, go to System Settings → Privacy & Security, scroll down to Security and click **Open Anyway**.",
+            "- Since macOS 15, right-clicking and choosing Open no longer lets the program through. On macOS 14 and older it still does.",
+            "- If macOS asks about the local network or about accepting connections, allow it.",
+            "### Windows",
+            "- Unzip the file and open `hxpad-bridge\\hxpad-bridge.exe`.",
+            "- Windows may warn you about an unknown publisher. If the firewall asks, allow private networks.",
+            "### Linux",
+            "- Install the `.deb` package and open **HXpad Bridge** from the applications menu.",
+            "- After installing, unplug the HX Stomp's USB cable and plug it back in.",
+            "Quit HX Edit and Line 6 Updater before you use it, because the unit can only talk to one program at a time.",
         ]),
+        topic("bridge-command", "Instalar pelo terminal (Mac e Linux)", "Installing from a terminal (Mac and Linux)", [
+            "Um comando baixa a versão certa para o seu computador, confere o arquivo e instala na sua pasta, sem pedir senha de administrador:",
+            f"`{INSTALL}`",
+            "No fim ele mostra como abrir a ponte. No Linux, mostra também o que ainda falta fazer como administrador para o computador abrir o HX Stomp. Para atualizar, rode o mesmo comando.",
+            "Para remover, feche a ponte e rode:",
+            f"`{INSTALL} -s -- --uninstall`",
+            f"O código de pareamento fica guardado no computador. Quem quiser pode [ler o script]({REPO}/blob/main/docs/bridge.sh) antes de rodar.",
+        ], [
+            "One command downloads the right version for your computer, checks the file and installs it in your home folder, without asking for an administrator password:",
+            f"`{INSTALL}`",
+            "When it finishes it tells you how to open the bridge. On Linux it also lists what an administrator still has to do so the computer can open the HX Stomp. Run the same command to update.",
+            "To remove it, quit the bridge and run:",
+            f"`{INSTALL} -s -- --uninstall`",
+            f"The pairing code stays on the computer. You can [read the script]({REPO}/blob/main/docs/bridge.sh) before you run it.",
+        ]),
+        topic("bridge-program", "O ícone e a janela", "The icon and the window", [
+            "A ponte fica na barra de menus do Mac, ou perto do relógio no Windows e no Linux. O desenho do ícone mostra como ela está. No Mac ele tem uma cor só, e você reconhece pela forma.",
+            "A janela abre quando você abre o programa. **Fechar a janela deixa a ponte funcionando.**",
+            "- **Abrir o menu:** no Mac, clique no ícone. No Windows e no Linux, clique com o botão direito. Um clique comum abre a janela.",
+            "- **O que o menu tem:** o estado, quem está conectado, Desconectar, Mostrar código, Abrir junto com o computador, Novo código e Sair.",
+            "- **Mostrar código** traz a janela de volta.",
+            "- **Desconectar** tira o tablet ou celular que está usando a ponte.",
+            "- **Abrir junto com o computador** faz a ponte iniciar sozinha, só com o ícone. No Mac, leve o programa para Aplicativos antes.",
+            "- **Novo código** troca o código de pareamento. Todos os tablets e celulares pareados precisam parear de novo.",
+            "- **Sair** fecha a ponte, e o app perde o HX Stomp.",
+            "No Windows, um ícone novo fica escondido atrás da setinha **^**, perto do relógio. Arraste-o para fora para deixar sempre à vista.",
+            "No Linux com GNOME, muitas vezes não há lugar para o ícone. A ponte vira uma janela comum: deixe-a aberta, mesmo minimizada. Se você fechar, ela pergunta antes de parar.",
+        ], [
+            "The bridge sits in the menu bar on a Mac, or by the clock on Windows and Linux. The shape in the icon tells you how it is doing. On a Mac the icon has a single colour, so go by the shape.",
+            "The window opens when you start the program. **Closing the window leaves the bridge running.**",
+            "- **Open the menu:** on a Mac, click the icon. On Windows and Linux, right-click it. A plain click opens the window.",
+            "- **What the menu has:** the state, who is connected, Disconnect, Show code, Start with the computer, New code and Quit.",
+            "- **Show code** brings the window back.",
+            "- **Disconnect** sends away the tablet or phone that is using the bridge.",
+            "- **Start with the computer** starts the bridge by itself, with only the icon. On a Mac, move the program to Applications first.",
+            "- **New code** changes the pairing code. Every paired tablet and phone has to pair again.",
+            "- **Quit** closes the bridge, and the app loses the HX Stomp.",
+            "Windows hides a new icon behind the **^** arrow by the clock. Drag it out to keep it in sight.",
+            "Linux with GNOME often has no place for the icon. The bridge is then an ordinary window, so keep it open, minimised if you like. If you close it, it asks before it stops.",
+        ], ICONS, window("connected", "Com um tablet conectado", "With a tablet connected")),
         topic("bridge-pair", "Parear o app", "Pairing the app", [
             "- Deixe o tablet ou celular no mesmo Wi-Fi do computador, sem nada no USB dele.",
             "- Na primeira tela, toque em **Conectar pela rede**.",
-            "- Toque na ponte encontrada, ou digite o endereço que a janela mostra.",
-            "- Digite o código de pareamento, ou aponte a câmera para o QR code e abra o link.",
-            "Você só faz isso uma vez. Depois a ponte aparece na lista e basta tocar nela. Só um tablet ou celular usa a ponte por vez. Para liberar, vá em Sobre → Desconectar.",
-            "! Quem tem o código pode mudar tudo no seu HX Stomp. Não publique fotos da janela da ponte. Se o código vazar, abra a ponte com `--new-code` para criar outro.",
+            "- Toque em **Ler QR code** e aponte a câmera para a janela da ponte, na tela do computador.",
+            "- O app mostra o endereço da ponte. Confira e toque em **Conectar**.",
+            "O Android pede a câmera só nesse momento. A imagem é lida no próprio tablet ou celular e não sai dele.",
+            "Sem câmera, ou se preferir, toque na ponte que aparecer na lista, ou digite o endereço, e depois digite o código de pareamento.",
+            "Você só faz isso uma vez. Depois é só tocar na ponte salva. Ela atende um tablet ou celular por vez, e para liberar você vai em Sobre → Desconectar.",
+            "! Quem tem o código pode mudar tudo no seu HX Stomp. Não publique fotos da janela da ponte. Se o código vazar, escolha **Novo código** na ponte.",
         ], [
             "- Put the tablet or phone on the same Wi-Fi as the computer, with nothing plugged into its USB port.",
             "- On the first screen, tap **Connect over the network**.",
-            "- Tap the bridge in the list, or type the address shown in the bridge's window.",
-            "- Type the pairing code, or point the camera at the QR code and open the link.",
-            "You only do this once. After that, tap the bridge in the list to connect. Only one tablet or phone can use the bridge at a time. To free it, go to About → Disconnect.",
-            "! Anyone with the code can change everything on your HX Stomp, so don't post pictures of the bridge's window. If the code leaks, start the bridge with `--new-code` to get a new one.",
+            "- Tap **Scan QR code** and point the camera at the bridge's window on the computer screen.",
+            "- The app shows the bridge's address. Check it and tap **Connect**.",
+            "Android asks for the camera only at this point. The picture is read on the tablet or phone and never leaves it.",
+            "With no camera, or if you'd rather, tap the bridge when it shows up in the list, or type its address, and then type the pairing code.",
+            "You only do this once. After that, tap the saved bridge. It serves one tablet or phone at a time, and About → Disconnect frees it.",
+            "! Anyone with the code can change everything on your HX Stomp, so don't post pictures of the bridge's window. If the code leaks, choose **New code** on the bridge.",
         ], fig("network", "Conectar pela rede", "Connecting over the network")),
+        topic("bridge-terminal", "Usar no terminal", "Using it in a terminal", [
+            "Num computador sem tela, a ponte roda no terminal sozinha. Com tela, acrescente `--terminal` para ficar sem ícone e sem janela:",
+            "- `hxpad-bridge --terminal` mostra o endereço, o código e o QR code, e conta o que acontece. Ctrl+C para a ponte.",
+            "- `hxpad-bridge code` mostra o código outra vez.",
+            "O comando `hxpad-bridge` vem da instalação pelo terminal ou do pacote `.deb`. No Windows, use o `hxpad-bridge-cli.exe`, na mesma pasta do programa.",
+        ], [
+            "On a computer with no screen, the bridge runs in the terminal by itself. With a screen, add `--terminal` to leave out the icon and the window:",
+            "- `hxpad-bridge --terminal` shows the address, the code and the QR code, and reports what happens. Ctrl+C stops the bridge.",
+            "- `hxpad-bridge code` shows the code again.",
+            "The `hxpad-bridge` command comes with the terminal install or the `.deb` package. On Windows, use `hxpad-bridge-cli.exe`, in the same folder as the program.",
+        ]),
         topic("bridge-problems", "Se a ponte não conectar", "If the bridge does not connect", [
-            "- **Nenhuma ponte respondeu:** o app só encontra a ponte com o programa aberto no computador. Confira se a janela dela está aberta e se os dois estão no mesmo Wi-Fi. Redes de convidados costumam impedir que um aparelho veja o outro, e o firewall do computador pode bloquear a conexão.",
-            "- **A ponte não aparece na lista:** digite o endereço. Com a ponte no Windows, é sempre preciso.",
+            "Quando algo está errado, a janela diz o que é e o ícone muda.",
+            "- **Nenhuma ponte respondeu:** confira se o programa está aberto no computador e se os dois estão no mesmo Wi-Fi. Redes de convidados costumam impedir que um aparelho veja o outro, e o firewall do computador pode bloquear a conexão.",
+            "- **A ponte não aparece na lista:** leia o QR code ou digite o endereço. Com a ponte no Windows, ela não aparece sozinha.",
             "- **A ponte não encontrou o HX Stomp:** veja se ele está ligado e no USB do computador, e feche o HX Edit e o Line 6 Updater.",
             "- **A ponte já está em uso:** no outro aparelho, Sobre → Desconectar.",
             "- **A conexão cai de vez em quando:** o HX Stomp encerra a conexão depois de uns quatro segundos sem resposta do app. Chegue mais perto do roteador.",
         ], [
-            "- **No bridge answered:** the app only finds the bridge while its program is running on the computer. Check that its window is open and that both are on the same Wi-Fi. Guest networks often keep devices from seeing each other, and the computer's firewall may be blocking the connection.",
-            "- **The bridge isn't in the list:** type the address. With the bridge on Windows you always have to.",
+            "When something is wrong, the window says what it is and the icon changes.",
+            "- **No bridge answered:** check that the program is running on the computer and that both are on the same Wi-Fi. Guest networks often keep devices from seeing each other, and the computer's firewall may be blocking the connection.",
+            "- **The bridge isn't in the list:** scan the QR code or type the address. A bridge on Windows doesn't show up by itself.",
             "- **The bridge did not find the HX Stomp:** make sure it is on and plugged into the computer, and quit HX Edit and Line 6 Updater.",
             "- **The bridge is already in use:** on the other device, About → Disconnect.",
             "- **The connection drops now and then:** the HX Stomp hangs up after about four seconds without hearing from the app. Move closer to the router.",
-        ]),
+        ], window("busy", "Outro programa está com o HX Stomp (janela no Windows)", "Another program has the HX Stomp (the window on Windows)")),
     ]),
     section("firmware", "Firmware", "Firmware", [
         "O HXpad foi feito para o firmware **3.80 do HX Stomp**. Em Sobre você vê o que o seu aparelho roda. Em outra versão ou modelo, o app avisa, mostra os presets e não grava nada que não reconheça.",
@@ -490,13 +578,15 @@ h4 { font-size: 16px; margin: 20px 0 4px; color: var(--muted); }
 .warn p { margin:0; } .warn p + p { margin-top:10px; }
 section ul { margin: 4px 0 12px; padding-left: 20px; }
 section li { margin-bottom: 4px; }
-p { max-width: 70ch; } code { background:var(--raised); padding:1px 6px; border-radius:6px; font-size: 14px; }
+p { max-width: 70ch; } code { background:var(--raised); padding:1px 6px; border-radius:6px; font-size: 14px; } code.whole { white-space:nowrap; }
 /* two lying captures per row on a tablet; a standing one (phone) keeps its own width, no empty frame around it */
 .figs { display:flex; flex-wrap:wrap; gap: 20px; margin: 16px 0 8px; align-items:flex-start; }
 figure { margin:0; background:var(--surface); border-radius:20px; padding:12px; flex: 1 1 360px; min-width:0; max-width:min(100%, 560px); }
 figure.tall { flex: 0 1 auto; }
 figure img { width:100%; height:auto; border-radius:12px; display:block; }
 figure.tall img { height: 440px; width:auto; max-width:100%; }
+.icons ul { list-style:none; margin:0; padding:8px 0; display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; text-align:center; font-size:14px; }
+.icons li { margin:0; } figure.icons img { width:56px; margin:0 auto 6px; }
 figcaption { color:var(--muted); font-size:14px; margin-top:8px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .switch { margin-left:auto; display:flex; background:var(--raised); border-radius:999px; padding:2px; }
 .switch button { border:0; background:none; color:var(--fg); font: 600 12px system-ui, sans-serif; padding:4px 10px; border-radius:999px; cursor:pointer; }
@@ -586,7 +676,8 @@ def md(text):
     out = html.escape(text)
     out = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", out)
     out = re.sub(r"\[([^\[\]]+?)\]\(((?:https://|#)[^)\s]+)\)", r'<a href="\2">\1</a>', out)
-    return re.sub(r"`(.+?)`", r"<code>\1</code>", out)
+    # a short name stays whole: a line would otherwise break at its hyphens ("--" / "terminal")
+    return re.sub(r"`(.+?)`", lambda m: f'<code class="whole">{m[1]}</code>' if len(m[1]) <= 30 else f"<code>{m[1]}</code>", out)
 
 
 def blocks(lines):
@@ -624,6 +715,27 @@ def picture(lang, name, img_dir):
     return dst.name
 
 
+def computer(lang, state, img_dir):
+    """The Bridge's window, dark as the page is, in the page's language."""
+    src = BRIDGE_CAPS / f"window-{state}-{lang[:2]}-dark.png"
+    if not src.exists():
+        raise SystemExit(f"no such capture: {src.name} (run tools/screenshots.sh)")
+    dst = img_dir / f"window_{state.replace('-', '_')}.jpg"
+    size = ["-Z", "1400"] if max(pixels(src)) > 1400 else []
+    subprocess.run(["sips", *size, "-s", "format", "jpeg", "-s", "formatOptions", "85", str(src), "--out", str(dst)],
+                   check=True, capture_output=True)
+    return dst.name
+
+
+def icon(mark, img_dir):
+    """One icon of the bar, a PNG for its see-through corners."""
+    src = BRIDGE_CAPS / f"tray-{mark}-128.png"
+    if not src.exists():
+        raise SystemExit(f"no such capture: {src.name} (run tools/screenshots.sh)")
+    shutil.copyfile(src, img_dir / f"icon_{mark}.png")
+    return f"icon_{mark}.png"
+
+
 def pixels(path):
     out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(path)], check=True, capture_output=True, text=True).stdout
     return tuple(int(re.search(rf"{k}: (\d+)", out).group(1)) for k in ("pixelWidth", "pixelHeight"))
@@ -634,6 +746,14 @@ def figures(part, ui, key, lang, img_dir):
     figs = []
     for tablet, phone, cap_pt, cap_en in part["figs"]:
         cap = html.escape(cap_pt if key == "pt" else cap_en)
+        # "pc": the computer's own, with no tablet and phone to switch between (tools/help_check.py knows the mark)
+        if tablet == "window":
+            figs.append(f'<figure class="pc"><img src="img/{computer(lang, phone, img_dir)}" alt="{cap}" loading="lazy"><figcaption>{cap}</figcaption></figure>')
+            continue
+        if tablet == "icons":
+            items = "".join(f'<li><img src="img/{icon(mark, img_dir)}" alt="">{html.escape(pt if key == "pt" else en)}</li>' for mark, pt, en in phone)
+            figs.append(f'<figure class="pc icons"><ul>{items}</ul><figcaption>{cap}</figcaption></figure>')
+            continue
         t_img = f"img/{picture(lang, tablet, img_dir)}" if tablet else None
         p_img = f"img/{picture(lang, phone, img_dir)}" if phone else None
         first = t_img or p_img

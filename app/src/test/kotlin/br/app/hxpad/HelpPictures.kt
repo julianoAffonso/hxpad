@@ -2,6 +2,7 @@
 
 package br.app.hxpad
 
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -99,6 +101,8 @@ class HelpPictures {
     private fun shots(): List<Shot> {
         val edit = preset(stock, chain, selected = 3)
         custom.load.value = 58
+        // a device with a camera, as tablets and phones have: "Connect over the network" offers to scan the bridge's code
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
         val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
         stock.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
         val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()

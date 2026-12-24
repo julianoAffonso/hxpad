@@ -27,14 +27,14 @@ class PicturesTest {
         private val r = Random(7)
         override fun nextInt(bound: Int) = r.nextInt(bound)
     }).text
-    private val serving = Serving("192.168.100.123", 4246, true, code, "hxpad://bridge?a=192.168.100.123:4246&c=$code")
+    private val serving = Serving("192.168.0.10", 4246, true, code, "hxpad://bridge?a=192.168.0.10:4246&c=$code")
     private val ready = ViewState(serving = serving, unit = UnitPresence.PRESENT)
 
     private val states = linkedMapOf(
         "starting" to ViewState(),
         "ready" to ready,
-        "connected" to ready.device("Galaxy Tab S9 FE de Maria (192.168.100.140)"),
-        "installing" to ready.device("tablet (192.168.100.140)").copy(installing = true),
+        "connected" to ready.device("Tablet (192.168.0.20)"),
+        "installing" to ready.device("Tablet (192.168.0.20)").copy(installing = true),
         "no-unit" to ready.presence(UnitPresence.ABSENT),
         "busy" to ready.opened(UsbFailure(UnitProblem.BUSY, "")),
         "access" to ready.opened(UsbFailure(UnitProblem.ACCESS, "")),

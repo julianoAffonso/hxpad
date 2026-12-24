@@ -67,6 +67,10 @@ class Pages(unittest.TestCase):
         self.assertEqual(["figure with one device only (add the tablet or phone capture): phone_a.jpg"],
                          help_check.page_problems(page, {"phone_a.jpg"}))
 
+    def test_a_computer_s_figure_needs_no_phone(self):
+        page = '<figure class="pc"><img src="img/window_ready.jpg" alt="">'
+        self.assertEqual([], help_check.page_problems(page, {"window_ready.jpg"}))
+
     def test_a_figure_with_both_devices_passes(self):
         page = '<figure data-tablet="img/tablet_a.jpg" data-phone="img/phone_a.jpg"><img src="img/tablet_a.jpg" alt="">'
         self.assertEqual([], help_check.page_problems(page, {"tablet_a.jpg", "phone_a.jpg"}))
