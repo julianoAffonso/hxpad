@@ -44,6 +44,9 @@ sealed class Mp {
     val list get() = (this as? Arr)?.items
 
     companion object {
+        /** what the unit sends is a dozen deep at most; a damaged file could ask for as many as it has bytes */
+        private const val DEPTH = 100
+
         fun map(vararg entries: Pair<Long, Mp>) = Map(entries.map { (k, v) -> Int(k) to v })
 
         /** The value at the start of bytes[from..] and where the next one begins. */
@@ -127,20 +130,33 @@ sealed class Mp {
     }
 
     private class Reader(val b: ByteArray, var at: kotlin.Int) {
+        private var depth = 0
+
+        /** How many follow, when so many can: each takes a byte at least. Said before anything is made to hold them. */
+        private fun count(n: kotlin.Int, each: kotlin.Int): kotlin.Int {
+            if (n < 0 || n > (b.size - at) / each) throw ProtocolException("the value runs past the end")
+            return n
+        }
+
+        private fun <T> inside(block: () -> T): T {
+            if (++depth > DEPTH) throw ProtocolException("values inside values, more than $DEPTH deep")
+            return block().also { depth-- }
+        }
+
         fun u(n: kotlin.Int): Long {
-            if (at + n > b.size) throw ProtocolException("the value runs past the end")
+            if (n > b.size - at) throw ProtocolException("the value runs past the end")
             var v = 0L
             repeat(n) { v = (v shl 8) or (b[at++].toLong() and 0xff) }
             return v
         }
 
         fun take(n: kotlin.Int): ByteArray {
-            if (n < 0 || at + n > b.size) throw ProtocolException("the value runs past the end")
+            count(n, 1)
             return b.copyOfRange(at, at + n).also { at += n }
         }
 
-        fun arr(n: kotlin.Int, f: kotlin.Int) = Arr(List(n) { value() }, f)
-        fun map(n: kotlin.Int, f: kotlin.Int) = Map(List(n) { value() to value() }, f)
+        fun arr(n: kotlin.Int, f: kotlin.Int) = inside { Arr(List(count(n, 1)) { value() }, f) }
+        fun map(n: kotlin.Int, f: kotlin.Int) = inside { Map(List(count(n, 2)) { value() to value() }, f) }
 
         fun value(): Mp {
             val t = u(1).toInt()
