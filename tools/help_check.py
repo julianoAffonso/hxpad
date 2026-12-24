@@ -49,7 +49,7 @@ def page_problems(page, images):
     found = [f"broken link: #{a}" for a in sorted(set(re.findall(r'href="#([^"]+)"', page)) - ids)]
     found += [f"missing image: {i}" for i in sorted(used - images)]
     for tag, img in re.findall(r'(<figure[^>]*>)\s*<img src="img/([^"]+)"', page):
-        if "data-tablet=" not in tag:
+        if 'class="pc"' not in tag and "data-tablet=" not in tag:    # "pc": a computer's window, which has no phone
             found.append(f"figure with one device only (add the tablet or phone capture): {img}")
     return found + [f"image left over: {i}" for i in sorted(images - used)]
 
