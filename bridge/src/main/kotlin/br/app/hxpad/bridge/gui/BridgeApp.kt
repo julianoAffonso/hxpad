@@ -1,0 +1,374 @@
+package br.app.hxpad.bridge.gui
+
+import br.app.hxpad.bridge.BridgeCommand
+import br.app.hxpad.bridge.BridgeListener
+import br.app.hxpad.bridge.BridgeOptions
+import br.app.hxpad.bridge.Config
+import br.app.hxpad.bridge.Os
+import br.app.hxpad.bridge.StartProblem
+import br.app.hxpad.bridge.UnitPresence
+import br.app.hxpad.core.BridgeWire
+import br.app.hxpad.core.PairingCode
+import java.awt.CheckboxMenuItem
+import java.awt.Desktop
+import java.awt.EventQueue
+import java.awt.GraphicsEnvironment
+import java.awt.MenuItem
+import java.awt.PopupMenu
+import java.awt.SystemTray
+import java.awt.Taskbar
+import java.awt.Toolkit
+import java.awt.TrayIcon
+import java.awt.datatransfer.StringSelection
+import java.awt.desktop.AppReopenedListener
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.awt.image.BaseMultiResolutionImage
+import java.io.File
+import java.io.OutputStream
+import java.io.PrintStream
+import java.io.RandomAccessFile
+import java.net.NetworkInterface
+import java.nio.channels.FileLock
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import javax.swing.JComponent
+import javax.swing.JFrame
+import javax.swing.JOptionPane
+import javax.swing.JScrollPane
+import javax.swing.KeyStroke
+import javax.swing.ScrollPaneConstants
+import javax.swing.border.EmptyBorder
+import javax.swing.Timer
+import kotlin.system.exitProcess
+
+/** Whether there is a screen to show a window on. */
+object Screen {
+    fun there(os: Os = Os.current(), env: (String) -> String? = System::getenv, headless: () -> Boolean = GraphicsEnvironment::isHeadless): Boolean {
+        // a Mac reached over SSH has a screen, but not for whoever typed the command
+        if (os == Os.MAC && env("SSH_CONNECTION") != null) return false
+        return !headless()
+    }
+}
+
+/**
+ * The Bridge in the bar: an icon that shows the state, its menu, and the window with the code. The bridge itself is
+ * [BridgeCommand.start], the same as in the terminal; what is shown comes from what it tells.
+ */
+class BridgeApp private constructor(private val options: BridgeOptions, args: List<String>) {
+    private val os = Os.current()
+    private val texts = Texts.system()
+    private val configDir = Config.dir(options.config)
+    private val autostart = Autostart(os, File(System.getProperty("user.home")), Autostart.command(args))
+    /** everything that starts or stops the bridge, or asks the system something, in turn and away from the screen's thread */
+    private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-bridge-app").apply { isDaemon = true } }
+
+    // on the screen's thread only
+    private var state = ViewState(hidden = options.hideCode)
+    private var startsWithComputer = false
+    private var theme = Theme.LIGHT
+    private var copied = false
+    private var trayIcon: TrayIcon? = null
+    private var menu = PopupMenu()
+    private var shownMenu: List<Entry> = emptyList()
+    private var shownMark: Mark? = null
+    private var frame: JFrame? = null
+    private lateinit var view: View
+
+    // on the worker only (and the shutdown hook)
+    @Volatile private var running: BridgeCommand.Running? = null
+    private var newCode = options.newCode
+    private var generation = 0
+    /** the last start failed: the next tries say nothing on the output, which would fill a log with one line every few seconds */
+    private var failing = false
+
+    private fun ui(work: () -> Unit) = EventQueue.invokeLater(work)
+
+    private fun update(change: (ViewState) -> ViewState) = ui { state = change(state); draw() }
+
+    private fun open(firstTime: Boolean) {
+        theme = Theme.of(Theme.systemIsDark(os))
+        startsWithComputer = autostart.enabled()
+        tray()
+        view = View(texts, os, trayIcon != null, actions)
+        window()
+        desktop()
+        draw()
+        if (firstTime || trayIcon == null) showWindow()
+        println("HXpad Bridge: graphical program started (icon in the bar: ${if (trayIcon != null) "yes" else "no, a window instead"})")
+        Timer(4000) { if (frame?.isVisible == true) worker.execute { val dark = Theme.systemIsDark(os); ui { if (dark != theme.dark) { theme = Theme.of(dark); draw() } } } }.start()
+        worker.execute { serve() }
+        worker.scheduleWithFixedDelay(::look, 5, 5, TimeUnit.SECONDS)
+        worker.scheduleWithFixedDelay(::asked, 1, 1, TimeUnit.SECONDS)
+    }
+
+    // --- the bridge (on the worker) ---
+
+    private fun serve() {
+        val mine = ++generation
+        val listener = object : BridgeListener {
+            private fun tell(change: (ViewState) -> ViewState) = ui { if (mine == live) { state = change(state); draw() } }
+            override fun device(who: String?) = tell { it.device(who) }
+            override fun unit(failure: Exception?) = tell { it.opened(failure) }
+            override fun presence(unit: UnitPresence) = tell { it.presence(unit) }
+            override fun installing(on: Boolean) = tell { it.copy(installing = on) }
+            override fun failed(problem: StartProblem) = tell { it.failed(problem) }
+        }
+        ui { live = mine }
+        try {
+            if (newCode) { Config.save(Config.codeFile(options.config), PairingCode.random()); newCode = false }      // once, however many tries
+            val out = if (failing) PrintStream(OutputStream.nullOutputStream()) else System.out
+            val started = BridgeCommand.start(options.copy(newCode = false, hideCode = true), out, listener = listener)
+            if (failing && started != null) println("HXpad Bridge: serving on ${started.address} port ${started.port}")
+            failing = started == null
+            if (started == null) return
+            running = started
+            val serving = Serving(started.address, started.port, started.port == BridgeWire.PORT, started.code.text, started.link)
+            update { it.copy(serving = serving, start = null) }
+        } catch (e: Exception) {
+            if (!failing) println("HXpad Bridge: could not start: $e")
+            failing = true
+            update { it.failed(StartProblem.Other(e.message ?: e.toString())) }
+        }
+    }
+
+    /** the generation whose news the screen takes (on the screen's thread) */
+    private var live = 0
+
+    private fun stop() {
+        val was = running ?: return
+        running = null
+        was.close()
+    }
+
+    private fun restart() {
+        stop()
+        ui { state = ViewState(hidden = state.hidden); draw() }
+        serve()
+    }
+
+    /** Every few seconds: a bridge that could not start is tried again; one whose address the computer lost is started anew. */
+    private fun look() {
+        try {
+            val now = running
+            if (now == null) { serve(); return }
+            if (options.bind != null) return
+            if (now.addresses.any { NetworkInterface.getByInetAddress(it) != null }) return
+            if (now.connected != null || now.installing) return
+            println("HXpad Bridge: this computer no longer has ${now.address}; starting again")
+            restart()
+        } catch (e: Exception) {
+            println("HXpad Bridge: $e")     // the next look tries again
+        }
+    }
+
+    /** A second start of the program asks this one, by a file, to show its window. */
+    private fun asked() {
+        if (File(configDir, SHOW).delete()) ui { showWindow() }
+    }
+
+    // --- the screen ---
+
+    private fun tray() {
+        if (!SystemTray.isSupported()) return
+        try {
+            val size = SystemTray.getSystemTray().trayIconSize
+            val icon = TrayIcon(picture(Mark.READY, size.height), texts.title, menu)
+            icon.isImageAutoSize = true
+            // a Mac opens the menu on a click; elsewhere a click opens the window and the menu is the other button's
+            if (os != Os.MAC) {
+                icon.addMouseListener(object : MouseAdapter() {
+                    override fun mouseClicked(e: MouseEvent) { if (e.button == MouseEvent.BUTTON1) showWindow() }
+                })
+                icon.addActionListener { showWindow() }
+            }
+            SystemTray.getSystemTray().add(icon)
+            trayIcon = icon
+        } catch (e: Exception) {
+            println("HXpad Bridge: no icon in the bar: ${e.message}")
+        }
+    }
+
+    private fun picture(mark: Mark, size: Int): java.awt.Image {
+        val template = os == Os.MAC
+        return BaseMultiResolutionImage(Icons.tray(mark, size, template), Icons.tray(mark, size * 2, template))
+    }
+
+    private fun window() {
+        val f = JFrame(texts.title)
+        f.iconImages = listOf(16, 24, 32, 48, 64, 128, 256).map { Icons.logo(it) }
+        val scroll = JScrollPane(view, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED)
+        scroll.border = EmptyBorder(0, 0, 0, 0)
+        f.contentPane = scroll
+        f.defaultCloseOperation = if (trayIcon != null) JFrame.HIDE_ON_CLOSE else JFrame.DO_NOTHING_ON_CLOSE
+        f.addWindowListener(object : WindowAdapter() {
+            override fun windowClosing(e: WindowEvent) { if (trayIcon == null) quit(ask = true) }
+        })
+        val key = KeyStroke.getKeyStroke(KeyEvent.VK_W, if (os == Os.MAC) InputEvent.META_DOWN_MASK else InputEvent.CTRL_DOWN_MASK)
+        f.rootPane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(key, "close")
+        f.rootPane.actionMap.put("close", object : javax.swing.AbstractAction() {
+            override fun actionPerformed(e: java.awt.event.ActionEvent) { f.dispatchEvent(WindowEvent(f, WindowEvent.WINDOW_CLOSING)) }
+        })
+        f.pack()
+        // a small screen, or a large text size: the window stays inside it and scrolls
+        val room = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+        f.setSize(minOf(f.width, room.width), minOf(f.height, room.height))
+        f.setLocationRelativeTo(null)
+        frame = f
+    }
+
+    private fun desktop() {
+        runCatching { if (Taskbar.isTaskbarSupported()) Taskbar.getTaskbar().iconImage = Icons.logo(256, if (os == Os.MAC) 0.09 else 0.0) }
+        // opening the program again on a Mac reaches the one that runs
+        runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop().addAppEventListener(AppReopenedListener { showWindow() }) }
+    }
+
+    private fun showWindow() {
+        val f = frame ?: return
+        f.isVisible = true
+        f.extendedState = f.extendedState and JFrame.ICONIFIED.inv()
+        runCatching { Desktop.getDesktop().requestForeground(true) }
+        f.toFront()
+        f.requestFocus()
+    }
+
+    private fun draw() {
+        view.show(state, theme, startsWithComputer, copied)
+        val icon = trayIcon ?: return
+        val mark = markOf(state)
+        if (mark != shownMark) { shownMark = mark; icon.image = picture(mark, SystemTray.getSystemTray().trayIconSize.height) }
+        icon.toolTip = "${texts.title}: ${statusOf(state, texts, os).line}"
+        val entries = menuOf(state, texts, os, startsWithComputer)
+        if (entries == shownMenu) return
+        shownMenu = entries
+        menu.removeAll()
+        for (e in entries) {
+            when {
+                e.separator -> menu.addSeparator()
+                e.checked != null -> menu.add(CheckboxMenuItem(e.text, e.checked).also { item -> item.addItemListener { actions.startWithComputer(item.state) } })
+                else -> menu.add(MenuItem(e.text).also { item ->
+                    item.isEnabled = e.action != null
+                    item.addActionListener { choose(e.action) }
+                })
+            }
+        }
+    }
+
+    private fun choose(action: Action?) {
+        when (action) {
+            Action.DISCONNECT -> actions.disconnect()
+            Action.SHOW_CODE -> { actions.reveal(); showWindow() }
+            Action.NEW_CODE -> actions.newCode()
+            Action.QUIT -> actions.quit()
+            Action.START_WITH_COMPUTER, null -> {}
+        }
+    }
+
+    private fun confirm(message: String, title: String, yes: String): Boolean {
+        runCatching { Desktop.getDesktop().requestForeground(true) }
+        val parent = frame?.takeIf { it.isVisible }
+        return JOptionPane.showOptionDialog(parent, message, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE,
+            javax.swing.ImageIcon(Icons.logo(48)),
+            arrayOf(yes, texts.cancel), texts.cancel) == 0
+    }
+
+    private fun tell(message: String) {
+        runCatching { Desktop.getDesktop().requestForeground(true) }
+        JOptionPane.showMessageDialog(frame?.takeIf { it.isVisible }, message, texts.title, JOptionPane.INFORMATION_MESSAGE)
+    }
+
+    private fun quit(ask: Boolean) {
+        if (state.installing || running?.installing == true) return tell(texts.wait)
+        if (ask && !confirm(texts.quitQuestion, texts.title, texts.stop)) return
+        trayIcon?.let { SystemTray.getSystemTray().remove(it) }
+        frame?.isVisible = false
+        worker.execute { stop(); exitProcess(0) }
+    }
+
+    private val actions = object : ViewActions {
+        override fun copy(code: String) {
+            val done = runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(code), null) }.isSuccess
+            if (!done) return
+            copied = true; draw()
+            Timer(2000) { copied = false; draw() }.apply { isRepeats = false }.start()
+        }
+
+        override fun disconnect() = worker.execute { running?.disconnect() }
+
+        override fun reveal() { state = state.copy(hidden = false); draw() }
+
+        override fun startWithComputer(on: Boolean) = worker.execute {
+            if (on && autostart.translocated()) { ui { shownMenu = emptyList(); draw(); tell(texts.moveFirst) }; return@execute }
+            val done = autostart.set(on)
+            val now = autostart.enabled()
+            ui {
+                startsWithComputer = now
+                shownMenu = emptyList()     // the menu's own tick may have moved: it is made again
+                draw()
+                if (!done) tell(texts.startFailed)
+            }
+        }
+
+        override fun newCode() {
+            if (state.installing || state.serving == null || !confirm(texts.newCodeQuestion, texts.newCodeTitle, texts.newCodeYes)) return
+            worker.execute {
+                if (running?.installing == true) return@execute
+                stop()
+                newCode = true
+                restart()
+            }
+        }
+
+        override fun quit() = this@BridgeApp.quit(ask = false)
+    }
+
+    companion object {
+        private const val LOCK = "bridge-gui.lock"
+        private const val SHOW = "bridge-gui.show"
+        /** there once the graphical program has opened: the first start opens the window (the workflow looks for it too) */
+        private const val SEEN = "bridge-gui"
+        private var lock: FileLock? = null
+
+        /**
+         * Starts the graphical program and returns at once; its threads keep the program alive. False when no window can be
+         * made here after all, so that the terminal program runs instead.
+         */
+        fun run(options: BridgeOptions, args: List<String>): Boolean {
+            // before anything of the screen is touched: a Mac reads these once
+            System.setProperty("apple.awt.UIElement", "true")               // in the bar, not in the Dock (the package says it too)
+            System.setProperty("apple.awt.enableTemplateImages", "true")    // the system paints the icon for its bar
+            System.setProperty("apple.awt.application.appearance", "system")
+            System.setProperty("apple.awt.application.name", "HXpad Bridge")
+            try { Toolkit.getDefaultToolkit() } catch (e: Throwable) {
+                println("HXpad Bridge: no screen to use (${e.message}); running in the terminal")
+                return false
+            }
+            val app = BridgeApp(options, args)
+            val dir = app.configDir.apply { mkdirs() }
+            // one graphical program per configuration: starting it again brings up the window of the one that runs
+            val tried = runCatching { RandomAccessFile(File(dir, LOCK), "rw").channel.tryLock() }
+            lock = tried.getOrNull()
+            if (tried.isSuccess && lock == null) {      // held by another; a disk that takes no locks is not that
+                File(dir, SHOW).writeText("")
+                println("HXpad Bridge is already open.")
+                exitProcess(0)
+            }
+            File(dir, SHOW).delete()
+            val seen = File(dir, SEEN)
+            val first = !seen.exists()
+            Runtime.getRuntime().addShutdownHook(Thread { app.running?.close() })
+            try { EventQueue.invokeAndWait { app.open(first) } } catch (e: java.lang.reflect.InvocationTargetException) {
+                println("HXpad Bridge: the window could not be made (${e.cause}); running in the terminal")
+                app.worker.shutdownNow()
+                runCatching { lock?.release() }
+                return false
+            }
+            if (first) runCatching { seen.writeText("") }      // only once it did open
+            return true
+        }
+    }
+}
