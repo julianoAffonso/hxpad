@@ -353,31 +353,15 @@ object Installer {
         } catch (e: ProtocolException) { throw ChannelLost(e.message ?: "the stream failed") }
     }
 
-    private fun message(a: Int, service: Int, length: Int, vararg body: Int): ByteArray {
-        val out = ByteArray(8 + body.size)
-        out[0] = a.toByte(); out[2] = service.toByte(); out[4] = length.toByte()
-        body.forEachIndexed { i, v -> out[8 + i] = v.toByte() }
-        return out
-    }
-
     /**
      * Opens the updater app's command stream on its link, as the running application's update service is opened (the same
      * select-service and version handshake), and says hello. The link is the caller's to close. [Streams] owns the heartbeat.
      */
     fun open(link: Link, now: () -> Long = { System.nanoTime() / 1_000_000 }): StreamChannel {
-        var end = now() + 1000
-        while (now() < end) link.read(100)          // what is left waiting, as Line 6 Updater drops it
-        val streams = Streams(link, now)
-        val st = try { streams.stream(0x1001, 0x03EF, 3000) } catch (e: ProtocolException) { fail(Kind.DROPPED, Step.PROTOCOL, "the updater app did not open its stream: ${e.message}", cause = e) }
-        try {
-            st.write(message(0, 3, 1, 3), 3000)         // select service 3: no answer
-            end = now() + 425
-            while (now() < end) streams.poll(50)
-            st.write(message(1, 0, 2, 0, 0), 3000)      // the version handshake
-            val hello = st.read(8, 3000)
-            if (RamImage.u32(hello, 4) != 2L) fail(Kind.UNEXPECTED_REPLY, Step.PROTOCOL, "the updater app's service is not the one this knows")
-            st.read(2, 3000)
-            st.windowUpdate()
+        val st = try {
+            RamRun.updateStream(link, now,
+                silent = { e -> fail(Kind.DROPPED, Step.PROTOCOL, "the updater app did not open its stream: ${e.message}", cause = e) },
+                unknown = { fail(Kind.UNEXPECTED_REPLY, Step.PROTOCOL, "the updater app's service is not the one this knows") })
         } catch (e: ProtocolException) { fail(Kind.DROPPED, Step.PROTOCOL, "the updater app did not answer its handshake: ${e.message}", cause = e) }
         return StreamChannel(st)
     }
@@ -647,16 +631,6 @@ object Installer {
 
     enum class Stage { Reboot, Dfu, Updater, Write, Back }
 
-    private fun await(host: Host, seconds: Int, giveUp: () -> Unit = {}, what: () -> Boolean): Boolean {
-        val end = host.now() + seconds * 1000L
-        while (!what()) {
-            giveUp()
-            if (host.now() > end) return false
-            host.sleep(200)
-        }
-        return true
-    }
-
     /**
      * Everything from wherever the unit is (running, in update mode, or already in the updater app): the restart in update mode,
      * the updater app into RAM, the write. Returns true when the unit came back on USB running its application. Before any transfer
@@ -680,9 +654,12 @@ object Installer {
             stage(Stage.Reboot)
             giveUp()
             val link = host.unit(running)
-            try { RamRun.enterUpdateMode(link, host::now) } catch (e: ProtocolException) { fail(Kind.REFUSED, Step.ENTER, "the unit did not go to update mode: ${e.message}", cause = e) } finally { runCatching { link.close() } }
+            try { RamRun.enterUpdateMode(link, host::now) } catch (e: Exception) {
+                if (e !is ProtocolException && e !is RamRunException) throw e           // the unit's silence, and its no
+                fail(Kind.REFUSED, Step.ENTER, "the unit did not go to update mode: ${e.message}", cause = e)
+            } finally { runCatching { link.close() } }
             log("the unit restarts in update mode")
-            if (!await(host, 60, giveUp) { host.present(RamRun.DFU) }) fail(Kind.DROPPED, Step.ENTER, "the unit accepted, but update mode (${RamRun.DFU}) did not appear on USB within a minute")
+            if (!RamRun.await(host, 60, giveUp) { host.present(RamRun.DFU) }) fail(Kind.DROPPED, Step.ENTER, "the unit accepted, but update mode (${RamRun.DFU}) did not appear on USB within a minute")
         }
         if (start <= 2) {
             stage(Stage.Dfu)
@@ -690,7 +667,7 @@ object Installer {
             val port = host.control(RamRun.DFU)
             try { RamRun.dfuDownload(port, plan.updater, host::sleep) } catch (e: RamRunException) { fail(Kind.REFUSED, Step.ENTER, e.message ?: "update mode refused the updater app", cause = e) } finally { runCatching { port.close() } }
             log("the updater app was sent")
-            if (!await(host, 60, giveUp) { host.updaterPresent() }) fail(Kind.DROPPED, Step.ENTER, "the updater app did not appear on USB within a minute")
+            if (!RamRun.await(host, 60, giveUp) { host.updaterPresent() }) fail(Kind.DROPPED, Step.ENTER, "the updater app did not appear on USB within a minute")
         }
         stage(Stage.Updater)
         giveUp()
@@ -704,6 +681,6 @@ object Installer {
         } finally { runCatching { link.close() } }
         if (options.dryRun) return false
         stage(Stage.Back)
-        return await(host, 120) { !host.updaterPresent() && listOf(RamRun.UNIT, RamRun.UNIT_XL).any { host.present(it) } }
+        return RamRun.await(host, 120, giveUp = {}) { !host.updaterPresent() && listOf(RamRun.UNIT, RamRun.UNIT_XL).any { host.present(it) } }
     }
 }

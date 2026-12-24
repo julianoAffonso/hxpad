@@ -506,6 +506,34 @@ class InstallerTest {
         override fun close() {}
     }
 
+    @Test fun `a running unit that says no to update mode is a refusal of the install's own kind`() {
+        for (unit in listOf(RamFixtures.Stomp(result = -3), RamFixtures.Stomp(protocol = byteArrayOf(2, 4, 4, 4)))) {
+            val host = object : Installer.Host {
+                override fun present(id: RamRun.UsbId) = id == RamRun.UNIT
+                override fun unit(id: RamRun.UsbId): Link = unit
+                override fun control(id: RamRun.UsbId): ControlPort = throw IllegalStateException("must not open")
+                override fun updaterPresent() = false
+                override fun updater(): Link = throw IllegalStateException("must not open")
+                override fun now() = unit.clock
+            }
+            val e = refused(Kind.REFUSED, Step.ENTER) { Installer.install(host, plan()) }
+            assertTrue(e.message, e.message!!.startsWith("the unit did not go to update mode: "))
+            assertTrue(unit.closed)
+        }
+    }
+
+    @Test fun `an updater app that does not speak is told by what it did not do`() {
+        var clock = 0L
+        val silent = object : Link {
+            override val mtu = 512
+            override fun write(data: ByteArray) {}
+            override fun read(timeoutMs: Int): ByteArray { clock += timeoutMs; return ByteArray(0) }
+            override fun close() {}
+        }
+        val e = refused(Kind.DROPPED, Step.PROTOCOL) { Installer.open(silent) { clock } }
+        assertTrue(e.message!!.startsWith("the updater app did not open its stream: "))
+    }
+
     /** The whole run with the user giving up at [step] (a stage's name, or a step of [Whole]); what it threw, if it did. */
     private fun givingUp(step: String, dryRun: Boolean = false): Triple<Whole, Throwable?, List<Installer.Stage>> {
         var gaveUp = false
