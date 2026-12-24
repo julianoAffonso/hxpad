@@ -137,6 +137,21 @@ class Pictures {
     @Config(qualifiers = TABLET_STANDING) @Test fun editorTabletStandingTwo() = editor("editor-tablet-standing-two-paths", preset(full, under, selected = 5, max = 16))
     @Config(qualifiers = TABLET_STANDING) @Test fun editorTabletStandingSixteen() = editor("editor-tablet-standing-sixteen", preset(full, eight, max = 16, from = 0, split = 1, merge = 9))
 
+    /** A chain with HXtra's Bassist in it, its values open: the unit's build lists it, and its On has no knob. */
+    private fun bassist(name: String) {
+        val runs = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA, setOf(br.app.hxpad.core.Firmware.BASSIST), version = br.app.hxpad.core.Firmware.KNOWN_VERSION, device = br.app.hxpad.core.Firmware.KNOWN_DEVICE)
+        val told = HxViewModel(RuntimeEnvironment.getApplication()).also { it.use(runs) }
+        val m = told.catalog[383]!!
+        val st = preset(listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Plate"))
+        val block = Preset.Block(0, 4, 383, -1, 24, true, valuesOf(m), 5)
+        screen(name) { Editor(st.copy(runs = runs, blocks = st.blocks + block, selected = 5), told, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        compose.onNodeWithContentDescription("Voice").assertIsDisplayed()
+        compose.onNodeWithContentDescription("On").assertDoesNotExist()
+    }
+
+    @Config(qualifiers = PHONE) @Test fun editorPhoneBassist() = bassist("editor-phone-standing-bassist")
+    @Test fun editorTabletBassist() = bassist("editor-tablet-bassist")
+
     /** On a phone standing the arrow before a block's name gives its values the chain's place. */
     @Config(qualifiers = PHONE_SMALL) @Test fun editorPhoneValuesAlone() {
         compose.setContent { Themed { EditorOf(preset(chain, selected = 3)) } }

@@ -352,6 +352,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | I/O meters (`HX_IO_METER`) | the IN and OUT bars, fed by 0x36; settings 253, 254 | `SessionTest` (extras); app 21/12 (bars fed; not seen moving with a guitar) | Logic only |
 | Editor extras (`HX_EDITOR_EXTRAS`) | 0x36 asked ten times a second; writes of the firmware's own settings | `SessionTest`, `HxViewModelTest`; app 21/12; walk 23/12 | Covered |
 | Build info (v5) | About, error reports, `desk buildinfo` | `BuildInfoTest`, `SessionTest`; v4 refuses | Logic only |
+| Bassist (module `bassist`, a proposal; preset ID 383) | the model under Pitch, its five knobs and the names of Voice; its On not shown nor written; a preset holding it is not written to a unit whose build does not list it; left out, and said, when a `.hlx` with it is opened there | `FirmwareTest`, `HxViewModelTest`, a picture; its catalog entry is what `tools/catalog.py` makes of a trial image; no app on a unit has seen it, and footswitch and snapshot on/off of this block are untried | Logic only |
 | A model HX Edit does not know (the next effect) | the catalog made from the firmware names it, its knobs and the names of a list's values | `tools/catalog_test.py` (a name of several words, a list's names, only the values the knob takes); no test makes a catalog from an image | Logic only |
 
 ## 5. What the tests do not reach

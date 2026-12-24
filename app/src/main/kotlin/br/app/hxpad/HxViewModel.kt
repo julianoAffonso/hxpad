@@ -13,6 +13,8 @@ import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Hlx
+import br.app.hxpad.core.LackingBlockException
+import br.app.hxpad.core.OwnBlock
 import br.app.hxpad.core.Hxb
 import br.app.hxpad.core.HxbRestore
 import br.app.hxpad.core.Preset
@@ -153,6 +155,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     internal fun use(firmware: Firmware) {
         catalog = stockCatalog.on(firmware, customCatalog)
         settingDefs = Settings.on(firmware, stockSettings, customSettings)
+        // the copied block as the new catalog reads it: one of a model this unit lacks stays stored and is not offered
+        _clip.value = blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) }
         _state.update { it.copy(runs = firmware, settings = if (it.runs == firmware) it.settings else emptyMap()) }
     }
 
@@ -524,6 +528,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A preset from a file or a backup as this unit takes it; one with a block its firmware does not list is not written. */
+    private fun taken(p: Preset): Preset { _state.value.runs.require(p); return catalog.fit(p) }
+
     private fun why(e: Exception) = why(e, brief = false)
     private fun why(e: Exception, brief: Boolean) = Why.of(getApplication(), e, brief)
 
@@ -578,7 +585,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private fun knobKeys(model: Int) = Blocks.keys(catalog[model]?.knobs?.map { it.name } ?: emptyList())
 
     /** The same for a saved default: a knob that picks one of the unit's slots (an IR, a capture) is no part of a default. */
-    private fun defaultKeys(model: Int) = (catalog[model]?.knobs ?: emptyList()).let { k -> Blocks.defaultKeys(k.map { it.name }, k.map { it.display == SLOT_LIST }) }
+    private fun defaultKeys(model: Int) = (catalog[model]?.knobs ?: emptyList()).let { k -> Blocks.defaultKeys(k.map { it.name }, k.map { it.display == SLOT_LIST || it.hidden }) }
 
     private val _clip = MutableStateFlow(blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) })
     /**
@@ -596,7 +603,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private fun snapshotNow(s: Session, p: Preset) = s.currentRaw()[92]?.long?.toInt() ?: p.snapshot
 
     /** Sets values one by one, as a turned knob does; returns the names of those the unit refused. */
-    private fun setEach(s: Session, cell: Int, model: Int, part: Int, changes: List<Pair<Int, Mp>>): List<String> = changes.mapNotNull { (i, v) ->
+    private fun setEach(s: Session, cell: Int, model: Int, part: Int, changes: List<Pair<Int, Mp>>): List<String> = changes.filter { catalog[model]?.knobs?.getOrNull(it.first)?.hidden != true }.mapNotNull { (i, v) ->
         try { s.setValue(cell, i, v, part); null }
         catch (e: RefusedException) { (catalog[model]?.name ?: "#$model") + ": " + (catalog[model]?.knobs?.getOrNull(i)?.name ?: "#${i + 1}") }
     }
@@ -802,7 +809,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 val preset = Preset.decode(doc)                     // what is written is a preset this app can read back
                 val bytes = if (!exportingHlx) doc else Hlx.write(preset, _state.value.names.getOrNull(slot).orEmpty(), hlxModels, System.currentTimeMillis() / 1000).toByteArray(Charsets.UTF_8)
                 (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(bytes) }
-                app.getString(R.string.export_done, slot)
+                // HX Edit's definitions have no block of HXtra's own
+                val own = if (!exportingHlx) emptyList() else preset.blocks.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
+                app.getString(R.string.export_done, slot) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said) }
         }
@@ -824,7 +833,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val text = when (l.what) {
             Hlx.What.SECOND_DSP -> app.getString(R.string.left_second_dsp)
             Hlx.What.MORE_SNAPSHOTS -> app.getString(R.string.left_more_snapshots)
-            Hlx.What.BLOCK -> app.getString(R.string.left_block, l.a)
+            Hlx.What.BLOCK -> Firmware.OWN_BLOCKS.firstOrNull { Hlx.family(it.symbol).first == l.a }?.let { app.getString(R.string.left_own_block, it.name) }
+                ?: app.getString(R.string.left_block, l.a)
             Hlx.What.BLOCK_REFUSED -> app.getString(R.string.left_block_refused, l.a)
             Hlx.What.CAB -> app.getString(R.string.left_cab, l.a)
             Hlx.What.PLACE -> app.getString(R.string.left_place, l.a)
@@ -879,7 +889,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             try { s.setModel(b.cell, b.model, b.cab) } catch (e: RefusedException) { left += Hlx.Left(Hlx.What.BLOCK_REFUSED, name, why(e)); continue }
             placed[b.block.path to b.block.position] = b.cell
             for (v in b.values) {
-                val k = catalog[if (v.part == 0) b.model else b.cab]?.knobs?.getOrNull(v.index) ?: continue
+                val k = catalog[if (v.part == 0) b.model else b.cab]?.knobs?.getOrNull(v.index)?.takeIf { !it.hidden } ?: continue
                 try { s.setValue(b.cell, v.index, typed(k, v.value), v.part) } catch (e: RefusedException) { left += Hlx.Left(Hlx.What.VALUE, "$name: ${v.knob} = ${v.value}", why(e)) }
             }
             if (!b.block.on) s.setOn(b.cell, false)
@@ -952,7 +962,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 // HX Edit's files are text (JSON); the unit's own are its document
                 if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) imported(build(s, Hlx.read(doc.toString(Charsets.UTF_8))))
                 else {
-                s.write(catalog.fit(Preset.decode(doc)))
+                s.write(taken(Preset.decode(doc)))
                 app.getString(R.string.import_done)
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
@@ -998,7 +1008,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s ->
             val was = runCatching { s.current().preset }.getOrNull()
             val said = try {
-                val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME), catalog::fit, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
+                val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME), ::taken, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
                 app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame, r.irs, r.irsSame) +
                     if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
@@ -1051,7 +1061,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (doc == null || doc === NO_DOC) return
         val app = getApplication<Application>()
         jobs += { s ->
-            val said = try { s.write(catalog.fit(Preset.decode(doc))); app.getString(R.string.import_done) } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
+            val said = try { s.write(taken(Preset.decode(doc))); app.getString(R.string.import_done) } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said, selected = 0, end = 0) }
             refresh(s)
         }
@@ -1192,7 +1202,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun finishMove() {
         val places = Reorder.kept(moveFile) ?: return _state.update { it.copy(unfinishedMove = 0) }
         _state.update { it.copy(unfinishedMove = 0, selected = 0, end = 0, reordering = true, backup = 0 to places.size) }
-        jobs += { s -> if (Reorder.belongs(s, places)) reorder(s, places, s.current().preset) else _state.update { it.copy(backup = null, reordering = false) } }
+        jobs += { s ->
+            // the unit's firmware may be another since the move was cut short: looked at before any position is written
+            val lacking = places.flatMap { _state.value.runs.lacking(Preset.decode(it.doc)) }.distinct()
+            when {
+                !Reorder.belongs(s, places) -> _state.update { it.copy(backup = null, reordering = false) }
+                lacking.isNotEmpty() -> _state.update { it.copy(backup = null, reordering = false, unfinishedMove = places.size,
+                    notice = getApplication<Application>().getString(R.string.move_stopped, why(LackingBlockException(lacking.map(OwnBlock::name))))) }
+                else -> reorder(s, places, s.current().preset)
+            }
+        }
     }
 
     /**
