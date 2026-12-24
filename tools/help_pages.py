@@ -401,7 +401,7 @@ SECTIONS = [
             "- functions for when you **hold** a footswitch;",
             "- extra controls on some blocks, the measured DSP, and levels that don't need microphone access.",
             "A preset saved with HXtra's extra controls comes up empty on the original firmware. If you open it in HXpad from a file or backup, it loads without those controls. A preset with the Bassist block is not written to a unit whose firmware does not have it, and the app tells you.",
-        ], fig("more_blocks", "Um preset com 12 blocos", "A preset with 12 blocks"), fig("hold", "O que acontece ao segurar o FS1", "What holding FS1 does")),
+        ], fig("more_blocks", "Um preset com 12 blocos", "A preset with 12 blocks"), fig("bassist", "O bloco Bassist e os cinco controles dele", "The Bassist block and its five controls"), fig("hold", "O que acontece ao segurar o FS1", "What holding FS1 does")),
         topic("ram-trial", "Experimentar sem instalar", "Trying one without installing", [
             "Sobre → Experimentar um firmware sem instalar é para quem monta o próprio firmware com o projeto HXtra. Ele roda na memória temporária, e o aparelho volta ao firmware instalado quando você desliga e liga. **Presets, IRs e configurações salvos durante o teste se perdem.**",
         ], [
