@@ -2,7 +2,9 @@
 
 package br.app.hxpad
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -94,7 +96,7 @@ class ChainPictures {
     private fun ends(name: String) {
         val split = Preset.Routing(257, listOf(br.app.hxpad.core.Mp.F32(0.5f), br.app.hxpad.core.Mp.F32(0.5f), br.app.hxpad.core.Mp.Bool(false)))
         val st = androidx.compose.runtime.mutableStateOf(parted.copy(selected = 0, inputSource = 3, output = listOf(br.app.hxpad.core.Mp.F32(0.5f), br.app.hxpad.core.Mp.F32(0f)), split = split))
-        compose.setContent { Themed { EditorOf(st.value) } }
+        compose.setContent { Themed { EditorOf(st.value) }; androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) { Passing(model.told.collectAsState().value) } }
         for (e in listOf(HxViewModel.IN, HxViewModel.OUT, HxViewModel.MERGE, HxViewModel.SPLIT)) {
             st.value = st.value.copy(end = e); compose.waitForIdle()
             val hidden = compose.onAllNodesWithText("Copy").fetchSemanticsNodes().isEmpty()

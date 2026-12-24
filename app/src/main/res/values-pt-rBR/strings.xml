@@ -83,7 +83,7 @@
     <string name="rename_preset">Nome do preset</string>
     <string name="undo">Desfazer</string>
     <string name="redo">Refazer</string>
-    <string name="undone_unit">Essa mudança foi feita no aparelho. Refazer a traz de volta.</string>
+    <string name="undone_unit">✓ Desfeito\n\nEssa mudança foi feita no aparelho. Refazer a traz de volta.</string>
     <string name="snapshot_apart">Snapshots: não ligar/desligar</string>
     <string name="snapshot_follow">Snapshots: voltar a ligar/desligar</string>
     <string name="clear_blocks">Limpar todos os blocos…</string>
@@ -260,6 +260,7 @@
     <string name="preset_opening">Abrindo %1$s %2$s…</string>
     <string name="no_split">O split e o mixer aparecem quando há um bloco no caminho B.</string>
     <string name="block_copied">“%1$s” copiado. Toque em uma posição livre para colar, aqui ou em outro preset.</string>
+    <string name="copied">Copiado: %1$s</string>
     <string name="end_copied">Copiado: %1$s. Abra o outro preset para colar.</string>
     <string name="ends_paste">Colar %1$s</string>
     <string name="working">Aguarde…</string>

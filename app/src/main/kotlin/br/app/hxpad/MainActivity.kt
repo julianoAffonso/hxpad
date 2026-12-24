@@ -95,7 +95,12 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     // over work on the unit there is no window to tap: it shows when the work ends
     if (!st.working && unitWork == 0) st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate,
         onAutoBlocker = if (autoBlocker) ({ AutoBlocker.open(context) }) else null) }
-    if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
+    val told by model.told.collectAsStateWithLifecycle()
+    // what went well is said in passing; what did not, or is to be read, waits to be closed
+    val backupSaid = if (st.backupResult == "ok") stringResource(R.string.backup_done) else ""
+    val briefly = remember(st.notice, backupSaid) { Said.of(st.notice.ifEmpty { backupSaid }).passing }
+    if (briefly != null) androidx.compose.runtime.LaunchedEffect(briefly) { model.tell(briefly); if (st.notice.isNotEmpty()) model.clearNotice() else model.clearBackupResult() }
+    else if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
     // how a backup ended is said also when the unit went away with it
     else if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
         onClose = { model.clearBackupResult() })
@@ -156,6 +161,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     }
     // the editor says it itself, under its own bar
     if (st.link == Link.Connected && st.busy && st.target < 0 && st.backup == null && screen in setOf(Screen.Presets, Screen.Commands, Screen.Settings)) Working(Modifier.fillMaxSize())
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomCenter) { Passing(told) }
     if (st.link == Link.Connected) MessageOver(st.message, model::clearMessage)
 }
 

@@ -40,10 +40,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun Passing(said: Pair<Int, String>?, modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(said) { if (said != null) { shown = said.second; delay(PASSING_MS); shown = null } }
+    LaunchedEffect(said) { if (said != null) { shown = said.second; delay(maxOf(PASSING_MS, said.second.length * 60L)); shown = null } }
     shown?.let { Text(it, modifier.padding(16.dp).widthIn(max = 560.dp).shadow(6.dp, RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(14.dp))
         .padding(horizontal = 18.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.bodyMedium) }
 }
+/** Long enough to be read: this, or more for a longer text. */
 private const val PASSING_MS = 3500L
 
 /**

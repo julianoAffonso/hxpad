@@ -60,6 +60,13 @@ class Said(val tone: Tone, val title: String, val lines: List<Line>) {
     /** [first]: it opens a section, and stands a little apart from what is above it. */
     data class Line(val kind: Kind, val text: String, val first: Boolean)
 
+    /**
+     * Something that went well and is told in a line or two: there is nothing to decide about it, so it passes by itself. A problem,
+     * a list or an account of what was done stays until it is read. Null for those.
+     */
+    val passing: String? get() = if (tone != Tone.DONE || lines.size > 1 || lines.any { it.kind == Kind.ITEM || it.kind == Kind.HEAD }) null
+        else (listOf(title) + lines.map { it.text }).joinToString(". ") { it.removeSuffix(".") } + if (lines.isEmpty()) "" else "."
+
     companion object {
         fun of(text: String): Said {
             val sections = text.trim().split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }

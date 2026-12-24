@@ -130,10 +130,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val endNews = model.endsToPaste(st, endClips)
     val copyText = stringResource(R.string.block_copy)
     val pasteText = stringResource(R.string.block_paste_go)
-    var told by remember { mutableStateOf<Pair<Int, String>?>(null) }      // what was just copied, said for a moment
-    fun tell(text: String) { told = (told?.first ?: 0) + 1 to text }
     val app = androidx.compose.ui.platform.LocalResources.current
-    fun endActions(end: Int, name: String) = listOfNotNull(PanelAction(copyText, keep = 2) { model.copyEnd(end); tell(app.getString(R.string.end_copied, name)) },
+    fun endActions(end: Int, name: String) = listOfNotNull(PanelAction(copyText, keep = 2) { model.copyEnd(end); model.tell(app.getString(R.string.end_copied, name)) },
         if (end in endNews) PanelAction(pasteText, keep = 3) { model.pasteEnds(setOf(end)) } else null)
     val defaults by model.blockPrefs.defaults.collectAsStateWithLifecycle()
     var pasteAt by remember(st.preset) { mutableStateOf(0) }
@@ -330,7 +328,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     add(PanelAction((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""), keep = 3) { switching = st.selected; model.loadSettings() })
                     add(PanelAction(stringResource(R.string.model), keep = 5) { onBrowse(st.selected) })
                     add(PanelAction(stringResource(R.string.move), keep = 4) { model.startMove(st.selected) })
-                    add(PanelAction(stringResource(R.string.block_copy), keep = 3) { model.copyBlock(st.selected); tell(app.getString(R.string.block_copied, half?.name ?: "#$shownModel")) })
+                    add(PanelAction(stringResource(R.string.block_copy), keep = 3) { model.copyBlock(st.selected); model.tell(app.getString(R.string.block_copied, half?.name ?: "#$shownModel")) })
                     add(PanelAction(stringResource(R.string.remove), keep = 2) { removing = st.selected })
                 }
                 // paste over, and this model's starting values: always in the "⋯" menu
@@ -363,7 +361,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         if (st.target >= 0) key("opening") { Working(Modifier.matchParentSize(), stringResource(R.string.preset_opening, "%03d".format(st.target), st.names.getOrNull(st.target).orEmpty())) }
         else if (st.busy) key("working") { Working(Modifier.matchParentSize()) }
     }
-    Passing(told, Modifier.align(Alignment.BottomCenter))
     }
     if (pasteAt != 0 && clipName != null) {
         val target = st.blocks.firstOrNull { it.cell == pasteAt }
@@ -963,12 +960,6 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
             verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.move_carrying, st.carried, st.names.getOrNull(st.carried).orEmpty()), Modifier.weight(1f))
             TextButton(onClick = { onCarry(-1) }) { Text(stringResource(R.string.cancel)) }
-        }
-        // what is copied, and how to paste it: said for as long as it waits
-        if (st.copied >= 0) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.preset_copied, st.copied, st.names.getOrNull(st.copied).orEmpty()), Modifier.weight(1f))
-            TextButton(onClick = { onCopy(-1) }) { Text(stringResource(R.string.cancel)) }
         }
         HorizontalDivider()
         LazyColumn(Modifier.fillMaxSize(), state = list) {

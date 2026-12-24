@@ -784,8 +784,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setBypassCc(cell: Int, cc: Int) { edit { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
 
     fun setCommand(slot: Int, type: Int, values: List<Int>) { edit { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
-    fun copyCommand(slot: Int) = _state.update { st -> st.copy(commandClip = listOfNotNull(st.commands.getOrNull(slot)?.takeIf { it.type != 0 })) }
-    fun copyCommands() = _state.update { it.copy(commandClip = it.commands) }
+    fun copyCommand(slot: Int) {
+        val c = _state.value.commands.getOrNull(slot)?.takeIf { it.type != 0 } ?: return
+        _state.update { it.copy(commandClip = listOf(c)) }
+        tellCopied(Commands.name(c.type))
+    }
+    fun copyCommands() { _state.update { it.copy(commandClip = it.commands) }; tellCopied("Command Center") }
 
     /** The one command copied, into [slot]; not a kind the slot does not offer. A snapshot's own values of it are not carried. */
     fun pasteCommand(slot: Int) {
@@ -1094,6 +1098,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     var askOpen: () -> Unit = {}
     private var exporting = -1
     private var exportingHlx = false
+
+    private val _told = MutableStateFlow<Pair<Int, String>?>(null)
+    /** What was just done, said for a moment and gone by itself: the text, with a number that is new each time. */
+    val told: StateFlow<Pair<Int, String>?> get() = _told
+    fun tell(text: String) = _told.update { (it?.first ?: 0) + 1 to text }
+    private fun tellCopied(what: String) = tell(getApplication<Application>().getString(R.string.copied, what))
 
     fun clearNotice() = _state.update { it.copy(notice = "") }
 
@@ -1517,7 +1527,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private val installEnded = { failed: Boolean -> installStopped(); if (failed) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_install_failed)) } }
     private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
 
-    fun copyPreset(n: Int) = _state.update { it.copy(copied = n, carried = -1) }
+    fun copyPreset(n: Int) {
+        _state.update { it.copy(copied = n, carried = -1) }
+        if (n >= 0) tell(getApplication<Application>().getString(R.string.preset_copied, n, _state.value.names.getOrNull(n).orEmpty()))
+    }
 
     // ---- presets changing places (Reorder)
 
@@ -1868,7 +1881,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The selected snapshot is copied in the unit, and pasted over the one that is selected then. */
-    fun copySnapshot() { val i = _state.value.snapshot; edit { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) } } }
+    fun copySnapshot() { val i = _state.value.snapshot; edit { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) }; tellCopied(_state.value.snapshots.getOrNull(i)?.name?.ifBlank { null } ?: "Snapshot ${i + 1}") } }
     fun pasteSnapshot() { edit { s -> s.pasteSnapshot(); refresh(s) } }
 
     fun renameSnapshot(index: Int, name: String) {

@@ -84,7 +84,7 @@
     <string name="rename_preset">Preset name</string>
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
-    <string name="undone_unit">That change was made on the unit. Redo brings it back.</string>
+    <string name="undone_unit">✓ Undone\n\nThat change was made on the unit. Redo brings it back.</string>
     <string name="snapshot_apart">Snapshots: leave its on/off alone</string>
     <string name="snapshot_follow">Snapshots: turn it on/off again</string>
     <string name="clear_blocks">Clear all blocks…</string>
@@ -261,6 +261,7 @@
     <string name="preset_opening">Opening %1$s %2$s…</string>
     <string name="no_split">The split and the mixer show when path B holds a block.</string>
     <string name="block_copied">“%1$s” copied. Tap a free position to paste it, here or in another preset.</string>
+    <string name="copied">Copied: %1$s</string>
     <string name="end_copied">%1$s copied. Open the other preset to paste.</string>
     <string name="ends_paste">Paste %1$s</string>
     <string name="working">Working…</string>
