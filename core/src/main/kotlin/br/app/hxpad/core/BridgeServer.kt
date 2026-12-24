@@ -50,6 +50,7 @@ class BridgeServer(
             synchronized(sockets) { sockets += s }
             thread(name = "hx-bridge-accept", isDaemon = true) { accept(s) }
         }
+        installs?.sweep()               // only once the port is this bridge's
         return got
     }
 

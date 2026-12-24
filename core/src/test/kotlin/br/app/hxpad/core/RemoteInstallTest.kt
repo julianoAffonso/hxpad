@@ -48,8 +48,10 @@ class RemoteInstallTest {
         }
     }
 
-    private fun bridge(unit: InstallJobs.Runner?): Pair<BridgeServer, Int> {
-        val s = BridgeServer(code, { throw ProtocolException("no unit in this test") }, { log += it }, pollMs = 20, installs = unit?.let { InstallJobs(folder.root, it) })
+    private fun bridge(unit: InstallJobs.Runner?): Pair<BridgeServer, Int> = bridgeOf(unit?.let { InstallJobs(folder.root, it) })
+
+    private fun bridgeOf(jobs: InstallJobs?): Pair<BridgeServer, Int> {
+        val s = BridgeServer(code, { throw ProtocolException("no unit in this test") }, { log += it }, pollMs = 20, installs = jobs)
         closers += s
         return s to s.listen(listOf(loopback), 0)
     }
@@ -245,6 +247,60 @@ class RemoteInstallTest {
         assertTrue("it goes on looking", again.isAlive)
         late.go.countDown()
         again.interrupt()
+    }
+
+    @Test fun `a file still being read through when its app left does not disturb the next one's install`() {
+        val unit = Unit().apply { beforeWrite = CountDownLatch(1) }
+        val reading = CountDownLatch(1)
+        val hold = CountDownLatch(1)
+        val times = AtomicInteger()
+        val jobs = InstallJobs(folder.root, unit)
+        val plain = jobs.read
+        jobs.read = { f, name -> plain(f, name).also { if (times.getAndIncrement() == 0) { reading.countDown(); hold.await(20, TimeUnit.SECONDS) } } }
+        val port = bridgeOf(jobs).second
+        val between = Between(port).also { closers += it }
+        val first = thread { runCatching { app(between.port).go() } }
+        assertTrue(reading.await(20, TimeUnit.SECONDS))
+        between.close()
+        first.join(20_000)
+        var end: RemoteState? = null
+        val second = thread { end = app(port).go() }
+        assertTrue(unit.rebooting.await(20, TimeUnit.SECONDS))
+        hold.countDown()                    // the first file is found good only now, in the middle of the second's install
+        Thread.sleep(500)
+        assertTrue("the bridge still knows it is installing", jobs.running)
+        unit.beforeWrite.countDown()
+        second.join(20_000)
+        assertEquals(InstallPhase.INSTALLED, end?.phase)
+        assertEquals(1, unit.runs.get())
+        nothingLeft()
+    }
+
+    @Test fun `a file whose app left while it was read through is not kept`() {
+        val reading = CountDownLatch(1)
+        val hold = CountDownLatch(1)
+        val unit = Unit()
+        val jobs = InstallJobs(folder.root, unit)
+        val plain = jobs.read
+        jobs.read = { f, name -> reading.countDown(); hold.await(20, TimeUnit.SECONDS); plain(f, name) }
+        val between = Between(bridgeOf(jobs).second)
+        val phone = thread { runCatching { app(between.port).go() } }
+        assertTrue(reading.await(20, TimeUnit.SECONDS))
+        between.close()
+        phone.join(20_000)
+        Thread.sleep(500)                   // the bridge has seen it leave
+        hold.countDown()
+        nothingLeft()
+    }
+
+    @Test fun `what a bridge that was cut off left behind is taken away as the next one starts, and nothing else is`() {
+        val hour = System.currentTimeMillis() - 2 * 3_600_000L
+        fun file(name: String, old: Boolean) = java.io.File(folder.root, name).also { it.writeText("x"); if (old) it.setLastModified(hour) }
+        file("firmware1234567890.hxf", old = true)
+        file("firmware42.hxf", old = false)         // perhaps another bridge's, being installed
+        file("firmware.hxf", old = true); file("my firmware 1.hxf", old = true); file("notes.txt", old = true)
+        bridge(Unit())
+        assertEquals(setOf("firmware42.hxf", "firmware.hxf", "my firmware 1.hxf", "notes.txt"), folder.root.list()!!.toSet())
     }
 
     @Test fun `a file that is damaged, cut or changed on the way never reaches the unit`() {
