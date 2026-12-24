@@ -194,6 +194,10 @@ fun ActionIcon(kind: String, colour: Color, modifier: Modifier = Modifier) = Can
             drawArc(colour, 200f, 250f, false, p(0.2f, 0.26f), Size(0.6f * u, 0.6f * u), style = line)
             drawPath(path(0.1f, 0.24f, 0.2f, 0.5f, 0.44f, 0.4f), colour, style = line)
         }
+        "redo" -> {                                            // the same, mirrored
+            drawArc(colour, 90f, 250f, false, p(0.2f, 0.26f), Size(0.6f * u, 0.6f * u), style = line)
+            drawPath(path(0.9f, 0.24f, 0.8f, 0.5f, 0.56f, 0.4f), colour, style = line)
+        }
         else -> {                                              // a padlock, its shackle out of the body when unlocked
             drawRoundRect(colour, p(0.2f, 0.46f), Size(0.6f * u, 0.42f * u), CornerRadius(0.08f * u), style = line)
             if (kind == "locked") drawArc(colour, 180f, 180f, false, p(0.31f, 0.14f), Size(0.38f * u, 0.5f * u), style = line)

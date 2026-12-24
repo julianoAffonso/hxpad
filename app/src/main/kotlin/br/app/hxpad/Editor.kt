@@ -129,6 +129,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
+    val redoText = stringResource(R.string.redo)
     val prevText = stringResource(R.string.previous_preset)
     val nextText = stringResource(R.string.next_preset)
     val count = st.names.size
@@ -161,12 +162,17 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             color = if (st.dsp > 9500) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         Measured(model.load)
     }
-    // taking the edits back and saving them: both alive only while the preset has edits
+    // a step back and forward again, and saving: the first two alive while there is a step, the last while the preset has edits
     @Composable
     fun Edits() {
         val tint = if (st.modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { undoing = true }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
-            ActionIcon("undo", tint, Modifier.size(24.dp))
+        val off = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+        val on = MaterialTheme.colorScheme.primary
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.canUndo) { model.undo() }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
+            ActionIcon("undo", if (st.canUndo) on else off, Modifier.size(24.dp))
+        }
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.canRedo) { model.redo() }.semantics { contentDescription = redoText }, contentAlignment = Alignment.Center) {
+            ActionIcon("redo", if (st.canRedo) on else off, Modifier.size(24.dp))
         }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { saving = st.preset }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
             ActionIcon("save", tint, Modifier.size(24.dp))
@@ -183,6 +189,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
             DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = st.preset })
+            DropdownMenuItem(text = { Text(stringResource(R.string.discard_menu)) }, enabled = st.modified, onClick = { menu = false; undoing = true })
             DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
@@ -346,7 +353,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (undoing) AppDialog(onDismissRequest = { undoing = false },
         title = { Text(stringResource(R.string.undo_title)) },
         text = { Text(stringResource(R.string.undo_text)) },
-        confirmButton = { TextButton(onClick = { undoing = false; model.selectPreset(st.preset) }) { Text(stringResource(R.string.undo)) } },
+        confirmButton = { TextButton(onClick = { undoing = false; model.selectPreset(st.preset) }) { Text(stringResource(R.string.discard)) } },
         dismissButton = { TextButton(onClick = { undoing = false }) { Text(stringResource(R.string.cancel)) } })
     if (st.pendingPreset >= 0) AppDialog(onDismissRequest = { model.answerPending(null) },
         title = { Text(stringResource(R.string.leave_title)) },

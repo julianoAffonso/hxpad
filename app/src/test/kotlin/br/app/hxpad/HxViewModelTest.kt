@@ -78,6 +78,88 @@ class HxViewModelTest {
     private fun count(command: Int) = unit.commands().count { it == command }
     private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
 
+    // --- undo and redo
+
+    private fun loaded() {
+        unit.current = 7; unit.buffer = sample; unit.bufferName = "Sample"
+        vm.stepPauseMs = 50
+        connect()
+    }
+    private fun knobCell() = sample.blocks.first { it.values.first() is Mp.F32 }.cell
+    private fun first(cell: Int) = (unit.buffer.blocks.first { it.cell == cell }.values[0] as Mp.F32).value
+    private fun turn(cell: Int, to: Float) {
+        vm.setValue(cell, 0, Mp.F32(to))
+        until("$to sent") { first(cell) == to }
+        until("the step") { st.canUndo }
+        Thread.sleep(150)
+    }
+
+    @Test fun `each edit is undone and redone on its own`() {
+        loaded()
+        val cell = knobCell()
+        val was = first(cell)
+        assertFalse(st.canUndo)
+        turn(cell, 0.11f)
+        turn(cell, 0.22f)
+        vm.undo()
+        until("one back") { first(cell) == 0.11f && st.canRedo }
+        vm.undo()
+        until("two back") { first(cell) == was && !st.canUndo }
+        vm.redo()
+        until("one forward") { first(cell) == 0.11f }
+        assertEquals("", st.notice)
+        assertEquals("nothing is saved", 0, count(0x47))
+    }
+
+    @Test fun `a block removed comes back with undo`() {
+        loaded()
+        vm.remove(sample.blocks.first().cell)
+        until("removed") { st.canUndo }
+        vm.undo()
+        until("back") { cells() == sample.blocks.map { it.cell } }
+    }
+
+    @Test fun `an edit made on the unit is told when undone, and redo brings it back`() {
+        loaded()
+        val cell = knobCell()
+        turn(cell, 0.11f)
+        unit.buffer = unit.buffer.withoutBlock(sample.blocks.last().cell)
+        unit.tell()
+        until("the unit's edit on the screen") { st.blocks.size == sample.blocks.size - 1 }
+        Thread.sleep(250)
+        vm.undo()
+        until("the unit's edit undone, the app's kept") { cells() == sample.blocks.map { it.cell } && first(cell) == 0.11f }
+        until("and said") { st.notice == text(R.string.undone_unit) }
+        vm.redo()
+        until("brought back") { unit.buffer.blocks.size == sample.blocks.size - 1 }
+    }
+
+    @Test fun `an edit on the unit that the app has not noticed is not lost by undo`() {
+        loaded()
+        val cell = knobCell()
+        turn(cell, 0.11f)
+        unit.buffer = unit.buffer.withoutBlock(sample.blocks.last().cell)      // no word of it on the notify stream
+        vm.undo()
+        until("it is the step taken back, and can be redone") { st.canRedo && cells() == sample.blocks.map { it.cell } }
+        assertEquals(0.11f, first(cell))
+        vm.redo()
+        until("brought back") { unit.buffer.blocks.size == sample.blocks.size - 1 }
+    }
+
+    @Test fun `another preset chosen on the unit ends the steps`() {
+        loaded()
+        turn(knobCell(), 0.11f)
+        unit.store(8, "Other", sample)
+        unit.current = 8; unit.buffer = sample; unit.bufferName = "Other"
+        unit.tell()
+        until("the other preset") { st.preset == 8 }
+        assertFalse(st.canUndo)
+        assertFalse(st.canRedo)
+        val writes = count(0x15)
+        vm.undo(); done()
+        assertEquals(writes, count(0x15))
+    }
+
     // --- connecting
 
     @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {

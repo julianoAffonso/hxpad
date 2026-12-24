@@ -14,6 +14,7 @@ import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
+import br.app.hxpad.core.History
 import br.app.hxpad.core.Hlx
 import br.app.hxpad.core.LackingBlockException
 import br.app.hxpad.core.OwnBlock
@@ -109,6 +110,9 @@ data class UiState(
     val restoring: Boolean = false,
     val inputSource: Int = 1,
     val commands: List<Preset.Command> = emptyList(),
+    /** there is a step to take back, or to bring again, in this preset */
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
     val copied: Int = -1,
     /** the tempo in use, as the unit tells it; null until it did */
     val tempo: Float? = null,
@@ -206,6 +210,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val latest = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Mp>()
         /** the preset asked for last and not loaded yet; read and written under this object's lock */
         var next: Int? = null
+        /** this session's steps of the preset in use; the session's thread alone touches it */
+        val history = History()
+        /** when the edit buffer is to be read for a step (0: nothing to read), and whether something asked for here came before it */
+        var due = 0L
+        var asked = false
     }
 
     /** the session that is wanted; one that is no longer this ends as soon as what it is doing is done */
@@ -422,7 +431,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(message = why(e), moving = 0) }
                     runCatching { refresh(s) }
                 }
-                else if (s.notifications(150).isNotEmpty() && run.jobs.isEmpty()) refresh(s)      // something changed on the unit
+                if (job != null) { run.asked = true; read(run) }
+                else if (s.notifications(150).isNotEmpty() && run.jobs.isEmpty()) { refresh(s); read(run) }      // something changed on the unit
+                else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
                 else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
                 else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
@@ -453,6 +464,48 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { session?.close() }
             if (session == null) runCatching { link?.close() }      // a link whose session never opened: a bridge would stay taken
             if (again > 0) start(again, open)
+        }
+    }
+
+    /** How long after the last thing done the edit buffer is read for a step: a knob dragged is one step, not one a value. */
+    internal var stepPauseMs = 700L
+
+    private fun read(run: Run) { if (run.due == 0L) run.due = System.currentTimeMillis() + stepPauseMs }
+
+    /** The edit buffer read now: what differs from the last reading is a step to undo. */
+    private fun step(run: Run, s: Session) {
+        val asked = run.asked
+        run.due = 0L; run.asked = false
+        val raw = s.currentRaw()
+        if (raw[108]?.long?.toInt() != _state.value.preset) return      // another preset: the screen's next reading starts over
+        val held = s.preset()
+        run.history.see(raw[92]?.long?.toInt() ?: held.snapshot, held, onUnit = !asked)
+        steps(run)
+    }
+
+    private fun steps(run: Run) = _state.update { it.copy(canUndo = run.history.canUndo, canRedo = run.history.canRedo) }
+
+    /** What is still waiting to be a step becomes one, before something that is not an edit takes the edit buffer elsewhere. */
+    private fun flush(s: Session) { live?.let { if (it.due != 0L) step(it, s) } }
+
+    /** One step back, or forward again: the whole preset as it was then is written to the edit buffer. Nothing is saved. */
+    fun undo() = travel(back = true)
+    fun redo() = travel(back = false)
+
+    private fun travel(back: Boolean) {
+        edit { s ->
+            val run = live ?: return@edit
+            step(run, s)      // what was done since the last reading, here or on the unit, is a step of its own first: nothing is lost unseen
+            val h = run.history
+            val to = (if (back) h.undo() else h.redo()) ?: return@edit
+            saying {
+                s.write(to.preset)
+                val held = s.preset()
+                if (back) h.undone(to, held) else h.redone(to, held)
+                if (back && to.onUnit) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.undone_unit)) }
+            }
+            refresh(s)
+            steps(run)
         }
     }
 
@@ -593,6 +646,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             waiting?.keys?.removeAll { it.first >= 0 }
             if (_state.value.pendingPreset >= 0) { _state.update { it.copy(pendingPreset = -1) }; presetChanged() }
         }
+        val history = live?.history
+        if (renumbered) history?.moved(number)
+        history?.on(number, raw[92]?.long?.toInt() ?: preset.snapshot, preset)
         _state.update { st ->
             fun onItsWay(base: Int, values: List<Mp>) = waiting?.entries?.fold(values) { l, (key, v) -> if (key.first == base) l.with(key.second, v) else l } ?: values
             val blocks = preset.blocks.map { b -> b.cell.let { c ->
@@ -617,6 +673,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 output = onItsWay(ENDS + 9, preset.endValues(9)),
                 snapshot = raw[92]?.long?.toInt() ?: preset.snapshot,
                 selected = st.selected.takeIf { c -> blocks.any { it.cell == c } } ?: 0,
+                canUndo = history?.canUndo == true,
+                canRedo = history?.canRedo == true,
             )
         }
     }
@@ -1166,6 +1224,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val names = runCatching { s.presetNames() }.getOrNull()
             val irs = if (backup.irs.isEmpty()) null else runCatching { s.irs() }.getOrNull()
             _state.update { it.copy(backup = null, restoring = false, notice = said, selected = 0, end = 0, names = names ?: it.names, irs = irs ?: it.irs) }
+            live?.history?.clear()      // the buffer was taken elsewhere: its steps are gone
             refresh(s)
         }
     }
@@ -1198,6 +1257,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { s.select(was ?: s.current().preset); touched = false }
             val names = runCatching { s.presetNames() }.getOrNull()
             _state.update { it.copy(backup = null, restoring = false, notice = said, selected = 0, end = 0, names = names ?: it.names) }
+            live?.history?.clear()      // the buffer was taken elsewhere: its steps are gone
             refresh(s)
         }
     }
@@ -1345,6 +1405,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { s.select(then) }
         val names = runCatching { s.presetNames() }.getOrNull()
         _state.update { it.copy(backup = null, reordering = false, names = names ?: it.names) }
+        live?.history?.clear()      // the buffer was taken elsewhere: its steps are gone
         runCatching { refresh(s) }
     }
 
@@ -1388,6 +1449,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 saying { s.save(to, name) }
                 val names = s.presetNames()
                 _state.update { it.copy(names = names) }
+                live?.history?.clear()      // the buffer was taken elsewhere: its steps are gone
                 refresh(s)
             } finally { arrived(run) }
         }
@@ -1557,7 +1619,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun recallSnapshot(index: Int) {
         if (changing) return
         _state.update { it.copy(snapshot = index) }
-        jobs += { s -> s.recallSnapshot(index); refresh(s) }
+        jobs += { s ->
+            flush(s)
+            s.recallSnapshot(index); refresh(s)
+            // another snapshot is no edit: undo does not go back to the one left
+            live?.history?.let { h -> val raw = s.currentRaw(); val held = s.preset(); h.rebase(raw[92]?.long?.toInt() ?: held.snapshot, held) }
+        }
     }
 
     /** The selected snapshot is copied in the unit, and pasted over the one that is selected then. */
@@ -1626,6 +1693,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(target = n, selected = 0, end = 0, snapCopied = -1, message = "") }
         }
         run.jobs += { s ->
+            flush(s)
             if (synchronized(run) { run.next } != null) try {
                 val ready = before(s)
                 val to = synchronized(run) { run.next.also { run.next = null } }

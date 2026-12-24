@@ -81,6 +81,9 @@
     <string name="counted">previsto %1$d%% de %2$d%%</string>
     <string name="rename_preset">Nome do preset</string>
     <string name="undo">Desfazer</string>
+    <string name="redo">Refazer</string>
+    <string name="undone_unit">Essa mudança foi feita no aparelho. Refazer a traz de volta.</string>
+    <string name="discard_menu">Descartar alterações…</string>
     <string name="undo_title">Descartar as alterações?</string>
     <string name="undo_text">O preset volta à última versão salva no aparelho.</string>
     <string name="save_as">Salvar como…</string>

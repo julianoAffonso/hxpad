@@ -82,6 +82,9 @@
     <string name="counted">counted %1$d%% of %2$d%%</string>
     <string name="rename_preset">Preset name</string>
     <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="undone_unit">That change was made on the unit. Redo brings it back.</string>
+    <string name="discard_menu">Discard changes…</string>
     <string name="undo_title">Discard the changes?</string>
     <string name="undo_text">The preset goes back to the last version saved on the unit.</string>
     <string name="save_as">Save as…</string>
