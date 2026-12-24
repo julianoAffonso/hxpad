@@ -443,8 +443,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { refresh(s) }
                 }
                 if (job != null) { run.asked = true; read(run) }
-                else if (s.notifications(150).isNotEmpty() && run.jobs.isEmpty()) { refresh(s); read(run) }      // something changed on the unit
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
+                else if (s.notifications(150).isNotEmpty() && run.jobs.isEmpty()) { refresh(s); read(run) }      // something changed on the unit
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
                 else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
                 else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
