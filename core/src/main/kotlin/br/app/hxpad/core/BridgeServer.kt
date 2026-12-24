@@ -17,6 +17,17 @@ import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
 
 /**
+ * What a bridge's own screen is told, as it happens. Called from the server's threads, in the order things happen: whoever
+ * listens must hand the news on and return.
+ */
+interface BridgeServerListener {
+    /** an app was let in and has what it came for (its name and address), or has left (null) */
+    fun device(who: String?) {}
+    /** the unit was asked for by an app that proved the code: null when it opened, else why it did not */
+    fun unit(failure: Exception?) {}
+}
+
+/**
  * The bridge's side of Bridge.kt: serves a Link to one app at a time. The link is opened when an app has proved the pairing
  * code and closed when it leaves, so the unit may be plugged in, pulled and plugged again while the bridge runs.
  *
@@ -36,6 +47,7 @@ class BridgeServer(
     private val installs: InstallJobs? = null,
     /** how long a connection has, from the moment it is taken, to prove the code; [handshakeMs] is only for one read of it */
     private val proofMs: Long = 10_000,
+    private val listener: BridgeServerListener = object : BridgeServerListener {},
 ) : AutoCloseable {
     private val identity = BridgeTls.server()
     private val random = SecureRandom()
@@ -117,7 +129,7 @@ class BridgeServer(
                 return refuse(out, BridgeWire.NO_BUSY, "another device is using the bridge: ${busy.who}")
             }
             try {
-                if (install) installs!!.serve(socket, input, out, client.who, pingMs, silenceMs, log) { client.heard() }
+                if (install) { announce(client); installs!!.serve(socket, input, out, client.who, pingMs, silenceMs, log) { client.heard() } }
                 else if (installs?.running == true) {
                     log("refused ${client.who}: a firmware is being installed")
                     refuse(out, BridgeWire.NO_BUSY, "a firmware is being installed in the unit")
@@ -151,9 +163,31 @@ class BridgeServer(
         null
     }
 
+    /** Tells the listener who is in, unless it has been sent away meanwhile. Under the lock, so arrivals and leavings stay in order. */
+    private fun announce(client: Client) = synchronized(lock) {
+        if (current === client) { client.announced = true; listener.device(client.who) }
+    }
+
     private fun release(client: Client) = synchronized(lock) {
-        if (current === client) current = null
+        if (current === client) {
+            current = null
+            if (client.announced) listener.device(null)
+        }
         lock.notifyAll()
+    }
+
+    /** whether a firmware is being installed */
+    val installing: Boolean get() = installs?.running == true
+
+    /**
+     * Sends the connected app away, for the bridge's own screen; the bridge goes on listening. False when nobody is connected,
+     * or a firmware is being installed (that connection is how the app follows it).
+     */
+    fun disconnect(): Boolean {
+        val now = synchronized(lock) { current } ?: return false
+        if (installing) return false
+        now.leave("disconnected at the bridge", "was disconnected at the bridge")
+        return true
     }
 
     /** Stops listening and sends the connected app away. */
@@ -175,6 +209,9 @@ class BridgeServer(
 
     private inner class Client(private val socket: SSLSocket, private val input: DataInputStream, private val out: OutputStream, val who: String) {
         @Volatile private var done = false
+        /** why this end put the client out, for the log; null when it left by itself */
+        @Volatile private var putOut: String? = null
+        var announced = false
         @Volatile private var lastSent = System.nanoTime()
         @Volatile private var lastHeard = System.nanoTime()
         private val frames = java.util.concurrent.atomic.AtomicLong()
@@ -192,11 +229,12 @@ class BridgeServer(
 
         fun drop() { done = true; runCatching { socket.close() } }
 
-        fun leave(why: String) { runCatching { send(BridgeWire.CLOSE, why.toByteArray(Charsets.UTF_8)) }; drop() }
+        fun leave(why: String, note: String? = null) { putOut = note; runCatching { send(BridgeWire.CLOSE, why.toByteArray(Charsets.UTF_8)) }; drop() }
 
         fun run() {
             val link = try { open() } catch (e: Exception) {
                 log("refused $who: ${e.message ?: e}")
+                listener.unit(e)
                 return refuse(out, BridgeWire.NO_UNIT, e.message ?: e.toString())
             }
             val started = System.currentTimeMillis()
@@ -207,6 +245,8 @@ class BridgeServer(
                 socket.soTimeout = silenceMs
                 lastHeard = System.nanoTime()
                 log("connected: $who")
+                listener.unit(null)
+                announce(this)
                 // every IN transfer, on its way the moment it comes
                 pump = thread(name = "hx-bridge-in", isDaemon = true) {
                     try {
@@ -251,7 +291,7 @@ class BridgeServer(
                 pump?.join(pollMs + 6000L)      // the unit is closed only once nothing reads it
                 runCatching { link.close() }
                 val rtt = if (pings > 0) ", there and back in %.1f ms on average, %.1f ms at worst".format(java.util.Locale.ROOT, rttSum / pings / 1000.0, rttMax / 1000.0) else ""
-                log("disconnected: $who $ended after ${(System.currentTimeMillis() - started) / 1000} s, ${frames.get()} transfers$rtt")
+                log("disconnected: $who ${putOut ?: ended} after ${(System.currentTimeMillis() - started) / 1000} s, ${frames.get()} transfers$rtt")
             }
         }
     }

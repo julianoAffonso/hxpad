@@ -102,6 +102,33 @@ object LibUsbLocator {
     }
 }
 
+/** Why the unit did not open, for a screen that says it in its own words; the message is what the app is told. */
+class UsbFailure(val problem: UnitProblem, message: String) : ProtocolException(message)
+
+enum class UnitProblem {
+    /** another program holds it (HX Edit, Line 6 Updater) */
+    BUSY,
+    /** the system refused this user */
+    ACCESS,
+    /** Windows: no driver libusb can use */
+    DRIVER,
+    /** not on the USB port, or it left while being opened */
+    ABSENT,
+    /** libusb did not load */
+    NO_LIBUSB,
+    OTHER;
+
+    companion object {
+        fun of(code: Int): UnitProblem = when (code) {
+            UsbProblem.BUSY -> BUSY
+            UsbProblem.ACCESS -> ACCESS
+            UsbProblem.NOT_SUPPORTED -> DRIVER
+            UsbProblem.NO_DEVICE -> ABSENT
+            else -> OTHER
+        }
+    }
+}
+
 /** What libusb's error numbers mean to whoever is at the computer: what to do, not what the number is. */
 object UsbProblem {
     const val ACCESS = -3
@@ -146,7 +173,7 @@ class UsbLink(product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.lo
             h = handle
             usb.libusb_set_auto_detach_kernel_driver(handle, 1)         // Linux's own driver, if it holds the interface; the others say "not supported"
             val claimed = usb.libusb_claim_interface(handle, 0)
-            if (claimed != 0) throw ProtocolException(UsbProblem.claiming(claimed, os))
+            if (claimed != 0) throw UsbFailure(UnitProblem.of(claimed), UsbProblem.claiming(claimed, os))
             dev = handle
             val end = System.currentTimeMillis() + 500      // stale inbound data, as Line 6 Updater discards it
             while (System.currentTimeMillis() < end) read(100)
@@ -194,13 +221,13 @@ class UsbLink(product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.lo
                     if ((desc.getShort(8).toInt() and 0xFFFF) != VENDOR || (desc.getShort(10).toInt() and 0xFFFF) != product) continue
                     val handle = PointerByReference()
                     val r = usb.libusb_open(d, handle)
-                    if (r != 0) throw ProtocolException(UsbProblem.opening(r, os))
+                    if (r != 0) throw UsbFailure(UnitProblem.of(r), UsbProblem.opening(r, os))
                     return handle.value
                 }
             } finally {
                 usb.libusb_free_device_list(list.value, 1)
             }
-            throw ProtocolException("no HX Stomp on USB")
+            throw UsbFailure(UnitProblem.ABSENT, "no HX Stomp on USB")
         }
 
         /** Whether the unit is on the USB port. It only looks at the list: the unit is not opened, so a program that has it is not disturbed. */
