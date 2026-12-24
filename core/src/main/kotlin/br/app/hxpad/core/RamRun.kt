@@ -49,22 +49,32 @@ object RamRun {
             .also { b -> body.forEach { b.put(it.toByte()) } }.array()
 
     /**
-     * Asks a running unit to restart in update mode. The unit answers, leaves a mark in RAM and resets about a second later;
-     * the link is the caller's to close. Nothing of the app's own session may be open on the unit meanwhile.
+     * The update service's stream, opened as Line 6 Updater opens it, up to the service's hello: the running application's and,
+     * with the same handshake, the updater app's. What a caller says of a stream that did not open, and of a service that is
+     * not the one known, is its own.
      */
-    fun enterUpdateMode(link: Link, now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    internal fun updateStream(link: Link, now: () -> Long, silent: (ProtocolException) -> Nothing = { throw it }, unknown: () -> Nothing): Streams.Stream {
         var end = now() + 1000                      // Line 6 Updater drops what is waiting for about a second first
         while (now() < end) link.read(100)
-        val streams = Streams(link, now)
-        val st = streams.stream(LOCAL, REMOTE, 3000)
+        val streams = Streams(link, now)            // it owns the heartbeat
+        val st = try { streams.stream(LOCAL, REMOTE, 3000) } catch (e: ProtocolException) { silent(e) }
         st.write(message(0, 3, 1, 3), 3000)         // select service 3: no answer
         end = now() + 425
         while (now() < end) streams.poll(50)
         st.write(message(1, 0, 2, 0, 0), 3000)      // the version handshake
         val hello = st.read(8, 3000)
-        if (RamImage.u32(hello, 4) != 2L) fail("the unit's update service is not the stock one")
+        if (RamImage.u32(hello, 4) != 2L) unknown()
         st.read(2, 3000)
         st.windowUpdate()
+        return st
+    }
+
+    /**
+     * Asks a running unit to restart in update mode. The unit answers, leaves a mark in RAM and resets about a second later;
+     * the link is the caller's to close. Nothing of the app's own session may be open on the unit meanwhile.
+     */
+    fun enterUpdateMode(link: Link, now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+        val st = updateStream(link, now) { fail("the unit's update service is not the stock one") }
         st.write(byteArrayOf(0xAA.toByte(), 0, 0, 1), 3000)     // QueryUpdateProtocolInfo
         val info = st.read(4, 3000).map { it.toInt() and 0xFF }
         if (info[0] >= 2 || info.drop(1).any { it < 1 || it > 4 }) fail("unexpected update protocol: " + info.joinToString(" "))
@@ -264,10 +274,11 @@ object RamRun {
         fun cancelled(): Boolean = false
     }
 
-    private fun await(host: Host, seconds: Int, what: () -> Boolean): Boolean {
+    /** Waits for [what] to be so, looking five times a second; false when it was not in time. [giveUp] throws when the user gave up. */
+    internal fun await(host: Host, seconds: Int, giveUp: () -> Unit, what: () -> Boolean): Boolean {
         val end = host.now() + seconds * 1000L
         while (!what()) {
-            if (host.cancelled()) fail("cancelled")
+            giveUp()
             if (host.now() > end) return false
             host.sleep(200)
         }
@@ -286,6 +297,7 @@ object RamRun {
         if (!isLoaderImage(loader)) fail("the loader file is not HXtra's firmware-ramboot.dfu")
         val units = listOf(UNIT, UNIT_XL)
         val running = units.firstOrNull { host.present(it) }
+        val giveUp = { if (host.cancelled()) fail("cancelled") }
         val start = when {
             host.present(LOADER) -> 3
             host.present(DFU) -> 2
@@ -298,28 +310,28 @@ object RamRun {
             val link = host.unit(running)
             try { enterUpdateMode(link, host::now) } catch (e: ProtocolException) { fail("the unit did not go to update mode: ${e.message}") } finally { runCatching { link.close() } }
             listener.log("the unit restarts in update mode")
-            if (!await(host, 60) { host.present(DFU) }) fail("the unit accepted, but update mode ($DFU) did not appear on USB within a minute")
+            if (!await(host, 60, giveUp) { host.present(DFU) }) fail("the unit accepted, but update mode ($DFU) did not appear on USB within a minute")
         }
         if (start <= 2) {
             listener.stage(Stage.Dfu)
             val port = host.control(DFU)
             try { dfuDownload(port, loader, host::sleep, listener::progress) } finally { runCatching { port.close() } }
             listener.log("the RAM loader was sent")
-            if (!await(host, 60) { host.present(LOADER) }) fail("the RAM loader ($LOADER) did not appear on USB within a minute")
+            if (!await(host, 60, giveUp) { host.present(LOADER) }) fail("the RAM loader ($LOADER) did not appear on USB within a minute")
         }
         listener.stage(Stage.Loader)
         val port = host.control(LOADER)
         try {
             for (attempt in 1..12) {                // it is on USB a moment before it answers
                 try { loaderInfo(port); break } catch (e: IOException) { if (attempt == 12) throw e }
-                if (host.cancelled()) fail("cancelled")
+                giveUp()
                 host.sleep(1000)
             }
             loaderRun(port, plan, listener)
         } finally { runCatching { port.close() } }
-        if (!await(host, 5) { !host.present(LOADER) }) fail("the RAM loader is still on USB: it refused to start the firmware")
+        if (!await(host, 5, giveUp) { !host.present(LOADER) }) fail("the RAM loader is still on USB: it refused to start the firmware")
         listener.log("started: the firmware runs from RAM. Turning the unit off and on returns to what is installed.")
         listener.stage(Stage.Back)
-        return await(host, 30) { units.any { host.present(it) } }
+        return await(host, 30, giveUp) { units.any { host.present(it) } }
     }
 }

@@ -37,11 +37,10 @@ object Blocks {
         val assigned get() = bypass != null || bypassCc != 0 || moved.isNotEmpty()
     }
 
-    private fun cellOf(b: Preset.Block) = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
 
     /** The block of a grid cell copied out of a preset, with what the preset assigns to it. `current` is the snapshot that is loaded. */
     fun copy(p: Preset, cell: Int, current: Int = p.snapshot): Clip? {
-        val b = p.blocks.firstOrNull { cellOf(it) == cell } ?: return null
+        val b = p.blocks.firstOrNull { it.cell == cell } ?: return null
         val switches = p.switches
         val moved = p.controllers.filter { it.cell == cell && !it.bypass && (it.source in Preset.SOURCES || it.source == Preset.MIDI_CC) }.map { c ->
             val node = if (c.source in 3..7) switches.firstOrNull { it.kind == 2 && it.switch == c.source - 3 && it.cell == cell && it.param == c.param && it.part == c.part } else null
@@ -76,7 +75,7 @@ object Blocks {
      * `current` is the snapshot that is loaded.
      */
     fun assign(p: Preset, cell: Int, clip: Clip, label: String, colour: Pair<Int, Int>, current: Int = p.snapshot, knob: (part: Int, param: Int) -> String): Assigned {
-        val b = p.blocks.firstOrNull { cellOf(it) == cell } ?: throw ProtocolException("no block at cell $cell")
+        val b = p.blocks.firstOrNull { it.cell == cell } ?: throw ProtocolException("no block at cell $cell")
         var q = p
         val not = ArrayList<NotCarried>()
         val midi = ArrayList<Moved>()
@@ -120,7 +119,7 @@ object Blocks {
      * each snapshot keeps for it, and those the unit did not make.
      */
     fun ranged(p: Preset, cell: Int, midi: List<Moved>): Pair<Preset, List<NotCarried>> {
-        val b = p.blocks.firstOrNull { cellOf(it) == cell } ?: return p to emptyList()
+        val b = p.blocks.firstOrNull { it.cell == cell } ?: return p to emptyList()
         var q = p
         val not = ArrayList<NotCarried>()
         for (m in midi) {

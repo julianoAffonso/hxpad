@@ -44,6 +44,8 @@ object BridgeWire {
     const val PORT = 4246                   // the HX Stomp's USB product id, read as a decimal
     const val SERVICE = "_hxpad._tcp"       // what a bridge is announced as (DNS-SD)
     const val MAX = 0xFFFF
+    /** The most a frame holds before the proof: a HELLO is under 200 bytes, and whoever sends it has shown nothing yet. */
+    const val MAX_UNPROVED = 1024
 
     const val HELLO = 0x01
     const val CHALLENGE = 0x02
@@ -88,10 +90,12 @@ object BridgeWire {
         out.flush()
     }
 
-    /** The next frame; an EOFException when the other end closed. */
-    fun read(input: DataInputStream): Frame {
+    /** The next frame; an EOFException when the other end closed, an IOException for one longer than [max]. */
+    fun read(input: DataInputStream, max: Int = MAX): Frame {
         val type = input.readUnsignedByte()
-        val data = ByteArray(input.readUnsignedShort())
+        val size = input.readUnsignedShort()
+        if (size > max) throw IOException("a frame of $size bytes where $max is the most")
+        val data = ByteArray(size)
         input.readFully(data)
         return Frame(type, data)
     }

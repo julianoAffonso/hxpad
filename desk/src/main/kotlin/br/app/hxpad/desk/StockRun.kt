@@ -158,8 +158,7 @@ internal object StockRun {
         var pass = 0
         val failed = ArrayList<String>()
         fun check(what: String, ok: Boolean, detail: String = "") { if (ok) { pass++; println("  ok    $what") } else { failed += what; println("  FAIL  $what${if (detail.isEmpty()) "" else " ($detail)"}") } }
-        fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
-        fun block(c: Int) = s.preset().blocks.firstOrNull { cell(it) == c }
+        fun block(c: Int) = s.preset().blocks.firstOrNull { it.cell == c }
         /** what the unit kept its old preset for shows in the step after, which reads it back */
         fun write(p: Preset) = try { s.write(p) } catch (e: br.app.hxpad.core.NotAppliedException) { println("  note  ${e.message}") }
         try {
@@ -257,7 +256,7 @@ internal object StockRun {
                 check("a block moves to a free cell", block(2)?.model == drive && block(1) == null)
                 write(s.preset().withoutBlock(2))
                 p = s.preset()
-                check("a block is removed", p.blocks.none { cell(it) == 2 } && p.blocks.any { cell(it) == 3 && it.model == delay }, "it holds ${p.blocks.map { cell(it) to it.model }}")
+                check("a block is removed", p.blocks.none { it.cell == 2 } && p.blocks.any { it.cell == 3 && it.model == delay }, "it holds ${p.blocks.map { it.cell to it.model }}")
             } finally {
                 println("leaving")
                 s.select(slot)

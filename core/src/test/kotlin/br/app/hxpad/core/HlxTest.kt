@@ -194,7 +194,7 @@ class HlxTest {
         val file = Hlx.read(text)
         val (q, left) = Hlx.dress(made(file), file, models)
         assertEquals(emptyList<Hlx.Left>(), left)
-        val blocks = q.blocks.associateBy { (if (it.row == 0) Preset.ROW_A else Preset.ROW_B)[it.column] }
+        val blocks = q.blocks.associateBy { it.cell }
         // the trails, past the delay's knobs; the older cab's microphone, past the cab's
         assertEquals(Mp.Bool(true), blocks[4]!!.values.last())
         assertEquals(Mp.Bool(false), blocks[12]!!.values.last())
@@ -321,7 +321,7 @@ class HlxTest {
         assertEquals(120.0, file.split!!.values["Frequency"])
         assertEquals(-8.0407, file.join!!.values["B Level"] as Double, 1e-3)
         for ((i, snap) in file.snapshots.withIndex()) for (b in p.blocks)
-            assertEquals(p.snapshotStates(i)[(if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]], snap.states[b.row to b.column])
+            assertEquals(p.snapshotStates(i)[b.cell], snap.states[b.row to b.column])
         // stripped of all but its blocks and dressed from the file, it is itself again
         val (q, left) = Hlx.dress(HlxFixtures.bare(p), file, models)
         assertEquals(emptyList<Hlx.Left>(), left)

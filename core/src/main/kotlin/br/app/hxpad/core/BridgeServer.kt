@@ -8,6 +8,9 @@ import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.security.SecureRandom
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -31,6 +34,8 @@ class BridgeServer(
     private val pollMs: Int = 100,
     /** installs a firmware an app sends; null on a bridge that does not */
     private val installs: InstallJobs? = null,
+    /** how long a connection has, from the moment it is taken, to prove the code; [handshakeMs] is only for one read of it */
+    private val proofMs: Long = 10_000,
 ) : AutoCloseable {
     private val identity = BridgeTls.server()
     private val random = SecureRandom()
@@ -39,6 +44,8 @@ class BridgeServer(
     private val lock = Object()
     private var current: Client? = null
     @Volatile private var closing = false
+    /** closes the connections that take longer than [proofMs]: a read's own limit starts again with every byte that comes */
+    private val late = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-bridge-late").apply { isDaemon = true } }
 
     /** Listens on each address; port 0 takes a free one. The port it got. */
     fun listen(addresses: List<InetAddress>, port: Int): Int {
@@ -50,12 +57,18 @@ class BridgeServer(
             synchronized(sockets) { sockets += s }
             thread(name = "hx-bridge-accept", isDaemon = true) { accept(s) }
         }
+        installs?.sweep()               // only once the port is this bridge's
         return got
     }
 
     private fun accept(server: SSLServerSocket) {
         while (!closing) {
-            val socket = try { server.accept() as SSLSocket } catch (e: IOException) { if (closing) return else continue }
+            val socket = try { server.accept() as SSLSocket } catch (e: IOException) {
+                if (closing || server.isClosed) return
+                // too many files open, say: the next try would fail the same way at once, over and over
+                Thread.sleep(ACCEPT_AGAIN_MS)
+                continue
+            }
             // the TLS handshake and the proof happen on the connection's own thread: somebody who connects and says nothing
             // holds up nobody, and only so many of them at a time
             if (unproved.incrementAndGet() > MAX_UNPROVED) { unproved.decrementAndGet(); runCatching { socket.close() }; continue }
@@ -67,6 +80,7 @@ class BridgeServer(
         val from = socket.inetAddress.hostAddress
         var counted = true
         var asked = false
+        val limit = try { late.schedule({ runCatching { socket.close() } }, proofMs, TimeUnit.MILLISECONDS) } catch (e: RejectedExecutionException) { null }      // the bridge is being stopped
         try {
             socket.tcpNoDelay = true
             socket.keepAlive = true
@@ -74,7 +88,7 @@ class BridgeServer(
             socket.startHandshake()
             val out = socket.outputStream
             val input = DataInputStream(BufferedInputStream(socket.inputStream))
-            val hello = BridgeWire.read(input)
+            val hello = BridgeWire.read(input, BridgeWire.MAX_UNPROVED)
             if (hello.type != BridgeWire.HELLO || hello.data.size < 1 + BridgeWire.NONCE) return
             val install = hello.data[0].toInt() == BridgeWire.VERSION_INSTALL && installs != null
             if (hello.data[0].toInt() != BridgeWire.VERSION && !install) {
@@ -86,12 +100,13 @@ class BridgeServer(
             val mine = ByteArray(BridgeWire.NONCE).also { random.nextBytes(it) }
             BridgeWire.write(out, BridgeWire.CHALLENGE, byteArrayOf(BridgeWire.VERSION.toByte()) + mine + code.proof(true, theirs, mine, identity.fingerprint))
             asked = true
-            val proof = BridgeWire.read(input)
+            val proof = BridgeWire.read(input, BridgeWire.MAX_UNPROVED)
             asked = false
             if (proof.type != BridgeWire.PROOF || !PairingCode.same(proof.data, code.proof(false, theirs, mine, identity.fingerprint))) {
                 log("refused $from: wrong pairing code")
                 return refuse(out, BridgeWire.NO_CODE, "the pairing code is not this bridge's")
             }
+            if (limit?.cancel(false) != true) return            // too late: the socket is closed, or about to be
             unproved.decrementAndGet()
             counted = false
             val client = Client(socket, input, out, "$name ($from)")
@@ -113,6 +128,7 @@ class BridgeServer(
             // which is what the app does when the code it holds is another
             if (asked) log("refused $from: it left without proving the pairing code (a wrong code in the app?)")
         } finally {
+            limit?.cancel(false)
             if (counted) unproved.decrementAndGet()
             runCatching { socket.close() }
         }
@@ -145,6 +161,7 @@ class BridgeServer(
         closing = true
         installs?.finish(log)           // an install that is writing is seen to its end first
         synchronized(sockets) { sockets.forEach { runCatching { it.close() } }; sockets.clear() }
+        late.shutdownNow()
         synchronized(lock) {
             val now = current ?: return
             now.leave("the bridge was stopped")
@@ -241,5 +258,6 @@ class BridgeServer(
 
     private companion object {
         const val MAX_UNPROVED = 8
+        const val ACCEPT_AGAIN_MS = 500L
     }
 }

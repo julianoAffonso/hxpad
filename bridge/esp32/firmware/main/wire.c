@@ -1,5 +1,6 @@
 #include "hxb.h"
 #include <string.h>
+#include "esp_timer.h"
 #include "mbedtls/ssl.h"
 
 int wire_poll(mbedtls_ssl_context *ssl, hxb_reader_t *r, hxb_frame_t *f)
@@ -34,9 +35,13 @@ int wire_send(mbedtls_ssl_context *ssl, uint8_t type, const uint8_t *data, size_
     b[0] = type; b[1] = len >> 8; b[2] = len & 0xFF;
     if (len) memcpy(b + 3, data, len);
     size_t sent = 0, total = 3 + len;
+    int64_t until = esp_timer_get_time() + SILENCE_MS * 1000LL;       // a client that takes nothing for this long is gone
     while (sent < total) {      // one frame in one write when the stack allows: one TLS record
         int n = mbedtls_ssl_write(ssl, b + sent, total - sent);
-        if (n == MBEDTLS_ERR_SSL_WANT_WRITE || n == MBEDTLS_ERR_SSL_WANT_READ) continue;
+        if (n == MBEDTLS_ERR_SSL_WANT_WRITE || n == MBEDTLS_ERR_SSL_WANT_READ) {       // the socket's send timeout: its buffer is full
+            if (esp_timer_get_time() > until) return -1;
+            continue;
+        }
         if (n <= 0) return -1;
         sent += n;
     }

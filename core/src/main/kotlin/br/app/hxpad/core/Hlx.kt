@@ -317,7 +317,6 @@ object Hlx {
         else -> null
     }
 
-    private fun cellOf(b: br.app.hxpad.core.Preset.Block) = (if (b.row == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B)[b.column]
 
     /**
      * A preset that already holds the file's blocks (the unit made them, model by model) given the rest of what the file says:
@@ -329,7 +328,7 @@ object Hlx {
         var q = preset
         val left = ArrayList<Left>()
         fun cell(path: Int, position: Int) = (if (path == 0) br.app.hxpad.core.Preset.ROW_A else if (path == 1) br.app.hxpad.core.Preset.ROW_B else emptyList()).getOrNull(position)
-        fun live(c: Int?) = q.blocks.firstOrNull { cellOf(it) == c }
+        fun live(c: Int?) = q.blocks.firstOrNull { it.cell == c }
         fun attempt(said: Left, change: () -> br.app.hxpad.core.Preset) { try { q = change() } catch (e: ProtocolException) { left += said.copy(b = e.message ?: "") } }
 
         for (b in file.blocks) {
@@ -411,7 +410,7 @@ object Hlx {
     private fun midi(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): List<Pair<Controller, Midi>> = file.controllers.mapNotNull { c ->
         if (c.source != br.app.hxpad.core.Preset.MIDI_CC || !byCommand(c)) return@mapNotNull null
         val at = (if (c.path == 0) br.app.hxpad.core.Preset.ROW_A else if (c.path == 1) br.app.hxpad.core.Preset.ROW_B else emptyList()).getOrNull(c.position)
-        val l = preset.blocks.firstOrNull { cellOf(it) == at } ?: return@mapNotNull null
+        val l = preset.blocks.firstOrNull { it.cell == at } ?: return@mapNotNull null
         val i = knob(models, l.model, c.knob)
         // a knob the model has not, or ends that are no value of it: `dress` said so
         if (i < 0 || like(l.values.getOrNull(i), c.min) == null || like(l.values.getOrNull(i), c.max) == null) null else c to Midi(at!!, i, c.cc)
@@ -429,7 +428,7 @@ object Hlx {
         var q = preset
         val left = ArrayList<Left>()
         for ((c, m) in midi(preset, file, models)) {
-            val l = q.blocks.first { cellOf(it) == m.cell }
+            val l = q.blocks.first { it.cell == m.cell }
             val said = Left(What.CONTROLLER, "${models.name(l.model)}: ${c.knob}", "MIDI CC ${c.cc}")
             val made = q.controllers.firstOrNull { it.source == br.app.hxpad.core.Preset.MIDI_CC && !it.bypass && it.cell == m.cell && it.param == m.index && it.part == 0 && it.number == m.cc }
             if (made == null) { left += said; continue }
@@ -489,7 +488,7 @@ object Hlx {
         val keys = HashMap<Int, String>()
         val cabKeys = HashMap<Int, String>()
         var cabs = 0
-        for ((n, b) in p.blocks.sortedBy { cellOf(it) }.withIndex()) {
+        for ((n, b) in p.blocks.sortedBy { it.cell }.withIndex()) {
             val symbol = models.symbol(b.model) ?: throw Refused("the model ${b.model} has no name in this catalog")
             val (model, stereo) = family(symbol)
             val category = models.category(b.model)
@@ -511,9 +510,9 @@ object Hlx {
                 val knobs = models.knobs(b.secondModel).size
                 if (models.category(b.secondModel) == "cab") (b.second.getOrNull(knobs) as? Mp.Int)?.let { c["@mic"] = it.value }
                 c.putAll(named(b.secondModel, b.second.take(knobs)))
-                dsp[key] = c; o["@cab"] = key; cabKeys[cellOf(b)] = key
+                dsp[key] = c; o["@cab"] = key; cabKeys[b.cell] = key
             }
-            keys[cellOf(b)] = "block$n"; dsp["block$n"] = o
+            keys[b.cell] = "block$n"; dsp["block$n"] = o
         }
         fun end(model: String, what: String, select: Int, names: List<String>, values: List<Mp>) =
             LinkedHashMap<String, Any?>().apply { put("@model", model); put(what, select); names.zip(values).forEach { (k, v) -> plain(v)?.let { put(k, it) } } }
@@ -541,7 +540,7 @@ object Hlx {
         }
         // what moves a value, and what each snapshot keeps for it
         val moved = p.controllers.filter { !it.bypass && (it.source in br.app.hxpad.core.Preset.SOURCES || it.source == br.app.hxpad.core.Preset.MIDI_CC) }.mapNotNull { c ->
-            val b = p.blocks.firstOrNull { cellOf(it) == c.cell }
+            val b = p.blocks.firstOrNull { it.cell == c.cell }
             val id = when { b != null -> if (c.part == 1) b.secondModel else b.model; else -> p.routing(c.cell)?.model } ?: return@mapNotNull null
             val key = (if (c.part == 1) cabKeys[c.cell] else keys[c.cell]) ?: return@mapNotNull null
             val knob = models.knobs(id).getOrNull(c.param)?.let { spelled(models.symbol(id).orEmpty(), it) } ?: return@mapNotNull null

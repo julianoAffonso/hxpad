@@ -350,13 +350,32 @@ class InstallerTest {
         assertFalse(SimulatedUpdater().also { Installer.write(it, plan()) }.overran)
     }
 
-    @Test fun `giving up stops the install between chunks and sends nothing more`() {
+    @Test fun `giving up is obeyed until the first image is begun, and never after it`() {
+        // asked at every point there is, one after another: either nothing at all is written or everything is
+        var stopped = 0
+        for (point in 1..200) {
+            val sim = SimulatedUpdater()
+            var asked = 0
+            val end = runCatching { Installer.write(sim, plan(), Installer.Options(cancelled = { ++asked >= point })) }
+            if (asked < point) break
+            val e = end.exceptionOrNull() as InstallException
+            assertEquals(Kind.CANCELLED, e.kind); assertEquals(Step.STOPPED, e.step)
+            assertFalse(e.wrote)
+            assertEquals("given up at look $point", emptyList<Int>(), sim.begun)
+            assertEquals(0, sim.writes)
+            assertTrue(sim.taken.none { it >= 5 })
+            stopped++
+        }
+        assertEquals("before entering, before each image's info, before the first begin", 1 + 14 + 1, stopped)
+    }
+
+    @Test fun `giving up once an image is begun changes nothing of what is sent`() {
+        val whole = SimulatedUpdater().also { Installer.write(it, plan()) }
         val sim = SimulatedUpdater()
-        var asked = 0
-        val e = failing(sim, Installer.Options(cancelled = { ++asked > 12 }))
-        assertEquals(Kind.CANCELLED, e.kind)
-        assertFalse(sim.restarted)
-        assertTrue(0xA !in sim.taken)
+        val r = Installer.write(sim, plan(), Installer.Options(cancelled = { sim.begun.isNotEmpty() }))
+        assertEquals(whole.taken, sim.taken)
+        assertEquals(14, r.sent.size)
+        assertTrue(sim.restarted)
     }
 
     @Test fun `a chunk out of order would leave words to be read as commands, and the installer never sends one`() {
@@ -421,5 +440,146 @@ class InstallerTest {
         val xl = Bench(setOf(RamRun.UNIT_XL))
         refused(Kind.WRONG_PRODUCT, Step.ENTER) { Installer.install(xl, plan()) }
         assertEquals(0, none.opened + xl.opened)
+    }
+
+    /** A unit's three USB devices in one, over which the whole run goes; [at] is told of each step it takes, by name. */
+    private class Whole(val at: (String) -> Unit) : Installer.Host {
+        private val running = RamFixtures.Stomp()
+        private val loader = RamFixtures.Dfu()
+        val sim = SimulatedUpdater()
+        val updater = Updating(sim)
+        private var clock = 0L
+        var stage = 1
+        private var showsAt = 0L
+        /** the next device shows two seconds after the last one left */
+        private fun shows(n: Int): Boolean {
+            if (stage == n) return true
+            val left = when (stage) { 1 -> running.entered; 2 -> loader.started; 3 -> sim.restarted; else -> false }
+            if (!left || n != stage % 3 + 1) return false
+            if (showsAt == 0L) { showsAt = clock + 2000; at("wait $n") }
+            if (clock < showsAt) return false
+            showsAt = 0; stage = n
+            return true
+        }
+        override fun present(id: RamRun.UsbId) = when (id) { RamRun.UNIT -> shows(1); RamRun.DFU -> shows(2); else -> false }
+        override fun updaterPresent() = stage == 3 && !sim.restarted || stage == 2 && shows(3)
+        override fun unit(id: RamRun.UsbId): Link { at("unit"); return running }
+        override fun control(id: RamRun.UsbId): ControlPort { at("control"); return loader }
+        override fun updater(): Link { at("updater"); return updater }
+        override fun sleep(ms: Long) { clock += ms }
+        override fun now(): Long { clock += 5; return clock }
+        val asked get() = running.entered
+        val loaded get() = loader.started
+    }
+
+    /** The updater app's stream, its handshake done as RamFixtures.Stomp does it, and its commands answered by [sim]. */
+    private class Updating(val sim: SimulatedUpdater) : Link {
+        override val mtu = 512
+        private val queue = ArrayDeque<ByteArray>()
+        private var seq = 0
+        private var consumed = 0L
+        private var rx = ByteArray(0)
+        private var stage = 0
+        private fun queue(flags: Int, data: ByteArray = ByteArray(0)) {
+            val syn = flags and Wire.SYN != 0
+            val body = (if (syn) RamFixtures.le(0x200L shl 16) else ByteArray(0)) + Wire.streamHeader(flags, seq, Wire.RX_BUFFER + consumed) + data
+            seq = (seq + 1) and 0xFF
+            queue += Wire.pad4(Wire.transportHeader(if (syn) 2 else 1, body.size, 0x03EF, 0x1001) + body)
+        }
+        override fun read(timeoutMs: Int): ByteArray = queue.removeFirstOrNull() ?: ByteArray(0)
+        override fun write(data: ByteArray) {
+            for (m in Wire.parse(data)) {
+                val flags = m.flags ?: continue
+                if (flags and Wire.SYN != 0) { queue(Wire.SYN); continue }
+                if (flags and Wire.DATA == 0 || m.data.isEmpty()) continue
+                consumed += m.data.size
+                rx += m.data
+                if (stage == 0 && rx.size >= 9) { rx = rx.copyOfRange(9, rx.size); stage = 1 }
+                if (stage == 1 && rx.size >= 10) { queue(Wire.DATA, byteArrayOf(0, 0, 3, 0, 2, 0, 0, 0) + rx.copyOfRange(8, 10)); rx = rx.copyOfRange(10, rx.size); stage = 2 }
+                if (stage == 2) {
+                    if (rx.isNotEmpty()) { sim.send(rx); rx = ByteArray(0) }
+                    val all = sim.said()
+                    if (all.isNotEmpty()) queue(Wire.DATA, sim.recv(all.size, 0)) else queue(Wire.WINDOW)
+                }
+            }
+        }
+        override fun close() {}
+    }
+
+    @Test fun `a running unit that says no to update mode is a refusal of the install's own kind`() {
+        for (unit in listOf(RamFixtures.Stomp(result = -3), RamFixtures.Stomp(protocol = byteArrayOf(2, 4, 4, 4)))) {
+            val host = object : Installer.Host {
+                override fun present(id: RamRun.UsbId) = id == RamRun.UNIT
+                override fun unit(id: RamRun.UsbId): Link = unit
+                override fun control(id: RamRun.UsbId): ControlPort = throw IllegalStateException("must not open")
+                override fun updaterPresent() = false
+                override fun updater(): Link = throw IllegalStateException("must not open")
+                override fun now() = unit.clock
+            }
+            val e = refused(Kind.REFUSED, Step.ENTER) { Installer.install(host, plan()) }
+            assertTrue(e.message, e.message!!.startsWith("the unit did not go to update mode: "))
+            assertTrue(unit.closed)
+        }
+    }
+
+    @Test fun `an updater app that does not speak is told by what it did not do`() {
+        var clock = 0L
+        val silent = object : Link {
+            override val mtu = 512
+            override fun write(data: ByteArray) {}
+            override fun read(timeoutMs: Int): ByteArray { clock += timeoutMs; return ByteArray(0) }
+            override fun close() {}
+        }
+        val e = refused(Kind.DROPPED, Step.PROTOCOL) { Installer.open(silent) { clock } }
+        assertTrue(e.message!!.startsWith("the updater app did not open its stream: "))
+    }
+
+    /** The whole run with the user giving up at [step] (a stage's name, or a step of [Whole]); what it threw, if it did. */
+    private fun givingUp(step: String, dryRun: Boolean = false): Triple<Whole, Throwable?, List<Installer.Stage>> {
+        var gaveUp = false
+        val at = { s: String -> if (s == step) gaveUp = true }
+        val host = Whole(at)
+        val stages = ArrayList<Installer.Stage>()
+        val e = runCatching {
+            Installer.install(host, plan(), Installer.Options(dryRun, cancelled = { gaveUp }), stage = { stages += it; at(it.name) },
+                progress = { at("${it.step} ${it.image}") })
+        }.exceptionOrNull()
+        assertTrue("$step came", gaveUp || step == "never")
+        return Triple(host, e, stages)
+    }
+
+    @Test fun `the whole run goes from the running unit to the unit back, through every stage`() {
+        val (host, e, stages) = givingUp("never")
+        assertEquals(null, e)
+        assertEquals(Installer.Stage.entries.toList(), stages)
+        assertEquals(listOf(0) + (2 until 15), host.sim.begun)
+        assertFalse(host.sim.bootloaderCopied)
+        assertEquals(1, host.stage)
+    }
+
+    @Test fun `giving up is obeyed in every stage and wait before the writing, with the caller's own word for it`() {
+        // the host of these tests never says cancelled, as the bridge's does not: only the options do
+        for ((step, reached) in listOf("Reboot" to 1, "unit" to 1, "wait 2" to 1, "Dfu" to 2, "control" to 2, "wait 3" to 2, "Updater" to 3, "updater" to 3, "Write" to 3)) {
+            val (host, e, _) = givingUp(step)
+            assertTrue("$step: $e", e is InstallException)
+            assertEquals(step, Kind.CANCELLED, (e as InstallException).kind)
+            assertFalse(step, e.wrote)
+            assertEquals(step, emptyList<Int>(), host.sim.begun)
+            assertEquals(step, 0, host.sim.writes)
+            assertFalse(step, host.sim.restarted)
+            assertEquals(step, reached, host.stage)
+            if (step == "Reboot") assertFalse("the unit was not asked to restart", host.asked)
+            if (step == "Dfu") assertFalse("update mode was given nothing", host.loaded)
+        }
+    }
+
+    @Test fun `giving up while images are written, or while the unit comes back, is not obeyed`() {
+        for (step in listOf("BEGIN 0", "CHUNK 0", "END 0", "BEGIN 9", "CHUNK 9", "EXIT null", "Back", "wait 1")) {
+            val (host, e, _) = givingUp(step)
+            assertEquals(step, null, e)
+            assertEquals(step, listOf(0) + (2 until 15), host.sim.begun)
+            assertTrue(step, host.sim.restarted)
+            assertEquals(step, 1, host.stage)
+        }
     }
 }

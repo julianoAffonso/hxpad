@@ -24,7 +24,6 @@ class HlxRealFilesTest {
         is Mp.Int -> g == v.value.toDouble() || g == (v.value != 0L)
         else -> false
     }
-    private fun cellOf(b: Preset.Block) = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
 
     private fun bare(p: Preset) = HlxFixtures.bare(p)
     private fun looks(p: Preset) = HlxFixtures.looks(p)
@@ -62,10 +61,10 @@ class HlxRealFilesTest {
             // the blocks: models, values
             val plan = Hlx.plan(file, models)
             for (l in plan.left) note("LEFT by the plan: ${l.what}", "$n $l")
-            if (plan.blocks.map { it.cell }.toSet() != unit.blocks.map { cellOf(it) }.toSet()) { note("PLACES DIFFER", n); continue }
+            if (plan.blocks.map { it.cell }.toSet() != unit.blocks.map { it.cell }.toSet()) { note("PLACES DIFFER", n); continue }
             for (b in unit.blocks) {
                 count("blocks")
-                val got = plan.blocks.single { it.cell == cellOf(b) }
+                val got = plan.blocks.single { it.cell == b.cell }
                 if (got.model != b.model) note("MODEL DIFFERS", "$n unit=${models.symbol(b.model)} file=${got.block.model} ${got.block.stereo} -> ${models.symbol(got.model)}")
                 if (got.cab != b.secondModel) note("CAB DIFFERS", "$n unit=${models.symbol(b.secondModel)} file=${got.block.cab?.model}")
                 if (got.block.on != b.on) note("ON DIFFERS", n)

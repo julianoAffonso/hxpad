@@ -113,7 +113,7 @@ object HxbRestore {
                         if (no.isNotEmpty()) throw ProtocolException("the unit refused " + no.joinToString(", ") { it.a })
                         var made = unit.built()
                         val wanted = Hlx.plan(file, models).blocks.map { Triple(it.cell, it.model, it.cab) }.toSet()
-                        if (made.blocks.map { Triple(cellOf(it), it.model, it.secondModel) }.toSet() != wanted) throw ProtocolException("the unit did not make every block")
+                        if (made.blocks.map { Triple(it.cell, it.model, it.secondModel) }.toSet() != wanted) throw ProtocolException("the unit did not make every block")
                         // the edit buffer may answer with the tempo the unit runs at, and the save goes by the document's
                         file.tempo?.let { t -> made = made.withTempo(t.toFloat(), file.snapshots.map { (it.tempo ?: t).toFloat() }.take(made.snapshots.size)) }
                         unit.save(e.slot, item.name, made.encode())
@@ -127,7 +127,6 @@ object HxbRestore {
         return Report(written, same, partly, skipped)
     }
 
-    private fun cellOf(b: Preset.Block) = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
 
     /** A value the unit keeps against the one a file has: a file's number is a hair off the unit's (0.1 as 0.10000002). */
     private fun near(v: Mp?, g: Any?): Boolean = when (v) {
@@ -181,9 +180,9 @@ object HxbRestore {
     fun differences(unit: Preset, file: Hlx.Preset, models: Hlx.Models): List<String> {
         val out = ArrayList<String>()
         val plan = Hlx.plan(file, models)
-        if (plan.blocks.map { it.cell }.toSet() != unit.blocks.map { cellOf(it) }.toSet()) return listOf("the blocks' places")
+        if (plan.blocks.map { it.cell }.toSet() != unit.blocks.map { it.cell }.toSet()) return listOf("the blocks' places")
         for (b in unit.blocks) {
-            val got = plan.blocks.single { it.cell == cellOf(b) }
+            val got = plan.blocks.single { it.cell == b.cell }
             val name = models.name(b.model)
             if (got.model != b.model) out += "$name: the model"
             if (got.cab != b.secondModel) out += "$name: the cab"

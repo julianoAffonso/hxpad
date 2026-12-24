@@ -85,8 +85,7 @@ class BlocksTest {
     }
 
     private fun ltd12() = Preset.decode(javaClass.getResourceAsStream("/ltd12.hxp")!!.readBytes())
-    private fun cellOf(b: Preset.Block) = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
-    private fun free(p: Preset) = (Preset.ROW_A + Preset.ROW_B).first { c -> p.blocks.none { cellOf(it) == c } }
+    private fun free(p: Preset) = (Preset.ROW_A + Preset.ROW_B).first { c -> p.blocks.none { it.cell == c } }
     /** A preset with nothing in it but a block of the same model and cab at the cell, with its own values, as the unit has just made it. */
     private fun target(like: Preset.Block, cell: Int, values: List<Mp> = like.values): Preset =
         HlxFixtures.withBlock(HlxFixtures.empty(), cell, like.model, like.secondModel, like.kind, values, like.shown, like.second, on = true)
@@ -96,7 +95,7 @@ class BlocksTest {
         var p = ltd12().withController(7, 1, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.25f), "Depth").withController(7, 2, 2, Mp.F32(0.1f), Mp.F32(0.9f), Mp.F32(0.5f), "Mix")
         val depth = p.controllers.single { it.cell == 7 && it.param == 1 }.index
         p = p.withSnapshotValue(1, depth, Mp.F32(0.75f)).withSnapshotState(1, 7, false).withSnapshotState(2, 7, true)
-        val on = p.blocks.single { cellOf(it) == 7 }.on
+        val on = p.blocks.single { it.cell == 7 }.on
         val clip = Blocks.copy(p, 7, current = 0)!!
         assertEquals(Blocks.Bypass(1, false, "Chorus", clip.bypass!!.colour), clip.bypass)
         assertEquals(0, clip.bypassCc)
@@ -117,7 +116,7 @@ class BlocksTest {
     @Test fun `a paste gives the new block what was assigned to the copy`() {
         var p = ltd12().withController(7, 1, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.25f), "Depth")
         p = p.withSnapshotValue(1, p.controllers.single { it.cell == 7 && it.param == 1 }.index, Mp.F32(0.75f)).withSnapshotState(1, 7, false)
-        val b = p.blocks.single { cellOf(it) == 7 }
+        val b = p.blocks.single { it.cell == 7 }
         val clip = Blocks.copy(p, 7, current = 0)!!
         // into another preset, at another cell, whose second snapshot was visited too
         val to = target(b, 3)
@@ -147,7 +146,7 @@ class BlocksTest {
 
     @Test fun `a footswitch that already does something else in the preset is not taken, and that is said`() {
         val p = ltd12()
-        val chorus = p.blocks.single { cellOf(it) == 7 }
+        val chorus = p.blocks.single { it.cell == 7 }
         val clip = Blocks.copy(p.withController(7, 1, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.25f), "Depth"), 7)!!
         // pasted into the same preset at a free cell: FS2 still turns the first chorus on and off
         val at = free(p)
@@ -158,7 +157,7 @@ class BlocksTest {
         // what was not on a footswitch came all the same
         assertEquals(9, a.preset.controllers.single { it.cell == at }.source)
         // a value's footswitch is as much in use: cell 5's Boost on FS3, pasted beside itself
-        val drive = p.blocks.single { cellOf(it) == 5 }
+        val drive = p.blocks.single { it.cell == 5 }
         val beside = Blocks.assign(HlxFixtures.withBlock(p, at, drive.model, drive.secondModel, drive.kind, drive.values, drive.shown, drive.second), at, Blocks.copy(p, 5)!!, "x", 0 to 0) { _, _ -> "Gain" }
         assertEquals(listOf(Blocks.NotCarried(Blocks.What.VALUE, Blocks.Why.SWITCH_IN_USE, 5, 0, 0, 0)), beside.notCarried)
         assertEquals(p.controllers, beside.preset.controllers)
@@ -173,7 +172,7 @@ class BlocksTest {
 
     @Test fun `a MIDI CC is left for the unit to make, then given its ends, and one already in use is not taken`() {
         val p = ltd12()
-        val chorus = p.blocks.single { cellOf(it) == 7 }
+        val chorus = p.blocks.single { it.cell == 7 }
         val copied = HlxFixtures.withMidiCc(p, 7, 1, 11, Mp.F32(0.2f), Mp.F32(0.8f), chorus.values[1])
         val index = copied.controllers.single { it.source == 8 }.index
         val clip = Blocks.copy(copied.withSnapshotValue(1, index, Mp.F32(0.6f)), 7)!!.copy(bypass = null, bypassCc = 21)

@@ -157,6 +157,9 @@ vista em 2026, sem data confiável; quad-core Cortex-A53 de 1 GHz e 512 MB de RA
 
 **Compilado (verdade):** `idf.py build` passou para `esp32s3` e `esp32s31` com o ESP-IDF v6.1.1 (mbedTLS 4.1 e a biblioteca
 `espressif/usb` 1.x do registro de componentes). O `esp32p4` não foi compilado.
+Os consertos de 24/12/2026 (prazo para provar o código, envio que não espera para sempre, a corrida entre escrever e o
+aparelho sair, nome de rede e chave no tamanho máximo) só foram compilados arquivo por arquivo com o ESP-IDF v5.5.5, para
+`esp32s3`: o `tls_identity.c` pede o mbedTLS do v6, então a imagem inteira ainda falta compilar de novo com o v6.
 
 **Rodado: nada em placa.** Isto é, **não testado**, e precisa de uma placa e de uma pessoa: (1) se grava e liga; (2) o
 autoteste do pareamento no início (compara a prova HMAC com um valor que o teste do app, `PairingVectorTest`, também fixa);
