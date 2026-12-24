@@ -256,6 +256,29 @@ class HxViewModelTest {
         assertEquals("Try again asks", 2, asked)
     }
 
+    @Test fun `no session is opened while a firmware goes into the unit`() {
+        UnitWork.begin(firmware = true)
+        try {
+            vm.connectTo { unit }
+            Thread.sleep(100)
+            assertEquals(Link.NoUnit, st.link)
+            assertTrue(unit.commands().isEmpty())
+        } finally { UnitWork.end(firmware = true) }
+        connect()
+    }
+
+    @Test fun `a backup asks Android to keep the app alive until it ends`() {
+        connect()
+        shadowOf(app).clearStartedServices()
+        unit.slow[FakeUnit.LIBRARIAN to 0x04] = 20
+        val uri = Uri.parse("content://test/backup.zip")
+        into(uri); vm.backup(uri)
+        until("asked") { UnitWork.running.value == 1 }
+        until("the service") { shadowOf(app).peekNextStartedService()?.component?.className == WorkService::class.java.name }
+        until("said") { st.backupResult == "ok" }
+        until("over") { UnitWork.running.value == 0 }
+    }
+
     // --- a preset on its way, and one that changed under the screen
 
     /** The unit's own footswitches took it to another preset, which it holds from now on. */

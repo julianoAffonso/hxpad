@@ -58,6 +58,19 @@ import kotlin.concurrent.thread
  */
 const val INSTALL_PROVEN = true
 
+/**
+ * The user's wish to stop an install, which holds only until the unit begins to be written: from there an install left half way is
+ * worse than one gone through, whoever asks (a tap on its way, or Android taking the screen away).
+ */
+class GiveUp {
+    private var writing = false
+    @get:Synchronized var asked = false
+        private set
+    @Synchronized fun ask() { if (!writing) asked = true }
+    @Synchronized fun close() { writing = true }
+    @Synchronized fun reset() { writing = false; asked = false }
+}
+
 enum class InstallEnd { Checked, Installed, NotBack, Failed }
 
 data class InstallState(
@@ -82,10 +95,10 @@ data class InstallState(
 class InstallModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(InstallState())
     val state: StateFlow<InstallState> = _state
-    @Volatile private var cancelled = false
+    private val stop = GiveUp()
 
     private fun text(id: Int, vararg args: Any) = getApplication<Application>().getString(id, *args)
-    override fun onCleared() { cancelled = true }
+    override fun onCleared() { stop.ask() }       // the screen is gone: what has not begun to be written is left; the rest goes to its end
 
     fun pick(uri: Uri) {
         if (_state.value.busy) return
@@ -106,15 +119,15 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
     fun start(write: Boolean, lend: () -> Unit, takeBack: () -> Unit, bridge: Bridges.Bridge? = null) {
         val (uri, name) = _state.value.file ?: return
         if (_state.value.busy || (write && !INSTALL_PROVEN)) return
-        cancelled = false
+        stop.reset()
         _state.update { InstallState(file = it.file, busy = true, writing = write, step = 0) }
-        UnitWork.begin()
+        UnitWork.begin(getApplication(), firmware = true)
         thread(name = "install") {
             var lent = false; var end = InstallEnd.Failed; var error = ""; var wrote = false; var untouched = true; var lost = false
             var host: UnitUsb? = null
             try {
                 val plan = Installer.plan({ getApplication<Application>().contentResolver.openInputStream(uri) ?: throw IOException(text(R.string.why_file)) }, name, null)
-                if (cancelled) throw RamRunException(text(R.string.ram_trial_cancelled))
+                if (stop.asked) throw RamRunException(text(R.string.ram_trial_cancelled))
                 if (bridge != null) {
                     lend(); lent = true
                     val far = through(bridge, uri, name, write)
@@ -125,9 +138,11 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
                     return@thread
                 }
                 lend(); lent = true; untouched = false
-                host = UnitUsb(getApplication(), asking = { on -> _state.update { it.copy(asking = on) } }, gaveUp = { cancelled })
-                val back = Installer.install(host, plan, Installer.Options(dryRun = !write, cancelled = { cancelled }),
-                    stage = { s -> _state.update { it.copy(progress = null, step = when (s) { Installer.Stage.Reboot, Installer.Stage.Dfu -> 1; Installer.Stage.Updater -> 2; Installer.Stage.Write -> 3; Installer.Stage.Back -> 4 }) } },
+                host = UnitUsb(getApplication(), asking = { on -> _state.update { it.copy(asking = on) } }, gaveUp = { stop.asked })
+                val back = Installer.install(host, plan, Installer.Options(dryRun = !write, cancelled = { stop.asked }),
+                    stage = { s ->
+                        if (write && s == Installer.Stage.Write) stop.close()
+                        _state.update { it.copy(progress = null, step = when (s) { Installer.Stage.Reboot, Installer.Stage.Dfu -> 1; Installer.Stage.Updater -> 2; Installer.Stage.Write -> 3; Installer.Stage.Back -> 4 }) } },
                     progress = { p -> if (write && p.bytesTotal > 0) _state.update { it.copy(progress = p.bytesDone / p.bytesTotal.toFloat()) } })
                 end = if (!write) InstallEnd.Checked else if (back) InstallEnd.Installed else InstallEnd.NotBack
                 if (back) Thread.sleep(3000)        // on USB a few seconds before it answers
@@ -144,9 +159,9 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 host?.close()
                 _state.update { it.copy(busy = false, asking = false, progress = null, end = end, error = error, wrote = wrote, untouched = untouched, lost = lost) }
+                UnitWork.end(firmware = true)
                 // after a check, or a stop, the unit is in its updater until it is turned off and on
                 if (lent && end == InstallEnd.Installed) takeBack()
-                UnitWork.end()
             }
         }
     }
@@ -155,14 +170,16 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
     private fun through(b: Bridges.Bridge, uri: Uri, name: String, write: Boolean): RemoteState {
         val app = getApplication<Application>()
         val code = PairingCode.parse(b.code) ?: throw BridgeException(BridgeException.Reason.CODE, "")
-        return RemoteInstall(b.host, b.port, code, Build.MODEL).run({ app.contentResolver.openInputStream(uri) ?: throw IOException(text(R.string.why_file)) }, name, write, { cancelled },
+        return RemoteInstall(b.host, b.port, code, Build.MODEL).run({ app.contentResolver.openInputStream(uri) ?: throw IOException(text(R.string.why_file)) }, name, write, { stop.asked },
             sent = { p -> _state.update { it.copy(progress = p) } },
-            told = { s -> _state.update { it.copy(
+            told = { s ->
+                if (write && s.phase == InstallPhase.WRITE) stop.close()
+                _state.update { it.copy(
                 step = when (s.phase) { InstallPhase.REBOOT -> 1; InstallPhase.UPDATER -> 2; InstallPhase.WRITE -> 3; InstallPhase.BACK -> 4; else -> it.step },
                 progress = if (write && s.phase == InstallPhase.WRITE && s.total > 0) s.done / s.total.toFloat() else null) } })
     }
 
-    fun cancel() { cancelled = true }
+    fun cancel() = stop.ask()
 
     private companion object { val FILE_KINDS = listOf(Kind.BAD_FILE, Kind.WRONG_IMAGE_COUNT, Kind.WRONG_PRODUCT, Kind.DAMAGED_FILE).map { it.name } }
 }

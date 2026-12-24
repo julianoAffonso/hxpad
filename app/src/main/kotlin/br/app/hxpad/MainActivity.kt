@@ -85,6 +85,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
     val unitWork by UnitWork.running.collectAsStateWithLifecycle()
+    val installing = UnitWork.firmware.collectAsStateWithLifecycle().value > 0
     val autoBlocker = remember { AutoBlocker.available(context) }
     // over work on the unit there is no window to tap: it shows when the work ends
     if (!st.working && unitWork == 0) st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate,
@@ -126,7 +127,7 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { trialAsked = true }, onInstall = { screen = Screen.Install }, onClose = { screen = Screen.Editor },
             bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }); return@Column }
-        if (st.link != Link.Connected) { Waiting(st, model::connect, onNet = { net = true }, onAbout = { screen = Screen.About }); return@Column }
+        if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onAbout = { screen = Screen.About }, installing = installing); return@Column }
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {
             Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
@@ -151,15 +152,15 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
 }
 
 @Composable
-internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: () -> Unit) {
+internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: () -> Unit, /** a firmware is on its way in, begun by a screen that is gone */ installing: Boolean = false) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(when (st.link) {
+        Text(if (installing) stringResource(R.string.firmware_running) else when (st.link) {
             Link.NoUnit -> st.error.ifEmpty { stringResource(R.string.no_unit) }      // a bridge's session that ended says why
             Link.NeedsPermission -> stringResource(R.string.needs_permission)
             Link.Connecting -> stringResource(R.string.connecting)
             else -> st.error
         }, style = MaterialTheme.typography.titleMedium)
-        if (st.link != Link.Connecting) {
+        if (st.link != Link.Connecting && !installing) {
             Spacer(Modifier.height(16.dp))
             Button(onClick = retry) { Text(stringResource(R.string.retry)) }
             Spacer(Modifier.height(8.dp))

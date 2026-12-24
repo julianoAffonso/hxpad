@@ -10,6 +10,12 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- updating the app: opens the installer with the APK downloaded from GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- a firmware's install, a backup or a restore goes on though the app's screen is gone (UnitWork.kt). Android gives that kind
+         of service only to an app that holds the USB device or this other permission: through a bridge there is no USB device -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Samsung's Auto Blocker, which stops this app's updates: whether the device has its screen (AutoBlocker.kt) -->
     <queries>
@@ -54,6 +60,8 @@
             </intent-filter>
             <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/device_filter" />
         </activity>
+        <!-- keeps the app alive while the unit is being worked on, and only then -->
+        <service android:name=".WorkService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <!-- what Android answers about an update being installed -->
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
         <provider

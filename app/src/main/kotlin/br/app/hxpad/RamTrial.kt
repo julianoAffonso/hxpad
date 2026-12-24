@@ -137,7 +137,7 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.busy || !_state.value.ready) return
         cancelled = false
         _state.update { it.copy(busy = true, step = 0, progress = null, end = null, error = "", log = emptyList()) }
-        UnitWork.begin()
+        UnitWork.begin(getApplication(), firmware = true)
         thread(name = "ram-trial") {
             var lent = false
             var end = TrialEnd.Failed
@@ -177,8 +177,8 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 _state.update { it.copy(busy = false, asking = false, progress = null, end = end, error = error) }
                 hosts?.close(); hosts = null
+                UnitWork.end(firmware = true)
                 if (lent) takeBack()
-                UnitWork.end()
             }
         }
     }

@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
@@ -25,7 +26,9 @@ import br.app.hxpad.core.RefusedException
 import br.app.hxpad.core.Session
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 
@@ -225,11 +228,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * Something long, or asked for in a window of its own that was open meanwhile: [begin] puts it on the screen and [end]
      * takes it away, whatever became of it. With no unit connected it is not begun, and the user is told.
      */
-    private fun long(begin: (UiState) -> UiState = { it }, end: (UiState) -> UiState = { it }, work: (Session) -> Unit) {
+    private fun long(begin: (UiState) -> UiState = { it }, end: (UiState) -> UiState = { it }, keepAlive: Boolean = true, work: (Session) -> Unit) {
         val run = live
         if (run == null || _state.value.link != Link.Connected) return _state.update { it.copy(notice = getApplication<Application>().getString(R.string.not_connected)) }
         _state.update(begin)
-        run.jobs += { s -> try { work(s) } finally { _state.update(end) } }
+        run.jobs += { s ->
+            if (keepAlive) UnitWork.begin(getApplication())
+            try { work(s) } finally { _state.update(end); if (keepAlive) UnitWork.end() }
+        }
         if (live !== run) _state.update { it.idle() }        // the session ended just now: nobody is left to do it
     }
 
@@ -257,6 +263,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val filter = IntentFilter().apply { addAction(PERMISSION); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED) }
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(receiver, filter)
         connect()
+        // a screen made while an install ran in another's name has waited for its end
+        viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }
     }
 
     /** true while something else talks to the unit on USB in the session's place (a firmware run from RAM) */
@@ -274,6 +282,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val last = synchronized(turn) { live = null; worker }
         last?.join(lendWaitMs)
         if (last?.isAlive == true) {
+            _state.update { ended(Link.NoUnit) }
             takeBack()
             throw RamRunException(getApplication<Application>().getString(R.string.unit_busy))
         }
@@ -285,9 +294,18 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         connect()
     }
 
+    /** No session may begin: there is one, this object is gone, or a firmware has the unit's USB (for a screen made again meanwhile, another's). */
+    private val busy get() = live != null || lent || gone || UnitWork.firmware.value > 0
+
+    /** "Try again" on the screen: with no firmware on its way the unit is nobody else's, whatever became of who had it. */
+    fun retry() {
+        if (UnitWork.firmware.value == 0) lent = false
+        connect()
+    }
+
     /** The cable first; with no unit on this device's USB, the bridge that was in use, if any. */
     fun connect() {
-        if (live != null || lent) return
+        if (busy) return
         val device = AndroidLink.find(usb) ?: return bridge?.let(::connectBridge) ?: _state.update { it.copy(link = Link.NoUnit) }
         bridge = null
         if (!usb.hasPermission(device)) {
@@ -306,7 +324,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The unit on a computer's USB, through the bridge running there (core's Bridge.kt). Remembered once its code was proved. */
     fun connectBridge(b: Bridges.Bridge) {
-        if (live != null || lent) return
+        if (busy) return
         bridge = b
         start { bridges.open(b, Build.MODEL) }
     }
@@ -327,14 +345,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A session over whatever link is given: what a test connects its fake unit with. */
     internal fun connectTo(open: () -> br.app.hxpad.core.Link) {
-        if (live != null || lent) return
+        if (busy) return
         bridge = null
         start(open)
     }
 
     private fun start(open: () -> br.app.hxpad.core.Link) {
         synchronized(turn) {
-            if (live != null || lent || gone) return
+            if (busy) return
             val run = Run()
             val before = worker
             live = run
@@ -1524,7 +1542,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** Reads every Global Setting the catalog names, one command at a time; the screen fills as they come. */
     fun loadSettings() {
         if (_state.value.settingsLoading || live == null) return
-        long({ it.copy(settingsLoading = true) }, { it.copy(settingsLoading = false) }) { s ->
+        long({ it.copy(settingsLoading = true) }, { it.copy(settingsLoading = false) }, keepAlive = false) { s ->
             for (d in settingDefs) {
                 val v = s.global(d.id) ?: continue
                 _state.update { it.copy(settings = it.settings + (d.id to v)) }
