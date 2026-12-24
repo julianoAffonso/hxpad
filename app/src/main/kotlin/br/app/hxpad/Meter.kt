@@ -43,6 +43,9 @@ class Meter(private val context: Context) {
         levels.value = Levels(bar(input, was?.input), bar(output, was?.output) ?: FLOOR)
     }
 
+    /** Another unit: whether it tells its levels is not known yet. */
+    fun reset() { fed = false }
+
     fun start() {
         if (running || !allowed || fed) return
         running = true

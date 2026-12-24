@@ -90,6 +90,9 @@ private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit
     if (!st.working && unitWork == 0) st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate,
         onAutoBlocker = if (autoBlocker) ({ AutoBlocker.open(context) }) else null) }
     if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
+    // how a backup ended is said also when the unit went away with it
+    else if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
+        onClose = { model.clearBackupResult() })
     // presets half way to their new places: finished before anything else is done with them
     else if (st.unfinishedMove > 0 && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = {},
         title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(R.string.move_unfinished)) },

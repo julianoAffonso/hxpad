@@ -133,6 +133,107 @@ class HxViewModelTest {
         } finally { server.close() }
     }
 
+    // --- the end of a session and the beginning of the next
+
+    /** The cable pulled, as Android tells it. */
+    private fun unplug() {
+        app.sendBroadcast(android.content.Intent(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+    private fun other() = FakeUnit().also { u -> u.models.putAll(unit.models); u.store(7, "Sample", sample) }
+
+    @Test fun `a session begun while the last one is still at work goes on after that one ends`() {
+        connect()
+        unit.slow[FakeUnit.EDITOR to 0x14] = 1000
+        vm.selectPreset(7)
+        until("at work") { count(0x14) == 1 }
+        unplug()
+        assertEquals(Link.NoUnit, st.link)
+        val next = other()
+        vm.connectTo { next }
+        until("connected again") { st.link == Link.Connected && next.commands().isNotEmpty() }
+        Thread.sleep(500)
+        vm.selectPreset(7)
+        until("the new session still does what it is asked") { next.current == 7 && st.preset == 7 }
+        assertEquals("the unit left behind was asked nothing more", 1, count(0x14))
+        assertTrue("and was let go", unit.closed)
+    }
+
+    @Test fun `the unit is not lent while the session is still at work on it`() {
+        connect()
+        unit.slow[FakeUnit.EDITOR to 0x14] = 1500
+        vm.lendWaitMs = 100
+        vm.selectPreset(7)
+        until("at work") { count(0x14) == 1 }
+        val e = org.junit.Assert.assertThrows(br.app.hxpad.core.RamRunException::class.java) { vm.lend() }
+        assertEquals(text(R.string.unit_busy), e.message)
+        vm.lendWaitMs = 10_000
+        vm.lend()
+        assertTrue(unit.closed)
+    }
+
+    @Test fun `a volume left waiting when a session ends does not silence the next one`() {
+        unit.globals[157] = Mp.F32(0.5f)
+        connect(); until("read") { st.volume == 0.5f }
+        unit.slow[FakeUnit.EDITOR to 0x14] = 600
+        vm.selectPreset(7); until("at work") { count(0x14) == 1 }
+        vm.setVolume(0.9f); vm.setTempo(90f)
+        unplug()
+        val next = other().also { it.globals[157] = Mp.F32(0.3f) }
+        vm.connectTo { next }
+        until("the level and the tempo are read again") { st.volume == 0.3f && st.tempo == 120f }
+    }
+
+    @Test fun `a backup the unit breaks off says so and leaves no window behind`() {
+        connect()
+        unit.refuse[FakeUnit.LIBRARIAN to 0x04] = 2L to -3L
+        val uri = Uri.parse("content://test/backup.zip")
+        into(uri); vm.backup(uri)
+        until("said") { st.backupResult.isNotEmpty() }
+        done()
+        assertNull(st.backup)
+        assertFalse(st.backupResult.startsWith("ok"))
+    }
+
+    @Test fun `long work asked for with the unit gone is not begun, and is not on the screen at the next connection`() {
+        connect(); unplug()
+        val uri = Uri.parse("content://test/backup.zip")
+        into(uri); vm.backup(uri)
+        assertNull(st.backup)
+        assertEquals(text(R.string.not_connected), st.notice)
+        vm.clearNotice(); vm.carryPreset(3); vm.movePreset(5, false)
+        assertFalse(st.reordering)
+        assertEquals(text(R.string.not_connected), st.notice)
+        vm.clearNotice(); vm.loadSettings()
+        assertFalse(st.settingsLoading)
+        vm.connectTo { other() }
+        until("connected") { st.link == Link.Connected }
+        assertFalse(st.working)
+    }
+
+    @Test fun `work cut by the cable leaves no window at the next connection, and a backup says how it ended`() {
+        connect()
+        unit.slow[FakeUnit.LIBRARIAN to 0x04] = 300
+        val uri = Uri.parse("content://test/backup.zip")
+        into(uri); vm.backup(uri); vm.loadSettings()
+        until("reading") { (st.backup?.first ?: 0) > 1 }
+        unit.close()
+        until("said") { st.backupResult.isNotEmpty() }
+        until("ended") { st.link == Link.Failed }
+        vm.connectTo { other() }
+        until("connected") { st.link == Link.Connected }
+        assertFalse(st.working); assertFalse(st.settingsLoading)
+    }
+
+    @Test fun `a unit that tells its levels does not silence the meters of the next one`() {
+        unit.hxtra(); unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(7), 2L to Mp.Int(40), 3L to Mp.F32(0.5f), 4L to Mp.F32(0.5f), 5L to Mp.Int(1))
+        connect(); until("told") { vm.meter.fed }
+        unplug()
+        vm.connectTo { other() }
+        until("connected") { st.link == Link.Connected }
+        assertFalse(vm.meter.fed)
+    }
+
     // --- blocks
 
     @Test fun `a block is added, turned, switched off, moved and removed`() {

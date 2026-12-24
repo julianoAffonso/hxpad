@@ -334,8 +334,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
 
     if (timing) TempoDialog(st.tempo, st.tempoGlobal, model::setTempo) { timing = false }
     ProgressDialog(st)
-    if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
-        onClose = { model.clearBackupResult() })
     if (naming) {
         var name by remember { mutableStateOf(st.name) }
         AppDialog(onDismissRequest = { naming = false },

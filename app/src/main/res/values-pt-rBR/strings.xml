@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="no_unit">Ligue o HX Stomp na porta USB deste tablet ou celular.</string>
+    <string name="not_connected">! O aparelho não está conectado\n\nNada foi feito.\n\n→ Conecte o aparelho e tente de novo.</string>
+    <string name="unit_busy">O app ainda está terminando algo no aparelho. Espere um pouco e tente de novo.</string>
     <string name="needs_permission">Permita que o HXpad use o HX Stomp.</string>
     <string name="connecting">Conectando…</string>
     <string name="retry">Tentar de novo</string>
