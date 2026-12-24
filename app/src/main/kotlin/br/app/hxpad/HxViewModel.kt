@@ -15,6 +15,7 @@ import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.History
+import br.app.hxpad.core.Hls
 import br.app.hxpad.core.Hlx
 import br.app.hxpad.core.LackingBlockException
 import br.app.hxpad.core.OwnBlock
@@ -106,6 +107,12 @@ data class UiState(
     val restore: List<Pair<String, ByteArray>> = emptyList(),
     /** the opened backup goes back whole, Global Settings and all (the app's own zip); HX Edit's .hxb gives every preset but not its settings */
     val restoreWhole: Boolean = false,
+    /** the list is of a setlist or bundle file of HX Edit, not of a backup */
+    val restoreList: Boolean = false,
+    /** only one preset of the list may be taken: its file holds more than one setlist, which would be written one over the other */
+    val restoreOne: Boolean = false,
+    /** the progress on the screen is of a setlist being exported */
+    val listing: Boolean = false,
     /** the progress on the screen is a restore's, not a backup's */
     val restoring: Boolean = false,
     val inputSource: Int = 1,
@@ -1040,9 +1047,55 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         askSave("%03d %s.%s".format(slot, name, if (hlx) "hlx" else "hxp"))
     }
 
+    /** Every preset the unit stores as one setlist file of HX Edit. */
+    fun exportSetlist() {
+        if (unknownFirmware()) return
+        exporting = SETLIST
+        askSave("HXpad.hls")
+    }
+
+    /**
+     * The setlist is written only when it reads back the same: the file is opened again and each preset in it is compared with
+     * the one stored, as a restore would compare them. One that would not come back the same stops it, and is named.
+     */
+    private fun setlistTo(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        val names = _state.value.names
+        long({ it.copy(backup = 0 to names.size, listing = true) }, { it.copy(backup = null, listing = false) }) { s ->
+            var written = false
+            val said = try {
+                val docs = names.indices.map { i -> _state.update { it.copy(backup = i to names.size) }; s.stored(i) }
+                val presets = docs.map { d -> d?.let(Preset::decode) }
+                val wrong = ArrayList<Int>()
+                @Suppress("UNCHECKED_CAST")
+                val data = presets.mapIndexed { i, p -> p?.let {
+                    try { (br.app.hxpad.core.Json.parse(Hlx.write(it, names[i], hlxModels, System.currentTimeMillis() / 1000)) as Map<String, Any?>)["data"] as Map<String, Any?> }
+                    catch (e: Hlx.Refused) { wrong += i; null }
+                } }
+                val text = Hls.write("HXpad", data)
+                val back = if (data.all { it == null }) emptyList() else Hls.open(text)!!.backup.presets.associateBy { it.slot }.let { read ->
+                    presets.indices.filter { i -> data[i] != null && (read[i]?.let { e -> HxbRestore.item(e, { docs[i] }, names, hlxModels) }?.let { it.file == null || it.need == HxbRestore.Need.WRITE } != false) }
+                }
+                val bad = (wrong + back).sorted()
+                if (bad.isNotEmpty()) app.getString(R.string.setlist_not_same, bad.size, bad.take(8).joinToString("\n• ") { "%03d %s".format(it, names[it]) })
+                else {
+                    (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    written = true
+                    val own = presets.flatMap { it?.blocks.orEmpty() }.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
+                    app.getString(R.string.setlist_done, data.count { it != null }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
+                }
+            } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
+            // the picker made the file before anything was known: an empty one is not left behind
+            if (!written) runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
+            _state.update { it.copy(notice = said) }
+        }
+    }
+
     fun exportTo(uri: android.net.Uri?) {
         val slot = exporting
-        if (uri == null || slot < 0) return
+        if (uri == null) return
+        if (slot == SETLIST) return setlistTo(uri)
+        if (slot < 0) return
         val app = getApplication<Application>()
         long { s ->
             val said = try {
@@ -1188,7 +1241,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     val got = Backup.open(doc)
                     if (got.presets.isEmpty()) throw java.io.IOException(app.getString(R.string.why_no_presets))
                     opened = got; openedHxb = null
-                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to p.doc }, restoreWhole = true) }
+                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to p.doc }, restoreWhole = true, restoreList = false, restoreOne = false) }
                     ""
                 } else
                 // a whole backup made by HX Edit: its presets are listed the same way, and the one picked comes in as a file of HX Edit does
@@ -1196,11 +1249,19 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     val got = Hxb.open(doc)
                     if (got.presets.isEmpty()) throw java.io.IOException(app.getString(R.string.why_no_presets))
                     openedHxb = got; opened = null
-                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to NO_DOC }, restoreWhole = false) }
+                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to NO_DOC }, restoreWhole = false, restoreList = false, restoreOne = false) }
                     ""
                 } else
                 // HX Edit's files are text (JSON); the unit's own are its document
-                if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) imported(build(s, Hlx.read(doc.toString(Charsets.UTF_8))))
+                if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) doc.toString(Charsets.UTF_8).let { text ->
+                    // a setlist or a bundle of them is listed like a backup's presets; a preset file goes into the edit buffer
+                    val list = Hls.open(text)
+                    if (list == null) imported(build(s, Hlx.read(text))) else {
+                        openedHxb = list.backup; opened = null
+                        _state.update { it.copy(restore = list.backup.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to NO_DOC }, restoreWhole = false, restoreList = true, restoreOne = list.setlists > 1) }
+                        ""
+                    }
+                }
                 else {
                 s.write(taken(Preset.decode(doc)))
                 app.getString(R.string.import_done)
@@ -1780,6 +1841,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         const val OUT = 2
         const val SPLIT = 3
         const val MERGE = 4
+        /** what [exporting] holds when the whole setlist was asked for */
+        private const val SETLIST = -2
         // where the values waiting to go are kept: a cell's own under its number, and these added to it for the rest
         private const val ENDS = 100
         private const val SECOND = 2000

@@ -211,6 +211,33 @@ class HxViewModelTest {
         assertEquals(0, count(0x47))
     }
 
+    @Test fun `the setlist goes to a file that reads back the same, and its presets are listed when opened`() {
+        loaded()
+        unit.store(3, "Three", sample)
+        unit.names[7] = "Sample"
+        for (i in unit.stored.indices) if (unit.stored[i] == null) unit.store(i, unit.names[i], FakeUnit.empty())
+        vm.renamePresetAt(125, "Last"); done()
+        var asked = ""
+        vm.askSave = { asked = it }
+        vm.exportSetlist()
+        assertEquals("HXpad.hls", asked)
+        val file = java.io.File.createTempFile("list", ".hls")
+        vm.exportTo(android.net.Uri.fromFile(file))
+        until("written") { st.notice.startsWith("✓") && !st.listing }
+        val got = br.app.hxpad.core.Hls.open(file.readText())!!
+        assertEquals(126, got.backup.presets.size)
+        assertEquals("Three", got.backup.presets[3].name)
+        assertEquals(0, count(0x47)); assertEquals(0, count(0x15))
+
+        vm.clearNotice()
+        vm.importPreset(android.net.Uri.fromFile(file))
+        until("listed") { st.restore.size == 126 }
+        assertTrue(st.restoreList); assertFalse(st.restoreOne)
+        vm.pickRestore(3)
+        until("in the edit buffer") { st.notice.isNotEmpty() && cells() == sample.blocks.map { it.cell } }
+        assertEquals("", st.message)
+    }
+
     // --- connecting
 
     @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {

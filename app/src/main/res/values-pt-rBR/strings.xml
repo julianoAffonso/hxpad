@@ -204,6 +204,12 @@
     <string name="left_tempo">o andamento</string>
     <string name="left_input">os ajustes da entrada e da saída</string>
     <string name="left_routing">a posição do split e da junção</string>
+    <string name="setlist_export">Exportar a setlist (.hls)…</string>
+    <string name="setlist_running">Exportando a setlist</string>
+    <string name="setlist_done">✓ Setlist exportada: %1$d presets</string>
+    <string name="setlist_not_same">! Nada foi gravado\n\nPresets que não voltariam do arquivo como são: %1$d\n\n• %2$s</string>
+    <string name="restore_pick_list">Um preset do arquivo para carregar</string>
+    <string name="restore_list_how">Este arquivo do HX Edit tem %1$d presets. Os que estiverem diferentes no aparelho serão gravados.\n\n• Os presets atuais dessas posições serão substituídos.\n• Pode demorar: cada preset é montado bloco a bloco.\n• Se um preset falhar, a restauração para e avisa.\n\n! Não desconecte o cabo até terminar.</string>
     <string name="restore_pick">Escolha um preset do backup</string>
     <string name="preset_export_hlx">Exportar para o HX Edit (.hlx)</string>
     <string name="restore_all">Restaurar tudo…</string>

@@ -205,6 +205,12 @@
     <string name="left_tempo">the tempo</string>
     <string name="left_input">the input\'s and the output\'s settings</string>
     <string name="left_routing">where the split and the merge sit</string>
+    <string name="setlist_export">Export the setlist (.hls)…</string>
+    <string name="setlist_running">Exporting the setlist</string>
+    <string name="setlist_done">✓ Setlist exported: %1$d presets</string>
+    <string name="setlist_not_same">! Nothing was written\n\nPresets that would not come back from the file as they are: %1$d\n\n• %2$s</string>
+    <string name="restore_pick_list">A preset of the file to load</string>
+    <string name="restore_list_how">This file of HX Edit has %1$d presets. Those that differ on the unit will be written.\n\n• The current presets in those positions will be replaced.\n• It can take a while: each preset is built block by block.\n• If a preset fails, the restore stops and tells you.\n\n! Do not unplug the cable until it finishes.</string>
     <string name="restore_pick">A preset of the backup to load</string>
     <string name="preset_export_hlx">Export for HX Edit (.hlx)</string>
     <string name="restore_all">Restore everything…</string>

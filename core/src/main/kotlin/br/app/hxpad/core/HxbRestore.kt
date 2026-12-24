@@ -226,6 +226,7 @@ object HxbRestore {
         check("the output", rounded(unit.endValues(9)), rounded(dressed.endValues(9)))
         check("the footswitches", looks(unit), looks(dressed))
         check("what moves a value", moves(unit, false), moves(dressed, false))
+        check("Snapshot Bypass", unit.blocks.map { unit.snapshotFollows(it.cell) }, unit.blocks.map { dressed.snapshotFollows(it.cell) })
         check("the commands", unit.commands, dressed.commands)
         check("a command's values in a snapshot", unit.snapshots.indices.map { s -> (0..5).map { unit.snapshotCommand(s, it) } }, dressed.snapshots.indices.map { s -> (0..5).map { dressed.snapshotCommand(s, it) } })
         // a value moved by a MIDI CC: the same values by the same numbers

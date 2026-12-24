@@ -92,6 +92,22 @@ class HxEditPictures {
     @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun commandSlotTablet() = commandSlot()
     @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun commandSlotTabletStanding() = commandSlot()
 
+    private fun setlist() {
+        compose.setContent { Themed { RestoreAllDialog(126, false, {}, {}, list = true) } }
+        shoot("setlist-restore-all")
+    }
+    private fun refused() {
+        val said = RuntimeEnvironment.getApplication().getString(R.string.setlist_not_same, 2, "003 Sweet Child Lead\n• 041 WWWWWWWWWWWWWWWW")
+        compose.setContent { Themed { NoticeDialog(said, {}) } }
+        shoot("setlist-refused")
+    }
+    @Test fun setlistPhone() = setlist()
+    @Config(qualifiers = "w640dp-h360dp-xhdpi") @Test fun setlistPhoneLying() = setlist()
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun setlistTablet() = setlist()
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun setlistTabletStanding() = setlist()
+    @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") @Test fun refusedPhonePt() = refused()
+    @Config(qualifiers = "w640dp-h360dp-xhdpi") @Test fun refusedPhoneLying() = refused()
+
     private fun clearBlocks() {
         compose.setContent { Themed { EditorOf(preset()) } }
         compose.onNodeWithContentDescription("Menu").performClick()
