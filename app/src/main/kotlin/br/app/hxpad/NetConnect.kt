@@ -66,8 +66,11 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     val parsed = PairingCode.parse(code)
     fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
     var scanning by rememberSaveable { mutableStateOf(false) }
-    // read, it is asked as a link is (BridgeOffer): the address is seen before anything connects
-    if (scanning) return QrScan(onFound = { onClose(); model.bridgeOffer.value = it }, onClose = { scanning = false })
+    // the bridge touched in the list is the one asked for: its code read, it connects. Any other is asked as a link is
+    // (BridgeOffer): the address is seen before anything connects
+    if (scanning) return QrScan(onFound = { read ->
+        if (name.isNotEmpty() && read.address == address) go(read.copy(name = name)) else { onClose(); model.bridgeOffer.value = read }
+    }, onClose = { scanning = false })
 
     AppDialog(onDismissRequest = onClose,
         title = { Text(stringResource(R.string.net_connect)) },
@@ -95,7 +98,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
                 Text(stringResource(if (fresh.isEmpty()) R.string.net_searching else R.string.net_found), style = MaterialTheme.typography.titleSmall,
                     color = if (fresh.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
                 fresh.forEach { f ->
-                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name }.padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name; scanning = true }.padding(vertical = 8.dp)) {
                         Text(f.name)
                         Text(f.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
