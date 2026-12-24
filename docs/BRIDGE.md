@@ -25,10 +25,10 @@ Be clear about this before you install anything: the packages are new.
 
 | | Built | Run |
 |---|---|---|
-| macOS, Apple silicon | yes | yes: the program in the menu bar and in the terminal, serving a simulated unit to a client. The terminal bridge also with a real HX Stomp (2026-12-23): connected, read, and held for 12 s idle |
+| macOS, Apple silicon | yes | yes: the packaged program in the menu bar with a real HX Stomp (2026-12-24); an Android tablet paired by reading the QR code with its camera and then edited over Wi-Fi. The terminal bridge with a real unit too (2026-12-23) |
 | macOS, Intel | by the workflow | not run |
-| Linux x64 and arm64 | by the workflow | not run |
-| Windows x64 | by the workflow | not run |
+| Linux x64 and arm64 | by the workflow | only started on GitHub's test machines; no person has used it |
+| Windows x64 | by the workflow | only started on GitHub's test machines; no person has used it |
 
 The icon in the bar has not been seen on Linux or Windows. On every system but Apple silicon the USB part itself (opening the
 HX Stomp through libusb) is still to be tried with a unit.
@@ -147,7 +147,8 @@ asks for that.
 
 With nothing on the phone's or tablet's own USB port, the first screen has **Connect over the network**. A bridge on the
 same network shows up there by itself: tap it and type the pairing code, once. Or type the address the bridge shows. Or tap
-**Scan QR code** and point the camera at the computer's screen. From then on the bridge is in the list, one tap
+**Scan QR code** and point the camera at the computer's screen (tapping a bridge in the list opens the camera too; **Cancel**
+goes back to typing). From then on the bridge is in the list, one tap
 away; **Forget** removes it and its code from the device. **About → Disconnect** leaves the bridge free for another
 device (one at a time).
 

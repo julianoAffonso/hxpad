@@ -47,7 +47,8 @@ systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge)
 Line 6 gives HX Stomp owners two computer programs: HX Edit for the presets and Line 6 Updater for the firmware. HXpad brings the
 work of both to Android. There is no public manual for how the unit talks to a computer, so each command was worked out one by one,
 and the app was tried on a real HX Stomp. The [comparison with HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
-shows, item by item, what it covers and what is still missing, such as step-by-step undo, setlists and MIDI Learn.
+shows, item by item, what it covers and what is still missing, such as deleting a preset and exporting
+bundles. MIDI Learn is done on the unit itself.
 
 - Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the
   unit's own `.hxp` and HX Edit's `.hlx`).
@@ -62,6 +63,9 @@ shows, item by item, what it covers and what is still missing, such as step-by-s
 - Global Settings, page by page as the unit's own menu has them, and the Global EQ.
 - A backup of every preset and setting in one zip, and its way back: one preset or everything.
 - Installing a firmware file (`.hxf`), over the cable or through the bridge. Read the warning above first.
+- Undo and redo one change at a time, clear all blocks, and leave a block out of the snapshots' on and off.
+- HX Edit's setlists and bundles: open one, take a preset or restore them all, and export the setlist. User IRs go out as `.wav`
+  and can be copied or moved to another slot. These, and undo, have so far only been tried with a simulated unit.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
 
 ## Which firmware
