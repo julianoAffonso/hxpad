@@ -1248,6 +1248,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(update = going) }
         thread(name = "update-download") {
             val next = try { UpdateOffer.Ready(updater.download { p -> going.percent.value = p }) }
+            catch (e: OtherSignerException) { android.util.Log.w("hxpad", "the new version cannot go over this one", e); UpdateOffer.OtherSigner }
             catch (e: java.io.IOException) { android.util.Log.w("hxpad", "new version download failed", e); UpdateOffer.Failed }
             _state.update { it.copy(update = next) }
         }

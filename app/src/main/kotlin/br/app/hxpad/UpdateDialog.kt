@@ -57,6 +57,7 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     UpdateOffer.Failed -> Text(stringResource(R.string.update_failed), style = MaterialTheme.typography.bodyLarge)
+                    UpdateOffer.OtherSigner -> Text(stringResource(R.string.update_other_signer), style = MaterialTheme.typography.bodyLarge)
                     UpdateOffer.UpToDate -> Text(stringResource(R.string.update_latest), style = MaterialTheme.typography.bodyLarge)
                 }
             }
@@ -66,7 +67,7 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                 is UpdateOffer.Available -> TextButton(onClick = onUpdate) { Text(stringResource(R.string.update_offer_update)) }
                 is UpdateOffer.Ready -> TextButton(onClick = onInstall) { Text(stringResource(R.string.update_install)) }
                 UpdateOffer.Failed -> TextButton(onClick = onUpdate) { Text(stringResource(R.string.update_offer_retry)) }
-                UpdateOffer.UpToDate -> TextButton(onClick = onClose) { Text("OK") }
+                UpdateOffer.UpToDate, UpdateOffer.OtherSigner -> TextButton(onClick = onClose) { Text("OK") }
                 is UpdateOffer.Downloading, is UpdateOffer.Installing -> Unit
             }
         },

@@ -55,6 +55,14 @@ class UpdateTest {
     }
     private fun settle() { Thread.sleep(400) }
 
+    @Test fun `an app signed by another key is told apart, and its window says what to do`() {
+        assertFalse(sameSigner(setOf("a"), setOf("b")))
+        assertTrue(sameSigner(setOf("a", "b"), setOf("b")))
+        assertTrue("what cannot be read is left to Android", sameSigner(emptySet(), setOf("b")) && sameSigner(setOf("a"), emptySet()))
+        compose.setContent { UpdateDialog(UpdateOffer.OtherSigner, {}, {}, {}, {}) }
+        compose.onNodeWithText("Desinstale-o", substring = true).assertExists()
+    }
+
     @Test fun `coming back to the app looks for a new version`() {
         vm.cameToFront()
         until("offered") { offer is UpdateOffer.Available }
