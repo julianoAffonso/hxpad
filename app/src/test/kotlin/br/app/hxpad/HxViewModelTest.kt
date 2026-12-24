@@ -234,6 +234,26 @@ class HxViewModelTest {
         assertFalse(vm.meter.fed)
     }
 
+    @Test fun `the unit's USB refused by the user is not asked for again until they say so`() {
+        val device = org.robolectric.shadow.api.Shadow.newInstanceOf(android.hardware.usb.UsbDevice::class.java)
+        for ((field, value) in listOf("mName" to "/dev/bus/usb/001/002", "mVendorId" to AndroidLink.LINE6, "mProductId" to 0x4246)) org.robolectric.util.ReflectionHelpers.setField(device, field, value)
+        val usb = app.getSystemService(android.content.Context.USB_SERVICE) as android.hardware.usb.UsbManager
+        shadowOf(usb).addOrUpdateUsbDevice(device, false)
+        var asked = 0
+        vm.askPermission = { asked++ }
+        vm.connect()
+        assertEquals(1, asked)
+        fun answer(granted: Boolean) {
+            app.sendBroadcast(android.content.Intent(HxViewModel.PERMISSION).setPackage(app.packageName).putExtra(android.hardware.usb.UsbManager.EXTRA_PERMISSION_GRANTED, granted))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        answer(false)
+        assertEquals("the window does not come back by itself", 1, asked)
+        assertEquals(Link.NeedsPermission, st.link)
+        vm.connect()
+        assertEquals("Try again asks", 2, asked)
+    }
+
     // --- blocks
 
     @Test fun `a block is added, turned, switched off, moved and removed`() {

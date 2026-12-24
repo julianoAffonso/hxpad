@@ -233,7 +233,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                PERMISSION -> connect()
+                // refused: the screen goes on saying so, and Try again asks again. Asking at once would never let the user go
+                PERMISSION -> if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) connect()
                 // a session through a bridge has no cable to lose: something else left this device's USB
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> if (bridge == null) disconnect(Link.NoUnit)
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> connect()
@@ -280,12 +281,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         bridge = null
         if (!usb.hasPermission(device)) {
             _state.update { it.copy(link = Link.NeedsPermission) }
-            val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-            val intent = Intent(PERMISSION).setPackage(getApplication<Application>().packageName)
-            usb.requestPermission(device, PendingIntent.getBroadcast(getApplication(), 0, intent, flags))
-            return
+            return askPermission(device)
         }
         start { AndroidLink(usb, device) }
+    }
+
+    /** Android's own window; a test counts how often it is asked for. */
+    internal var askPermission: (android.hardware.usb.UsbDevice) -> Unit = { device ->
+        val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val intent = Intent(PERMISSION).setPackage(app.packageName)
+        usb.requestPermission(device, PendingIntent.getBroadcast(app, 0, intent, flags))
     }
 
     /** The unit on a computer's USB, through the bridge running there (core's Bridge.kt). Remembered once its code was proved. */
