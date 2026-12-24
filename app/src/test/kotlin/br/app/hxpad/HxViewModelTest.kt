@@ -160,6 +160,16 @@ class HxViewModelTest {
         assertEquals(writes, count(0x15))
     }
 
+    @Test fun `clearing all blocks is one write, and one undo brings them all back`() {
+        loaded()
+        vm.clearBlocks()
+        until("cleared") { unit.buffer.blocks.isEmpty() && st.blocks.isEmpty() && st.canUndo }
+        assertEquals(1, count(0x15))
+        vm.undo()
+        until("back") { cells() == sample.blocks.map { it.cell } }
+        assertEquals(0, count(0x47))
+    }
+
     // --- connecting
 
     @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {

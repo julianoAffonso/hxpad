@@ -1,0 +1,73 @@
+@file:OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+
+package br.app.hxpad
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Preset
+import br.app.hxpad.core.Session
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The menus and windows of what HX Edit has and the app gained, at a phone and a tablet, standing and lying. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w360dp-h740dp-xhdpi", application = android.app.Application::class)
+class HxEditPictures {
+    @get:Rule val compose = createComposeRule()
+    private val dir = System.getProperty("pictures.dir") ?: "build/outputs/pictures"
+    private val model by lazy { HxViewModel(RuntimeEnvironment.getApplication()) }
+
+    private fun preset(selected: Int = 0): UiState {
+        val ids = model.catalog.browser.flatMap { it.second }.associate { it.second.name to it.first }
+        val blocks = listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus").mapIndexed { i, what ->
+            val id = ids.getValue(what)
+            val values = model.catalog[id]!!.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+            Preset.Block(0, i, id, -1, 0, true, values, values.size)
+        }
+        return UiState(link = Link.Connected, preset = 12, name = "Sweet Child Lead", modified = true, canUndo = true, dsp = 6140, volume = 0.75f, volumeControls = 1,
+            names = List(126) { if (it == 12) "Sweet Child Lead" else "Preset $it" }, selected = selected, blocks = blocks,
+            snapshots = listOf("Clean", "Crunch", "Lead").map { Preset.Snapshot(it, true) }, snapshot = 2, irs = listOf(Session.Ir(0, "Mesa 4x12 SM57"), Session.Ir(1, "Greenback 421")),
+            commands = List(13) { Preset.Command(it, 0, emptyList()) })
+    }
+
+    @Composable private fun Themed(content: @Composable () -> Unit) = MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { content() } } }
+    @Composable private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+
+    private val size: String get() {
+        val m = RuntimeEnvironment.getApplication().resources.displayMetrics
+        val w = m.widthPixels / m.density; val h = m.heightPixels / m.density
+        return (if (minOf(w, h) >= 600) "tablet" else "phone") + if (w < h) "-standing" else "-lying"
+    }
+
+    private fun shoot(name: String) { compose.waitForIdle(); captureScreenRoboImage("$dir/$name-$size.png") }
+
+    private fun clearBlocks() {
+        compose.setContent { Themed { EditorOf(preset()) } }
+        compose.onNodeWithContentDescription("Menu").performClick()
+        shoot("menu")
+        compose.onNodeWithText("Clear all blocks…").performScrollTo().performClick()
+        shoot("clear-blocks")
+    }
+    @Test fun clearBlocksPhone() = clearBlocks()
+    @Config(qualifiers = "w640dp-h360dp-xhdpi") @Test fun clearBlocksPhoneLying() = clearBlocks()
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun clearBlocksTablet() = clearBlocks()
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun clearBlocksTabletStanding() = clearBlocks()
+}

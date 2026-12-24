@@ -84,6 +84,10 @@
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
     <string name="undone_unit">That change was made on the unit. Redo brings it back.</string>
+    <string name="clear_blocks">Clear all blocks…</string>
+    <string name="clear_blocks_title">Remove every block?</string>
+    <string name="clear_blocks_text">Nothing is saved until you save. Undo brings the blocks back.</string>
+    <string name="clear_blocks_go">Clear</string>
     <string name="discard_menu">Discard changes…</string>
     <string name="undo_title">Discard the changes?</string>
     <string name="undo_text">The preset goes back to the last version saved on the unit.</string>

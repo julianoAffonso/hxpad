@@ -83,6 +83,10 @@
     <string name="undo">Desfazer</string>
     <string name="redo">Refazer</string>
     <string name="undone_unit">Essa mudança foi feita no aparelho. Refazer a traz de volta.</string>
+    <string name="clear_blocks">Limpar todos os blocos…</string>
+    <string name="clear_blocks_title">Remover todos os blocos?</string>
+    <string name="clear_blocks_text">Nada é salvo até você salvar. Desfazer traz os blocos de volta.</string>
+    <string name="clear_blocks_go">Limpar</string>
     <string name="discard_menu">Descartar alterações…</string>
     <string name="undo_title">Descartar as alterações?</string>
     <string name="undo_text">O preset volta à última versão salva no aparelho.</string>

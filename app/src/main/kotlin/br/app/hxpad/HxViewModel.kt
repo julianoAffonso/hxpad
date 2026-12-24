@@ -698,6 +698,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s -> s.write(s.preset().withoutBlock(cell)); refresh(s) }
     }
 
+    /** Every block out, in one write: the split, the ends and the snapshots' names stay. One undo brings them all back. */
+    fun clearBlocks() {
+        if (changing) return
+        _state.update { it.copy(selected = 0, moving = 0) }
+        jobs += { s -> s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell) } }); refresh(s) }
+    }
+
     /** The block's on and off given to a footswitch (0..4), or to none (-1). The whole preset is written back. */
     fun setBypassSwitch(cell: Int, switch: Int, momentary: Boolean = false) {
         val b = _state.value.blocks.firstOrNull { it.cell == cell } ?: return

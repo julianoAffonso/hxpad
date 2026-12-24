@@ -102,6 +102,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the preset the window to save, or the one to rename, was opened on; -1 while closed
     var saving by remember { mutableStateOf(-1) }
     var menu by remember { mutableStateOf(false) }
+    var clearing by remember(st.preset) { mutableStateOf(false) }
     var removing by remember(st.preset) { mutableStateOf(0) }
     var renaming by remember(st.preset) { mutableStateOf(-1) }
     var naming by remember { mutableStateOf(-1) }
@@ -189,6 +190,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
             DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = st.preset })
+            DropdownMenuItem(text = { Text(stringResource(R.string.clear_blocks)) }, enabled = st.blocks.isNotEmpty(), onClick = { menu = false; clearing = true })
             DropdownMenuItem(text = { Text(stringResource(R.string.discard_menu)) }, enabled = st.modified, onClick = { menu = false; undoing = true })
             DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
@@ -559,6 +561,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
     }
     if (saving >= 0) SaveDialog(st, onDismiss = { saving = -1 }, onSave = { slot, name -> val from = saving; saving = -1; model.save(slot, name, from) })
+    if (clearing) AppDialog(onDismissRequest = { clearing = false },
+        title = { Text(stringResource(R.string.clear_blocks_title)) },
+        text = { Text(stringResource(R.string.clear_blocks_text)) },
+        confirmButton = { TextButton(onClick = { model.clearBlocks(); clearing = false }) { Text(stringResource(R.string.clear_blocks_go)) } },
+        dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.cancel)) } })
     if (removing != 0) AppDialog(onDismissRequest = { removing = 0 },
         title = { Text(stringResource(R.string.remove_title)) },
         confirmButton = { TextButton(onClick = { model.remove(removing); removing = 0 }) { Text(stringResource(R.string.remove)) } },
