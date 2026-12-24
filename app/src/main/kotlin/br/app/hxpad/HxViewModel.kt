@@ -82,6 +82,8 @@ data class UiState(
     val pendingPreset: Int = -1,
     /** the preset on its way, from the tap until the unit has it; -1 none. Meanwhile nothing on the screen may be edited: it is still the last one */
     val target: Int = -1,
+    /** a command is with the unit, or waits for its turn; a knob being turned is none: it answers on the screen at once */
+    val busy: Boolean = false,
     /** the User IR slots in use (a NAM A2 Lite capture is one too) */
     val irs: List<Session.Ir> = emptyList(),
     /** an IR or a capture on its way to the unit: its name; empty when none */
@@ -151,7 +153,7 @@ data class UiState(
 )
 
 /** What a session was in the middle of, let go: its windows close and its questions are withdrawn when it ends, however it ends. */
-internal fun UiState.idle() = copy(backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1, target = -1)
+internal fun UiState.idle() = copy(backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1, target = -1, busy = false)
 
 /**
  * The session with the unit. Everything that touches USB runs on one thread, one command at a time (commands sent on top of each
@@ -218,6 +220,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      */
     private class Run(/** until when one that began by itself, after a silence, is tried again; 0 for one the user asked for */ val until: Long = 0) {
         val jobs = LinkedBlockingQueue<(Session) -> Unit>()
+        /** how many of [jobs], the one being done included, the screen waits for */
+        val awaited = java.util.concurrent.atomic.AtomicInteger()
         val latest = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Mp>()
         /** the preset asked for last and not loaded yet; read and written under this object's lock */
         var next: Int? = null
@@ -235,7 +239,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var gone = false  // this object was let go: nobody is left to connect for
     private val turn = Any()            // held to begin or end a session
     /** where the next thing to do is put; with no session it goes nowhere */
-    private val jobs: LinkedBlockingQueue<(Session) -> Unit> get() = live?.jobs ?: LinkedBlockingQueue()
+    private val jobs = Asked()
+    private inner class Asked { operator fun plusAssign(job: (Session) -> Unit) { live?.let { awaited(it, job) } } }
+
+    /** Something to do that the screen waits for: it says so until this and all others like it are done. */
+    private fun awaited(run: Run, job: (Session) -> Unit) {
+        synchronized(run.awaited) { run.awaited.incrementAndGet(); if (live === run) _state.update { it.copy(busy = true) } }
+        run.jobs += { s ->
+            try { job(s) } finally { synchronized(run.awaited) { if (run.awaited.decrementAndGet() == 0) _state.update { it.copy(busy = false) } } }
+        }
+    }
 
     /** A value moved on the screen: of those waiting for the same place only the last is sent. */
     private fun send(key: Pair<Int, Int>, value: Mp, how: (Session, Mp) -> Unit) {
@@ -875,7 +888,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (changing) return
         val bare = _state.value.blocks.firstOrNull { it.cell == cell }?.let(Blocks.Clip::of) ?: return
         keep(bare)
-        jobs += { s ->
+        val run = live ?: return
+        run.jobs += { s ->
             val p = s.preset()
             // unless another block was copied, or the copy let go, in the meantime
             Blocks.copy(p, cell, snapshotNow(s, p))?.let { if (_clip.value === bare) keep(it) }
@@ -987,6 +1001,49 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (said.isNotEmpty()) _state.update { it.copy(notice = said) }
+            refresh(s)
+        }
+    }
+
+    /** The settings of an end of the chain, the split or the mixer, copied: the split's kind or the input's source, and the values. */
+    data class EndClip(val model: Int, val values: List<Mp>)
+    private val _endClips = MutableStateFlow<Map<Int, EndClip>>(emptyMap())
+    /** What is copied of [IN], [OUT], [SPLIT] and [MERGE], one of each at most; it goes from preset to preset until let go. */
+    val endClips: StateFlow<Map<Int, EndClip>> get() = _endClips
+
+    private fun endNow(st: UiState, end: Int): EndClip? = when (end) {
+        IN -> EndClip(st.inputSource, st.input)
+        OUT -> EndClip(0, st.output)
+        SPLIT -> st.split?.let { EndClip(it.model, it.values) }
+        else -> st.merge?.let { EndClip(it.model, it.values) }
+    }
+    fun copyEnd(end: Int) { if (!changing) endNow(_state.value, end)?.let { c -> _endClips.update { it + (end to c) } } }
+    fun forgetEnds() { _endClips.value = emptyMap() }
+
+    /** Which of the copied ones this preset has a place for and does not hold already. */
+    fun endsToPaste(st: UiState, clips: Map<Int, EndClip>) = clips.filter { (end, c) -> endNow(st, end).let { it != null && it != c } }.keys
+
+    /**
+     * What was copied, into the same places of this preset. Where the split and the mixer sit stays this preset's own: that is
+     * about its blocks. The mixer's values go as turned knobs do, the rest in one write of the edit buffer.
+     */
+    fun pasteEnds(ends: Set<Int>) {
+        if (changing || unknownFirmware()) return
+        val clips = _endClips.value.filterKeys { it in ends }
+        edit { s ->
+            saying {
+                val p = s.preset()
+                val parted = p.blocks.any { it.row == 1 }
+                var q = p
+                clips[IN]?.let { q = q.withInputSource(it.model).withEndValues(0, it.values) }
+                clips[OUT]?.let { q = q.withEndValues(9, it.values) }
+                clips[SPLIT]?.takeIf { parted }?.let { q = q.withSplit(it.model, it.values) }
+                if (q !== p) s.write(q)
+                clips[MERGE]?.takeIf { parted }?.let { c ->
+                    val now = p.routing(Preset.MERGE)?.values.orEmpty()
+                    c.values.forEachIndexed { i, v -> if (i in now.indices && now[i] != v) { s.setValue(Preset.MERGE, i, v); touched = true } }
+                }
+            }
             refresh(s)
         }
     }
@@ -1566,7 +1623,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun loadIrs() { jobs += { s -> val l = s.irs(); _state.update { it.copy(irs = l) } } }
+    fun loadIrs() { val run = live ?: return; run.jobs += { s -> val l = s.irs(); _state.update { it.copy(irs = l) } } }
 
     /** The block's value that picks a User IR slot, and the kind of file it takes: set when its list opens. */
     private class Target(val cell: Int, val index: Int, val kind: String, val preset: Int, val model: Int)

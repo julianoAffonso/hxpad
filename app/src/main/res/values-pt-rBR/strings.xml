@@ -256,10 +256,13 @@
     <string name="update_install_failed">! O Android não instalou a atualização\n\n→ Toque em Instalar de novo e confirme na tela do Android.</string>
     <string name="block_more">Mais opções do bloco</string>
     <string name="block_copy">Copiar</string>
-    <string name="block_copied">Copiado: “%1$s”. Toque em uma posição livre para colar, neste ou em outro preset. Sobre um bloco, use o ⋯ dele.</string>
     <string name="block_paste_other">Outro bloco…</string>
     <string name="preset_opening">Abrindo %1$s %2$s…</string>
     <string name="no_split">O split e o mixer aparecem quando há um bloco no caminho B.</string>
+    <string name="block_copied">“%1$s” copiado. Toque em uma posição livre para colar, aqui ou em outro preset.</string>
+    <string name="end_copied">Copiado: %1$s. Abra o outro preset para colar.</string>
+    <string name="ends_paste">Colar %1$s</string>
+    <string name="working">Aguarde…</string>
     <string name="block_paste">Substituir por “%1$s”</string>
     <string name="block_paste_here">Colar “%1$s” aqui?</string>
     <string name="block_paste_go">Colar</string>

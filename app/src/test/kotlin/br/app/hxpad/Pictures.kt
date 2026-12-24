@@ -185,7 +185,7 @@ class Pictures {
     @Config(qualifiers = PHONE_LYING) @Test fun pastePhoneLying() = paste("paste-over-phone-lying")
     @Test fun pasteTablet() = paste("paste-over-tablet")
 
-    private fun pasteHere(name: String, full: Boolean) = window(name) { EditorOf(preset(chain)); ClipBanner("Transistor Tape") {}; PasteDialog("Transistor Tape", null, full, {}, {}) }
+    private fun pasteHere(name: String, full: Boolean) = window(name) { EditorOf(preset(chain)); PasteDialog("Transistor Tape", null, full, {}, {}) }
     @Config(qualifiers = PHONE) @Test fun pasteHerePhone() = pasteHere("paste-here-phone-standing", false)
     @Config(qualifiers = PHONE_LYING) @Test fun pasteHerePhoneLying() = pasteHere("paste-here-phone-lying", false)
     @Test fun pasteHereTablet() = pasteHere("paste-here-tablet", false)

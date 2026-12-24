@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -126,6 +125,16 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     // the copied block, and the cell a paste was asked for (0 none)
     val clip by model.clip.collectAsStateWithLifecycle()
+    // the settings copied from the input, the output, the split and the mixer, and which of them are news to this preset
+    val endClips by model.endClips.collectAsStateWithLifecycle()
+    val endNews = model.endsToPaste(st, endClips)
+    val copyText = stringResource(R.string.block_copy)
+    val pasteText = stringResource(R.string.block_paste_go)
+    var told by remember { mutableStateOf<Pair<Int, String>?>(null) }      // what was just copied, said for a moment
+    fun tell(text: String) { told = (told?.first ?: 0) + 1 to text }
+    val app = androidx.compose.ui.platform.LocalResources.current
+    fun endActions(end: Int, name: String) = listOfNotNull(PanelAction(copyText, keep = 2) { model.copyEnd(end); tell(app.getString(R.string.end_copied, name)) },
+        if (end in endNews) PanelAction(pasteText, keep = 3) { model.pasteEnds(setOf(end)) } else null)
     val defaults by model.blockPrefs.defaults.collectAsStateWithLifecycle()
     var pasteAt by remember(st.preset) { mutableStateOf(0) }
     val clipName = clip?.let { model.catalog[it.model]?.name ?: "#${it.model}" }
@@ -265,7 +274,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             else -> {}
         }
     }
-    if (clipName != null && !alone) ClipBanner(clipName, model::forgetClip)
     HorizontalDivider()
     val backText = stringResource(R.string.back_to_chain)
     val aloneText = stringResource(R.string.values_alone)
@@ -283,24 +291,25 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             st.moving != 0 -> Hint(stringResource(R.string.move_hint))
             st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
                 { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, locked = locked, onLock = { locked = it }, lead = lead,
-                actions = listOf(PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }))
+                actions = listOf(PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }) + endActions(HxViewModel.IN, stringResource(R.string.input)))
             st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, locked = locked, onLock = { locked = it }, lead = lead)
+                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output)))
             st.end == HxViewModel.SPLIT && st.split != null -> {
                 val m = model.catalog[st.split.model]
                 // the last value is the split's own off switch, which the unit's screen does not show either
                 Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
                     { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
-                    actions = SPLITS.filter { it != st.split.model }.map { id -> PanelAction(model.catalog[id]?.name ?: "#$id") { model.setSplitModel(id) } },
+                    actions = SPLITS.filter { it != st.split.model }.map { id -> PanelAction(model.catalog[id]?.name ?: "#$id") { model.setSplitModel(id) } } + endActions(HxViewModel.SPLIT, "Split"),
                     before = { Place(st.splitAt, 0..minOf(8, st.mergeAt)) { model.setRoutingPosition(HxViewModel.SPLIT, it) } })
             }
             st.end == HxViewModel.MERGE && st.merge != null -> {
                 val m = model.catalog[st.merge.model]
                 Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
+                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.MERGE, "Mixer"),
                     before = { Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) } })
             }
-            block == null -> Ends(st.split != null && st.merge != null, model::selectEnd)
+            block == null -> Ends(st.split != null && st.merge != null, model::selectEnd,
+                paste = listOf(HxViewModel.IN, HxViewModel.SPLIT, HxViewModel.MERGE, HxViewModel.OUT).filter { it in endNews }.map { endName(it) }) { model.pasteEnds(endNews) }
             else -> {
                 // the half that shows (an amp, or its cab): its values, and the model whose starting values are kept
                 val second = part == 1 && block.secondModel >= 0
@@ -321,7 +330,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     add(PanelAction((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""), keep = 3) { switching = st.selected; model.loadSettings() })
                     add(PanelAction(stringResource(R.string.model), keep = 5) { onBrowse(st.selected) })
                     add(PanelAction(stringResource(R.string.move), keep = 4) { model.startMove(st.selected) })
-                    add(PanelAction(stringResource(R.string.block_copy), keep = 3) { model.copyBlock(st.selected) })
+                    add(PanelAction(stringResource(R.string.block_copy), keep = 3) { model.copyBlock(st.selected); tell(app.getString(R.string.block_copied, half?.name ?: "#$shownModel")) })
                     add(PanelAction(stringResource(R.string.remove), keep = 2) { removing = st.selected })
                 }
                 // paste over, and this model's starting values: always in the "⋯" menu
@@ -350,12 +359,16 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     }
-    if (st.target >= 0 && st.backup == null) Opening(st.target, st.names.getOrNull(st.target).orEmpty(), Modifier.matchParentSize())
+    if (st.backup == null) {
+        if (st.target >= 0) key("opening") { Working(Modifier.matchParentSize(), stringResource(R.string.preset_opening, "%03d".format(st.target), st.names.getOrNull(st.target).orEmpty())) }
+        else if (st.busy) key("working") { Working(Modifier.matchParentSize()) }
+    }
+    Passing(told, Modifier.align(Alignment.BottomCenter))
     }
     if (pasteAt != 0 && clipName != null) {
         val target = st.blocks.firstOrNull { it.cell == pasteAt }
         PasteDialog(copied = clipName, replaced = target?.let { model.catalog[it.model]?.name ?: "#${it.model}" },
-            full = st.blocks.size >= st.maxBlocks, onPaste = { model.pasteBlock(pasteAt) }, onOther = { onBrowse(pasteAt) }, onDismiss = { pasteAt = 0 })
+            full = st.blocks.size >= st.maxBlocks, onPaste = { model.pasteBlock(pasteAt) }, onOther = { model.forgetClip(); onBrowse(pasteAt) }, onDismiss = { pasteAt = 0 })
     }
 
     if (timing) TempoDialog(st.tempo, st.tempoGlobal, model::setTempo) { timing = false }
@@ -634,25 +647,13 @@ private fun Measured(of: kotlinx.coroutines.flow.StateFlow<Int>) {
         color = if (load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
 }
 
-/**
- * Over the preset that was left, until the one asked for is read: the unit takes its time, over Wi-Fi more. A change that is over
- * at once, as with the cable, shows nothing. What is under it takes no finger; the arrows above still do.
- */
 @Composable
-private fun Opening(number: Int, name: String, modifier: Modifier) {
-    var shows by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); shows = true }
-    if (shows) Column(modifier.background(MaterialTheme.colorScheme.background).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-        androidx.compose.material3.CircularProgressIndicator(Modifier.size(44.dp))
-        Text(stringResource(R.string.preset_opening, "%03d".format(number), name), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-    }
-}
+private fun endName(end: Int) = when (end) { HxViewModel.IN -> stringResource(R.string.input); HxViewModel.OUT -> stringResource(R.string.output); HxViewModel.SPLIT -> "Split"; else -> "Mixer" }
 
 /** With nothing open: what to tap, and the parts of the chain that are no block, by name. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Ends(parted: Boolean, onEnd: (Int) -> Unit) = Column(Modifier.fillMaxSize().rolling().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+private fun Ends(parted: Boolean, onEnd: (Int) -> Unit, /** the names of what was copied elsewhere and goes in here */ paste: List<String> = emptyList(), onPaste: () -> Unit = {}) = Column(Modifier.fillMaxSize().rolling().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally) {
     Text(stringResource(R.string.no_block), textAlign = TextAlign.Center)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -663,6 +664,7 @@ private fun Ends(parted: Boolean, onEnd: (Int) -> Unit) = Column(Modifier.fillMa
         }
         OutlinedButton(onClick = { onEnd(HxViewModel.OUT) }) { Text(stringResource(R.string.output)) }
     }
+    if (paste.isNotEmpty()) androidx.compose.material3.Button(onClick = onPaste) { Text(stringResource(R.string.ends_paste, paste.joinToString(", ")), textAlign = TextAlign.Center) }
     if (!parted) Text(stringResource(R.string.no_split), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
 }
 

@@ -704,6 +704,49 @@ class HxViewModelTest {
         assertEquals(0, count(0x47))
     }
 
+    @Test fun `the screen waits for a command and not for a knob, and is let go whatever became of it`() {
+        connect()
+        vm.selectPreset(7); done(); until("idle") { !st.busy }
+        val cell = sample.blocks.first().cell
+        vm.setOn(cell, false); assertTrue("a switch answers at once", !st.busy)
+        vm.remove(cell); assertTrue("from the tap on", st.busy)
+        until("done") { !st.busy }; assertTrue(st.blocks.none { it.cell == cell })
+        unit.ignoreWrites = 1
+        vm.setSplitModel(258)
+        until("the user is told") { st.message == text(R.string.not_applied) }
+        until("and let go") { !st.busy }
+    }
+
+    @Test fun `the input, the output, the split and the mixer copied in one preset go into another, and nothing is saved`() {
+        val from = sample.withInputSource(3).withEndValues(0, listOf(Mp.Bool(true), Mp.F32(-31f), Mp.F32(0.25f))).withEndValues(9, listOf(Mp.F32(0.25f), Mp.F32(-7f)))
+            .withSplit(257, listOf(Mp.F32(0.2f), Mp.F32(0.8f), Mp.Bool(false)))
+        assertTrue("the sample has two paths", sample.blocks.any { it.row == 1 })
+        unit.store(3, "Three", from)
+        connect()
+        vm.selectPreset(3); done()
+        vm.setEndValue(HxViewModel.MERGE, 0, Mp.F32(-9f)); done()
+        val mixer = st.merge!!.values
+        for (end in listOf(HxViewModel.IN, HxViewModel.OUT, HxViewModel.SPLIT, HxViewModel.MERGE)) vm.copyEnd(end)
+        assertTrue("the preset they came from holds them", vm.endsToPaste(st, vm.endClips.value).isEmpty())
+        vm.selectPreset(7); done()
+        val before = unit.buffer
+        assertEquals(4, vm.endsToPaste(st, vm.endClips.value).size)
+        vm.pasteEnds(vm.endClips.value.keys); done()
+        val p = unit.buffer
+        assertEquals(3, p.inputSource); assertEquals(from.endValues(0), p.endValues(0)); assertEquals(from.endValues(9), p.endValues(9))
+        assertEquals(from.routing(Preset.SPLIT), p.routing(Preset.SPLIT)); assertEquals(mixer, p.routing(Preset.MERGE)!!.values)
+        assertEquals("the blocks are this preset's own", before.blocks, p.blocks)
+        for (c in listOf(Preset.SPLIT, Preset.MERGE)) assertEquals("and so is where the paths part and join", before.routingPosition(c), p.routingPosition(c))
+        assertTrue("there is something to save", st.modified); assertEquals("", st.message)
+        assertTrue(vm.endsToPaste(st, vm.endClips.value).isEmpty())
+        assertEquals(0, count(0x47))
+        // one path alone: the split and the mixer have no place there
+        val single = p.blocks.filter { it.row == 1 }.fold(p) { q, b -> q.withoutBlock(b.cell) }
+        unit.store(5, "Five", single.withEndValues(9, listOf(Mp.F32(0.5f), Mp.F32(0f))))
+        vm.selectPreset(5); done()
+        assertEquals(setOf(HxViewModel.OUT), vm.endsToPaste(st, vm.endClips.value))
+    }
+
     @Test fun `a restore in place of which the unit keeps the old preset saves nothing over the slot`() {
         unit.store(3, "Three", sample.withTempo(90f))
         connect()

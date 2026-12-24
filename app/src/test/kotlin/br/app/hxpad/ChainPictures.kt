@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import br.app.hxpad.core.Preset
@@ -88,6 +89,47 @@ class ChainPictures {
     @Test fun phoneNodes() = shoot("chain-phone-nodes", parted.copy(selected = 0))
     @Test fun phoneOnePathNodes() = shoot("chain-phone-one-path-nodes", one.copy(selected = 0))
     @Config(qualifiers = NARROW, fontScale = 1.6f) @Test fun narrowNodes() = shoot("chain-narrow-nodes", parted.copy(selected = 0))
+
+    /** Every end has its Copy, and what is copied is offered to the next preset under its chain. */
+    private fun ends(name: String) {
+        val split = Preset.Routing(257, listOf(br.app.hxpad.core.Mp.F32(0.5f), br.app.hxpad.core.Mp.F32(0.5f), br.app.hxpad.core.Mp.Bool(false)))
+        val st = androidx.compose.runtime.mutableStateOf(parted.copy(selected = 0, inputSource = 3, output = listOf(br.app.hxpad.core.Mp.F32(0.5f), br.app.hxpad.core.Mp.F32(0f)), split = split))
+        compose.setContent { Themed { EditorOf(st.value) } }
+        for (e in listOf(HxViewModel.IN, HxViewModel.OUT, HxViewModel.MERGE, HxViewModel.SPLIT)) {
+            st.value = st.value.copy(end = e); compose.waitForIdle()
+            val hidden = compose.onAllNodesWithText("Copy").fetchSemanticsNodes().isEmpty()
+            if (hidden) compose.onNodeWithContentDescription("More for this block").performClick()
+            compose.onNodeWithText("Copy").assertIsDisplayed()
+            if (hidden) compose.onNodeWithText("Cancel").performClick()
+        }
+        // said low on the screen for a moment, and gone
+        compose.mainClock.autoAdvance = false
+        if (compose.onAllNodesWithText("Copy").fetchSemanticsNodes().isEmpty()) { compose.onNodeWithContentDescription("More for this block").performClick(); compose.mainClock.advanceTimeBy(500) }
+        compose.onNodeWithText("Copy").performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Split copied. Open the other preset to paste.").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("$dir/$name-copied.png")
+        compose.mainClock.advanceTimeBy(4000)
+        compose.onAllNodesWithText("Split copied. Open the other preset to paste.").assertCountEquals(0)
+        compose.mainClock.autoAdvance = true
+        model.copyEnd(HxViewModel.IN)      // the model's own state: an empty preset's
+        st.value = st.value.copy(end = 0); compose.waitForIdle()
+        compose.onNodeWithText("Paste Input").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("$dir/$name-paste.png")
+    }
+
+    /** A command that takes its time dims what it is about to change; the arrows and undo stay. */
+    @Config(qualifiers = TABLET_STANDING) @Test fun workingOnTheTablet() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Themed { EditorOf(parted.copy(busy = true)) } }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Working…")).assertCountEquals(0)
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithContentDescription("Working…").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("$dir/working-tablet-standing.png")
+    }
+    @Config(qualifiers = TABLET_STANDING) @Test fun endsOnTheTablet() = ends("ends-tablet-standing")
+    @Test fun endsOnThePhone() = ends("ends-phone")
 
     /** While another preset is on its way the one left is covered: no block of it can be read or touched, and the arrows can. */
     private fun opening(name: String) {

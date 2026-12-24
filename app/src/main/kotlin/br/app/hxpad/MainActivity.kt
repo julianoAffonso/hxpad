@@ -154,6 +154,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
                 onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
         }
     }
+    // the editor says it itself, under its own bar
+    if (st.link == Link.Connected && st.busy && st.target < 0 && st.backup == null && screen in setOf(Screen.Presets, Screen.Commands, Screen.Settings)) Working(Modifier.fillMaxSize())
     if (st.link == Link.Connected) MessageOver(st.message, model::clearMessage)
 }
 
