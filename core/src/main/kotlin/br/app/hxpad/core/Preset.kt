@@ -514,6 +514,20 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     }
 
     /** The preset's tempo, in beats a minute. */
+    /**
+     * Whether the snapshots turn the block in a grid cell on and off: true unless its Snapshot Bypass flag says to leave it
+     * alone. The flags are section 10's key 13, one a cell, as the firmware's preset writer and reader keep them.
+     */
+    fun snapshotFollows(cell: Int): Boolean = (sections[10]?.map?.get(13)?.list?.getOrNull(cell) as? Mp.Bool)?.value ?: true
+
+    fun withSnapshotFollows(cell: Int, follows: Boolean): Preset {
+        if (snapshotFollows(cell) == follows) return this
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshot section")
+        val flags = s10[13] as? Mp.Arr ?: throw ProtocolException("the preset has no Snapshot Bypass flags")
+        if (cell !in flags.items.indices) throw ProtocolException("no Snapshot Bypass flag for cell $cell")
+        return Preset(magic, sections.with(10, s10.with(13, flags.copy(items = flags.items.toMutableList().also { it[cell] = Mp.Bool(follows) }))))
+    }
+
     val tempo: Float get() = (sections[5]?.map?.get(16) as? Mp.F32)?.value ?: 120f
 
     /** This preset with another tempo, and each snapshot's own (as many as given). */

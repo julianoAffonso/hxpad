@@ -118,7 +118,19 @@ class HlxTest {
         assertEquals(listOf(Hlx.Left(Hlx.What.COMMAND, "FS9")), p.left)
         val more = Hlx.read(text.replace("\"@input\": 1", "\"@input\": 3").replace("\"@type\": 0,", "\"@type\": 0, \"@no_snapshot_bypass\": true,")
             .replace("\"dsp1\": {}", "\"dsp1\": {\"block0\": {\"@model\": \"HD2_DistMinotaur\"}}").replace("\"snapshot3\": {\"@name\": \"SNAPSHOT 4\", \"@valid\": false}", "\"snapshot3\": {\"@valid\": true}"))
-        assertEquals(setOf(Hlx.What.COMMAND, Hlx.What.INPUT_SOURCE, Hlx.What.SNAPSHOT_BYPASS, Hlx.What.SECOND_DSP, Hlx.What.MORE_SNAPSHOTS), more.left.map { it.what }.toSet())
+        assertEquals(setOf(Hlx.What.COMMAND, Hlx.What.INPUT_SOURCE, Hlx.What.SECOND_DSP, Hlx.What.MORE_SNAPSHOTS), more.left.map { it.what }.toSet())
+    }
+
+    @Test fun `Snapshot Bypass goes into a file and comes back to the unit's preset`() {
+        val unit = FakeUnit.sample()
+        val cell = unit.blocks.first().cell
+        val file = Hlx.read(Hlx.write(unit.withSnapshotFollows(cell, false), "Apart", models))
+        val first = unit.blocks.first()
+        assertEquals(listOf(false), file.blocks.filter { !it.follows }.map { it.follows })
+        assertEquals(first.row to first.column, file.blocks.single { !it.follows }.let { it.path to it.position })
+        val (given, _) = Hlx.dress(unit, file, models)
+        assertEquals(false, given.snapshotFollows(cell))
+        assertEquals(true, Hlx.dress(given, Hlx.read(Hlx.write(unit, "All", models)), models).first.snapshotFollows(cell))
     }
 
     @Test fun `what is not a preset file is refused`() {

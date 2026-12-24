@@ -83,6 +83,8 @@
     <string name="undo">Desfazer</string>
     <string name="redo">Refazer</string>
     <string name="undone_unit">Essa mudança foi feita no aparelho. Refazer a traz de volta.</string>
+    <string name="snapshot_apart">Snapshots: não ligar/desligar</string>
+    <string name="snapshot_follow">Snapshots: voltar a ligar/desligar</string>
     <string name="clear_blocks">Limpar todos os blocos…</string>
     <string name="clear_blocks_title">Remover todos os blocos?</string>
     <string name="clear_blocks_text">Nada é salvo até você salvar. Desfazer traz os blocos de volta.</string>
@@ -195,7 +197,6 @@
     <string name="left_controller">o controle de %1$s</string>
     <string name="left_command">%1$s do Command Center</string>
     <string name="left_input_source">a origem da entrada (o arquivo usa uma que o app não conhece)</string>
-    <string name="left_snapshot_bypass">%1$s: não mudar ao trocar de snapshot (Snapshot Bypass desligado)</string>
     <string name="left_bypass_volume">%1$s: o volume com o bloco desligado</string>
     <string name="left_snapshot_disable">%1$s: ficar fora dos snapshots</string>
     <string name="left_trails">%1$s: Trails</string>

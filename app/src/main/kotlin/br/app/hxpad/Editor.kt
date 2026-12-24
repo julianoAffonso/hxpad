@@ -319,6 +319,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 val more = buildList {
                     add(PanelAction(stringResource(R.string.block_copy)) { model.copyBlock(st.selected) })
                     if (clipName != null) add(PanelAction(stringResource(R.string.block_paste, clipName)) { pasteAt = st.selected })
+                    // Snapshot Bypass; a looper (kind 7) has no on and off of this sort
+                    if (block.kind != 7) {
+                        val apart = st.selected in st.apart
+                        add(PanelAction(stringResource(if (apart) R.string.snapshot_follow else R.string.snapshot_apart)) { model.setSnapshotFollows(st.selected, apart) })
+                    }
                     if (!half?.symbol.isNullOrEmpty()) add(PanelAction(stringResource(R.string.default_save, half?.name ?: "#$shownModel")) { model.saveDefault(st.selected, part) })
                     if (half != null && half.symbol in defaults) add(PanelAction(stringResource(R.string.default_clear, half.name)) { model.clearDefault(shownModel) })
                 }

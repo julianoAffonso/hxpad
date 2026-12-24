@@ -170,6 +170,21 @@ class HxViewModelTest {
         assertEquals(0, count(0x47))
     }
 
+    @Test fun `a block is taken out of the snapshots' on and off, and put back`() {
+        loaded()
+        val cell = sample.blocks.first().cell
+        assertEquals(emptySet<Int>(), st.apart)
+        vm.setSnapshotFollows(cell, false)
+        until("written") { !unit.buffer.snapshotFollows(cell) && st.apart == setOf(cell) }
+        assertTrue(sample.blocks.drop(1).all { unit.buffer.snapshotFollows(it.cell) })
+        until("a step") { st.canUndo }
+        vm.undo()
+        until("undone") { unit.buffer.snapshotFollows(cell) && st.apart.isEmpty() }
+        vm.setSnapshotFollows(cell, false); vm.setSnapshotFollows(cell, true)
+        until("back again") { count(0x15) >= 4 && unit.buffer.snapshotFollows(cell) && st.apart.isEmpty() }
+        assertEquals("", st.message)
+    }
+
     // --- connecting
 
     @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {

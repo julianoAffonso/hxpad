@@ -113,6 +113,8 @@ data class UiState(
     /** there is a step to take back, or to bring again, in this preset */
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    /** the cells whose on and off the snapshots leave alone (Snapshot Bypass) */
+    val apart: Set<Int> = emptySet(),
     val copied: Int = -1,
     /** the tempo in use, as the unit tells it; null until it did */
     val tempo: Float? = null,
@@ -661,6 +663,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 dsp = raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0,
                 blocks = blocks,
                 snapshots = preset.snapshots,
+                apart = blocks.map { it.cell }.filterNot { preset.snapshotFollows(it) }.toSet(),
                 switches = preset.switches,
                 controllers = preset.controllers,
                 inputSource = preset.inputSource,
@@ -775,6 +778,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (b.cell == cell) b.copy(second = b.second.with(index, value)) else b }) }
         send((SECOND + cell) to index, value) { s, last -> s.setValue(cell, index, last, 1) }
     }
+
+    /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
+    fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollows(cell, follows) }
 
     fun setSwitchLook(switch: Int, label: String, colour: Int) = rewrite { it.withSwitchLook(switch, label, colour) }
     fun setSnapshotColour(index: Int, colour: Int) = rewrite { it.withSnapshotColour(index, colour) }
@@ -1058,7 +1064,6 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             Hlx.What.CONTROLLER -> app.getString(R.string.left_controller, l.a)
             Hlx.What.COMMAND -> app.getString(R.string.left_command, l.a)
             Hlx.What.INPUT_SOURCE -> app.getString(R.string.left_input_source)
-            Hlx.What.SNAPSHOT_BYPASS -> app.getString(R.string.left_snapshot_bypass, l.a)
             Hlx.What.BYPASS_VOLUME -> app.getString(R.string.left_bypass_volume, l.a)
             Hlx.What.SNAPSHOT_DISABLE -> app.getString(R.string.left_snapshot_disable, l.a)
             Hlx.What.TRAILS -> app.getString(R.string.left_trails, l.a)

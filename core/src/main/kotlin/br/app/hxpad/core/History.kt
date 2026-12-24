@@ -68,6 +68,7 @@ class History(private val limit: Int = 50) {
         return blocks(a) == blocks(b) && routing(a) == routing(b) && a.inputSource == b.inputSource && a.endValues(0) == b.endValues(0) &&
             a.endValues(9) == b.endValues(9) && a.inputImpedance == b.inputImpedance && a.inputPad == b.inputPad && switches(a) == switches(b) &&
             controllers(a) == controllers(b) && a.commands.filter { it.type != 0 } == b.commands.filter { it.type != 0 } &&
-            a.snapshots.map { it.name to it.colour } == b.snapshots.map { it.name to it.colour }
+            a.snapshots.map { it.name to it.colour } == b.snapshots.map { it.name to it.colour } &&
+            (Preset.ROW_A + Preset.ROW_B + Preset.SPLIT + Preset.MERGE).all { a.snapshotFollows(it) == b.snapshotFollows(it) }
     }
 }

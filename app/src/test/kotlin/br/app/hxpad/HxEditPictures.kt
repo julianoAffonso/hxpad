@@ -59,6 +59,17 @@ class HxEditPictures {
 
     private fun shoot(name: String) { compose.waitForIdle(); captureScreenRoboImage("$dir/$name-$size.png") }
 
+    private fun snapshotBypass() {
+        compose.setContent { Themed { EditorOf(preset(selected = 3)) } }
+        compose.onNodeWithContentDescription("More for this block").performClick()
+        compose.onNodeWithText("Snapshots: leave its on/off alone").performScrollTo()
+        shoot("snapshot-bypass")
+    }
+    @Test fun snapshotBypassPhone() = snapshotBypass()
+    @Config(qualifiers = "w640dp-h360dp-xhdpi") @Test fun snapshotBypassPhoneLying() = snapshotBypass()
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun snapshotBypassTablet() = snapshotBypass()
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun snapshotBypassTabletStanding() = snapshotBypass()
+
     private fun clearBlocks() {
         compose.setContent { Themed { EditorOf(preset()) } }
         compose.onNodeWithContentDescription("Menu").performClick()

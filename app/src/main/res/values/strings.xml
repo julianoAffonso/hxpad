@@ -84,6 +84,8 @@
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
     <string name="undone_unit">That change was made on the unit. Redo brings it back.</string>
+    <string name="snapshot_apart">Snapshots: leave its on/off alone</string>
+    <string name="snapshot_follow">Snapshots: turn it on/off again</string>
     <string name="clear_blocks">Clear all blocks…</string>
     <string name="clear_blocks_title">Remove every block?</string>
     <string name="clear_blocks_text">Nothing is saved until you save. Undo brings the blocks back.</string>
@@ -196,7 +198,6 @@
     <string name="left_controller">what moves %1$s</string>
     <string name="left_command">the Command Center\'s %1$s</string>
     <string name="left_input_source">the input source (the file uses one the app does not know)</string>
-    <string name="left_snapshot_bypass">%1$s: not changing with snapshots (Snapshot Bypass off)</string>
     <string name="left_bypass_volume">%1$s: its level while it is off</string>
     <string name="left_snapshot_disable">%1$s: staying out of the snapshots</string>
     <string name="left_trails">%1$s: Trails</string>
