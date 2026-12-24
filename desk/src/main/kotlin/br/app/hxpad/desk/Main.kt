@@ -44,18 +44,18 @@ fun main(args: Array<String>) {
                 val (cell, index) = args[1].toInt() to args[2].toInt()
                 s.setValue(cell, index, br.app.hxpad.core.Mp.F32(args[3].toFloat()))
                 Thread.sleep(400)
-                val b = s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == cell }
+                val b = s.preset().blocks.first { it.cell == cell }
                 println("cell $cell value $index is now ${b.values[index]}")
             }
             "model" -> {        // model CELL ID: a block in that cell, as the app puts it there; the edit buffer only
                 val cell = args[1].toInt()
                 s.setModel(cell, args[2].toInt())
-                println(s.preset().blocks.firstOrNull { (if (it.row == 0) 1 else 11) + it.column == cell }?.let { "cell $cell: model ${it.model} kind ${it.kind} ${if (it.on) "on" else "off"} ${it.values.map(::show)}" } ?: "cell $cell is empty")
+                println(s.preset().blocks.firstOrNull { it.cell == cell }?.let { "cell $cell: model ${it.model} kind ${it.kind} ${if (it.on) "on" else "off"} ${it.values.map(::show)}" } ?: "cell $cell is empty")
             }
             "on", "off" -> {
                 s.setOn(args[1].toInt(), args[0] == "on")
                 Thread.sleep(400)
-                println(s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == args[1].toInt() }.let { "cell ${args[1]} is ${if (it.on) "on" else "off"}" })
+                println(s.preset().blocks.first { it.cell == args[1].toInt() }.let { "cell ${args[1]} is ${if (it.on) "on" else "off"}" })
             }
             "extras" -> repeat(args.getOrNull(1)?.toInt() ?: 1) { println(s.extras()); Thread.sleep(200) }
             "buildinfo" -> println(s.buildInfo() ?: "this firmware does not tell what it has")

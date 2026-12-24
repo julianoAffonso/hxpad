@@ -353,7 +353,7 @@ class FakeUnit(slots: Int = 126) : Link {
         globals[TEMPO] = Mp.F32(buffer.tempo)
     }
 
-    private fun taken(cell: Int) = buffer.blocks.any { (if (it.row == 0) 1 else 11) + it.column == cell }
+    private fun taken(cell: Int) = buffer.blocks.any { it.cell == cell }
 
     private fun grid(change: (MutableList<Mp>) -> Unit) {
         val s0 = buffer.sections[0]!!.map!!
@@ -415,7 +415,7 @@ class FakeUnit(slots: Int = 126) : Link {
 
     /** What moves a value (0x25): a MIDI CC is made here, as the unit makes it; the others as the app itself writes them. */
     private fun assign(cell: Int, param: Int, source: Int, number: Int) {
-        val block = buffer.blocks.firstOrNull { (if (it.row == 0) 1 else 11) + it.column == cell } ?: no()
+        val block = buffer.blocks.firstOrNull { it.cell == cell } ?: no()
         val now = block.values.getOrNull(param) ?: no()
         if (buffer.controllers.any { it.cell == cell && it.param == param && !it.bypass }) buffer = buffer.withController(cell, param, 0, now, now, now, "")
         when (source) {
@@ -458,12 +458,12 @@ class FakeUnit(slots: Int = 126) : Link {
 
     /** the loaded snapshot takes each block's on and off as it is now */
     private fun keepStates() {
-        for (b in buffer.blocks) buffer = buffer.withSnapshotState(snapshot, (if (b.row == 0) 1 else 11) + b.column, b.on)
+        for (b in buffer.blocks) buffer = buffer.withSnapshotState(snapshot, b.cell, b.on)
     }
 
     private fun applyStates(index: Int) {
         val states = buffer.snapshotStates(index)
-        for (b in buffer.blocks) { val cell = (if (b.row == 0) 1 else 11) + b.column; body(cell) { it.with(10, Mp.Bool(states.getOrElse(cell) { b.on })) } }
+        for (b in buffer.blocks) { val cell = b.cell; body(cell) { it.with(10, Mp.Bool(states.getOrElse(cell) { b.on })) } }
     }
 
     private fun recall(index: Int) {
@@ -533,14 +533,14 @@ class FakeUnit(slots: Int = 126) : Link {
         private val TEMPLATE: Mp.Map by lazy {
             val p = sample()
             val b = p.blocks.first { it.secondModel < 0 && it.kind != 7 && it.values.isNotEmpty() }
-            p.grid[(if (b.row == 0) 1 else 11) + b.column].map!!
+            p.grid[b.cell].map!!
         }
 
         /** The sample with nothing in it: no block, nothing assigned, no command. */
         fun empty(): Preset {
             var p = sample()
             for (b in p.blocks) {
-                val cell = (if (b.row == 0) 1 else 11) + b.column
+                val cell = b.cell
                 p = p.withoutAssignments(cell).withoutBlock(cell)
             }
             // what moved a value of the split, the merge or an end of the path

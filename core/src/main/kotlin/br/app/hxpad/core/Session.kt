@@ -406,15 +406,20 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             (r[3] as? Mp.F32)?.value?.takeIf { peaks }, (r[4] as? Mp.F32)?.value?.takeIf { peaks }, r[5]?.long ?: 0, flags and 4 != 0)
     }
 
+    /** What the unit runs, with the answers that say it: [build] and [extras] are null on a firmware without them. */
+    class Running(val build: BuildInfo?, val extras: Extras?, val firmware: Firmware)
+
     /**
      * What the unit runs (see [Firmware]): asked once, as a session starts. Line 6's own firmware is asked two commands and
-     * five settings it does not have, and refuses each; nothing is written.
+     * five settings it does not have, and refuses each; nothing is written. A build info that cannot be read is as none.
      */
-    fun firmware(): Firmware {
-        val info = buildInfo()
-        val extras = extras() != null
-        return Firmware.of(info, extras, preset(), ownSetting = info == null && !extras && Firmware.OWN_SETTINGS.any { global(it) != null })
+    fun running(): Running {
+        val build = try { buildInfo() } catch (e: ProtocolException) { null }
+        val extras = extras()
+        return Running(build, extras, Firmware.of(build, extras != null, preset(), ownSetting = build == null && extras == null && Firmware.OWN_SETTINGS.any { global(it) != null }))
     }
+
+    fun firmware(): Firmware = running().firmware
 
     /** What the unit's customised firmware says it has (HXtra's build info, command 0x50); null on a firmware without the command. */
     fun buildInfo(): BuildInfo? = BuildInfo.parse(try { editor.request(0x50) } catch (e: RefusedException) { null })

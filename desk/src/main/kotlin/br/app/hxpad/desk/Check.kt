@@ -105,7 +105,6 @@ object Check {
     private const val SPLIT_AB = 256
     private const val MORE_BLOCKS = 245
 
-    private fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
 
     private fun walk(o: Options): Int {
         val slot = o.plain.firstOrNull()?.toIntOrNull() ?: throw Stop("check: which empty preset?")
@@ -126,7 +125,7 @@ object Check {
         fun ok(what: String, good: Boolean, detail: String = "") {
             if (good) { passed++; println("  ok    $what" + if (detail.isEmpty()) "" else "  ($detail)") } else { failed += what; println("  FAIL  $what" + if (detail.isEmpty()) "" else "  ($detail)") }
         }
-        fun block(c: Int) = s.preset().blocks.firstOrNull { cell(it) == c }
+        fun block(c: Int) = s.preset().blocks.firstOrNull { it.cell == c }
         /** A whole preset written; says when the unit dropped the first sending. */
         fun write(what: String, p: Preset) {
             val before = s.rewrites
@@ -297,7 +296,7 @@ object Check {
                             }
                             val kind = if (s.preset().routing(Preset.SPLIT)?.model == CROSSOVER) SPLIT_AB else CROSSOVER
                             defaults(kind)?.let { v -> wrote("with two blocks in one column, the split's kind", s.preset().withSplit(kind, v)) { it.routing(Preset.SPLIT)?.model == kind } }
-                            wrote("a block's removal", s.preset().withoutBlock(1)) { p -> p.blocks.none { cell(it) == 1 } && p.blocks.size == 2 }
+                            wrote("a block's removal", s.preset().withoutBlock(1)) { p -> p.blocks.none { it.cell == 1 } && p.blocks.size == 2 }
                         }
                         "cab" -> {
                             fresh()

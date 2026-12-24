@@ -111,7 +111,7 @@ class SessionTest {
         val s = open()
         s.select(7)
         val b = FakeUnit.sample().blocks.first()
-        val cell = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
+        val cell = b.cell
         unit.ignoreWrites = 1
         thrown<NotAppliedException> { s.write(s.preset().withoutBlock(cell)) }
         assertEquals(1, writes())
@@ -126,7 +126,7 @@ class SessionTest {
         s.select(7)
         val p = FakeUnit.sample()
         val b = p.blocks.first { it.values.firstOrNull() is Mp.F32 }
-        val cell = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
+        val cell = b.cell
         val split = p.routing(Preset.SPLIT)!!
         for ((what, sent) in mapOf("a value" to p.withValue(b.row, b.column, 0, Mp.F32((b.values[0] as Mp.F32).value + 0.1f)),
             "the split's kind" to p.withSplit(split.model + 1, split.values), "the split's place" to p.withRoutingPosition(Preset.SPLIT, p.routingPosition(Preset.SPLIT) + 1),
@@ -449,6 +449,18 @@ class SessionTest {
         assertEquals(listOf("more_blocks", "edit_keep"), info.features)
         assertEquals(2, info.namSlots)
         assertEquals(Session.Extras(1, 84, 0.5f, 0.25f, 40, true), s.extras())
+    }
+
+    @Test fun `what the unit runs comes with the answers that say it, each asked once`() {
+        val s = open()
+        val stock = s.running()
+        assertNull(stock.build); assertNull(stock.extras)
+        assertEquals(Firmware.Kind.STOCK, stock.firmware.kind)
+        unit.hxtra(); unit.calls.clear()
+        val told = s.running()
+        assertEquals(1, told.extras?.version)
+        assertEquals(Firmware.Kind.HXTRA_UNTOLD, told.firmware.kind)
+        assertEquals(listOf(0x50, 0x36, 0x16), unit.commands())
     }
 
     @Test fun `extras without the load or the peaks say so`() {
