@@ -63,8 +63,6 @@ data class UiState(
     val volume: Float = -1f,
     /** what the VOLUME knob controls: 0 the phones, 1 the main outputs and the phones, 2 nothing (a customised firmware's), -1 unknown */
     val volumeControls: Int = -1,
-    /** the DSP's measured load in per cent, from a customised firmware; -1 without one */
-    val load: Int = -1,
     /** the unit takes writes of its customised firmware's own settings */
     val writesOwnSettings: Boolean = false,
     /** what the unit's customised firmware says it has; null on one that does not tell (stock, or an older build) */
@@ -147,23 +145,26 @@ internal fun UiState.idle() = copy(backup = null, restoring = false, reordering 
 class HxViewModel(app: Application) : AndroidViewModel(app) {
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
     /** Line 6's catalogs and a customised firmware's, as the tools read them from each image */
-    private val stockCatalog = Catalog.load(app, Catalog.STOCK)
-    private val customCatalog = Catalog.load(app, Catalog.CUSTOM)
-    private val stockSettings = Settings.load(app, Settings.STOCK)
-    private val customSettings = Settings.load(app, Settings.CUSTOM)
+    // read when first asked for, and before that on a thread of their own (at the end of this class): the first screen needs none of them
+    private val stockCatalog by lazy { Catalog.load(app, Catalog.STOCK) }
+    private val customCatalog by lazy { Catalog.load(app, Catalog.CUSTOM) }
+    private val stockSettings by lazy { Settings.load(app, Settings.STOCK) }
+    private val customSettings by lazy { Settings.load(app, Settings.CUSTOM) }
+    private val firstCatalog by lazy { stockCatalog.on(UiState().runs, customCatalog) }
+    /** those of the unit in the session, once it told what it runs */
+    @Volatile private var itsCatalog: Catalog? = null
+    @Volatile private var itsSettings: List<Settings.Def>? = null
     /** the models and the Global Settings of the unit in the session: Line 6's own until the unit proves it runs something else */
-    @Volatile var catalog = stockCatalog.on(UiState().runs, customCatalog)
-        private set
-    @Volatile var settingDefs = stockSettings
-        private set
+    val catalog get() = itsCatalog ?: firstCatalog
+    val settingDefs get() = itsSettings ?: stockSettings
 
     /**
      * Takes the catalogs of that firmware. The session does it once, from the unit's first answers, before anything of the
      * unit is on the screen; the settings read for another firmware are dropped with it.
      */
     internal fun use(firmware: Firmware) {
-        catalog = stockCatalog.on(firmware, customCatalog)
-        settingDefs = Settings.on(firmware, stockSettings, customSettings)
+        itsCatalog = stockCatalog.on(firmware, customCatalog)
+        itsSettings = Settings.on(firmware, stockSettings, customSettings)
         // the copied block as the new catalog reads it: one of a model this unit lacks stays stored and is not offered
         _clip.value = blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) }
         _state.update { it.copy(runs = firmware, settings = if (it.runs == firmware) it.settings else emptyMap()) }
@@ -181,6 +182,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
     val meter = Meter(app)
+    /**
+     * The DSP's measured load in per cent, from a customised firmware; -1 without one. Out of [UiState], like the meters' levels: it
+     * changes several times a second, and only its own number on the screen is to be made again for that.
+     */
+    val load = MutableStateFlow(-1)
     val labels = Labels.load(app)
     // this object outlives the screen: when the reader changes the language with the app alive, the unit's texts change with it
     private val languageFollower = object : android.content.ComponentCallbacks {
@@ -257,14 +263,6 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> connect()
             }
         }
-    }
-
-    init {
-        val filter = IntentFilter().apply { addAction(PERMISSION); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED) }
-        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(receiver, filter)
-        connect()
-        // a screen made while an install ran in another's name has waited for its end
-        viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }
     }
 
     /** true while something else talks to the unit on USB in the session's place (a firmware run from RAM) */
@@ -393,7 +391,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(link = Link.Connected, names = names) }
             runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
             lookForUnfinishedMove(s)
-            meter.start()
+            if (visible) meter.start()
             while (live === run) {
                 val job = run.jobs.poll()
                 if (job != null) try { job(s) } catch (e: RefusedException) {
@@ -410,6 +408,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { refresh(s) }
                 }
                 else if (s.notifications(150).isNotEmpty() && run.jobs.isEmpty()) refresh(s)      // something changed on the unit
+                else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
                 else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
                 else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
             }
@@ -427,7 +426,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         } finally {
             synchronized(turn) { if (live === run) live = null }
             _state.update { it.idle() }
-            meter.stop()
+            meter.stop(); load.value = -1
             runCatching { session?.close() }
             if (session == null) runCatching { link?.close() }      // a link whose session never opened: a bridge would stay taken
         }
@@ -453,8 +452,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val e = s.extras() ?: run { extras = false; ErrorReports.unit = firmwareSays ?: "no editor extras (stock, or a build without them)"; return }
         ErrorReports.unit = firmwareSays ?: "HXtra editor extras ${e.version}"
         if (e.input != null || e.output != null) meter.feed(e.input, e.output)
-        val load = e.load ?: -1
-        if (_state.value.load != load || _state.value.writesOwnSettings != e.writesOwnSettings) _state.update { it.copy(load = load, writesOwnSettings = e.writesOwnSettings) }
+        load.value = e.load ?: -1
+        if (_state.value.writesOwnSettings != e.writesOwnSettings) _state.update { it.copy(writesOwnSettings = e.writesOwnSettings) }
     }
 
     /** The VOLUME knob's level and what it controls: Global Settings the unit keeps outside its menu's store. */
@@ -702,12 +701,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** The same for a saved default: a knob that picks one of the unit's slots (an IR, a capture) is no part of a default. */
     private fun defaultKeys(model: Int) = (catalog[model]?.knobs ?: emptyList()).let { k -> Blocks.defaultKeys(k.map { it.name }, k.map { it.display == SLOT_LIST || it.hidden }) }
 
-    private val _clip = MutableStateFlow(blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) })
+    private val _clip by lazy { MutableStateFlow(blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) }) }
     /**
      * The block copied to be pasted. It lives outside the preset and the session, and is kept on this device: copied in one
      * preset, pasted in another, also after the app was closed.
      */
-    val clip: StateFlow<Blocks.Clip?> = _clip
+    val clip: StateFlow<Blocks.Clip?> get() = _clip
 
     private fun keep(clip: Blocks.Clip?) {
         _clip.value = clip
@@ -1229,20 +1228,25 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The app came to the front: an install left waiting on Android's screen can be asked for again, and a new version is looked for. */
     fun cameToFront() {
+        visible = true
+        if (_state.value.link == Link.Connected) meter.start()
         if (leftInstalling) { leftInstalling = false; installStopped() }
         checkUpdate()
     }
-    fun leftFront() { leftInstalling = _state.value.update is UpdateOffer.Installing }
+    /** The screen is not seen: the unit is still listened to, but not asked for what only a screen shows, and nothing is recorded. */
+    fun leftFront() { visible = false; meter.stop(); leftInstalling = _state.value.update is UpdateOffer.Installing }
     @Volatile private var leftInstalling = false
+    @Volatile private var visible = true
 
     /** Android did not take the update: Install can be tapped again. */
     private fun installStopped() = _state.update { st -> (st.update as? UpdateOffer.Installing)?.let { st.copy(update = UpdateOffer.Ready(it.apk)) } ?: st }
 
     /** "Update": downloads, with the progress in the window, and leaves it ready for Android's installer. */
     fun acceptUpdate() {
-        _state.update { it.copy(update = UpdateOffer.Downloading(0)) }
+        val going = UpdateOffer.Downloading()
+        _state.update { it.copy(update = going) }
         thread(name = "update-download") {
-            val next = try { UpdateOffer.Ready(updater.download { p -> _state.update { it.copy(update = UpdateOffer.Downloading(p)) } }) }
+            val next = try { UpdateOffer.Ready(updater.download { p -> going.percent.value = p }) }
             catch (e: java.io.IOException) { android.util.Log.w("hxpad", "new version download failed", e); UpdateOffer.Failed }
             _state.update { it.copy(update = next) }
         }
@@ -1620,6 +1624,17 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (elsewhere(of) || _state.value.blocks.none { cell(it) == cell && index in it.values.indices }) return
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (cell(b) == cell) b.copy(values = b.values.with(index, value)) else b }) }
         send(cell to index, value) { s, last -> s.setValue(cell, index, last) }
+    }
+
+    // last in the class, so everything a session or that thread touches is there
+    init {
+        val filter = IntentFilter().apply { addAction(PERMISSION); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED) }
+        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(receiver, filter)
+        // read ahead of the screens that will ask for them
+        thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser }
+        connect()
+        // a screen made while an install ran in another's name has waited for its end
+        viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }
     }
 
     override fun onCleared() {

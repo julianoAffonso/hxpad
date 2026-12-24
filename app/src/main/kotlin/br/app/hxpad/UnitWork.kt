@@ -1,5 +1,6 @@
 package br.app.hxpad
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -58,6 +59,7 @@ class WorkService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    @SuppressLint("InlinedApi")        // the kind is Android 10's; before it ServiceCompat leaves it out
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // refused (the app was already out of sight): the work goes on without it
         try { ServiceCompat.startForeground(this, 1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) }

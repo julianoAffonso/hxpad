@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,12 +80,13 @@ class MainActivity : ComponentActivity() {
 private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial, Install }
 
 @Composable
-private fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit) {
+internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit) {
     val st by model.state.collectAsStateWithLifecycle()
     val favourites by model.blockPrefs.favourites.collectAsStateWithLifecycle()
-    var screen by remember { mutableStateOf(Screen.Editor) }
-    var browserCell by remember { mutableIntStateOf(0) }
-    var settingsPage by remember { mutableStateOf("") }      // the page the settings open at
+    // kept when Android makes the activity again (the language changed, or the app was let go in the background)
+    var screen by rememberSaveable { mutableStateOf(Screen.Editor) }
+    var browserCell by rememberSaveable { mutableIntStateOf(0) }
+    var settingsPage by rememberSaveable { mutableStateOf("") }      // the page the settings open at
     val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
     val unitWork by UnitWork.running.collectAsStateWithLifecycle()

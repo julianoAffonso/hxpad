@@ -70,11 +70,11 @@ class Catalog(private val models: Map<Int, Model>,
     fun id(symbol: String): Int? = bySymbol[symbol]
 
     /** The models a block may be given, by category, each list in name order; the routing ends (input, output, split, join) are not blocks. */
-    val browser: List<Pair<String, List<Pair<Int, Model>>>> = models.entries
+    val browser: List<Pair<String, List<Pair<Int, Model>>>> by lazy { models.entries
         .filter { it.value.category !in NOT_BLOCKS && it.value.category.isNotEmpty() }
         .groupBy { shelf(it.value) }
         .map { (c, l) -> c to l.map { it.key to it.value }.sortedBy { it.second.name.lowercase() } }
-        .sortedBy { ORDER.indexOf(it.first).let { i -> if (i < 0) 99 else i } }
+        .sortedBy { ORDER.indexOf(it.first).let { i -> if (i < 0) 99 else i } } }
 
     companion object {
         /** Where the browser lists a model: its category, but for the capture players, which get a shelf of their own at the top. */

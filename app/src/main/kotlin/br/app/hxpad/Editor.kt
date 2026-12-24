@@ -10,13 +10,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.zIndex
@@ -34,7 +33,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
@@ -78,12 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.unit.sp
@@ -94,7 +87,7 @@ import java.util.Locale
 
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: () -> Unit = {}, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit) {
-    val levels by model.meter.levels.collectAsStateWithLifecycle()
+    val levels = model.meter.levels.collectAsStateWithLifecycle()         // not read here: see LevelStrip
     val window = windowClass()
     val narrow = window.compactWidth      // a phone standing: the chain rolls sideways
     // a phone lying down is short: a block's values take the chain's place while they show
@@ -166,8 +159,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     fun Dsp() = Column(horizontalAlignment = Alignment.End) {
         Text(stringResource(R.string.counted_short, st.dsp / 100), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
             color = if (st.dsp > 9500) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-        if (st.load >= 0) Text(stringResource(R.string.measured, st.load), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-            color = if (st.load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        Measured(model.load)
     }
     // taking the edits back and saving them: both alive only while the preset has edits
     @Composable
@@ -574,6 +566,14 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
 }
 
+/** The DSP's load as it runs: made again on its own as it changes, several times a second. */
+@Composable
+private fun Measured(of: kotlinx.coroutines.flow.StateFlow<Int>) {
+    val load by of.collectAsStateWithLifecycle()
+    if (load >= 0) Text(stringResource(R.string.measured, load), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+        color = if (load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+}
+
 @Composable
 private fun Hint(text: String) = Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(text) }
 
@@ -641,10 +641,10 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val showB = !folds || usesB || openB || st.moving != 0
     // a block held and dragged: where each cell is on the screen, which one is carried, and how far the finger went
     val bounds = remember { mutableStateMapOf<Int, Rect>() }
-    var dragged by remember { mutableStateOf(0) }
-    var drag by remember { mutableStateOf(Offset.Zero) }
-    fun under(): Int = bounds[dragged]?.center?.plus(drag)?.let { at -> bounds.entries.firstOrNull { it.key != dragged && it.value.contains(at) }?.key } ?: 0
-    val over = if (dragged != 0) under() else 0
+    val carry = remember { Carry() }
+    fun under(): Int = if (carry.cell == 0) 0 else bounds[carry.cell]?.center?.plus(carry.by)?.let { at -> bounds.entries.firstOrNull { it.key != carry.cell && it.value.contains(at) }?.key } ?: 0
+    // the cell under the finger, not the finger: the chain is made again when it comes over another one, not at every step
+    val over by remember { derivedStateOf { under() } }
     // on a tablet lying down the blocks stand well apart; in less room the gaps are what the lines between the cells need
     val gap = if (window.expandedWidth) 26.dp else 14.dp
     val inner = if (window.expandedWidth) 30.dp else 26.dp       // between the two rows: the split's and the merge's nodes sit there
@@ -653,8 +653,6 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val padX = 8.dp
     val padY = 12.dp
     val foldHeight = 44.dp
-    val splitText = "Split"
-    val mergeText = "Mixer"
     BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         val width = maxWidth - padX * 2
         val cellWidth = (width - end * 2 - gap * 9) / 8
@@ -703,19 +701,13 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                 Row(Modifier.weight(1f).padding(horizontal = gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     for (cell in cells) {
                         val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
-                        val carried = dragged == cell
+                        val carried = carry.cell == cell
                         Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
-                            target = (st.moving != 0 || dragged != 0) && block == null, aim = over == cell && block == null && dragged != 0,
+                            target = (st.moving != 0 || carry.cell != 0) && block == null, aim = over == cell && block == null,
                             full = full, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
                                 .onGloballyPositioned { bounds[cell] = it.boundsInRoot() }
-                                .graphicsLayer { if (carried) { translationX = drag.x; translationY = drag.y; scaleX = 1.08f; scaleY = 1.08f; alpha = 0.9f } }
-                                .then(if (block == null) Modifier else Modifier.pointerInput(cell) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = { dragged = cell; drag = Offset.Zero },
-                                        onDrag = { change, by -> change.consume(); drag += by },
-                                        onDragEnd = { val to = under(); val from = dragged; dragged = 0; drag = Offset.Zero; if (to != 0 && to != from) onDrop(from, to) },
-                                        onDragCancel = { dragged = 0; drag = Offset.Zero })
-                                }), onHold = { onHold(cell) }) { onCell(cell, block) }
+                                .graphicsLayer { if (carried) lifted(carry.by) }
+                                .then(if (block == null) Modifier else Modifier.carries(cell, carry, ::under, onDrop)), onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                 }
                 End(if (row == 0) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
@@ -723,28 +715,13 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
             Line(0, Preset.ROW_A)
             if (showB) { Spacer(Modifier.height(inner)); Line(1, Preset.ROW_B) }
             // path B folded: the line that opens it, on its dashed way
-            if (!showB) Box(Modifier.fillMaxWidth().height(foldHeight).clip(RoundedCornerShape(12.dp)).clickable { openB = true }, contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.path_b_open), Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 10.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
+            if (!showB) PathB(false, foldHeight) { openB = true }
             // opened by hand and still holding nothing: the way to fold it again
-            else if (folds && !usesB && openB && st.moving == 0) Box(Modifier.fillMaxWidth().height(foldHeight).clip(RoundedCornerShape(12.dp)).clickable { openB = false }, contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.path_b_close), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
+            else if (folds && !usesB && openB && st.moving == 0) PathB(true, foldHeight) { openB = false }
         }
         // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
         if (usesB && st.split != null && st.merge != null) {
-            for ((x, what) in listOf(splitX to HxViewModel.SPLIT, mergeX to HxViewModel.MERGE)) {
-                val on = st.end == what
-                val text = if (what == HxViewModel.SPLIT) splitText else mergeText
-                Box(Modifier.offset(padX + x - 22.dp, padY + (yA + yB) / 2 - 22.dp).size(44.dp).clip(CircleShape).clickable { onEnd(what) }
-                    .semantics { contentDescription = text }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(node).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .border(2.dp, if (on) MaterialTheme.colorScheme.primary else rail, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(text.take(1), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+            Junctions(st, rail, padX + splitX, padX + mergeX, padY + (yA + yB) / 2, touch = 44.dp, node = node, letter = 11.sp, onEnd = onEnd)
         }
     }
 }

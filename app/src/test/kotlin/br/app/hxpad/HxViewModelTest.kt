@@ -93,7 +93,7 @@ class HxViewModelTest {
         Thread.sleep(600)
         assertEquals("a firmware without the extras is asked once, not ten times a second", 1, count(0x36))
         assertEquals(1, count(0x50))
-        assertEquals(-1, st.load)
+        assertEquals(-1, vm.load.value)
     }
 
     @Test fun `a customised unit tells its features, its load and that it takes its own settings`() {
@@ -101,7 +101,7 @@ class HxViewModelTest {
         unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(5), 2L to Mp.Int(84), 5L to Mp.Int(40))
         unit.globals[245] = Mp.Int(1); unit.globals[157] = Mp.F32(0.5f); unit.globals[244] = Mp.Int(2)
         connect()
-        until("load and volume") { st.load == 84 && st.volume == 0.5f }
+        until("load and volume") { vm.load.value == 84 && st.volume == 0.5f }
         assertEquals(listOf("more_blocks", "volume_off"), st.firmware?.features)
         assertTrue(st.writesOwnSettings)
         assertEquals(16, st.maxBlocks)
@@ -277,6 +277,20 @@ class HxViewModelTest {
         until("the service") { shadowOf(app).peekNextStartedService()?.component?.className == WorkService::class.java.name }
         until("said") { st.backupResult == "ok" }
         until("over") { UnitWork.running.value == 0 }
+    }
+
+    @Test fun `out of sight the unit is not asked for what only a screen shows`() {
+        vm.updater.versionUrl = "http://127.0.0.1:1/v.json"
+        unit.hxtra(); connect(); until("asked") { count(0x36) > 1 }
+        vm.leftFront(); done(); Thread.sleep(200)
+        val before = count(0x36) to count(0x18)
+        Thread.sleep(1000)
+        assertEquals(before, count(0x36) to count(0x18))
+        assertEquals(Link.Connected, st.link)
+        unitGoesTo(7)
+        until("still listened to") { st.preset == 7 }
+        vm.cameToFront()
+        until("asked again") { count(0x36) > before.first && count(0x18) > before.second }
     }
 
     // --- a preset on its way, and one that changed under the screen
