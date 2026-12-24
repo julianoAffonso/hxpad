@@ -2,6 +2,7 @@
 <resources>
     <string name="no_unit">Ligue o HX Stomp na porta USB deste tablet ou celular.</string>
     <string name="not_connected">! O aparelho não está conectado\n\nNada foi feito.\n\n→ Conecte o aparelho e tente de novo.</string>
+    <string name="preset_changed">! O aparelho está em outro preset agora\n\nO preset foi trocado no aparelho enquanto o app perguntava. Nada foi salvo nem renomeado.\n\n→ Veja o preset que está na tela e repita se ainda quiser.</string>
     <string name="unit_busy">O app ainda está terminando algo no aparelho. Espere um pouco e tente de novo.</string>
     <string name="needs_permission">Permita que o HXpad use o HX Stomp.</string>
     <string name="connecting">Conectando…</string>

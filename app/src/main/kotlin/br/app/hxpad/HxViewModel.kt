@@ -76,6 +76,8 @@ data class UiState(
     val maxBlocks: Int = 8,
     /** the preset asked for while this one has edits, until the user says what becomes of them; -1 none */
     val pendingPreset: Int = -1,
+    /** the preset on its way, from the tap until the unit has it; -1 none. Meanwhile nothing on the screen may be edited: it is still the last one */
+    val target: Int = -1,
     /** the User IR slots in use (a NAM A2 Lite capture is one too) */
     val irs: List<Session.Ir> = emptyList(),
     /** an IR or a capture on its way to the unit: its name; empty when none */
@@ -132,7 +134,7 @@ data class UiState(
 )
 
 /** What a session was in the middle of, let go: its windows close and its questions are withdrawn when it ends, however it ends. */
-internal fun UiState.idle() = copy(backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1)
+internal fun UiState.idle() = copy(backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1, target = -1)
 
 /**
  * The session with the unit. Everything that touches USB runs on one thread, one command at a time (commands sent on top of each
@@ -192,6 +194,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private class Run {
         val jobs = LinkedBlockingQueue<(Session) -> Unit>()
         val latest = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Mp>()
+        /** the preset asked for last and not loaded yet; read and written under this object's lock */
+        var next: Int? = null
     }
 
     /** the session that is wanted; one that is no longer this ends as soon as what it is doing is done */
@@ -209,6 +213,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         run.latest[key] = value
         run.jobs += { s -> run.latest.remove(key)?.let { how(s, it) } }
     }
+
+    /** What the unit took and then did not show done is told on the screen; the session goes on. A lost link shows at what follows. */
+    private fun saying(work: () -> Unit) = try { work() } catch (e: ProtocolException) { _state.update { it.copy(message = why(e)) } }
+
+    /** True while another preset is on its way: what the screen still shows is the last one, and an edit of it would land in the next. */
+    private val changing get() = _state.value.target >= 0
+    private fun edit(job: (Session) -> Unit) { if (!changing) jobs += job }
 
     /**
      * Something long, or asked for in a window of its own that was open meanwhile: [begin] puts it on the screen and [end]
@@ -465,6 +476,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setTempo(bpm: Float) {
+        if (changing) return
         if (unknownFirmware()) return
         val v = bpm.coerceIn(TapTempo.LOW, TapTempo.HIGH)
         _state.update { it.copy(tempo = v) }
@@ -499,10 +511,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun selectEnd(end: Int) = _state.update { it.copy(end = if (it.end == end) 0 else end, selected = 0, moving = 0) }
 
     /** A value of the input (grid cell 0) or of the output (cell 9), live. */
-    fun setEndValue(end: Int, index: Int, value: Mp) {
+    fun setEndValue(end: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
+        if (elsewhere(of)) return
         val cell = when (end) { IN -> 0; OUT -> 9; SPLIT -> Preset.SPLIT; else -> Preset.MERGE }
+        val now = _state.value.let { when (end) { IN -> it.input; OUT -> it.output; SPLIT -> it.split?.values; else -> it.merge?.values } }
+        if (index !in now.orEmpty().indices) return
         _state.update { st ->
-            fun List<Mp>.put() = toMutableList().also { it[index] = value }
+            fun List<Mp>.put() = with(index, value)
             when (end) {
                 IN -> st.copy(modified = true, input = st.input.put())
                 OUT -> st.copy(modified = true, output = st.output.put())
@@ -510,16 +525,40 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 else -> st.copy(modified = true, merge = st.merge?.let { it.copy(values = it.values.put()) })
             }
         }
-        send((100 + cell) to index, value) { s, last -> s.setValue(cell, index, last) }
+        send((ENDS + cell) to index, value) { s, last -> s.setValue(cell, index, last) }
     }
 
-    private fun refresh(s: Session) {
+    private fun List<Mp>.with(index: Int, value: Mp) = if (index in indices) toMutableList().also { it[index] = value } else this
+
+    /** An edit from a screen that was drawn for the preset [of]: with another there now, or on its way, it is nobody's. */
+    private fun elsewhere(of: Int) = changing || of != _state.value.preset
+
+    /** What was asked while the unit was on another preset was not done, and the user is told. */
+    fun presetChanged() = _state.update { it.copy(notice = getApplication<Application>().getString(R.string.preset_changed)) }
+
+    /**
+     * The screen as the unit is now. A knob turned meanwhile stays where the finger has it: its value is still on its way, and
+     * the unit's answer is from before. On another preset ([renumbered]: the same one under another number, after a save) what
+     * was waiting belongs to the one that is gone, and is let go.
+     */
+    private fun refresh(s: Session, renumbered: Boolean = false) {
         val raw = s.currentRaw()
         val preset = s.preset()
+        val number = raw[108]?.long?.toInt() ?: 0
+        val waiting = live?.latest
+        val another = number != _state.value.preset && !renumbered
+        if (another) {
+            touched = false
+            waiting?.keys?.removeAll { it.first >= 0 }
+            if (_state.value.pendingPreset >= 0) { _state.update { it.copy(pendingPreset = -1) }; presetChanged() }
+        }
         _state.update { st ->
-            val blocks = preset.blocks
+            fun onItsWay(base: Int, values: List<Mp>) = waiting?.entries?.fold(values) { l, (key, v) -> if (key.first == base) l.with(key.second, v) else l } ?: values
+            val blocks = preset.blocks.map { b -> cell(b).let { c ->
+                b.copy(values = onItsWay(c, b.values), second = onItsWay(SECOND + c, b.second), on = (waiting?.get(ON + c to 0) as? Mp.Bool)?.value ?: b.on) } }
             st.copy(
-                preset = raw[108]?.long?.toInt() ?: 0,
+                preset = number,
+                moving = if (another) 0 else st.moving,
                 name = (raw[109] as? Mp.Str)?.text?.substringBefore('\u0000') ?: "",
                 modified = ((raw[117] as? Mp.Bool)?.value ?: false) || touched,
                 dsp = raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0,
@@ -531,10 +570,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 commands = preset.commands,
                 splitAt = preset.routingPosition(Preset.SPLIT),
                 mergeAt = preset.routingPosition(Preset.MERGE),
-                split = preset.routing(Preset.SPLIT).takeIf { blocks.any { it.row == 1 } },
-                merge = preset.routing(Preset.MERGE).takeIf { blocks.any { it.row == 1 } },
-                input = preset.endValues(0),
-                output = preset.endValues(9),
+                split = preset.routing(Preset.SPLIT)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.SPLIT, it.values)) },
+                merge = preset.routing(Preset.MERGE)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.MERGE, it.values)) },
+                input = onItsWay(ENDS, preset.endValues(0)),
+                output = onItsWay(ENDS + 9, preset.endValues(9)),
                 snapshot = raw[92]?.long?.toInt() ?: preset.snapshot,
                 selected = st.selected.takeIf { c -> blocks.any { cell(it) == c } } ?: 0,
             )
@@ -547,6 +586,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A model into a cell: a new block in an empty one, another model in a taken one. */
     fun setModel(cell: Int, model: Int) {
+        if (changing) return
         if (unknownFirmware()) return
         _state.update { it.copy(selected = cell, moving = 0) }
         jobs += { s -> s.setModel(cell, model); startWithDefault(s, cell, model, 0); refresh(s) }
@@ -554,6 +594,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Takes the block out: the edit buffer goes back with its cell empty (and every other value as the unit gave it). */
     fun remove(cell: Int) {
+        if (changing) return
         _state.update { it.copy(selected = 0, moving = 0) }
         jobs += { s -> s.write(s.preset().withoutBlock(cell)); refresh(s) }
     }
@@ -562,11 +603,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setBypassSwitch(cell: Int, switch: Int, momentary: Boolean = false) {
         val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
         val m = catalog[b.model]
-        jobs += { s ->
-            try { s.write(s.preset().withBypass(cell, switch, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), momentary)) }
-            catch (e: ProtocolException) { _state.update { it.copy(message = why(e)) } }
-            refresh(s)
-        }
+        rewrite { it.withBypass(cell, switch, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), momentary) }
     }
 
     /** Another kind of split (Y, A/B, crossover, dynamic), with that kind's own starting values. The whole preset is written back. */
@@ -574,10 +611,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (unknownFirmware()) return
         val knobs = catalog[model]?.knobs ?: return
         val values = knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
-        jobs += { s ->
-            try { s.write(s.preset().withSplit(model, values)) } catch (e: ProtocolException) { _state.update { it.copy(message = why(e)) } }
-            refresh(s)
-        }
+        rewrite { it.withSplit(model, values) }
     }
 
     /**
@@ -588,11 +622,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
         val current = b.values.getOrNull(index) ?: return
         val label = catalog.knobs(b.model, b.kind, b.values).getOrNull(index)?.name ?: "Value"
-        jobs += { s ->
-            try { s.write(s.preset().withController(cell, index, source, min, max, current, label)) }
-            catch (e: ProtocolException) { _state.update { it.copy(message = why(e)) } }
-            refresh(s)
-        }
+        rewrite { it.withController(cell, index, source, min, max, current, label) }
     }
 
     /** A preset from a file or a backup as this unit takes it; one with a block its firmware does not list is not written. */
@@ -603,15 +633,15 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The preset the unit holds, changed and written back whole; what the change refuses is said on the screen. */
     private fun rewrite(change: (Preset) -> Preset) {
-        jobs += { s ->
-            try { s.write(change(s.preset())) } catch (e: ProtocolException) { _state.update { it.copy(message = why(e)) } }
+        edit { s ->
+            saying { s.write(change(s.preset())) }
             refresh(s)
         }
     }
 
     /** A Command Center slot's command, by the unit's own command for it: the unit checks it and makes a footswitch's node itself. */
     /** A value moved by a MIDI CC, by the unit's own command for it. */
-    fun setMidiController(cell: Int, index: Int, cc: Int) { jobs += { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); touched = true; refresh(s) } }
+    fun setMidiController(cell: Int, index: Int, cc: Int) { edit { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); touched = true; refresh(s) } }
 
     /**
      * The unit does not mark a preset as edited after a command, a held footswitch's block or a MIDI controller is set by its
@@ -620,22 +650,24 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      */
     @Volatile private var touched = false
 
-    fun setBypassCc(cell: Int, cc: Int) { jobs += { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
+    fun setBypassCc(cell: Int, cc: Int) { edit { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
 
-    fun setCommand(slot: Int, type: Int, values: List<Int>) { jobs += { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
+    fun setCommand(slot: Int, type: Int, values: List<Int>) { edit { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
 
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */
     fun setCab(cell: Int, cab: Int) {
+        if (changing) return
         if (unknownFirmware()) return
         val b = _state.value.blocks.firstOrNull { cell(it) == cell } ?: return
         jobs += { s -> s.setModel(cell, b.model, cab); if (cab >= 0) startWithDefault(s, cell, cab, 1); refresh(s) }
     }
 
     /** A value of the pair's second model, live. */
-    fun setSecondValue(cell: Int, index: Int, value: Mp) {
-        _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (cell(b) == cell) b.copy(second = b.second.toMutableList().also { it[index] = value }) else b }) }
-        send((2000 + cell) to index, value) { s, last -> s.setValue(cell, index, last, 1) }
+    fun setSecondValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
+        if (elsewhere(of) || _state.value.blocks.none { cell(it) == cell && index in it.second.indices }) return
+        _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (cell(b) == cell) b.copy(second = b.second.with(index, value)) else b }) }
+        send((SECOND + cell) to index, value) { s, last -> s.setValue(cell, index, last, 1) }
     }
 
     fun setSwitchLook(switch: Int, label: String, colour: Int) = rewrite { it.withSwitchLook(switch, label, colour) }
@@ -699,6 +731,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * assigns to it (its footswitch, what moves its values, each snapshot's on or off and values).
      */
     fun copyBlock(cell: Int) {
+        if (changing) return
         val bare = _state.value.blocks.firstOrNull { cell(it) == cell }?.let(Blocks.Clip::of) ?: return
         keep(bare)
         jobs += { s ->
@@ -783,6 +816,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * the screen says why it may have been.
      */
     fun pasteBlock(cell: Int) {
+        if (changing) return
         val clip = _clip.value ?: return
         if (unknownFirmware()) return
         val app = getApplication<Application>()
@@ -820,6 +854,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Only to a free cell: a move onto a taken one has left a unit's live state broken until a power cycle. */
     fun moveTo(to: Int) {
+        if (changing) return
         val st = _state.value
         val from = st.moving
         if (from == 0 || st.blocks.any { cell(it) == to }) return _state.update { it.copy(moving = 0) }
@@ -829,24 +864,31 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A block dragged from one cell and let go over another: it moves there when that one is free. */
     fun drop(from: Int, to: Int) {
+        if (changing) return
         if (_state.value.blocks.none { cell(it) == from } || _state.value.blocks.any { cell(it) == to }) return
         _state.update { it.copy(moving = 0, selected = if (it.selected == from) to else it.selected) }
         jobs += { s -> s.move(from, to); refresh(s) }
     }
 
-    fun save(slot: Int, name: String) {
-        jobs += { s ->
-            touched = false; s.save(slot, name)
-            val names = s.presetNames()
-            _state.update { it.copy(names = names) }
-            refresh(s)
-        }
+    /** What the unit holds goes into [slot], unless it is no longer the preset [from] the user was asked about: then nothing is saved. */
+    fun save(slot: Int, name: String, from: Int = _state.value.preset) = edit { s ->
+        val done = saveFrom(s, from, slot, name)
+        if (done) { val names = s.presetNames(); _state.update { it.copy(names = names) } }
+        refresh(s, renumbered = done)
+    }
+
+    /** Whether it was saved; if not, the user is told why, and what is edited still counts as edited. */
+    private fun saveFrom(s: Session, from: Int, slot: Int, name: String): Boolean {
+        if (s.current().preset != from) { presetChanged(); return false }
+        try { s.save(slot, name) } catch (e: ProtocolException) { _state.update { it.copy(message = why(e)) }; return false }
+        touched = false
+        return true
     }
 
     /** Another name for any preset of the list, loaded or not. */
     fun renamePresetAt(slot: Int, name: String) {
         if (slot == _state.value.preset) return renamePreset(name)
-        jobs += { s -> s.rename(slot, name); val names = s.presetNames(); _state.update { it.copy(names = names) } }
+        jobs += { s -> saying { s.rename(slot, name) }; val names = s.presetNames(); _state.update { it.copy(names = names) } }
     }
 
     /** Set by the screen that owns the file pickers: asks where to save a file of this name, and which file to open. */
@@ -1283,23 +1325,27 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun pastePreset(to: Int) {
         val from = _state.value.copied
         val name = _state.value.names.getOrNull(from) ?: return
-        if (from == to) return
-        _state.update { it.copy(copied = -1, selected = 0, end = 0) }
-        jobs += { s ->
-            touched = false; s.load(from, catalog::fit)
-            touched = false; s.save(to, name)
-            val names = s.presetNames()
-            _state.update { it.copy(names = names) }
-            refresh(s)
+        val run = live ?: return
+        if (from == to || changing) return
+        _state.update { it.copy(copied = -1, selected = 0, end = 0, target = to) }
+        run.jobs += { s ->
+            try {
+                s.load(from, catalog::fit); touched = false
+                s.save(to, name)
+                val names = s.presetNames()
+                _state.update { it.copy(names = names) }
+                refresh(s)
+            } finally { arrived(run) }
         }
     }
 
     /** Another name for the preset that is loaded, in the unit's list at once. */
     fun renamePreset(name: String) {
+        if (changing) return
         val slot = _state.value.preset
         _state.update { it.copy(name = name) }
         jobs += { s ->
-            s.rename(slot, name)
+            saying { s.rename(slot, name) }
             val names = s.presetNames()
             _state.update { it.copy(names = names) }
             refresh(s)
@@ -1456,22 +1502,23 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         refresh(s)
     }
 
-    fun pickIr(cell: Int, index: Int, slot: Int) { jobs += { s -> pick(s, cell, index, slot) } }
+    fun pickIr(cell: Int, index: Int, slot: Int) { edit { s -> pick(s, cell, index, slot) } }
 
-    fun renameIr(slot: Int, name: String) { jobs += { s -> s.renameIr(slot, name.take(IR_NAME_MAX)); val l = s.irs(); _state.update { it.copy(irs = l) } } }
-    fun deleteIr(slot: Int) { jobs += { s -> s.deleteIr(slot); val l = s.irs(); _state.update { it.copy(irs = l) } } }
+    fun renameIr(slot: Int, name: String) { jobs += { s -> saying { s.renameIr(slot, name.take(IR_NAME_MAX)) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
+    fun deleteIr(slot: Int) { jobs += { s -> saying { s.deleteIr(slot) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
 
     fun recallSnapshot(index: Int) {
+        if (changing) return
         _state.update { it.copy(snapshot = index) }
         jobs += { s -> s.recallSnapshot(index); refresh(s) }
     }
 
     /** The selected snapshot is copied in the unit, and pasted over the one that is selected then. */
-    fun copySnapshot() { val i = _state.value.snapshot; jobs += { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) } } }
-    fun pasteSnapshot() { jobs += { s -> s.pasteSnapshot(); refresh(s) } }
+    fun copySnapshot() { val i = _state.value.snapshot; edit { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) } } }
+    fun pasteSnapshot() { edit { s -> s.pasteSnapshot(); refresh(s) } }
 
     fun renameSnapshot(index: Int, name: String) {
-        jobs += { s -> s.renameSnapshot(index, name); refresh(s) }
+        edit { s -> s.renameSnapshot(index, name); refresh(s) }
     }
 
     /** Reads every Global Setting the catalog names, one command at a time; the screen fills as they come. */
@@ -1499,7 +1546,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Another preset, by an arrow or from the list: with edits in this one, the user is asked first. */
     fun changePreset(n: Int) {
-        if (_state.value.modified && n != _state.value.preset) _state.update { it.copy(pendingPreset = n) } else selectPreset(n)
+        val st = _state.value
+        if (!changing && st.modified && n != st.preset) _state.update { it.copy(pendingPreset = n) } else selectPreset(n)
+    }
+
+    /** So many presets on or back, counted from the one on its way when there is one: two quick taps go two presets. */
+    fun stepPreset(by: Int) {
+        val st = _state.value
+        if (st.names.isNotEmpty()) changePreset(Math.floorMod((if (changing) st.target else st.preset) + by, st.names.size))
     }
 
     /** The answer to that question: save (true) or drop (false) the edits and go, or stay (null). */
@@ -1509,33 +1563,44 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(pendingPreset = -1) }
         if (n < 0 || save == null) return
         if (!save) return selectPreset(n)
-        _state.update { it.copy(selected = 0, end = 0) }
-        jobs += { s ->
-            touched = false; s.save(st.preset, st.name)
-            touched = false; s.select(n)
-            val names = s.presetNames()
-            _state.update { it.copy(names = names) }
-            refresh(s)
+        go(n) { s ->
+            saveFrom(s, st.preset, st.preset, st.name).also { if (it) { val names = s.presetNames(); _state.update { it.copy(names = names) } } }
         }
     }
 
-    fun selectPreset(n: Int) {
-        _state.update { it.copy(selected = 0, snapCopied = -1, message = "") }      // another preset, or this one as it is stored: what the last edit ran into is over
-        jobs += { s -> touched = false; s.select(n); refresh(s) }
+    fun selectPreset(n: Int) = go(n) { true }
+
+    /** To the preset [n], once [before] is done; if that says no, the unit stays. Of the presets asked for meanwhile only the last is loaded. */
+    private fun go(n: Int, before: (Session) -> Boolean) {
+        val run = live ?: return
+        synchronized(run) {
+            run.next = n
+            // another preset, or this one as it is stored: what the last edit ran into is over
+            _state.update { it.copy(target = n, selected = 0, end = 0, snapCopied = -1, message = "") }
+        }
+        run.jobs += { s ->
+            if (synchronized(run) { run.next } != null) try {
+                val ready = before(s)
+                val to = synchronized(run) { run.next.also { run.next = null } }
+                if (ready && to != null) { s.select(to); touched = false }
+                refresh(s)
+            } finally { arrived(run) }
+        }
     }
 
+    /** The preset asked for is there, or will not come: the screen can be edited again, unless another was asked for since. */
+    private fun arrived(run: Run) = synchronized(run) { if (run.next == null) _state.update { it.copy(target = -1) } }
+
     fun setOn(cell: Int, on: Boolean) {
+        if (changing) return
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { if (cell(it) == cell) it.copy(on = on) else it }) }
-        jobs += { s -> s.setOn(cell, on) }
+        send(ON + cell to 0, Mp.Bool(on)) { s, last -> s.setOn(cell, (last as Mp.Bool).value) }
     }
 
     /** A knob moved: the screen follows at once; of the values waiting to go for the same knob only the last is sent. */
-    fun setValue(cell: Int, index: Int, value: Mp) {
-        _state.update { st ->
-            st.copy(modified = true, blocks = st.blocks.map { b ->
-                if (cell(b) == cell) b.copy(values = b.values.toMutableList().also { it[index] = value }) else b
-            })
-        }
+    fun setValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
+        if (elsewhere(of) || _state.value.blocks.none { cell(it) == cell && index in it.values.indices }) return
+        _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (cell(b) == cell) b.copy(values = b.values.with(index, value)) else b }) }
         send(cell to index, value) { s, last -> s.setValue(cell, index, last) }
     }
 
@@ -1550,6 +1615,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         const val OUT = 2
         const val SPLIT = 3
         const val MERGE = 4
+        // where the values waiting to go are kept: a cell's own under its number, and these added to it for the rest
+        private const val ENDS = 100
+        private const val SECOND = 2000
+        private const val ON = 3000
         private const val VOLUME = 157
         /** where the unit takes the tempo from: 0 the snapshot, 1 the preset, 2 one for all */
         private const val TEMPO_SELECT = 14

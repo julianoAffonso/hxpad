@@ -19,6 +19,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -252,6 +254,129 @@ class HxViewModelTest {
         assertEquals(Link.NeedsPermission, st.link)
         vm.connect()
         assertEquals("Try again asks", 2, asked)
+    }
+
+    // --- a preset on its way, and one that changed under the screen
+
+    /** The unit's own footswitches took it to another preset, which it holds from now on. */
+    private fun unitGoesTo(n: Int, tell: Boolean = true) {
+        unit.current = n
+        unit.buffer = unit.stored[n]?.let { Preset.decode(it) } ?: FakeUnit().buffer
+        unit.modified = false
+        if (tell) unit.tell()
+    }
+
+    @Test fun `two quick taps go two presets on, and only the last is loaded`() {
+        connect()
+        unit.slow[FakeUnit.EDITOR to 0x17] = 300; vm.save(9, "x")      // something for the taps to wait behind
+        until("saving") { count(0x17) > 0 }
+        vm.stepPreset(1); vm.stepPreset(1); vm.stepPreset(1); vm.stepPreset(-1)
+        assertEquals("counted from the one that was on the screen", 2, st.target)
+        unit.slow.clear()
+        until("there") { st.target < 0 && st.preset == 2 }
+        done()
+        assertEquals("one load for them all", 1, count(0x14))
+    }
+
+    @Test fun `an edit made while another preset is on its way is not made to it`() {
+        connect(); vm.selectPreset(7); done()
+        val b = st.blocks.first(); val c = HxViewModel.cell(b)
+        val i = b.values.indexOfFirst { it is Mp.F32 }
+        unit.store(20, "Same", sample)
+        unit.slow[FakeUnit.EDITOR to 0x14] = 400
+        vm.selectPreset(20)
+        vm.setValue(c, i, Mp.F32(0.123f)); vm.setOn(c, !b.on); vm.remove(c); vm.setSnapshotColour(0, 3); vm.renamePreset("No")
+        unit.slow.clear()
+        until("there") { st.target < 0 && st.preset == 20 }; done()
+        assertEquals(sample.blocks, unit.buffer.blocks)
+        assertEquals(0, count(0x1e) + count(0x29) + count(0x15))
+        assertFalse(st.modified)
+        vm.setValue(c, i, Mp.F32(0.5f)); done()
+        assertEquals("and from there on it is edited", Mp.F32(0.5f), unit.buffer.blocks.first { HxViewModel.cell(it) == c }.values[i])
+    }
+
+    @Test fun `a preset the unit refuses to load leaves the screen usable`() {
+        connect(); val was = st.preset
+        unit.refuse[FakeUnit.EDITOR to 0x14] = 2L to -3L
+        vm.selectPreset(20)
+        until("said") { st.message.isNotEmpty() && st.target < 0 }
+        done()
+        assertEquals(was, st.preset)
+    }
+
+    @Test fun `a save asked for on one preset is not made when the unit is on another`() {
+        connect(); vm.selectPreset(7); done()
+        val from = st.preset
+        unitGoesTo(20, tell = false)
+        vm.save(7, "Sample", from)
+        until("said") { st.notice == text(R.string.preset_changed) }
+        done()
+        assertEquals(0, count(0x47)); assertTrue(unit.saves.isEmpty())
+        assertEquals("the screen shows where the unit is", 20, st.preset)
+    }
+
+    @Test fun `the question about unsaved edits goes away when the unit leaves the preset`() {
+        connect(); vm.selectPreset(7); done()
+        vm.setSnapshotColour(0, 3); until("edited") { st.modified }
+        vm.changePreset(30); assertEquals(30, st.pendingPreset)
+        unitGoesTo(20)
+        until("said") { st.pendingPreset < 0 && st.notice == text(R.string.preset_changed) }
+        assertEquals(20, st.preset); assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
+    }
+
+    @Test fun `edits are not saved over the preset the unit went to, and the change does not go on`() {
+        connect(); vm.selectPreset(7); done()
+        vm.setSnapshotColour(0, 3); until("edited") { st.modified }
+        vm.changePreset(30)
+        unitGoesTo(20, tell = false)
+        vm.answerPending(true)
+        until("said") { st.notice == text(R.string.preset_changed) }; done()
+        assertTrue(unit.saves.isEmpty()); assertEquals(20, unit.current); assertEquals(-1, st.target)
+    }
+
+    @Test fun `what the app marked as edited is over when the unit goes to another preset`() {
+        connect(); vm.selectPreset(7); done()
+        vm.setCommand(6, 3, listOf(1, 2)); until("edited") { st.modified }
+        unitGoesTo(20)
+        until("there") { st.preset == 20 }
+        assertFalse(st.modified)
+    }
+
+    @Test fun `a save the unit refuses leaves the preset marked as edited`() {
+        connect(); vm.selectPreset(7); done()
+        vm.setCommand(6, 3, listOf(1, 2)); until("edited") { st.modified }
+        unit.refuse[FakeUnit.EDITOR to 0x47] = 2L to -3L
+        vm.save(7, "Sample")
+        until("said") { st.message.isNotEmpty() }; done()
+        assertTrue(st.modified)
+        assertEquals(Link.Connected, st.link)
+    }
+
+    @Test fun `a knob being turned does not jump back when the unit is read`() {
+        connect(); vm.selectPreset(7); done()
+        val b = st.blocks.first(); val c = HxViewModel.cell(b); val i = b.values.indexOfFirst { it is Mp.F32 }
+        val seen = java.util.Collections.synchronizedList(mutableListOf<Mp>())
+        val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        try {
+            unit.slow[FakeUnit.EDITOR to 0x16] = 300
+            vm.setSnapshotColour(0, 3)                          // reads the whole preset, slowly
+            until("being read") { count(0x16) > 0 }
+            vm.setValue(c, i, Mp.F32(0.321f)); vm.setOn(c, !b.on)
+            watch.launch { vm.state.collect { s -> s.blocks.firstOrNull { HxViewModel.cell(it) == c }?.let { seen += it.values[i] } } }
+            done()
+        } finally { watch.cancel() }
+        assertEquals(setOf<Mp>(Mp.F32(0.321f)), seen.toSet())
+        assertEquals(!b.on, st.blocks.first { HxViewModel.cell(it) == c }.on)
+        assertEquals(Mp.F32(0.321f), unit.buffer.blocks.first { HxViewModel.cell(it) == c }.values[i])
+    }
+
+    @Test fun `a value past the end of what is on the screen, or of a preset that is gone, is not sent`() {
+        connect(); vm.selectPreset(7); done()
+        val b = st.blocks.first(); val c = HxViewModel.cell(b)
+        vm.setValue(c, 999, Mp.F32(0f)); vm.setSecondValue(c, 999, Mp.F32(0f)); vm.setEndValue(HxViewModel.IN, 999, Mp.F32(0f)); vm.setEndValue(HxViewModel.SPLIT, 999, Mp.F32(0f))
+        vm.setValue(c, 0, Mp.F32(0.1f), of = 20)
+        done()
+        assertEquals(0, count(0x1e)); assertFalse(st.modified)
     }
 
     // --- blocks

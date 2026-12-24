@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -104,29 +106,32 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val alone = editing && st.moving == 0 && (short || (narrow && focus))
     val back = { if (!short) focus = false else if (st.end != 0) model.selectEnd(st.end) else model.select(st.selected) }
     if (alone) BackHandler(onBack = back)
-    var saving by remember { mutableStateOf(false) }
+    // the preset the window to save, or the one to rename, was opened on; -1 while closed
+    var saving by remember { mutableStateOf(-1) }
     var menu by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf(0) }
-    var renaming by remember { mutableStateOf(-1) }
-    var naming by remember { mutableStateOf(false) }
-    var undoing by remember { mutableStateOf(false) }
+    var removing by remember(st.preset) { mutableStateOf(0) }
+    var renaming by remember(st.preset) { mutableStateOf(-1) }
+    var naming by remember { mutableStateOf(-1) }
+    // the unit went to another preset under them: what they ask is about one that is gone. The small windows below only close
+    if ((saving >= 0 && saving != st.preset) || (naming >= 0 && naming != st.preset)) LaunchedEffect(Unit) { saving = -1; naming = -1; model.presetChanged() }
+    var undoing by remember(st.preset) { mutableStateOf(false) }
     var timing by remember { mutableStateOf(false) }      // the tempo's window
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
-    var picking by remember { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    var picking by remember(st.preset) { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
-    var controlling by remember(st.selected) { mutableStateOf(-1) }      // the value whose controller is being chosen
-    var part by remember(st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
-    var cabMenu by remember { mutableStateOf(false) }
-    var inputPick by remember { mutableStateOf(false) }
-    var fsLook by remember { mutableStateOf(-1) }         // the footswitch whose name and colour are being set
-    var snapMenu by remember { mutableStateOf(false) }    // the selected snapshot's small menu
-    var switching by remember { mutableStateOf(0) }       // the cell whose footswitch is being chosen
-    var fsPanel by remember { mutableStateOf(0) }         // the footswitch whose press and hold are open, from that window
+    var controlling by remember(st.preset, st.selected) { mutableStateOf(-1) }      // the value whose controller is being chosen
+    var part by remember(st.preset, st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
+    var cabMenu by remember(st.preset) { mutableStateOf(false) }
+    var inputPick by remember(st.preset) { mutableStateOf(false) }
+    var fsLook by remember(st.preset) { mutableStateOf(-1) }         // the footswitch whose name and colour are being set
+    var snapMenu by remember(st.preset) { mutableStateOf(false) }    // the selected snapshot's small menu
+    var switching by remember(st.preset) { mutableStateOf(0) }       // the cell whose footswitch is being chosen
+    var fsPanel by remember(st.preset) { mutableStateOf(0) }         // the footswitch whose press and hold are open, from that window
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     // the copied block, and the cell a paste was asked for (0 none)
     val clip by model.clip.collectAsStateWithLifecycle()
     val defaults by model.blockPrefs.defaults.collectAsStateWithLifecycle()
-    var pasteAt by remember { mutableStateOf(0) }
+    var pasteAt by remember(st.preset) { mutableStateOf(0) }
     val clipName = clip?.let { model.catalog[it.model]?.name ?: "#${it.model}" }
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
@@ -140,17 +145,18 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the preset before and the one after, each in its place on a side of the name; the name itself opens the whole list
     val arrow = if (count > 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
     @Composable
-    fun Step(kind: String, text: String, to: Int) = Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.changePreset(to) }
+    fun Step(kind: String, text: String, by: Int) = Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.stepPreset(by) }
         .semantics { contentDescription = text }, contentAlignment = Alignment.Center) { ActionIcon(kind, arrow, Modifier.size(22.dp)) }
     // a tap opens the list; held, the name can be written again. A name longer than its place is written smaller, down to a
     // size still read at arm's length, and past that it ends in "…": never cut through a letter. The number keeps its size
     @Composable
-    fun Name(modifier: Modifier) = Row(modifier.combinedClickable(onClick = onPresets, onLongClick = { naming = true }).padding(horizontal = 4.dp, vertical = 6.dp),
+    fun Name(modifier: Modifier) = Row(modifier.combinedClickable(onClick = onPresets, onLongClick = { naming = st.preset }).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         val style = if (narrow) MaterialTheme.typography.titleMedium else if (window.expandedWidth) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
-        Text("%03d".format(st.preset), style = style, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        // a preset on its way is named at once: the taps are counted, though the unit still takes its time
+        Text("%03d".format(if (st.target >= 0) st.target else st.preset), style = style, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
         Spacer(Modifier.width(if (narrow) 6.dp else 10.dp))
-        Text(st.name.take(NAME_MAX), Modifier.weight(1f, fill = false), style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        Text((if (st.target >= 0) st.names.getOrNull(st.target).orEmpty() else st.name).take(NAME_MAX), Modifier.weight(1f, fill = false), style = style, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize, stepSize = 1.sp))
         Text("▾", Modifier.padding(start = 4.dp).alpha(0.7f), style = if (narrow) style else MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)      // it opens the list
     }
@@ -170,7 +176,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { undoing = true }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
             ActionIcon("undo", tint, Modifier.size(24.dp))
         }
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { saving = true }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { saving = st.preset }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
             ActionIcon("save", tint, Modifier.size(24.dp))
         }
     }
@@ -184,7 +190,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
             DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = true })
+            DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = st.preset })
             DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
@@ -206,9 +212,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         // screen there is no second line, and the two take the place of the arrows (the name still opens the list)
         val roomy = window.width >= TOP_TOOLS_UP
         Row(bar, verticalAlignment = Alignment.CenterVertically) {
-            if (roomy || !alone) Step("prev", prevText, (st.preset - 1 + count) % count)
+            if (roomy || !alone) Step("prev", prevText, -1)
             Name(Modifier.weight(1f))
-            if (roomy || !alone) Step("next", nextText, (st.preset + 1) % count)
+            if (roomy || !alone) Step("next", nextText, 1)
             if (roomy || alone) Edits()
             Menu()
         }
@@ -221,10 +227,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             if (roomy) Spacer(Modifier.width(8.dp)) else { Spacer(Modifier.width(4.dp)); Edits() }
         }
     } else Row(bar, verticalAlignment = Alignment.CenterVertically) {
-        Step("prev", prevText, (st.preset - 1 + count) % count)
+        Step("prev", prevText, -1)
         // on a tablet the name keeps the room of the unit's sixteen characters; in less, it takes what the rest leaves
         Name(if (window.expandedWidth) Modifier.width(310.dp) else Modifier.weight(1f))
-        Step("next", nextText, (st.preset + 1) % count)
+        Step("next", nextText, 1)
         if (window.expandedWidth) Spacer(Modifier.weight(1f))
         LevelStrip(st, levels, model::setVolume, model::setVolumeControls, onMeters, Modifier.padding(horizontal = 8.dp))
         st.tempo?.takeIf { window.expandedWidth }?.let { bpm ->
@@ -262,68 +268,71 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             ActionIcon("prev", MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), Modifier.size(20.dp).rotate(90f)) } })
         else -> null
     }
-    when {
-        st.moving != 0 -> Hint(stringResource(R.string.move_hint))
-        st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
-            { i, v -> model.setEndValue(HxViewModel.IN, i, v) }, locked = locked, onLock = { locked = it }, lead = lead,
-            actions = listOf(PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }))
-        st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
-            { i, v -> model.setEndValue(HxViewModel.OUT, i, v) }, locked = locked, onLock = { locked = it }, lead = lead)
-        st.end == HxViewModel.SPLIT && st.split != null -> {
-            val m = model.catalog[st.split.model]
-            // the last value is the split's own off switch, which the unit's screen does not show either
-            Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
-                actions = SPLITS.filter { it != st.split.model }.map { id -> PanelAction(model.catalog[id]?.name ?: "#$id") { model.setSplitModel(id) } },
-                before = { Place(st.splitAt, 0..minOf(8, st.mergeAt)) { model.setRoutingPosition(HxViewModel.SPLIT, it) } })
-        }
-        st.end == HxViewModel.MERGE && st.merge != null -> {
-            val m = model.catalog[st.merge.model]
-            Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.MERGE, i, v) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
-                before = { Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) } })
-        }
-        block == null -> Hint(stringResource(R.string.no_block))
-        else -> {
-            // the half that shows (an amp, or its cab): its values, and the model whose starting values are kept
-            val second = part == 1 && block.secondModel >= 0
-            val shownModel = if (second) block.secondModel else block.model
-            val half = model.catalog[shownModel]
-            val actions = buildList {
-                // an amp takes a cab, a cab a second one: the pair is one block, each half with its own values
-                val family = model.catalog[block.model]?.category
-                if (family == "amp" || family == "cab" || family == "cab_ir_interp") {
-                    if (block.secondModel >= 0) {
-                        add(PanelAction(if (part == 0) (model.catalog[block.secondModel]?.name ?: "Cab") + "  ▸" else "◂  " + (model.catalog[block.model]?.name ?: "Amp"), keep = 6) { part = 1 - part })
-                        add(PanelAction("Cab…", keep = 1) { cabMenu = true })
-                    } else add(PanelAction(stringResource(R.string.add_cab), keep = 1) { onBrowse(-st.selected) })
+    // a finger still on a knob is let go when another preset, another block or another model takes the place of what it was turning
+    key(st.preset, st.selected, st.end, part, block?.let { if (part == 1) it.secondModel else it.model }) {
+        when {
+            st.moving != 0 -> Hint(stringResource(R.string.move_hint))
+            st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
+                { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, locked = locked, onLock = { locked = it }, lead = lead,
+                actions = listOf(PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }))
+            st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
+                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, locked = locked, onLock = { locked = it }, lead = lead)
+            st.end == HxViewModel.SPLIT && st.split != null -> {
+                val m = model.catalog[st.split.model]
+                // the last value is the split's own off switch, which the unit's screen does not show either
+                Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
+                    { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
+                    actions = SPLITS.filter { it != st.split.model }.map { id -> PanelAction(model.catalog[id]?.name ?: "#$id") { model.setSplitModel(id) } },
+                    before = { Place(st.splitAt, 0..minOf(8, st.mergeAt)) { model.setRoutingPosition(HxViewModel.SPLIT, it) } })
+            }
+            st.end == HxViewModel.MERGE && st.merge != null -> {
+                val m = model.catalog[st.merge.model]
+                Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
+                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
+                    before = { Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) } })
+            }
+            block == null -> Hint(stringResource(R.string.no_block))
+            else -> {
+                // the half that shows (an amp, or its cab): its values, and the model whose starting values are kept
+                val second = part == 1 && block.secondModel >= 0
+                val shownModel = if (second) block.secondModel else block.model
+                val half = model.catalog[shownModel]
+                val actions = buildList {
+                    // an amp takes a cab, a cab a second one: the pair is one block, each half with its own values
+                    val family = model.catalog[block.model]?.category
+                    if (family == "amp" || family == "cab" || family == "cab_ir_interp") {
+                        if (block.secondModel >= 0) {
+                            add(PanelAction(if (part == 0) (model.catalog[block.secondModel]?.name ?: "Cab") + "  ▸" else "◂  " + (model.catalog[block.model]?.name ?: "Amp"), keep = 6) { part = 1 - part })
+                            add(PanelAction("Cab…", keep = 1) { cabMenu = true })
+                        } else add(PanelAction(stringResource(R.string.add_cab), keep = 1) { onBrowse(-st.selected) })
+                    }
+                    // the footswitch that turns this block on and off in this preset
+                    val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
+                    val heldAs = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == st.selected && it.number in 20..24 }?.number
+                    add(PanelAction((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""), keep = 3) { switching = st.selected; model.loadSettings() })
+                    add(PanelAction(stringResource(R.string.model), keep = 5) { onBrowse(st.selected) })
+                    add(PanelAction(stringResource(R.string.move), keep = 4) { model.startMove(st.selected) })
+                    add(PanelAction(stringResource(R.string.remove), keep = 2) { removing = st.selected })
                 }
-                // the footswitch that turns this block on and off in this preset
-                val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
-                val heldAs = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == st.selected && it.number in 20..24 }?.number
-                add(PanelAction((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""), keep = 3) { switching = st.selected; model.loadSettings() })
-                add(PanelAction(stringResource(R.string.model), keep = 5) { onBrowse(st.selected) })
-                add(PanelAction(stringResource(R.string.move), keep = 4) { model.startMove(st.selected) })
-                add(PanelAction(stringResource(R.string.remove), keep = 2) { removing = st.selected })
+                // copy, paste over, and this model's starting values: always in the "⋯" menu
+                val more = buildList {
+                    add(PanelAction(stringResource(R.string.block_copy)) { model.copyBlock(st.selected) })
+                    if (clipName != null) add(PanelAction(stringResource(R.string.block_paste, clipName)) { pasteAt = st.selected })
+                    if (!half?.symbol.isNullOrEmpty()) add(PanelAction(stringResource(R.string.default_save, half?.name ?: "#$shownModel")) { model.saveDefault(st.selected, part) })
+                    if (half != null && half.symbol in defaults) add(PanelAction(stringResource(R.string.default_clear, half.name)) { model.clearDefault(shownModel) })
+                }
+                // the knobs are named only when the values the unit sent are that model's: see Catalog.knobs
+                val sent = if (second) block.second else block.values
+                Knobs(half?.name ?: "#${block.model}", block.on, sent, model.catalog.knobs(shownModel, block.kind, sent, second),
+                    onOn = { model.setOn(st.selected, it) },
+                    onValue = { i, v -> if (second) model.setSecondValue(st.selected, i, v, st.preset) else model.setValue(st.selected, i, v, st.preset) },
+                    key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
+                    slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
+                    onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
+                    controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected && !it.bypass }.associate { it.param to sourceTag(it.source) },
+                    onControl = if (part == 1) null else ({ controlling = it }),
+                    tint = colour(model.catalog[block.model]?.category ?: ""), lead = lead, actions = actions, more = more)
             }
-            // copy, paste over, and this model's starting values: always in the "⋯" menu
-            val more = buildList {
-                add(PanelAction(stringResource(R.string.block_copy)) { model.copyBlock(st.selected) })
-                if (clipName != null) add(PanelAction(stringResource(R.string.block_paste, clipName)) { pasteAt = st.selected })
-                if (!half?.symbol.isNullOrEmpty()) add(PanelAction(stringResource(R.string.default_save, half?.name ?: "#$shownModel")) { model.saveDefault(st.selected, part) })
-                if (half != null && half.symbol in defaults) add(PanelAction(stringResource(R.string.default_clear, half.name)) { model.clearDefault(shownModel) })
-            }
-            // the knobs are named only when the values the unit sent are that model's: see Catalog.knobs
-            val sent = if (second) block.second else block.values
-            Knobs(half?.name ?: "#${block.model}", block.on, sent, model.catalog.knobs(shownModel, block.kind, sent, second),
-                onOn = { model.setOn(st.selected, it) },
-                onValue = { i, v -> if (second) model.setSecondValue(st.selected, i, v) else model.setValue(st.selected, i, v) },
-                key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
-                slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
-                onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
-                controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected && !it.bypass }.associate { it.param to sourceTag(it.source) },
-                onControl = if (part == 1) null else ({ controlling = it }),
-                tint = colour(model.catalog[block.model]?.category ?: ""), lead = lead, actions = actions, more = more)
         }
     }
     if (pasteAt != 0 && clipName != null) {
@@ -334,13 +343,13 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
 
     if (timing) TempoDialog(st.tempo, st.tempoGlobal, model::setTempo) { timing = false }
     ProgressDialog(st)
-    if (naming) {
+    if (naming >= 0) {
         var name by remember { mutableStateOf(st.name) }
-        AppDialog(onDismissRequest = { naming = false },
+        AppDialog(onDismissRequest = { naming = -1 },
             title = { Text(stringResource(R.string.rename_preset)) },
             text = { SelectedField(name, { name = it.take(NAME_MAX) }, supportingText = { Text("${name.length}/$NAME_MAX") }) },
-            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { model.renamePreset(name.trim()); naming = false }) { Text(stringResource(R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { naming = false }) { Text(stringResource(R.string.cancel)) } })
+            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { model.renamePresetAt(naming, name.trim()); naming = -1 }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton(onClick = { naming = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
     if (undoing) AppDialog(onDismissRequest = { undoing = false },
         title = { Text(stringResource(R.string.undo_title)) },
@@ -550,7 +559,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             confirmButton = { TextButton(onClick = { model.deleteIr(ir.slot); deleting = null }) { Text(stringResource(R.string.remove)) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
     }
-    if (saving) SaveDialog(st, onDismiss = { saving = false }, onSave = { slot, name -> saving = false; model.save(slot, name) })
+    if (saving >= 0) SaveDialog(st, onDismiss = { saving = -1 }, onSave = { slot, name -> val from = saving; saving = -1; model.save(slot, name, from) })
     if (removing != 0) AppDialog(onDismissRequest = { removing = 0 },
         title = { Text(stringResource(R.string.remove_title)) },
         confirmButton = { TextButton(onClick = { model.remove(removing); removing = 0 }) { Text(stringResource(R.string.remove)) } },
