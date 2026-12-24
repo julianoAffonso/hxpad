@@ -348,6 +348,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         start(open)
     }
 
+    /** how long a session must have gone well for a silence to be tried again by itself */
+    internal var steadyMs = 10_000L
+
     private fun start(open: () -> br.app.hxpad.core.Link) {
         synchronized(turn) {
             if (busy) return
@@ -367,6 +370,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private fun serve(run: Run, open: () -> br.app.hxpad.core.Link) {
         var session: Session? = null
         var link: br.app.hxpad.core.Link? = null
+        var since = 0L                      // when it was connected; 0 before that
+        var again = false
         try {
             if (live !== run) return
             extras = true; touched = false
@@ -390,6 +395,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(firmware = built) }
             val names = s.presetNames()
             _state.update { it.copy(link = Link.Connected, names = names) }
+            since = System.currentTimeMillis()
             runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
             lookForUnfinishedMove(s)
             if (visible) meter.start()
@@ -418,6 +424,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val wanted = synchronized(turn) {
                 if (live !== run) return@synchronized false
                 live = null
+                // one answer that did not come (the Wi-Fi held for some seconds, a phone out of a pocket): the user's own Try again is
+                // done for him, once. A unit that is silent again so soon is told, as is one that never connected
+                again = since > 0 && System.currentTimeMillis() - since > steadyMs && (e as? ProtocolException)?.limit == ProtocolException.Limit.SILENT
+                if (again) { _state.update { it.idle().copy(link = Link.Connecting, error = "") }; return@synchronized false }
                 // a session through a bridge that ends by the unit or the network going away is the cable pulled
                 _state.update { if (bridges.gone(e) && it.link == Link.Connected) ended(Link.NoUnit).copy(error = said) else it.idle().copy(link = Link.Failed, error = said) }
                 true
@@ -430,6 +440,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             meter.stop(); load.value = -1
             runCatching { session?.close() }
             if (session == null) runCatching { link?.close() }      // a link whose session never opened: a bridge would stay taken
+            if (again) start(open)
         }
     }
 

@@ -114,6 +114,31 @@ class HxViewModelTest {
         assertEquals("no unit there", st.error)
     }
 
+    /** The unit behind a link that can go quiet: what is sent is lost and nothing comes, as on a Wi-Fi that stopped for a while. */
+    private inner class Quiet : br.app.hxpad.core.Link by unit {
+        @Volatile var quiet = false
+        override fun write(data: ByteArray) { if (!quiet) unit.write(data) }
+        override fun read(timeoutMs: Int) = if (quiet) { Thread.sleep(timeoutMs.toLong()); ByteArray(0) } else unit.read(timeoutMs)
+    }
+
+    @Test fun `an answer that does not come is tried again once, by itself, and then told`() {
+        vm.newSession = { Session(it, 300, 20) }
+        val links = java.util.concurrent.CopyOnWriteArrayList<Quiet>()
+        fun open() = run { unit.again(); Quiet().also { links += it } }
+        vm.steadyMs = 0
+        vm.connectTo { open() }
+        until("connected") { st.link == Link.Connected }
+        Thread.sleep(50); links[0].quiet = true
+        until("connected again by itself") { links.size == 2 && st.link == Link.Connected }
+        assertEquals("", st.error)
+        vm.steadyMs = 60_000
+        links[1].quiet = true
+        until("told") { st.link == Link.Failed }
+        assertEquals(text(R.string.why_silent), st.error)
+        Thread.sleep(300)
+        assertEquals("not tried for ever", 2, links.size)
+    }
+
     @Test fun `a change made on the unit itself reaches the screen`() {
         connect()
         unit.buffer = sample; unit.modified = true
