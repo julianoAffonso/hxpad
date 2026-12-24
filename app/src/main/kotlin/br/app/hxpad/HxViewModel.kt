@@ -1091,10 +1091,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var irSlot = 0
+
     fun exportTo(uri: android.net.Uri?) {
         val slot = exporting
         if (uri == null) return
         if (slot == SETLIST) return setlistTo(uri)
+        if (slot == IR_FILE) return irTo(uri)
         if (slot < 0) return
         val app = getApplication<Application>()
         long { s ->
@@ -1593,6 +1596,46 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Several files at once: each into the first free slot under its own name, in the order picked; the block is pointed at the
+     * first. One that does not read, or finds no free slot, is named and the others go on.
+     */
+    fun importPicked(uris: List<android.net.Uri>) {
+        if (uris.size < 2) return importPicked(uris.firstOrNull())
+        val target = importTarget ?: return
+        val app = getApplication<Application>()
+        thread(name = "import") {
+            val files = uris.map { it to app.nameOf(it) }
+            long({ it.copy(message = "") }, { it.copy(importing = "") }) { s ->
+                var first = -1
+                var stored = 0
+                val failed = ArrayList<String>()
+                for ((uri, file) in files) {
+                    val name = file.substringBeforeLast('.').take(IR_NAME_MAX)
+                    _state.update { it.copy(importing = name) }
+                    try {
+                        val capture = target.kind == "nam" || file.endsWith(".nam", true)
+                        if (capture && !_state.value.runs.nam) throw java.io.IOException(app.getString(R.string.nam_needs_firmware))
+                        val bytes = app.readWhole(uri)
+                        val samples = if (capture) br.app.hxpad.core.Nam.ir(br.app.hxpad.core.Nam.read(String(bytes))) else br.app.hxpad.core.Wav.ir(bytes)
+                        val used = s.irs().map { it.slot }.toSet()
+                        val slot = (0 until IR_SLOTS).firstOrNull { it !in used } ?: throw java.io.IOException(app.getString(R.string.why_irs_full))
+                        s.sendIr(slot, name, samples)
+                        stored++
+                        if (first < 0) first = slot
+                    } catch (e: Exception) {
+                        // a unit that stopped answering ends the whole of it; a file that would not do is only its own matter
+                        if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) throw e
+                        failed += "$file: ${why(e)}"
+                    }
+                }
+                val l = s.irs()
+                _state.update { it.copy(irs = l, notice = app.getString(R.string.irs_imported, stored) + if (failed.isEmpty()) "" else "\n\n• " + failed.joinToString("\n• ")) }
+                if (first >= 0 && s.current().preset == target.preset && s.preset().blocks.any { it.cell == target.cell && it.model == target.model }) pick(s, target.cell, target.index, first)
+            }
+        }
+    }
+
     /** Converts what `read` gives, stores it in the first free IR slot and points the block's value at it. */
     private fun import(target: Target, name: String, isNam: Boolean, read: () -> ByteArray) {
         val clean = name.take(IR_NAME_MAX)
@@ -1710,6 +1753,51 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     fun renameIr(slot: Int, name: String) { jobs += { s -> saying { s.renameIr(slot, name.take(IR_NAME_MAX)) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
     fun deleteIr(slot: Int) { jobs += { s -> saying { s.deleteIr(slot) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
+
+    /** The IR of a slot to a .wav file, read from the unit; nothing on it is changed. */
+    fun exportIr(slot: Int) {
+        exporting = IR_FILE; irSlot = slot
+        val name = _state.value.irs.firstOrNull { it.slot == slot }?.name.orEmpty().replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "IR ${slot + 1}" }
+        askSave("$name.wav")
+    }
+
+    private fun irTo(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        val slot = irSlot
+        long { s ->
+            val said = try {
+                val data = s.readIr(slot)
+                (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(br.app.hxpad.core.Wav.file(data.samples)) }
+                app.getString(R.string.ir_exported, slot + 1)
+            } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
+            _state.update { it.copy(notice = said) }
+        }
+    }
+
+    /**
+     * The IR of slot [from] into slot [to], replacing what [to] held; [move] then empties [from]. By the ways the app already
+     * stores and deletes an IR, and the first slot is deleted only once the unit's own sum of the second says the IR is there.
+     * A preset calls an IR by its slot number, and does not follow it.
+     */
+    fun copyIr(from: Int, to: Int, move: Boolean) {
+        if (from == to || to !in 0 until IR_SLOTS) return
+        val app = getApplication<Application>()
+        long { s ->
+            try {
+                val data = s.readIr(from)
+                val there = s.irs().firstOrNull { it.slot == to }
+                val name = data.name.ifEmpty { "IR ${from + 1}" }
+                if (there == null || s.irSum(to) != s.irSumOf(data.samples) || there.name.trim() != name.trim()) {
+                    if (there != null) s.deleteIr(to)
+                    s.sendIr(to, name, data.samples)
+                }
+                if (s.irSum(to) != s.irSumOf(data.samples)) throw ProtocolException("the unit holds something else in slot ${to + 1}")
+                if (move) s.deleteIr(from)
+            } catch (e: ProtocolException) { _state.update { it.copy(notice = why(e)) } }
+            val l = s.irs()
+            _state.update { it.copy(irs = l) }
+        }
+    }
 
     fun recallSnapshot(index: Int) {
         if (changing) return
@@ -1843,6 +1931,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         const val MERGE = 4
         /** what [exporting] holds when the whole setlist was asked for */
         private const val SETLIST = -2
+        /** and when it is one IR */
+        private const val IR_FILE = -3
+        /** the unit's User IR slots */
+        const val IR_SLOTS = 128
         // where the values waiting to go are kept: a cell's own under its number, and these added to it for the rest
         private const val ENDS = 100
         private const val SECOND = 2000

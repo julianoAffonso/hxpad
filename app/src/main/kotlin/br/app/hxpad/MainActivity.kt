@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
     private val pickBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri -> if (uri != null) model.backup(uri) }
     private val saveHxp = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")) { uri -> model.exportTo(uri) }
     private val openHxp = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> model.importPreset(uri) }
-    private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> model.importPicked(uri) }
+    private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris -> model.importPicked(uris) }
     private val askMicrophone = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) model.meter.start() }
 
     override fun onCreate(savedInstanceState: Bundle?) {

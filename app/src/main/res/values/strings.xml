@@ -110,6 +110,16 @@
     <string name="import_wav">Import a .wav file</string>
     <string name="importing">Sending “%1$s” to the unit…</string>
     <string name="no_irs">The unit holds none yet.</string>
+    <string name="ir_export">Export to a .wav file</string>
+    <string name="ir_exported">✓ IR %1$d exported</string>
+    <string name="ir_place">Copy or move to another slot…</string>
+    <string name="ir_place_title">IR %1$d to another slot</string>
+    <string name="ir_place_slot">Slot (1 to 128)</string>
+    <string name="ir_place_replaces">That slot holds “%1$s”, which will be replaced.</string>
+    <string name="ir_place_how">Presets call an IR by its slot number: they will not follow it.</string>
+    <string name="ir_copy_go">Copy</string>
+    <string name="ir_move_go">Move</string>
+    <string name="irs_imported">✓ IRs imported: %1$d</string>
     <string name="delete_ir_title">Delete from the unit?</string>
     <string name="delete_ir_text">Slot %1$d, “%2$s”. In presets that use it, this block will be silent.</string>
     <string name="browse_tone3000">Browse TONE3000</string>

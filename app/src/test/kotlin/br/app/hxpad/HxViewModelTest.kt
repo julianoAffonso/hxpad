@@ -1631,6 +1631,57 @@ class HxViewModelTest {
         until("renamed and deleted") { st.irs == listOf(Session.Ir(1, "Mine")) }
     }
 
+    private fun irBytes(seed: Int) = java.nio.ByteBuffer.allocate(4 * 2048).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> repeat(2048) { b.putFloat((it + seed) / 4096f) } }.array()
+
+    @Test fun `an IR is exported as a wav that reads back the same, copied and moved`() {
+        unit.irs[2] = "Two" to irBytes(1); unit.irs[5] = "Five" to irBytes(9)
+        connect()
+        var asked = ""
+        vm.askSave = { asked = it }
+        vm.exportIr(2)
+        assertEquals("Two.wav", asked)
+        val file = java.io.File.createTempFile("cab", ".wav")
+        vm.exportTo(Uri.fromFile(file))
+        until("exported") { st.notice.startsWith("✓") }
+        org.junit.Assert.assertArrayEquals(irBytes(1), br.app.hxpad.core.Wav.ir(file.readBytes()))
+        assertEquals("a read writes nothing", 0, count(0x47))
+
+        vm.copyIr(2, 7, false)
+        until("copied") { unit.irs[7]?.first == "Two" }
+        org.junit.Assert.assertArrayEquals(irBytes(1), unit.irs[7]!!.second)
+        vm.copyIr(7, 5, true)
+        until("moved over another") { unit.irs[5]?.first == "Two" && 7 !in unit.irs }
+        until("listed") { st.irs.map { it.slot } == listOf(2, 5) }
+    }
+
+    @Test fun `a move whose copy does not take keeps the IR where it was`() {
+        unit.irs[2] = "Two" to irBytes(1)
+        connect()
+        unit.refuse[FakeUnit.LIBRARIAN to 0x09] = 2L to -3L
+        vm.copyIr(2, 7, true)
+        until("said") { st.message.isNotEmpty() || st.notice.isNotEmpty() }
+        done()
+        assertEquals(setOf(2), unit.irs.keys)
+    }
+
+    @Test fun `several files at once go to the free slots, and the one that is no IR is named`() {
+        unit.irs[0] = "taken" to ByteArray(4 * 2048)
+        connect()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        val index = m.knobs.indexOfFirst { it.display == "dynamicList" }
+        vm.setModel(1, id); done()
+        val uris = listOf("a.wav", "bad.wav", "b.wav").map { Uri.parse("content://test/$it") }
+        from(uris[0], wav()); from(uris[1], "no".toByteArray()); from(uris[2], wav())
+        vm.importInto(1, index, "ir")
+        vm.importPicked(uris)
+        until("imported") { st.notice.isNotEmpty() && st.importing.isEmpty() }
+        done()
+        assertEquals(listOf("taken", "a", "b"), unit.irs.values.map { it.first })
+        assertTrue(st.notice, st.notice.startsWith(text(R.string.irs_imported, 2)) && "bad.wav" in st.notice)
+        val v = unit.buffer.blocks.single().values[index]
+        assertEquals(2f, (v as? Mp.F32)?.value ?: (v as Mp.Int).value.toFloat())
+    }
+
     @Test fun `an IR that arrives when the unit is on another preset is stored, and no block of that one is touched`() {
         connect()
         val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }

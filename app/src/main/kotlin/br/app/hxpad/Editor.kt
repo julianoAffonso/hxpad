@@ -121,6 +121,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var snapMenu by remember(st.preset) { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember(st.preset) { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var fsPanel by remember(st.preset) { mutableStateOf(0) }         // the footswitch whose press and hold are open, from that window
+    var irPlacing by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     // the copied block, and the cell a paste was asked for (0 none)
     val clip by model.clip.collectAsStateWithLifecycle()
@@ -551,14 +552,21 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var name by remember(ir) { mutableStateOf(ir.name) }
         AppDialog(onDismissRequest = { irNaming = null },
             title = { Text(stringResource(R.string.ir_slot, ir.slot + 1)) },
-            text = { SelectedField(name, { name = it.take(HxViewModel.IR_NAME_MAX) }, label = { Text(stringResource(R.string.name)) },
-                supportingText = { Text("${name.length}/${HxViewModel.IR_NAME_MAX}") }) },
+            text = {
+                Column(Modifier.rolling()) {
+                    SelectedField(name, { name = it.take(HxViewModel.IR_NAME_MAX) }, label = { Text(stringResource(R.string.name)) },
+                        supportingText = { Text("${name.length}/${HxViewModel.IR_NAME_MAX}") })
+                    TextButton(onClick = { model.exportIr(ir.slot); irNaming = null }) { Text(stringResource(R.string.ir_export)) }
+                    TextButton(onClick = { irPlacing = ir; irNaming = null }) { Text(stringResource(R.string.ir_place)) }
+                }
+            },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { if (name.trim() != ir.name) model.renameIr(ir.slot, name.trim()); irNaming = null }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { Row {
                 TextButton(onClick = { deleting = ir; irNaming = null }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = { irNaming = null }) { Text(stringResource(R.string.cancel)) }
             } })
     }
+    irPlacing?.let { ir -> IrPlaceDialog(ir, st.irs, onDo = { to, move -> model.copyIr(ir.slot, to, move); irPlacing = null }, onClose = { irPlacing = null }) }
     deleting?.let { ir ->
         AppDialog(onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.delete_ir_title)) },
@@ -584,6 +592,29 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             confirmButton = { TextButton(onClick = { model.renameSnapshot(renaming, name); renaming = -1 }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { renaming = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
+}
+
+/** Where an IR is to be copied or moved: a slot by its number, and what is there said before it is replaced. */
+@Composable
+internal fun IrPlaceDialog(ir: br.app.hxpad.core.Session.Ir, irs: List<br.app.hxpad.core.Session.Ir>, onDo: (to: Int, move: Boolean) -> Unit, onClose: () -> Unit) {
+    var text by remember(ir) { mutableStateOf(((0 until HxViewModel.IR_SLOTS).firstOrNull { n -> irs.none { it.slot == n } }?.plus(1))?.toString().orEmpty()) }
+    val to = (text.toIntOrNull() ?: 0) - 1
+    val good = to in 0 until HxViewModel.IR_SLOTS && to != ir.slot
+    AppDialog(onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.ir_place_title, ir.slot + 1)) },
+        text = {
+            Column(Modifier.rolling()) {
+                SelectedField(text, { text = it.filter(Char::isDigit).take(3) }, label = { Text(stringResource(R.string.ir_place_slot)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                irs.firstOrNull { it.slot == to && good }?.let { Text(stringResource(R.string.ir_place_replaces, it.name), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
+                Text(stringResource(R.string.ir_place_how), Modifier.padding(top = 8.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Row {
+            TextButton(enabled = good, onClick = { onDo(to, false) }) { Text(stringResource(R.string.ir_copy_go)) }
+            TextButton(enabled = good, onClick = { onDo(to, true) }) { Text(stringResource(R.string.ir_move_go)) }
+        } },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
 }
 
 /** The DSP's load as it runs: made again on its own as it changes, several times a second. */

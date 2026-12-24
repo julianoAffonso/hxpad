@@ -9,7 +9,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -107,6 +110,25 @@ class HxEditPictures {
     @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun setlistTabletStanding() = setlist()
     @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") @Test fun refusedPhonePt() = refused()
     @Config(qualifiers = "w640dp-h360dp-xhdpi") @Test fun refusedPhoneLying() = refused()
+
+    /** The long press on an IR of the list: the window that renames it, and where the export and the copy are. */
+    private fun irActions() {
+        val st = preset(selected = 1).let { st ->
+            val values = model.catalog[149]!!.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+            st.copy(blocks = listOf(Preset.Block(0, 0, 149, -1, 0, true, values, values.size)))
+        }
+        compose.setContent { Themed { EditorOf(st) } }
+        compose.onNode(hasText("Mesa 4x12 SM57", substring = true)).performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Greenback 421").performTouchInput { longClick() }
+        shoot("ir-actions")
+        compose.onNodeWithText("Copy or move to another slot…").performScrollTo().performClick()
+        shoot("ir-place")
+    }
+    @Test fun irPhone() = irActions()
+    @Config(qualifiers = "w640dp-h360dp-xhdpi") @Test fun irPhoneLying() = irActions()
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun irTablet() = irActions()
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun irTabletStanding() = irActions()
 
     private fun clearBlocks() {
         compose.setContent { Themed { EditorOf(preset()) } }
