@@ -186,7 +186,7 @@
     <string name="commands_hold">Ao segurar</string>
     <string name="commands_pedals">Pedais de expressão</string>
     <string name="preset_export">Exportar para arquivo</string>
-    <string name="preset_import">Abrir preset de arquivo…</string>
+    <string name="preset_import">Abrir arquivo…</string>
     <string name="export_done">✓ Preset %1$03d exportado</string>
     <string name="import_done">✓ Preset carregado do arquivo\n\n→ Salve para guardá-lo no aparelho.</string>
     <string name="export_own_block">O HX Edit não tem o bloco %1$s. Não foi testado o que ele faz com este arquivo.</string>

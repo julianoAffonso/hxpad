@@ -187,7 +187,7 @@
     <string name="commands_hold">Held</string>
     <string name="commands_pedals">Expression pedals</string>
     <string name="preset_export">Export to a file</string>
-    <string name="preset_import">Open a preset file…</string>
+    <string name="preset_import">Open a file…</string>
     <string name="export_done">✓ Preset %1$03d exported</string>
     <string name="import_done">✓ Preset loaded from the file\n\n→ Save it to keep it on the unit.</string>
     <string name="export_own_block">HX Edit does not have the %1$s block. What it does with this file has not been tried.</string>
