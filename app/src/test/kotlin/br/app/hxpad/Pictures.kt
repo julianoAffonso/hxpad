@@ -97,7 +97,7 @@ class Pictures {
             return Preset.Block(row, column, id, -1, kindOf(model.catalog[id]!!), column != 2, valuesOf(model.catalog[id]!!), model.catalog[id]!!.knobs.size)
         }
         model.load.value = 58
-        return UiState(link = Link.Connected, runs = HXTRA, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, volume = 0.75f, volumeControls = 1,
+        return UiState(link = Link.Connected, runs = HXTRA, preset = 12, name = "Sweet Child Lead", modified = true, canUndo = true, dsp = 6140, volume = 0.75f, volumeControls = 1,
             names = List(126) { if (it == 12) "Sweet Child Lead" else if (it % 5 == 0) "WWWWWWWWWWWWWWWW" else "Preset $it" }, maxBlocks = max, selected = selected, moving = moving,
             blocks = first.mapIndexed { i, n -> block(0, i, n) } + second.mapIndexed { i, n -> block(1, i + from, n) },
             snapshots = listOf("Clean", "Crunch", "Lead", "Ambient").map { Preset.Snapshot(it, true) }, snapshot = 2,

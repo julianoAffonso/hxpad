@@ -102,6 +102,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the preset the window to save, or the one to rename, was opened on; -1 while closed
     var saving by remember { mutableStateOf(-1) }
     var menu by remember { mutableStateOf(false) }
+    var clearing by remember(st.preset) { mutableStateOf(false) }
     var removing by remember(st.preset) { mutableStateOf(0) }
     var renaming by remember(st.preset) { mutableStateOf(-1) }
     var naming by remember { mutableStateOf(-1) }
@@ -120,6 +121,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var snapMenu by remember(st.preset) { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember(st.preset) { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var fsPanel by remember(st.preset) { mutableStateOf(0) }         // the footswitch whose press and hold are open, from that window
+    var irPlacing by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     var irNaming by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     // the copied block, and the cell a paste was asked for (0 none)
     val clip by model.clip.collectAsStateWithLifecycle()
@@ -129,6 +131,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
+    val redoText = stringResource(R.string.redo)
     val prevText = stringResource(R.string.previous_preset)
     val nextText = stringResource(R.string.next_preset)
     val count = st.names.size
@@ -161,12 +164,17 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             color = if (st.dsp > 9500) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         Measured(model.load)
     }
-    // taking the edits back and saving them: both alive only while the preset has edits
+    // a step back and forward again, and saving: the first two alive while there is a step, the last while the preset has edits
     @Composable
     fun Edits() {
         val tint = if (st.modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { undoing = true }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
-            ActionIcon("undo", tint, Modifier.size(24.dp))
+        val off = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+        val on = MaterialTheme.colorScheme.primary
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.canUndo) { model.undo() }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
+            ActionIcon("undo", if (st.canUndo) on else off, Modifier.size(24.dp))
+        }
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.canRedo) { model.redo() }.semantics { contentDescription = redoText }, contentAlignment = Alignment.Center) {
+            ActionIcon("redo", if (st.canRedo) on else off, Modifier.size(24.dp))
         }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { saving = st.preset }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
             ActionIcon("save", tint, Modifier.size(24.dp))
@@ -183,6 +191,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
             DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = st.preset })
+            DropdownMenuItem(text = { Text(stringResource(R.string.clear_blocks)) }, enabled = st.blocks.isNotEmpty(), onClick = { menu = false; clearing = true })
+            DropdownMenuItem(text = { Text(stringResource(R.string.discard_menu)) }, enabled = st.modified, onClick = { menu = false; undoing = true })
+            DropdownMenuItem(text = { Text(stringResource(R.string.setlist_export)) }, onClick = { menu = false; model.exportSetlist() })
             DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
@@ -310,6 +321,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 val more = buildList {
                     add(PanelAction(stringResource(R.string.block_copy)) { model.copyBlock(st.selected) })
                     if (clipName != null) add(PanelAction(stringResource(R.string.block_paste, clipName)) { pasteAt = st.selected })
+                    // Snapshot Bypass; a looper (kind 7) has no on and off of this sort
+                    if (block.kind != 7) {
+                        val apart = st.selected in st.apart
+                        add(PanelAction(stringResource(if (apart) R.string.snapshot_follow else R.string.snapshot_apart)) { model.setSnapshotFollows(st.selected, apart) })
+                    }
                     if (!half?.symbol.isNullOrEmpty()) add(PanelAction(stringResource(R.string.default_save, half?.name ?: "#$shownModel")) { model.saveDefault(st.selected, part) })
                     if (half != null && half.symbol in defaults) add(PanelAction(stringResource(R.string.default_clear, half.name)) { model.clearDefault(shownModel) })
                 }
@@ -346,7 +362,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (undoing) AppDialog(onDismissRequest = { undoing = false },
         title = { Text(stringResource(R.string.undo_title)) },
         text = { Text(stringResource(R.string.undo_text)) },
-        confirmButton = { TextButton(onClick = { undoing = false; model.selectPreset(st.preset) }) { Text(stringResource(R.string.undo)) } },
+        confirmButton = { TextButton(onClick = { undoing = false; model.selectPreset(st.preset) }) { Text(stringResource(R.string.discard)) } },
         dismissButton = { TextButton(onClick = { undoing = false }) { Text(stringResource(R.string.cancel)) } })
     if (st.pendingPreset >= 0) AppDialog(onDismissRequest = { model.answerPending(null) },
         title = { Text(stringResource(R.string.leave_title)) },
@@ -536,14 +552,21 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var name by remember(ir) { mutableStateOf(ir.name) }
         AppDialog(onDismissRequest = { irNaming = null },
             title = { Text(stringResource(R.string.ir_slot, ir.slot + 1)) },
-            text = { SelectedField(name, { name = it.take(HxViewModel.IR_NAME_MAX) }, label = { Text(stringResource(R.string.name)) },
-                supportingText = { Text("${name.length}/${HxViewModel.IR_NAME_MAX}") }) },
+            text = {
+                Column(Modifier.rolling()) {
+                    SelectedField(name, { name = it.take(HxViewModel.IR_NAME_MAX) }, label = { Text(stringResource(R.string.name)) },
+                        supportingText = { Text("${name.length}/${HxViewModel.IR_NAME_MAX}") })
+                    TextButton(onClick = { model.exportIr(ir.slot); irNaming = null }) { Text(stringResource(R.string.ir_export)) }
+                    TextButton(onClick = { irPlacing = ir; irNaming = null }) { Text(stringResource(R.string.ir_place)) }
+                }
+            },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { if (name.trim() != ir.name) model.renameIr(ir.slot, name.trim()); irNaming = null }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { Row {
                 TextButton(onClick = { deleting = ir; irNaming = null }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = { irNaming = null }) { Text(stringResource(R.string.cancel)) }
             } })
     }
+    irPlacing?.let { ir -> IrPlaceDialog(ir, st.irs, onDo = { to, move -> model.copyIr(ir.slot, to, move); irPlacing = null }, onClose = { irPlacing = null }) }
     deleting?.let { ir ->
         AppDialog(onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.delete_ir_title)) },
@@ -552,6 +575,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
     }
     if (saving >= 0) SaveDialog(st, onDismiss = { saving = -1 }, onSave = { slot, name -> val from = saving; saving = -1; model.save(slot, name, from) })
+    if (clearing) AppDialog(onDismissRequest = { clearing = false },
+        title = { Text(stringResource(R.string.clear_blocks_title)) },
+        text = { Text(stringResource(R.string.clear_blocks_text)) },
+        confirmButton = { TextButton(onClick = { model.clearBlocks(); clearing = false }) { Text(stringResource(R.string.clear_blocks_go)) } },
+        dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.cancel)) } })
     if (removing != 0) AppDialog(onDismissRequest = { removing = 0 },
         title = { Text(stringResource(R.string.remove_title)) },
         confirmButton = { TextButton(onClick = { model.remove(removing); removing = 0 }) { Text(stringResource(R.string.remove)) } },
@@ -564,6 +592,29 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             confirmButton = { TextButton(onClick = { model.renameSnapshot(renaming, name); renaming = -1 }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { renaming = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
+}
+
+/** Where an IR is to be copied or moved: a slot by its number, and what is there said before it is replaced. */
+@Composable
+internal fun IrPlaceDialog(ir: br.app.hxpad.core.Session.Ir, irs: List<br.app.hxpad.core.Session.Ir>, onDo: (to: Int, move: Boolean) -> Unit, onClose: () -> Unit) {
+    var text by remember(ir) { mutableStateOf(((0 until HxViewModel.IR_SLOTS).firstOrNull { n -> irs.none { it.slot == n } }?.plus(1))?.toString().orEmpty()) }
+    val to = (text.toIntOrNull() ?: 0) - 1
+    val good = to in 0 until HxViewModel.IR_SLOTS && to != ir.slot
+    AppDialog(onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.ir_place_title, ir.slot + 1)) },
+        text = {
+            Column(Modifier.rolling()) {
+                SelectedField(text, { text = it.filter(Char::isDigit).take(3) }, label = { Text(stringResource(R.string.ir_place_slot)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                irs.firstOrNull { it.slot == to && good }?.let { Text(stringResource(R.string.ir_place_replaces, it.name), Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error) }
+                Text(stringResource(R.string.ir_place_how), Modifier.padding(top = 8.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Row {
+            TextButton(enabled = good, onClick = { onDo(to, false) }) { Text(stringResource(R.string.ir_copy_go)) }
+            TextButton(enabled = good, onClick = { onDo(to, true) }) { Text(stringResource(R.string.ir_move_go)) }
+        } },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
 }
 
 /** The DSP's load as it runs: made again on its own as it changes, several times a second. */
@@ -849,7 +900,7 @@ fun shown(v: Float, lo: Float, hi: Float): String =
 private fun ProgressDialog(st: UiState) {
     val (done, of) = st.backup ?: return
     AppDialog(onDismissRequest = {}, confirmButton = {},
-        title = { Text(stringResource(if (st.reordering) R.string.move_running else if (st.restoring) R.string.restore_running else R.string.backup_running)) },
+        title = { Text(stringResource(if (st.listing) R.string.setlist_running else if (st.reordering) R.string.move_running else if (st.restoring) R.string.restore_running else R.string.backup_running)) },
         text = { Column { Text(stringResource(R.string.backup_progress, done, of)); androidx.compose.material3.LinearProgressIndicator(progress = { if (of == 0) 0f else done / of.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) } })
 }
 

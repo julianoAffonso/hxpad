@@ -44,7 +44,7 @@ At the end: `tools/unit-check.sh` from the computer (or the comparison with the 
 
 ## 2. The preset being edited: blocks and knobs (20 min)
 
-All in V, without saving. Undo at the end.
+All in V, without saving. Menu → Discard changes at the end.
 
 16. Add a block (Distortion), change its model, drag it to another position and to the lower row, remove it → the app's chain and the unit's screen the same at each step.
 17. **[first time]** A rotary knob: drag up and down (the whole range in about 200 dp), slowly (fine), starting sideways (follows the arc) → the sound follows with no lag; a single tap changes nothing.

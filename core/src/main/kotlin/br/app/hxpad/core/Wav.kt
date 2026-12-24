@@ -13,6 +13,11 @@ object Wav {
 
     class Refused(why: String) : Exception(why)
 
+    /** An IR as the unit keeps it (little-endian float32, mono) as a .wav file of 32-bit float at 48 kHz: [ir] reads it back the same. */
+    fun file(samples: ByteArray): ByteArray = ByteBuffer.allocate(44 + samples.size).order(ByteOrder.LITTLE_ENDIAN)
+        .put("RIFF".toByteArray()).putInt(36 + samples.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(3).putShort(1).putInt(RATE).putInt(RATE * 4).putShort(4).putShort(32)
+        .put("data".toByteArray()).putInt(samples.size).put(samples).array()
+
     fun ir(file: ByteArray): ByteArray {
         val b = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
         fun tag(at: Int) = if (at + 4 <= file.size) String(file, at, 4, Charsets.ISO_8859_1) else ""

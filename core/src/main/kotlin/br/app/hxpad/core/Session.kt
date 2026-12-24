@@ -163,7 +163,8 @@ private fun differs(a: Preset, b: Preset): Boolean {
     fun switches(p: Preset) = p.switches.map { listOf(it.switch, it.kind, it.cell, it.param, it.part, it.custom, it.momentary, it.colour) }.toSet()
     fun controllers(p: Preset) = p.controllers.map { it.copy(index = 0) }.toSet()
     return switches(a) != switches(b) || controllers(a) != controllers(b) || a.commands.filter { it.type != 0 } != b.commands.filter { it.type != 0 } ||
-        a.snapshots.map { it.name to it.colour } != b.snapshots.map { it.name to it.colour }
+        a.snapshots.map { it.name to it.colour } != b.snapshots.map { it.name to it.colour } ||
+        b.blocks.any { a.snapshotFollows(it.cell) != b.snapshotFollows(it.cell) }
 }
 
 class RefusedException(val command: Int, val status: Long?, val error: Long?) :

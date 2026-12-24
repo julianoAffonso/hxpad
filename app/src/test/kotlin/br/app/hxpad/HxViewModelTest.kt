@@ -78,6 +78,166 @@ class HxViewModelTest {
     private fun count(command: Int) = unit.commands().count { it == command }
     private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
 
+    // --- undo and redo
+
+    private fun loaded() {
+        unit.current = 7; unit.buffer = sample; unit.bufferName = "Sample"
+        vm.stepPauseMs = 50
+        connect()
+    }
+    private fun knobCell() = sample.blocks.first { it.values.first() is Mp.F32 }.cell
+    private fun first(cell: Int) = (unit.buffer.blocks.first { it.cell == cell }.values[0] as Mp.F32).value
+    private fun turn(cell: Int, to: Float) {
+        vm.setValue(cell, 0, Mp.F32(to))
+        until("$to sent") { first(cell) == to }
+        until("the step") { st.canUndo }
+        Thread.sleep(150)
+    }
+
+    @Test fun `each edit is undone and redone on its own`() {
+        loaded()
+        val cell = knobCell()
+        val was = first(cell)
+        assertFalse(st.canUndo)
+        turn(cell, 0.11f)
+        turn(cell, 0.22f)
+        vm.undo()
+        until("one back") { first(cell) == 0.11f && st.canRedo }
+        vm.undo()
+        until("two back") { first(cell) == was && !st.canUndo }
+        vm.redo()
+        until("one forward") { first(cell) == 0.11f }
+        assertEquals("", st.notice)
+        assertEquals("nothing is saved", 0, count(0x47))
+    }
+
+    @Test fun `a block removed comes back with undo`() {
+        loaded()
+        vm.remove(sample.blocks.first().cell)
+        until("removed") { st.canUndo }
+        vm.undo()
+        until("back") { cells() == sample.blocks.map { it.cell } }
+    }
+
+    @Test fun `an edit made on the unit is told when undone, and redo brings it back`() {
+        loaded()
+        val cell = knobCell()
+        turn(cell, 0.11f)
+        unit.buffer = unit.buffer.withoutBlock(sample.blocks.last().cell)
+        unit.tell()
+        until("the unit's edit on the screen") { st.blocks.size == sample.blocks.size - 1 }
+        Thread.sleep(250)
+        vm.undo()
+        until("the unit's edit undone, the app's kept") { cells() == sample.blocks.map { it.cell } && first(cell) == 0.11f }
+        until("and said") { st.notice == text(R.string.undone_unit) }
+        vm.redo()
+        until("brought back") { unit.buffer.blocks.size == sample.blocks.size - 1 }
+    }
+
+    @Test fun `an edit on the unit that the app has not noticed is not lost by undo`() {
+        loaded()
+        val cell = knobCell()
+        turn(cell, 0.11f)
+        unit.buffer = unit.buffer.withoutBlock(sample.blocks.last().cell)      // no word of it on the notify stream
+        vm.undo()
+        until("it is the step taken back, and can be redone") { st.canRedo && cells() == sample.blocks.map { it.cell } }
+        assertEquals(0.11f, first(cell))
+        vm.redo()
+        until("brought back") { unit.buffer.blocks.size == sample.blocks.size - 1 }
+    }
+
+    @Test fun `another preset chosen on the unit ends the steps`() {
+        loaded()
+        turn(knobCell(), 0.11f)
+        unit.store(8, "Other", sample)
+        unit.current = 8; unit.buffer = sample; unit.bufferName = "Other"
+        unit.tell()
+        until("the other preset") { st.preset == 8 }
+        assertFalse(st.canUndo)
+        assertFalse(st.canRedo)
+        val writes = count(0x15)
+        vm.undo(); done()
+        assertEquals(writes, count(0x15))
+    }
+
+    @Test fun `clearing all blocks is one write, and one undo brings them all back`() {
+        loaded()
+        vm.clearBlocks()
+        until("cleared") { unit.buffer.blocks.isEmpty() && st.blocks.isEmpty() && st.canUndo }
+        assertEquals(1, count(0x15))
+        vm.undo()
+        until("back") { cells() == sample.blocks.map { it.cell } }
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `a block is taken out of the snapshots' on and off, and put back`() {
+        loaded()
+        val cell = sample.blocks.first().cell
+        assertEquals(emptySet<Int>(), st.apart)
+        vm.setSnapshotFollows(cell, false)
+        until("written") { !unit.buffer.snapshotFollows(cell) && st.apart == setOf(cell) }
+        assertTrue(sample.blocks.drop(1).all { unit.buffer.snapshotFollows(it.cell) })
+        until("a step") { st.canUndo }
+        vm.undo()
+        until("undone") { unit.buffer.snapshotFollows(cell) && st.apart.isEmpty() }
+        vm.setSnapshotFollows(cell, false); vm.setSnapshotFollows(cell, true)
+        until("back again") { count(0x15) >= 4 && unit.buffer.snapshotFollows(cell) && st.apart.isEmpty() }
+        assertEquals("", st.message)
+    }
+
+    @Test fun `commands are copied, pasted where the slot takes them, all cleared and brought back`() {
+        loaded()
+        fun types() = unit.buffer.commands.map { it.type }
+        vm.clearCommands()
+        until("none") { types().all { it == 0 } && st.commands.all { it.type == 0 } }
+        vm.setCommand(0, 19, listOf(2, 0, 1, 7)); vm.setCommand(6, 1, listOf(1, 20, 127))
+        until("two set") { st.commands.getOrNull(6)?.type == 1 && st.commands[0].type == 19 }
+        val sent = count(0x31)
+        vm.copyCommand(0)
+        vm.pasteCommand(1)
+        until("pasted") { st.commands[1].type == 19 }
+        assertEquals(st.commands[0].values, st.commands[1].values)
+        vm.pasteCommand(7); done()
+        assertEquals("a footswitch does not take an Instant's kind", 0, types()[7])
+        assertEquals(sent + 1, count(0x31))
+        vm.copyCommands()
+        val all = st.commandClip
+        vm.clearCommands()
+        until("cleared") { types().all { it == 0 } }
+        assertEquals("only the slots in use are sent", sent + 4, count(0x31))
+        vm.pasteCommands()
+        until("all back") { types() == all.map { it.type } && unit.buffer.commands[6].values == all[6].values }
+        assertEquals("", st.message)
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `the setlist goes to a file that reads back the same, and its presets are listed when opened`() {
+        loaded()
+        unit.store(3, "Three", sample)
+        unit.names[7] = "Sample"
+        for (i in unit.stored.indices) if (unit.stored[i] == null) unit.store(i, unit.names[i], FakeUnit.empty())
+        vm.renamePresetAt(125, "Last"); done()
+        var asked = ""
+        vm.askSave = { asked = it }
+        vm.exportSetlist()
+        assertEquals("HXpad.hls", asked)
+        val file = java.io.File.createTempFile("list", ".hls")
+        vm.exportTo(android.net.Uri.fromFile(file))
+        until("written") { st.notice.startsWith("✓") && !st.listing }
+        val got = br.app.hxpad.core.Hls.open(file.readText())!!
+        assertEquals(126, got.backup.presets.size)
+        assertEquals("Three", got.backup.presets[3].name)
+        assertEquals(0, count(0x47)); assertEquals(0, count(0x15))
+
+        vm.clearNotice()
+        vm.importPreset(android.net.Uri.fromFile(file))
+        until("listed") { st.restore.size == 126 }
+        assertTrue(st.restoreList); assertFalse(st.restoreOne)
+        vm.pickRestore(3)
+        until("in the edit buffer") { st.notice.isNotEmpty() && cells() == sample.blocks.map { it.cell } }
+        assertEquals("", st.message)
+    }
+
     // --- connecting
 
     @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {
@@ -1469,6 +1629,57 @@ class HxViewModelTest {
         assertEquals("the value counts slots from 1", 2f, (v as? Mp.F32)?.value ?: (v as Mp.Int).value.toFloat())
         vm.renameIr(1, "Mine"); vm.deleteIr(0)
         until("renamed and deleted") { st.irs == listOf(Session.Ir(1, "Mine")) }
+    }
+
+    private fun irBytes(seed: Int) = java.nio.ByteBuffer.allocate(4 * 2048).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> repeat(2048) { b.putFloat((it + seed) / 4096f) } }.array()
+
+    @Test fun `an IR is exported as a wav that reads back the same, copied and moved`() {
+        unit.irs[2] = "Two" to irBytes(1); unit.irs[5] = "Five" to irBytes(9)
+        connect()
+        var asked = ""
+        vm.askSave = { asked = it }
+        vm.exportIr(2)
+        assertEquals("Two.wav", asked)
+        val file = java.io.File.createTempFile("cab", ".wav")
+        vm.exportTo(Uri.fromFile(file))
+        until("exported") { st.notice.startsWith("✓") }
+        org.junit.Assert.assertArrayEquals(irBytes(1), br.app.hxpad.core.Wav.ir(file.readBytes()))
+        assertEquals("a read writes nothing", 0, count(0x47))
+
+        vm.copyIr(2, 7, false)
+        until("copied") { unit.irs[7]?.first == "Two" }
+        org.junit.Assert.assertArrayEquals(irBytes(1), unit.irs[7]!!.second)
+        vm.copyIr(7, 5, true)
+        until("moved over another") { unit.irs[5]?.first == "Two" && 7 !in unit.irs }
+        until("listed") { st.irs.map { it.slot } == listOf(2, 5) }
+    }
+
+    @Test fun `a move whose copy does not take keeps the IR where it was`() {
+        unit.irs[2] = "Two" to irBytes(1)
+        connect()
+        unit.refuse[FakeUnit.LIBRARIAN to 0x09] = 2L to -3L
+        vm.copyIr(2, 7, true)
+        until("said") { st.message.isNotEmpty() || st.notice.isNotEmpty() }
+        done()
+        assertEquals(setOf(2), unit.irs.keys)
+    }
+
+    @Test fun `several files at once go to the free slots, and the one that is no IR is named`() {
+        unit.irs[0] = "taken" to ByteArray(4 * 2048)
+        connect()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        val index = m.knobs.indexOfFirst { it.display == "dynamicList" }
+        vm.setModel(1, id); done()
+        val uris = listOf("a.wav", "bad.wav", "b.wav").map { Uri.parse("content://test/$it") }
+        from(uris[0], wav()); from(uris[1], "no".toByteArray()); from(uris[2], wav())
+        vm.importInto(1, index, "ir")
+        vm.importPicked(uris)
+        until("imported") { st.notice.isNotEmpty() && st.importing.isEmpty() }
+        done()
+        assertEquals(listOf("taken", "a", "b"), unit.irs.values.map { it.first })
+        assertTrue(st.notice, st.notice.startsWith(text(R.string.irs_imported, 2)) && "bad.wav" in st.notice)
+        val v = unit.buffer.blocks.single().values[index]
+        assertEquals(2f, (v as? Mp.F32)?.value ?: (v as Mp.Int).value.toFloat())
     }
 
     @Test fun `an IR that arrives when the unit is on another preset is stored, and no block of that one is touched`() {
