@@ -113,6 +113,8 @@ data class UiState(
     /** there is a step to take back, or to bring again, in this preset */
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    /** Command Center commands copied: one, or all thirteen slots as they were; kept from preset to preset */
+    val commandClip: List<Preset.Command> = emptyList(),
     /** the cells whose on and off the snapshots leave alone (Snapshot Bypass) */
     val apart: Set<Int> = emptySet(),
     val copied: Int = -1,
@@ -762,6 +764,26 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setBypassCc(cell: Int, cc: Int) { edit { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
 
     fun setCommand(slot: Int, type: Int, values: List<Int>) { edit { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
+    fun copyCommand(slot: Int) = _state.update { st -> st.copy(commandClip = listOfNotNull(st.commands.getOrNull(slot)?.takeIf { it.type != 0 })) }
+    fun copyCommands() = _state.update { it.copy(commandClip = it.commands) }
+
+    /** The one command copied, into [slot]; not a kind the slot does not offer. A snapshot's own values of it are not carried. */
+    fun pasteCommand(slot: Int) {
+        val c = _state.value.commandClip.singleOrNull() ?: return
+        if (c.type in Commands.offered(slot)) setCommand(slot, c.type, c.values)
+    }
+
+    /** Every slot as it was copied, or emptied: the unit's own command for each slot that differs, one after another. */
+    fun pasteCommands() { _state.value.commandClip.takeIf { it.size > 1 }?.let { slots(it) } }
+    fun clearCommands() = slots(_state.value.commands.map { Preset.Command(it.slot, 0, emptyList()) })
+
+    private fun slots(wanted: List<Preset.Command>) = edit { s ->
+        try {
+            val now = s.preset().commands.associateBy { it.slot }
+            for (c in wanted) if (now[c.slot]?.let { it.type == c.type && (c.type == 0 || it.values == c.values) } != true) { s.setCommand(c.slot, c.type, c.values); touched = true }
+        } finally { refresh(s) }
+    }
+
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
 
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */

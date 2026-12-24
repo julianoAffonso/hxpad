@@ -441,6 +441,14 @@
     <string name="cmd_on_load">Ao carregar o preset</string>
     <string name="cmd_out_by">Saídas dos comandos</string>
     <string name="cmd_stored">Comando atual</string>
+    <string name="cmd_copy">Copiar comando</string>
+    <string name="cmd_paste">Colar comando</string>
+    <string name="cmd_paste_what">Colar “%1$s”</string>
+    <string name="cmd_copy_all">Copiar todos os comandos</string>
+    <string name="cmd_paste_all">Colar todos os comandos</string>
+    <string name="cmd_clear_all">Limpar todos os comandos…</string>
+    <string name="cmd_clear_all_title">Limpar todos os comandos?</string>
+    <string name="cmd_clear_all_text">Todos os comandos deste preset saem. Nada é salvo até você salvar, e Desfazer os traz de volta.</string>
     <string name="cmd_view">Exibição</string>
     <string name="cmd_view_unit">Aparelho</string>
     <string name="cmd_view_list">Lista</string>

@@ -145,7 +145,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
             else Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { it.cell == browserCell }?.model,
                 onPick = { screen = Screen.Editor; model.setModel(browserCell, it) }, onClose = { screen = Screen.Editor },
                 favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
-            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), onClose = { screen = Screen.Editor })
+            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), onClose = { screen = Screen.Editor },
+                clip = CommandClip(model::copyCommand, model::pasteCommand, model::copyCommands, model::pasteCommands, model::clearCommands))
             Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor }, start = settingsPage)
             else -> Editor(st, model, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; screen = Screen.Browser },
                 onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },

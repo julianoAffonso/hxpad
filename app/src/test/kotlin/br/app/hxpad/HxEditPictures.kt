@@ -70,6 +70,28 @@ class HxEditPictures {
     @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun snapshotBypassTablet() = snapshotBypass()
     @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun snapshotBypassTabletStanding() = snapshotBypass()
 
+    private fun commands(start: Int, then: () -> Unit) {
+        val st = preset().let { st -> st.copy(commands = List(13) { i -> when (i) { 0 -> Preset.Command(0, 19, listOf(2, 0, 1, 7, 0, 0)); 6 -> Preset.Command(6, 1, listOf(1, 20, 127, 0, 0, 0)); else -> Preset.Command(i, 0, List(6) { 0 }) } },
+            commandClip = listOf(Preset.Command(0, 19, listOf(2, 0, 1, 7, 0, 0)))) }
+        compose.setContent { Themed { CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), {}, start) } }
+        then()
+    }
+    private fun commandMenu() = commands(-1) {
+        compose.onNodeWithContentDescription("Menu").performClick()
+        shoot("commands-menu")
+        compose.onNodeWithText("Clear all commands…").performClick()
+        shoot("commands-clear")
+    }
+    private fun commandSlot() = commands(1) { shoot("commands-slot") }
+    @Test fun commandMenuPhone() = commandMenu()
+    @Config(qualifiers = "w640dp-h360dp-xhdpi") @Test fun commandMenuPhoneLying() = commandMenu()
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun commandMenuTablet() = commandMenu()
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun commandMenuTabletStanding() = commandMenu()
+    @Test fun commandSlotPhone() = commandSlot()
+    @Config(qualifiers = "w640dp-h360dp-xhdpi") @Test fun commandSlotPhoneLying() = commandSlot()
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun commandSlotTablet() = commandSlot()
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun commandSlotTabletStanding() = commandSlot()
+
     private fun clearBlocks() {
         compose.setContent { Themed { EditorOf(preset()) } }
         compose.onNodeWithContentDescription("Menu").performClick()

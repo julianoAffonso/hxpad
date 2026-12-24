@@ -442,6 +442,14 @@
     <string name="cmd_on_load">When the preset loads</string>
     <string name="cmd_out_by">Where commands go out</string>
     <string name="cmd_stored">What it sends now</string>
+    <string name="cmd_copy">Copy command</string>
+    <string name="cmd_paste">Paste command</string>
+    <string name="cmd_paste_what">Paste “%1$s”</string>
+    <string name="cmd_copy_all">Copy all commands</string>
+    <string name="cmd_paste_all">Paste all commands</string>
+    <string name="cmd_clear_all">Clear all commands…</string>
+    <string name="cmd_clear_all_title">Clear every command?</string>
+    <string name="cmd_clear_all_text">All the commands of this preset go. Nothing is saved until you save, and Undo brings them back.</string>
     <string name="cmd_view">View</string>
 
     <string name="cmd_view_unit">Unit</string>

@@ -1,5 +1,9 @@
 package br.app.hxpad
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.TextButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -111,7 +115,7 @@ internal fun jackLights(commands: List<Preset.Command>, usbMidi: Boolean?, focus
  */
 @Composable
 internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>, blocks: List<BlockRef>, actions: FsActions, onClose: () -> Unit,
-                           start: Int = -1, startHeld: Boolean = false, startList: Boolean = false) {
+                           start: Int = -1, startHeld: Boolean = false, startList: Boolean = false, clip: CommandClip = CommandClip()) {
     var selected by rememberSaveable { mutableStateOf(start) }
     var held by rememberSaveable { mutableStateOf(startHeld) }
     var list by rememberSaveable { mutableStateOf(startList) }
@@ -125,6 +129,7 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
     @Composable
     fun Open(modifier: Modifier, rolls: Boolean = true) = Column(modifier) {
         SourceTitle(selected) { selected = -1 }
+        SlotClip(st, selected, clip)
         Column((if (rolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             key(selected, held) {
                 if (selected in 6..10) FootswitchPanel(selected - 5, st, defs, labels, blocks, actions, startHeld = held)
@@ -149,6 +154,7 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
         ScreenTitle("Command Center", onClose) {
             if (beside) Text(stringResource(R.string.cmd_intro), Modifier.weight(2.6f).padding(horizontal = 16.dp).alpha(0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (keys) ViewKeys(list) { list = it }
+            AllClip(st, clip)
         }
         HorizontalDivider()
         Row(Modifier.fillMaxSize()) {
@@ -166,6 +172,42 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
             }
         }
     }
+}
+
+/** What the screen can do with a command besides setting it: copy and paste one or all, clear all. */
+internal class CommandClip(val copy: (slot: Int) -> Unit = {}, val paste: (slot: Int) -> Unit = {}, val copyAll: () -> Unit = {}, val pasteAll: () -> Unit = {}, val clearAll: () -> Unit = {})
+
+/** Under an open slot's name: its command copied, or the one copied pasted here, where the slot offers that kind. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SlotClip(st: UiState, slot: Int, clip: CommandClip) = FlowRow(Modifier.padding(horizontal = 8.dp)) {
+    val copied = st.commandClip.singleOrNull()
+    TextButton(onClick = { clip.copy(slot) }, enabled = (st.commands.getOrNull(slot)?.type ?: 0) != 0) { Text(stringResource(R.string.cmd_copy)) }
+    TextButton(onClick = { clip.paste(slot) }, enabled = copied != null && copied.type in Commands.offered(slot)) {
+        Text(if (copied == null) stringResource(R.string.cmd_paste) else stringResource(R.string.cmd_paste_what, Commands.name(copied.type)))
+    }
+}
+
+/** The menu at the end of the screen's title: all the commands at once. */
+@Composable
+private fun AllClip(st: UiState, clip: CommandClip) = Box {
+    var open by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    val menuText = stringResource(R.string.menu)
+    val any = st.commands.any { it.type != 0 }
+    Box(Modifier.padding(start = 8.dp).size(44.dp).clip(CircleShape).clickable { open = true }.semantics { contentDescription = menuText }, contentAlignment = Alignment.Center) {
+        Text("⋮", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.cmd_copy_all)) }, enabled = any, onClick = { open = false; clip.copyAll() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.cmd_paste_all)) }, enabled = st.commandClip.size > 1, onClick = { open = false; clip.pasteAll() })
+        DropdownMenuItem(text = { Text(stringResource(R.string.cmd_clear_all)) }, enabled = any, onClick = { open = false; clearing = true })
+    }
+    if (clearing) AppDialog(onDismissRequest = { clearing = false },
+        title = { Text(stringResource(R.string.cmd_clear_all_title)) },
+        text = { Text(stringResource(R.string.cmd_clear_all_text)) },
+        confirmButton = { TextButton(onClick = { clearing = false; clip.clearAll() }) { Text(stringResource(R.string.clear_blocks_go)) } },
+        dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.cancel)) } })
 }
 
 /** The drawing or the list: two keys. */

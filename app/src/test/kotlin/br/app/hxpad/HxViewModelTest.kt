@@ -185,6 +185,32 @@ class HxViewModelTest {
         assertEquals("", st.message)
     }
 
+    @Test fun `commands are copied, pasted where the slot takes them, all cleared and brought back`() {
+        loaded()
+        fun types() = unit.buffer.commands.map { it.type }
+        vm.clearCommands()
+        until("none") { types().all { it == 0 } && st.commands.all { it.type == 0 } }
+        vm.setCommand(0, 19, listOf(2, 0, 1, 7)); vm.setCommand(6, 1, listOf(1, 20, 127))
+        until("two set") { st.commands.getOrNull(6)?.type == 1 && st.commands[0].type == 19 }
+        val sent = count(0x31)
+        vm.copyCommand(0)
+        vm.pasteCommand(1)
+        until("pasted") { st.commands[1].type == 19 }
+        assertEquals(st.commands[0].values, st.commands[1].values)
+        vm.pasteCommand(7); done()
+        assertEquals("a footswitch does not take an Instant's kind", 0, types()[7])
+        assertEquals(sent + 1, count(0x31))
+        vm.copyCommands()
+        val all = st.commandClip
+        vm.clearCommands()
+        until("cleared") { types().all { it == 0 } }
+        assertEquals("only the slots in use are sent", sent + 4, count(0x31))
+        vm.pasteCommands()
+        until("all back") { types() == all.map { it.type } && unit.buffer.commands[6].values == all[6].values }
+        assertEquals("", st.message)
+        assertEquals(0, count(0x47))
+    }
+
     // --- connecting
 
     @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {
