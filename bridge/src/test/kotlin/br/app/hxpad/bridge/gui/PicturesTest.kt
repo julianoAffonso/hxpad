@@ -44,9 +44,17 @@ class PicturesTest {
         "hidden" to ready.copy(hidden = true),
     )
 
-    private fun save(image: BufferedImage, name: String) = ImageIO.write(image, "png", File(out, "$name.png"))
+    private fun save(image: BufferedImage, name: String) = ImageIO.write(image, "png", File(out, "$name.png").also { it.parentFile.mkdirs() })
 
-    @Test fun theWindowInEveryState() {
+    /** Linux's usual letters (DejaVu Sans) are as wide as Verdana's: what fits here must fit there. */
+    @Test fun theWindowWithWideLetters() {
+        Theme.letters = "Verdana"
+        try { everyState("wide/") } finally { Theme.letters = null }
+    }
+
+    @Test fun theWindowInEveryState() = everyState("")
+
+    private fun everyState(folder: String) {
         for (pt in listOf(false, true)) for (dark in listOf(false, true)) for ((name, state) in states) {
             val view = View(Texts(pt), when (name) { "access" -> Os.LINUX; "busy" -> Os.WINDOWS; else -> Os.MAC }, tray = name != "no-network", object : ViewActions {})
             view.show(state, Theme.of(dark), startsWithComputer = name == "connected")
@@ -61,7 +69,7 @@ class PicturesTest {
             g.scale(2.0, 2.0)
             view.print(g)
             g.dispose()
-            save(image, "window-$name-${if (pt) "pt" else "en"}-${if (dark) "dark" else "light"}")
+            save(image, "${folder}window-$name-${if (pt) "pt" else "en"}-${if (dark) "dark" else "light"}")
         }
     }
 

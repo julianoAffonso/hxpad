@@ -41,10 +41,12 @@ class Theme(
 
         private val families by lazy { GraphicsEnvironment.getLocalGraphicsEnvironment().availableFontFamilyNames.toSet() }
         private fun family(vararg wanted: String, otherwise: String) = wanted.firstOrNull { it in families } ?: otherwise
+        /** set by the tests alone: a system with wider letters */
+        internal var letters: String? = null
         private val sans by lazy { family("Helvetica Neue", "Segoe UI", "Inter", "Ubuntu", "Noto Sans", "DejaVu Sans", otherwise = Font.SANS_SERIF) }
         private val mono by lazy { family("Menlo", "Consolas", "Ubuntu Mono", "DejaVu Sans Mono", otherwise = Font.MONOSPACED) }
 
-        fun font(size: Int, bold: Boolean = false) = Font(sans, if (bold) Font.BOLD else Font.PLAIN, size)
+        fun font(size: Int, bold: Boolean = false) = Font(letters ?: sans, if (bold) Font.BOLD else Font.PLAIN, size)
         fun mono(size: Int) = Font(mono, Font.BOLD, size)
     }
 }

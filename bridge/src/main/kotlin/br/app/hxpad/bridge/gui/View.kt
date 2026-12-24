@@ -181,7 +181,8 @@ class View(private val texts: Texts, private val os: Os, private val tray: Boole
 
     companion object {
         const val WIDTH = 760
-        const val HEIGHT = 602
+        /** room for two lines under the buttons: some systems' letters are wide */
+        const val HEIGHT = 622
         private const val MARGIN = 24
         private const val LEFT = 340
         private const val BODY_BOTTOM = 532
