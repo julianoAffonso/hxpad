@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-15 }          # Apple silicon
+          - { arch: arm64, runner: macos-26 }          # Apple silicon (macos-15 found no machine for 15 minutes, twice, on 2026-12-24)
           - { arch: x64, runner: macos-15-intel }      # Intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -47,7 +47,10 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       # libusb is built from the project's source tarball, unchanged, for this Mac's own architecture
+      # and for macOS 14 on, whichever the machine that builds it has
       - name: libusb from source
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           mkdir -p "$RUNNER_TEMP/libusb" && cd "$RUNNER_TEMP/libusb"
           curl -sSLO "https://github.com/libusb/libusb/releases/download/v$LIBUSB_VERSION/libusb-$LIBUSB_VERSION.tar.bz2"
@@ -56,6 +59,7 @@ jobs:
           cd "libusb-$LIBUSB_VERSION"
           ./configure --disable-static --prefix="$RUNNER_TEMP/libusb/install"
           make -j4 && make install
+          otool -l "$RUNNER_TEMP/libusb/install/lib/libusb-1.0.0.dylib" | grep -E 'minos 14(\.0)?$'
           printf 'libusb %s, built from the project source tarball (sha256 %s), unchanged.\nSource: https://github.com/libusb/libusb\n' "$LIBUSB_VERSION" "$LIBUSB_SRC_SHA256" > "$RUNNER_TEMP/libusb/notes.txt"
           echo "LIBUSB_FILE=$RUNNER_TEMP/libusb/install/lib/libusb-1.0.0.dylib" >> "$GITHUB_ENV"
           echo "LIBUSB_NOTES=$RUNNER_TEMP/libusb/notes.txt" >> "$GITHUB_ENV"
