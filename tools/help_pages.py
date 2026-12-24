@@ -53,6 +53,19 @@ SECTIONS = [
     ], [
         "You need an HX Stomp on firmware 3.80, a tablet or phone with Android 9 or newer and a USB port that supports accessories (USB host), and a USB data cable. Charge-only cables won't work.",
     ], subs=[
+        topic("whole", "O que dá para fazer aqui", "What you can do here", [
+            "O HXpad faz no Android o trabalho de dois programas de computador: o do HX Edit, que edita os presets, e o do Line 6 Updater, que instala o firmware.",
+            "- **Presets e cadeia:** todos os modelos e botões, os dois caminhos, footswitches, controladores, snapshots e Command Center.",
+            "- **O aparelho todo:** configurações globais, EQ global, IRs, [backup](#backup) e restauração.",
+            "- **Firmware:** [instalar um arquivo `.hxf`](#install-firmware) pelo cabo ou pela ponte.",
+            f"Ainda faltam desfazer cada passo, os setlists do HX Edit, o MIDI Learn e alguns atalhos. A [comparação completa]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad), em inglês, mostra item por item.",
+        ], [
+            "On Android, HXpad does the work of two computer programs: HX Edit, which edits the presets, and Line 6 Updater, which installs the firmware.",
+            "- **Presets and chain:** every model and knob, both paths, footswitches, controllers, snapshots and Command Center.",
+            "- **The whole unit:** Global Settings, Global EQ, IRs, [backup](#backup) and restore.",
+            "- **Firmware:** [install an `.hxf` file](#install-firmware) over the cable or through the bridge.",
+            f"Step-by-step undo, HX Edit setlists, MIDI Learn and a few shortcuts are still missing. The [full comparison]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) goes item by item.",
+        ]),
         topic("install-app", "Instalar o app", "Installing the app", [
             f"O HXpad é gratuito e fica no GitHub. No tablet ou celular, baixe o `hxpad.apk` da [versão mais nova]({REPO}/releases/latest) e abra o arquivo.",
             "Na primeira vez o Android pede para permitir instalar apps dessa fonte (o navegador ou o app de arquivos). Permita, volte e toque em Instalar.",

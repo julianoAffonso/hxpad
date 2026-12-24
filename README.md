@@ -41,6 +41,11 @@ on that computer. Tried with a unit on a Mac with Apple silicon; the other syste
 
 ## What it does
 
+Line 6 gives HX Stomp owners two computer programs: HX Edit for the presets and Line 6 Updater for the firmware. HXpad brings the
+work of both to Android. There is no public manual for how the unit talks to a computer, so each command was worked out one by one,
+and the app was tried on a real HX Stomp. The [comparison with HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
+shows, item by item, what it covers and what is still missing, such as step-by-step undo, setlists and MIDI Learn.
+
 - Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the
   unit's own `.hxp` and HX Edit's `.hlx`).
 - The signal chain on both rows, drawn as the signal's way: add a block, change its model, drag it, remove it, switch it on and
