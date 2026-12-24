@@ -47,6 +47,11 @@ fun main(args: Array<String>) {
                 val b = s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == cell }
                 println("cell $cell value $index is now ${b.values[index]}")
             }
+            "model" -> {        // model CELL ID: a block in that cell, as the app puts it there; the edit buffer only
+                val cell = args[1].toInt()
+                s.setModel(cell, args[2].toInt())
+                println(s.preset().blocks.firstOrNull { (if (it.row == 0) 1 else 11) + it.column == cell }?.let { "cell $cell: model ${it.model} kind ${it.kind} ${if (it.on) "on" else "off"} ${it.values.map(::show)}" } ?: "cell $cell is empty")
+            }
             "on", "off" -> {
                 s.setOn(args[1].toInt(), args[0] == "on")
                 Thread.sleep(400)
@@ -100,7 +105,7 @@ fun main(args: Array<String>) {
                 val (r, n) = s.probe(args[1] == "l", args[2].toInt(16), params)
                 println(show(r)); n.forEach { println("  notify ${show(it)}") }
             }
-            else -> println("usage: check SLOT [--parts a,b] [--from PART] [--whole N,N] [--bridge HOST:PORT --code CODE] | rt [N] | idle [SECONDS] | bridge [--port N] | firmware | sweep [--files DIR [--as KIND]] | smoke N | foreign N | buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
+            else -> println("usage: check SLOT [--parts a,b] [--from PART] [--whole N,N] [--bridge HOST:PORT --code CODE] | rt [N] | idle [SECONDS] | bridge [--port N] | firmware | sweep [--files DIR [--as KIND]] | smoke N | foreign N | buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | model CELL ID | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
         }
     } finally {
         s.close()
