@@ -65,17 +65,20 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     val target = Bridges.address(address)
     val parsed = PairingCode.parse(code)
     fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
-    val camera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var scanning by rememberSaveable { mutableStateOf(false) }
-    // read, it is asked as a link is (BridgeOffer): the address is seen before anything connects
-    if (scanning) return QrScan(onFound = { onClose(); model.bridgeOffer.value = it }, onClose = { scanning = false })
+    // the bridge touched in the list is the one asked for: its code read, it connects. Any other is asked as a link is
+    // (BridgeOffer): the address is seen before anything connects
+    if (scanning) return QrScan(onFound = { read ->
+        if (name.isNotEmpty() && read.address == address) go(read.copy(name = name)) else { onClose(); model.bridgeOffer.value = read }
+    }, onClose = { scanning = false })
 
     AppDialog(onDismissRequest = onClose,
         title = { Text(stringResource(R.string.net_connect)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.net_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (camera) Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
+                // always there: some tablets have a camera and do not declare it; with none, the next screen says so
+                Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 if (refused) Text(stringResource(R.string.net_no_permission), color = MaterialTheme.colorScheme.error)
                 if (saved.isNotEmpty()) {
                     Text(stringResource(R.string.net_saved), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -95,7 +98,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
                 Text(stringResource(if (fresh.isEmpty()) R.string.net_searching else R.string.net_found), style = MaterialTheme.typography.titleSmall,
                     color = if (fresh.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
                 fresh.forEach { f ->
-                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name }.padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name; scanning = true }.padding(vertical = 8.dp)) {
                         Text(f.name)
                         Text(f.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
