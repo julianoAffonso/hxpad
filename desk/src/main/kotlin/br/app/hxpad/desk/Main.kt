@@ -13,6 +13,8 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "sweep") return StockRun.sweep(args.toList()) { Session(UsbLink()) }
     if (args.firstOrNull() == "foreign") return StockRun.foreign(args.toList()) { Session(UsbLink()) }
     if (args.firstOrNull() == "smoke") return StockRun.smoke(args.toList()) { Session(UsbLink()) }
+    if (args.firstOrNull() == "timing") return Session(UsbLink(), settleMs = 0).let { try { EditCheck.timing(it, args.drop(1).map(String::toInt)) } finally { it.close() } }
+    if (args.firstOrNull() == "answers") return Session(UsbLink(), settleMs = 0).let { try { EditCheck.answers(it, args[1].toInt(), args[2].toInt()) } finally { it.close() } }
     val s = Session(UsbLink())
     try {
         when (args.firstOrNull() ?: "status") {
@@ -77,11 +79,17 @@ fun main(args: Array<String>) {
                 println(if (doc == null) "slot ${args[1]} has no document" else "slot ${args[1]}: ${doc.size} bytes, md5 ${md5(doc)}")
                 if (doc != null && args.size > 2) java.io.File(args[2]).writeBytes(doc)
             }
+            "keep" -> { val b = s.preset().encode(); java.io.File(args[1]).writeBytes(b); println("${b.size} bytes of the edit buffer kept") }        // keep FILE: the edit buffer, unsaved edits and all
+            "putback" -> {          // putback FILE: into the edit buffer of the preset that is loaded; not saved
+                val p = br.app.hxpad.core.Preset.decode(java.io.File(args[1]).readBytes()); s.write(p)
+                println("blocks as kept: ${s.preset().blocks == p.blocks}")
+            }
             "restore" -> {          // restore N FILE: a document back into slot N, under the name the slot has
                 val n = args[1].toInt()
                 s.restore(n, s.presetNames()[n].trim(), java.io.File(args[2]).readBytes())
                 println("slot $n: ${s.stored(n)?.size} bytes stored; loaded ${s.current()}; the slot holds what is loaded: ${s.holds(n, s.preset())}")
             }
+            "edits" -> EditCheck.edits(s, args[1].toInt(), args[2].toInt())      // edits FULL EMPTY: the edit buffer only
             "audit" -> Audit.run(s, java.io.File(args[1])).let { if (it != 0) { s.close(); System.exit(it) } }     // audit DIR: every slot against its backup file
             "globals" -> {          // globals: every Global Setting the unit answers, one "id value" a line
                 for (id in 0..255) when (val v = s.global(id)) {

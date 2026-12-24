@@ -189,6 +189,16 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     private fun settle(ms: Long) { notify.drain(settleMs ?: maxOf(ms, 1000)) }
 
+    /**
+     * After a command that the unit answers once it is done, as measured on one with `desk timing` and `desk answers` (a preset or
+     * a whole edit buffer in 1.5 s, the others in 0.1 s at most, and nothing changed after the answer): only what it says of it
+     * meanwhile is taken in. [there] looks whether it is so, for a unit that answers sooner than it is done; that one gets its second.
+     */
+    private fun done(there: () -> Boolean = { true }) {
+        notify.drain(settleMs ?: HEARD_MS)
+        if (!there()) settle(1000)
+    }
+
     fun current(): Current {
         val r = editor.request(0x17)?.map ?: throw ProtocolException("no current preset")
         return Current(r[SETLIST]?.long?.toInt() ?: 0, r[PRESET]?.long?.toInt() ?: 0, (r[NAME] as? Mp.Str)?.text?.substringBefore('\u0000') ?: "")
@@ -203,7 +213,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     fun select(preset: Int, setlist: Int = current().setlist): Current {
         editor.request(0x14, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000))
-        settle(1000)
+        done { current().preset == preset }
         return current()
     }
 
@@ -261,10 +271,11 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         fun send() {
             // HX Edit sends the blob as a MessagePack string, not a bin
             editor.request(0x15, Mp.map(BLOB to Mp.Str(blob, if (blob.size <= 0xffff) 0xda else 0xdb)), maxOf(timeoutMs, 10000))
-            settle(1000)
+            done()
         }
         send()
-        val held = preset()
+        var held = preset()
+        if (emptied(preset, held)) { settle(1000); held = preset() }        // the same: it is not sent again before it had its time
         if (!emptied(preset, held)) {
             if (!ignored(before, preset, held)) return
             settle(1000)                 // a unit that answers before it is done has had its time
@@ -299,7 +310,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** Moves a block between grid cells, as a drag to a free cell does in HX Edit. */
     fun move(from: Int, to: Int) {
         editor.request(0x2b, Mp.map(0x4bL to Mp.Int(from.toLong()), 0x4cL to Mp.Int(to.toLong())), maxOf(timeoutMs, 10000))
-        settle(1000)
+        done { preset().blocks.any { it.cell == to } }
     }
 
     /**
@@ -309,7 +320,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun setModel(cell: Int, model: Int, cab: Int = -1) {
         editor.request(0x28, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x64L to Mp.map(23L to Mp.Bool(cab >= 0), 25L to Mp.Int(model.toLong()),
             26L to Mp.Int(cab.toLong()))), maxOf(timeoutMs, 8000))
-        settle(600)
+        done { preset().blocks.any { it.cell == cell && it.model == model } }
     }
 
     /**
@@ -350,7 +361,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     fun recallSnapshot(index: Int) {
         editor.request(0x58, Mp.map(0x5cL to Mp.Int(index.toLong())), maxOf(timeoutMs, 5000))
-        settle(400)
+        done()
     }
 
     fun renameSnapshot(index: Int, name: String) {
@@ -367,7 +378,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val seven = listOf(type) + values.take(6) + List(6 - minOf(6, values.size)) { 0 }
         editor.request(0x31, Mp.map(0x18L to Mp.Int(slot.toLong()), 0x4dL to Mp.Int(type.toLong()), 0x4eL to Mp.Arr(seven.map { Mp.Int(it.toLong()) })),
             maxOf(timeoutMs, 5000))
-        settle(400)
+        done()
     }
 
     /**
@@ -463,6 +474,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val before = global(TEMPO)
         makeWay()
         write(doc)
+        settle(1000)                     // it goes into the storage next: no hurry there
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
         try { save(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
         settle(500)
@@ -619,6 +631,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     private companion object {
+        /** how long what a command says on the notify stream is taken in after its answer */
+        const val HEARD_MS = 60L
         /** the Global Setting that holds the tempo a save writes into the preset */
         const val TEMPO = 16
         const val SETLIST = 0x6bL
