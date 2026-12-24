@@ -59,7 +59,7 @@ private const val PASSING_MS = 3500L
 @Composable
 fun Working(modifier: Modifier, text: String? = null) {
     var shows by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(150); shows = true }
+    LaunchedEffect(Unit) { delay(if (text == null) 300 else 150); shows = true }
     val there by animateFloatAsState(if (shows) 1f else 0f, tween(if (text == null) 350 else 0, easing = FastOutLinearInEasing), label = "working")
     if (shows) Column(modifier.graphicsLayer { alpha = there }.background(MaterialTheme.colorScheme.background.copy(alpha = if (text == null) 0.6f else 1f))
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.padding(24.dp),
