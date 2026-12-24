@@ -52,7 +52,8 @@
     <string name="about_what">Editor para o HX Stomp pelo cabo USB: presets, blocos, controles, snapshots e configurações globais. Com firmware customizado, também os recursos extras.</string>
     <string name="about_free">O HXpad é gratuito e sem propaganda. Se ele ajuda nos seus ensaios e shows, que tal me pagar um café?</string>
     <string name="donate">Me pague um café</string>
-    <string name="about_privacy">Sem conta, sem propaganda, sem rastreamento.\n\nO app fala com o HX Stomp pelo USB, ou por uma ponte na sua própria rede.\n\nEle usa a internet para:\n• buscar tones no TONE3000, quando você pede, com a sua conta\n• ver no GitHub se há versão nova do app\n• enviar um relatório curto quando o app falha: o erro, a tela, o modelo do tablet ou celular e as versões do app e do firmware\n\nSeus presets, IRs e configurações nunca são enviados.</string>
+    <string name="about_privacy">Sem conta, sem propaganda, sem rastreamento.\n\nO app fala com o HX Stomp pelo USB, ou por uma ponte na sua própria rede.\n\nEle usa a internet para:\n• buscar tones no TONE3000, quando você pede, com a sua conta\n• ver no GitHub se há versão nova do app\n• enviar um relatório curto quando o app falha: o erro, a tela, o modelo do tablet ou celular e as versões do app e do firmware\n\nSeus presets, IRs e configurações nunca são enviados.\n\nA câmera abre só para ler o QR code de uma ponte. A imagem fica no aparelho e não é guardada.</string>
+    <string name="about_stagebook">Do mesmo autor: Stagebook, para letras e cifras no palco</string>
     <string name="about_disclaimer">O HXpad é um projeto independente, sem vínculo com a Line 6 ou a Yamaha Guitar Group, que não o endossam nem dão suporte a ele. HX Stomp, HX Edit, Helix e Line 6 são marcas de seus donos, citadas aqui só para dizer com o que o app funciona.</string>
     <string name="input">Entrada</string>
     <string name="output">Saída</string>
