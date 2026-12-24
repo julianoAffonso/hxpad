@@ -1,40 +1,44 @@
 package br.app.hxpad
 
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import kotlinx.coroutines.delay
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /** A word on what was just done, low on the screen, that goes away by itself. [said]: the text, and a number that is new each time. */
 @Composable
@@ -48,14 +52,16 @@ fun Passing(said: Pair<Int, String>?, modifier: Modifier = Modifier) {
 private const val PASSING_MS = 3500L
 
 /**
- * While the unit does what was asked: what is under it is dimmed and takes no finger. Something done at once shows nothing.
+ * While the unit does what was asked: what is under it is dimmed and takes no finger. Something done at once shows nothing,
+ * and it comes in softly, so that what takes a third of a second does not blink.
  * [text] names what is awaited and covers what is there, which is no longer what it will be; without it, it stays in sight.
  */
 @Composable
 fun Working(modifier: Modifier, text: String? = null) {
     var shows by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(150); shows = true }
-    if (shows) Column(modifier.background(MaterialTheme.colorScheme.background.copy(alpha = if (text == null) 0.6f else 1f))
+    val there by animateFloatAsState(if (shows) 1f else 0f, tween(if (text == null) 350 else 0, easing = FastOutLinearInEasing), label = "working")
+    if (shows) Column(modifier.graphicsLayer { alpha = there }.background(MaterialTheme.colorScheme.background.copy(alpha = if (text == null) 0.6f else 1f))
         .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         val what = stringResource(R.string.working)
