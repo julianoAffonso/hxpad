@@ -257,6 +257,12 @@
     <string name="menu">Menu</string>
     <string name="path_b_open">+ Path B</string>
     <string name="path_b_close">Hide path B</string>
+    <string name="chain_place">path %1$s, position %2$d</string>
+    <string name="chain_free">Empty, %1$s</string>
+    <string name="chain_block">%1$s, %2$s</string>
+    <string name="chain_block_off">%1$s, off, %2$s</string>
+    <string name="chain_overview">The whole chain. Touch it to go to a part of it.</string>
+    <string name="chain_overview_split">Path B parts before position %1$d and joins before position %2$d.</string>
     <string name="ram_trial">Try a firmware without installing</string>
     <string name="ram_trial_enter">This screen is for people who built their own firmware with the HXtra project, for an HX Stomp on version 3.80.\n\nThe app loads the firmware into the unit\'s temporary memory and starts it from there. Nothing is installed: turn the unit off and on to go back to the previous firmware.\n\n! The unit restarts and has no sound for about a minute. Do not do this during a gig.</string>
     <string name="ram_trial_continue">Continue</string>

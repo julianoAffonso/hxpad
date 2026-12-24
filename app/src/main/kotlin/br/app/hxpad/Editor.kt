@@ -85,6 +85,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.TextUnit
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
 import java.util.Locale
@@ -93,7 +94,7 @@ import java.util.Locale
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: () -> Unit = {}, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit) {
     val levels by model.meter.levels.collectAsStateWithLifecycle()
     val window = windowClass()
-    val narrow = window.compactWidth      // a phone standing: the chain wraps, four cells a line
+    val narrow = window.compactWidth      // a phone standing: the chain rolls sideways
     // a phone lying down is short: a block's values take the chain's place while they show
     val short = window.compactHeight
     val editing = st.selected != 0 || st.end != 0
@@ -617,22 +618,18 @@ fun colour(category: String) = when (category) {
  * The signal chain as a drawing of the signal's way: a rail from the input to the output with the blocks sitting on it, and under
  * it the second row (path B), which leaves the first at the split and comes back at the merge when it holds a block.
  *
- * In a window too narrow for eight cells on a line (a phone standing) the chain is cut in two bands of four, each band the first
- * row's cells over the second row's, and the rail goes on from the end of a band to the start of the next: out by the right,
- * down, back along the gap between the bands and in by the left, so it reads as one way from IN to OUT. Path B crosses the same
- * gap on a lane of its own, inside the first row's on the right and outside it on the left, so the two never cross.
+ * In a window too narrow for eight cells on a line (a phone standing) the same drawing rolls sideways: see [ChainStrip].
  *
- * Where room is short (a phone, standing or lying down) a path B that holds nothing is one line under the chain, dashed from the
- * input to the output as its way would go, that opens it; it is whole while a block is being moved, so every free position shows.
+ * Where room is short (a phone lying down) a path B that holds nothing is one line under the chain, dashed from the input to the
+ * output as its way would go, that opens it; it is whole while a block is being moved, so every free position shows.
  */
 @Composable
 private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
+    if (window.compactWidth) return ChainStrip(st, catalog, onEnd, onDrop, onHold, onCell)
     val rail = MaterialTheme.colorScheme.outline
     val usesB = st.blocks.any { it.row == 1 }
-    val perLine = if (window.compactWidth) 4 else 8
-    val bands = 8 / perLine
     val full = st.blocks.size >= st.maxBlocks
-    val folds = window.compactWidth || window.compactHeight
+    val folds = window.compactHeight
     var openB by rememberSaveable { mutableStateOf(false) }
     val showB = !folds || usesB || openB || st.moving != 0
     // a block held and dragged: where each cell is on the screen, which one is carried, and how far the finger went
@@ -642,9 +639,8 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     fun under(): Int = bounds[dragged]?.center?.plus(drag)?.let { at -> bounds.entries.firstOrNull { it.key != dragged && it.value.contains(at) }?.key } ?: 0
     val over = if (dragged != 0) under() else 0
     // on a tablet lying down the blocks stand well apart; in less room the gaps are what the lines between the cells need
-    val gap = if (window.expandedWidth) 26.dp else if (bands > 1) 8.dp else 14.dp
-    val inner = if (window.expandedWidth) 30.dp else 26.dp       // between a band's two rows: the split's and the merge's nodes sit there
-    val between = if (showB) 26.dp else 14.dp                    // between two bands: the lanes the rails go back by
+    val gap = if (window.expandedWidth) 26.dp else 14.dp
+    val inner = if (window.expandedWidth) 30.dp else 26.dp       // between the two rows: the split's and the merge's nodes sit there
     val node = if (window.expandedWidth) 30.dp else 26.dp
     val end = 40.dp
     val padX = 8.dp
@@ -654,82 +650,49 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val mergeText = "Mixer"
     BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         val width = maxWidth - padX * 2
-        val cellWidth = (width - end * 2 - gap * (perLine + 1)) / perLine
+        val cellWidth = (width - end * 2 - gap * 9) / 8
         val lineHeight = maxOf(cellWidth / 1.15f, end)
-        val bandHeight = if (showB) lineHeight * 2 + inner else lineHeight
-        // the middle of the first and of the second row of a band, and the gap before a column of it (after its last: perLine)
-        fun yA(band: Int): Dp = (bandHeight + between) * band + lineHeight / 2
-        fun yB(band: Int): Dp = yA(band) + lineHeight + inner
+        val rowsHeight = if (showB) lineHeight * 2 + inner else lineHeight
+        // the middle of the first and of the second row, and the gap before a column (after the last: 8)
+        val yA = lineHeight / 2
+        val yB = yA + lineHeight + inner
         fun before(column: Int): Dp = end + gap / 2 + (cellWidth + gap) * column
         // where the split leaves the first row and the merge comes back: the gap before the cell of that number (9: after the last)
         val splitCell = st.splitAt.coerceIn(1, 8)
         val mergeCell = st.mergeAt.coerceIn(1, 9)
-        val splitBand = (splitCell - 1) / perLine
-        val splitX = before((splitCell - 1) % perLine)
-        var mergeBand = if (mergeCell == 1) 0 else (mergeCell - 2) / perLine
-        var mergeX = if (mergeCell == 1) before(0) else before((mergeCell - 2) % perLine + 1)
-        if (mergeBand < splitBand || (mergeBand == splitBand && mergeX < splitX + 40.dp)) { mergeBand = splitBand; mergeX = splitX + 40.dp }
+        val splitX = before(splitCell - 1)
+        var mergeX = before(if (mergeCell == 1) 0 else mergeCell - 1)
+        if (mergeX < splitX + 40.dp) mergeX = splitX + 40.dp
 
         Column(Modifier.fillMaxWidth().padding(horizontal = padX, vertical = padY).drawBehind {
             val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
             val dashes = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx()))
             val turn = (if (window.expandedWidth) 14.dp else 8.dp).toPx()
-            val w = size.width
             fun at(x: Dp, y: Dp) = Offset(x.toPx(), y.toPx())
-            fun bottom(band: Int): Dp = (bandHeight + between) * band + bandHeight
-            // the first row, from the input to the output: at the end of a band it goes down the right, back along the gap and
-            // down the left to the next. With path B in sight it keeps the outer lane on the right and the inner one on the left
-            val rightA = width - (if (showB) 12.dp else 20.dp)
-            val leftA = 28.dp
-            fun laneA(band: Int) = bottom(band) + (if (showB) 17.dp else 7.dp)
-            drawPath(route(buildList {
-                add(at(end / 2, yA(0)))
-                for (band in 0 until bands - 1) { add(at(rightA, yA(band))); add(at(rightA, laneA(band))); add(at(leftA, laneA(band))); add(at(leftA, yA(band + 1))) }
-                add(Offset(w - (end / 2).toPx(), yA(bands - 1).toPx()))
-            }, turn), rail, style = stroke)
-            // path B from a band to the next: the inner lane on the right, the upper one of the gap, the outer one on the left
-            val rightB = width - 28.dp
-            val leftB = if (bands > 1) 12.dp else end / 2
-            fun wrapB(band: Int) = listOf(at(rightB, yB(band)), at(rightB, bottom(band) + 9.dp), at(leftB, bottom(band) + 9.dp), at(leftB, yB(band + 1)))
-            val last = bands - 1
             val faint = rail.copy(alpha = 0.3f)
+            drawPath(route(listOf(at(end / 2, yA), Offset(size.width - (end / 2).toPx(), yA.toPx())), turn), rail, style = stroke)
             when {
                 // folded to its one line under the chain: from the input, along that line, to the output
                 !showB -> {
-                    val y = bottom(last) + foldHeight / 2
-                    val x = if (bands > 1) 10.dp else end / 2
-                    drawPath(route(listOf(at(x, yA(0)), at(x, y), at(width - end / 2, y), at(width - end / 2, yA(last))), turn), faint, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashes))
+                    val y = rowsHeight + foldHeight / 2
+                    drawPath(route(listOf(at(end / 2, yA), at(end / 2, y), at(width - end / 2, y), at(width - end / 2, yA)), turn), faint, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashes))
                 }
                 // open and holding nothing: its whole way, dashed
-                !usesB -> drawPath(route(buildList {
-                    add(at(leftB, yA(0))); add(at(leftB, yB(0)))
-                    for (band in 0 until last) addAll(wrapB(band))
-                    add(at(width - end / 2, yB(last))); add(at(width - end / 2, yA(last)))
-                }, turn), faint, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashes))
+                !usesB -> drawPath(route(listOf(at(end / 2, yA), at(end / 2, yB), at(width - end / 2, yB), at(width - end / 2, yA)), turn), faint,
+                    style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashes))
                 else -> {
                     // down from the first row at the split, along the second, and up again at the merge
-                    drawPath(route(buildList {
-                        add(at(splitX, yA(splitBand))); add(at(splitX, yB(splitBand)))
-                        for (band in splitBand until mergeBand) addAll(wrapB(band))
-                        add(at(mergeX, yB(mergeBand))); add(at(mergeX, yA(mergeBand)))
-                    }, turn), rail, style = stroke)
+                    drawPath(route(listOf(at(splitX, yA), at(splitX, yB), at(mergeX, yB), at(mergeX, yA)), turn), rail, style = stroke)
                     // the second row's cells outside that stretch stay on a faint rail: nothing flows there
                     val dim = rail.copy(alpha = 0.25f)
-                    for (band in 0 until bands) {
-                        val from = if (band == mergeBand) mergeX else end
-                        val to = if (band == splitBand) splitX else width - end
-                        if (band < splitBand || band > mergeBand) drawLine(dim, at(end, yB(band)), at(width - end, yB(band)), 3.dp.toPx(), StrokeCap.Round)
-                        else {
-                            if (band == splitBand && splitX > end + gap) drawLine(dim, at(end, yB(band)), at(to, yB(band)), 3.dp.toPx(), StrokeCap.Round)
-                            if (band == mergeBand && mergeX < width - end - gap) drawLine(dim, at(from, yB(band)), at(width - end, yB(band)), 3.dp.toPx(), StrokeCap.Round)
-                        }
-                    }
+                    if (splitX > end + gap) drawLine(dim, at(end, yB), at(splitX, yB), 3.dp.toPx(), StrokeCap.Round)
+                    if (mergeX < width - end - gap) drawLine(dim, at(mergeX, yB), at(width - end, yB), 3.dp.toPx(), StrokeCap.Round)
                 }
             }
         }) {
             @Composable
-            fun Line(row: Int, cells: List<Int>, first: Boolean, last: Boolean) = Row(Modifier.fillMaxWidth().height(lineHeight), verticalAlignment = Alignment.CenterVertically) {
-                End(if (row == 0 && first) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
+            fun Line(row: Int, cells: List<Int>) = Row(Modifier.fillMaxWidth().height(lineHeight), verticalAlignment = Alignment.CenterVertically) {
+                End(if (row == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
                 Row(Modifier.weight(1f).padding(horizontal = gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     for (cell in cells) {
                         val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
@@ -748,15 +711,10 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                                 }), onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                 }
-                End(if (row == 0 && last) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
+                End(if (row == 0) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
             }
-            val a = Preset.ROW_A.chunked(perLine)
-            val b = Preset.ROW_B.chunked(perLine)
-            for (band in 0 until bands) {
-                if (band > 0) Spacer(Modifier.height(between))
-                Line(0, a[band], band == 0, band == bands - 1)
-                if (showB) { Spacer(Modifier.height(inner)); Line(1, b[band], false, false) }
-            }
+            Line(0, Preset.ROW_A)
+            if (showB) { Spacer(Modifier.height(inner)); Line(1, Preset.ROW_B) }
             // path B folded: the line that opens it, on its dashed way
             if (!showB) Box(Modifier.fillMaxWidth().height(foldHeight).clip(RoundedCornerShape(12.dp)).clickable { openB = true }, contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.path_b_open), Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 10.dp),
@@ -769,10 +727,10 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
         }
         // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
         if (usesB && st.split != null && st.merge != null) {
-            for ((x, band, what) in listOf(Triple(splitX, splitBand, HxViewModel.SPLIT), Triple(mergeX, mergeBand, HxViewModel.MERGE))) {
+            for ((x, what) in listOf(splitX to HxViewModel.SPLIT, mergeX to HxViewModel.MERGE)) {
                 val on = st.end == what
                 val text = if (what == HxViewModel.SPLIT) splitText else mergeText
-                Box(Modifier.offset(padX + x - 22.dp, padY + (yA(band) + yB(band)) / 2 - 22.dp).size(44.dp).clip(CircleShape).clickable { onEnd(what) }
+                Box(Modifier.offset(padX + x - 22.dp, padY + (yA + yB) / 2 - 22.dp).size(44.dp).clip(CircleShape).clickable { onEnd(what) }
                     .semantics { contentDescription = text }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(node).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
                         .border(2.dp, if (on) MaterialTheme.colorScheme.primary else rail, CircleShape), contentAlignment = Alignment.Center) {
@@ -785,7 +743,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
 }
 
 /** A line through [points] with its corners rounded, each by [radius] or by what the shorter of its two sides allows. */
-private fun route(points: List<Offset>, radius: Float) = Path().apply {
+internal fun route(points: List<Offset>, radius: Float) = Path().apply {
     moveTo(points.first().x, points.first().y)
     for (i in 1 until points.lastIndex) {
         val corner = points[i]
@@ -803,15 +761,17 @@ private fun route(points: List<Offset>, radius: Float) = Path().apply {
 
 /** The input and the output: the two ends of the rail, each opening its own values. */
 @Composable
-private fun End(label: String, colour: Color, selected: Boolean, onClick: () -> Unit) = Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-    if (label.isNotEmpty()) Box(Modifier.size(40.dp).clip(CircleShape)
+internal fun End(label: String, colour: Color, selected: Boolean, size: Dp = 40.dp, text: TextUnit = 10.sp, inset: Dp = 0.dp, onClick: () -> Unit) = Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+    val disc = Modifier.clip(CircleShape)
         .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
-        .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else colour, CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center) { Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else colour, CircleShape)
+    // with an [inset] the circle is drawn smaller than what takes the finger
+    val touch = if (inset == 0.dp) disc.clickable(onClick = onClick) else Modifier.clip(CircleShape).clickable(onClick = onClick).padding(inset).then(disc)
+    if (label.isNotEmpty()) Box(Modifier.size(size).then(touch), contentAlignment = Alignment.Center) { Text(label, fontSize = text, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
 
 @Composable
-private fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, onHold: () -> Unit = {}, onClick: () -> Unit) {
+internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, onHold: () -> Unit = {}, onClick: () -> Unit) {
     val m = block?.let { catalog[it.model] }
     val shape = RoundedCornerShape(12.dp)
     if (block == null) {

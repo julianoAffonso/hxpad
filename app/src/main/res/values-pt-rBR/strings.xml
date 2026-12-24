@@ -256,6 +256,12 @@
     <string name="menu">Menu</string>
     <string name="path_b_open">+ Caminho B</string>
     <string name="path_b_close">Esconder o caminho B</string>
+    <string name="chain_place">caminho %1$s, posição %2$d</string>
+    <string name="chain_free">Vazio, %1$s</string>
+    <string name="chain_block">%1$s, %2$s</string>
+    <string name="chain_block_off">%1$s, desligado, %2$s</string>
+    <string name="chain_overview">A cadeia inteira. Toque para ir a um trecho dela.</string>
+    <string name="chain_overview_split">O caminho B sai antes da posição %1$d e volta antes da posição %2$d.</string>
     <string name="ram_trial">Experimentar um firmware sem instalar</string>
     <string name="ram_trial_enter">Esta tela é para quem montou o próprio firmware com o projeto HXtra, para um HX Stomp na versão 3.80.\n\nO app carrega o firmware na memória temporária do aparelho e o inicia de lá. Nada é instalado: basta desligar e ligar o aparelho para voltar ao firmware anterior.\n\n! O aparelho reinicia e fica sem som por cerca de um minuto. Não faça isso durante um show.</string>
     <string name="ram_trial_continue">Continuar</string>

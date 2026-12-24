@@ -35,7 +35,7 @@ import androidx.compose.ui.window.DialogProperties
  * layout by these, never by the device: a tablet's split window is laid out as the phone it is as wide as.
  */
 data class WindowClass(val width: Dp, val height: Dp) {
-    /** a phone standing: the top bar takes two lines, the chain wraps, a block's actions get a line of their own */
+    /** a phone standing: the top bar takes two lines, the chain rolls sideways, a block's actions get a line of their own */
     val compactWidth get() = width < COMPACT_WIDTH
     /** a tablet lying down: everything on one line, as the app was first drawn */
     val expandedWidth get() = width >= EXPANDED_WIDTH
