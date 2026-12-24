@@ -323,11 +323,15 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             val number = editor.number
             val buffer = preset()
             confirm(editor, 0x47, number, "the save") {
-                stored(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { !differs(buffer, it) } == true && named(preset, name, setlist)
+                holds(preset, buffer, setlist) && named(preset, name, setlist)
             }
         }
         settle(1500)
     }
+
+    /** Whether a slot holds [buffer], in everything a player sets. */
+    fun holds(preset: Int, buffer: Preset, setlist: Int = 0) =
+        stored(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { !differs(buffer, it) } == true
 
     private fun named(preset: Int, name: String, setlist: Int) = presetNames(setlist).getOrNull(preset)?.trim() == name.take(16).trim()
 

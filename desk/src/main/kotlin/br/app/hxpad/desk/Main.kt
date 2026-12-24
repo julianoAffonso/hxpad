@@ -80,7 +80,7 @@ fun main(args: Array<String>) {
             "restore" -> {          // restore N FILE: a document back into slot N, under the name the slot has
                 val n = args[1].toInt()
                 s.restore(n, s.presetNames()[n].trim(), java.io.File(args[2]).readBytes())
-                println("slot $n: ${s.stored(n)?.size} bytes stored; loaded ${s.current()}")
+                println("slot $n: ${s.stored(n)?.size} bytes stored; loaded ${s.current()}; the slot holds what is loaded: ${s.holds(n, s.preset())}")
             }
             "audit" -> Audit.run(s, java.io.File(args[1])).let { if (it != 0) { s.close(); System.exit(it) } }     // audit DIR: every slot against its backup file
             "globals" -> {          // globals: every Global Setting the unit answers, one "id value" a line
