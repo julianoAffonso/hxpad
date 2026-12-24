@@ -1169,6 +1169,58 @@ class HxViewModelTest {
         assertEquals(emptyList<Any>(), other.saves.toList())
     }
 
+    @Test fun `a new move is kept beside an unfinished one, never over it`() {
+        five(); connect()
+        // another unit's move, cut short: what it holds is nowhere else
+        val first = java.io.File(app.filesDir, "preset-move.zip")
+        Reorder.keep(first, listOf(Reorder.Place(10, "Theirs", sample.withTempo(200f).encode())))
+        val theirs = first.readBytes()
+        unit.dropWrites = 2
+        moved(10, 12)
+        assertEquals(3, st.unfinishedMove)
+        assertArrayEquals(theirs, first.readBytes())
+        assertEquals(2, Reorder.files(app.filesDir).size)
+        // and it is this unit's own that is found again
+        vm.lend(); vm.clearNotice()
+        val again = FakeUnit().also { u -> for (n in 0 until 126) { u.stored[n] = unit.stored[n]; u.names[n] = unit.names[n] }; u.globals.putAll(unit.globals) }
+        vm.takeBack(); vm.connectTo { again }
+        until("offered") { st.unfinishedMove == 3 }
+        vm.finishMove(); until("finished", 60000) { !st.reordering && st.unfinishedMove == 0 }
+        assertEquals(listOf(71, 72, 70), (10..12).map { Preset.decode(again.stored[it]!!).tempo.toInt() })
+        assertEquals("only the finished one is taken away", listOf(first), Reorder.files(app.filesDir))
+        assertArrayEquals(theirs, first.readBytes())
+    }
+
+    @Test fun `a restore whose unit goes silent stops there and says what was not reached`() {
+        for (n in 3..6) unit.store(n, "P$n", sample.withTempo(90f + n))
+        unit.globals[16] = Mp.F32(120f)
+        connect()
+        val zip = backedUp()
+        for (n in 3..6) unit.store(n, "P$n", sample)
+        openBackup(zip)
+        unit.slow[FakeUnit.EDITOR to 0x47] = 300
+        unit.calls.clear()
+        vm.restoreAll()
+        until("the second save") { count(0x47) == 2 }
+        unit.close()
+        until("said") { st.notice.isNotEmpty() }
+        val n = unit.stored.count { it != null }
+        assertTrue(st.notice, st.notice.startsWith(text(R.string.restore_stopped, "preset 004", "X", 0, 0, 0, 0, 0, 0, 0, 0, 0).substringBefore("X")))
+        assertTrue(st.notice, "1 written, 0 already the same, ${n - 2} not reached" in st.notice)
+        assertEquals("no save was asked for after it", 2, count(0x47))
+        until("the session ended") { st.link != Link.Connected }
+        assertTrue("and it is still there to be read", st.notice.isNotEmpty())
+    }
+
+    @Test fun `a file far too big is refused in words`() {
+        connect()
+        val uri = Uri.parse("content://test/film.mp4")
+        from(uri, ByteArray(33 * 1024 * 1024))
+        vm.importPreset(uri)
+        until("said") { st.notice == text(R.string.file_failed, text(R.string.why_too_big)) }
+        done()
+    }
+
     // --- HX Edit's whole backup
 
     /** A backup of HX Edit put together here, as HxbTest lays one out: one setlist, whose positions are its places in the list. */
@@ -1372,5 +1424,24 @@ class HxViewModelTest {
         assertEquals("the value counts slots from 1", 2f, (v as? Mp.F32)?.value ?: (v as Mp.Int).value.toFloat())
         vm.renameIr(1, "Mine"); vm.deleteIr(0)
         until("renamed and deleted") { st.irs == listOf(Session.Ir(1, "Mine")) }
+    }
+
+    @Test fun `an IR that arrives when the unit is on another preset is stored, and no block of that one is touched`() {
+        connect()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        val index = m.knobs.indexOfFirst { it.display == "dynamicList" }
+        vm.setModel(1, id); done()
+        unit.store(20, "Same block", unit.buffer)
+        val uri = Uri.parse("content://test/cab.wav")
+        from(uri, wav())
+        vm.importInto(1, index, "ir")
+        unit.slow[FakeUnit.LIBRARIAN to 0x09] = 400
+        unit.calls.clear()
+        vm.importPicked(uri)
+        until("on its way") { unit.commands(FakeUnit.LIBRARIAN).contains(0x09) }
+        unitGoesTo(20, tell = false)
+        until("said") { st.notice == text(R.string.ir_stored_elsewhere, "cab", 1) }
+        done()
+        assertEquals(1, st.irs.size); assertEquals(0, count(0x1e)); assertEquals(20, st.preset)
     }
 }

@@ -23,6 +23,7 @@ object Why {
             ProtocolException.Limit.IR_NOT_SHOWN -> context.getString(R.string.why_ir_not_shown, e.number)
             ProtocolException.Limit.NONE -> context.getString(R.string.why_unexpected, e.message.orEmpty())
         }
+        is TooBig -> context.getString(R.string.why_too_big)
         else -> e.message ?: e.toString()
     }
 }

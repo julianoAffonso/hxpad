@@ -8,6 +8,9 @@
     <string name="work_title">Working on your HX Stomp</string>
     <string name="work_text">Leave it on and connected until this ends.</string>
     <string name="firmware_running">A firmware is still being sent to the unit. Leave it on and connected. The app connects by itself when it ends.</string>
+    <string name="restore_stopped">! The restore stopped at %1$s\n\n%2$s\n\n→ Check it on the unit. HXpad could not confirm that it was written.\n\nPresets: %3$d written, %4$d already the same, %5$d not reached\nIRs: %6$d written, %7$d already the same, %8$d not reached\nGlobal Settings: %9$d changed, %10$d already the same, %11$d not reached</string>
+    <string name="why_too_big">the file is too big, more than 32 MB</string>
+    <string name="ir_stored_elsewhere">✓ %1$s is in IR slot %2$d\n\nThe unit is on another preset or block now, so no block was changed.\n\n→ Choose the IR in the block that should use it.</string>
     <string name="unit_busy">The app is still finishing something on the unit. Wait a little and try again.</string>
     <string name="needs_permission">Allow the app to use the HX Stomp.</string>
     <string name="connecting">Connecting…</string>

@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,9 +87,7 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
 
     // ---- the files: chosen once and remembered, by the permission Android gives to read them again
 
-    private fun name(uri: Uri): String = runCatching {
-        getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+    private fun name(uri: Uri): String = getApplication<Application>().nameOf(uri)
 
     private fun remembered(): Map<TrialFile, Pair<Uri, String>> {
         val held = getApplication<Application>().contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()

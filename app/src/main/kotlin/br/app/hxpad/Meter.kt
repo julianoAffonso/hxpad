@@ -26,7 +26,8 @@ class Meter(private val context: Context) {
 
     /** null while not running */
     val levels = MutableStateFlow<Levels?>(null)
-    @Volatile private var running = false
+    /** the recording that is wanted, told from one that is still ending: each has a mark of its own */
+    @Volatile private var wanted: Any? = null
 
     val allowed get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -47,15 +48,18 @@ class Meter(private val context: Context) {
     fun reset() { fed = false }
 
     fun start() {
-        if (running || !allowed || fed) return
-        running = true
-        thread(name = "hx-meter") { try { record() } catch (e: Exception) { android.util.Log.w("hxpad", "meter: $e") } finally { running = false; levels.value = null } }
+        if (wanted != null || !allowed || fed) return
+        val mine = Any()
+        wanted = mine
+        thread(name = "hx-meter") {
+            try { record(mine) } catch (e: Exception) { android.util.Log.w("hxpad", "meter: $e") } finally { if (wanted === mine) stop() }
+        }
     }
 
-    fun stop() { running = false }
+    fun stop() { wanted = null; levels.value = null }
 
     @SuppressLint("MissingPermission")
-    private fun record() {
+    private fun record(mine: Any) {
         val audio = context.getSystemService(AudioManager::class.java)
         val device = audio.getDevices(AudioManager.GET_DEVICES_INPUTS)
             .firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET } ?: return
@@ -80,7 +84,7 @@ class Meter(private val context: Context) {
             val buf = ShortArray(channels * FRAMES)
             var inDb = FLOOR
             var outDb = FLOOR
-            while (running) {
+            while (wanted === mine) {
                 val n = r.read(buf, 0, buf.size)
                 if (n <= 0) break
                 var out = 0
@@ -95,7 +99,7 @@ class Meter(private val context: Context) {
                 val fall = 30f * (n / channels) / RATE
                 outDb = max(db(out), outDb - fall)
                 inDb = max(db(inp), inDb - fall)
-                levels.value = Levels(if (channels >= 6) inDb else null, outDb)
+                if (wanted === mine) levels.value = Levels(if (channels >= 6) inDb else null, outDb)
             }
         } finally {
             runCatching { r.stop() }

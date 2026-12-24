@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); model.cameToFront() }
     override fun onStop() { if (!isChangingConfigurations) model.leftFront(); super.onStop() }
 
+    // the model outlives a screen made again: it must not keep the old one, nor open a file picker through it
+    override fun onDestroy() { model.askSave = {}; model.askOpen = {}; super.onDestroy() }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val data = intent.data

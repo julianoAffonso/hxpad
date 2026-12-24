@@ -3,7 +3,6 @@ package br.app.hxpad
 import android.app.Application
 import android.net.Uri
 import android.os.Build
-import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -102,8 +101,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
 
     fun pick(uri: Uri) {
         if (_state.value.busy) return
-        val name = runCatching { getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull()
-        _state.value = InstallState(file = uri to (name ?: uri.lastPathSegment.orEmpty()))
+        _state.value = InstallState(file = uri to getApplication<Application>().nameOf(uri))
     }
 
     private fun why(e: Installer.InstallException) = when (e.kind) {

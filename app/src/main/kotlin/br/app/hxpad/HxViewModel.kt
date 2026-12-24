@@ -1067,7 +1067,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         long { s ->
             val said = try {
-                val doc = app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException(app.getString(R.string.why_file))
+                val doc = app.readWhole(uri)
                 // a backup made here is a zip of the unit's presets: its list is shown, and the one picked comes in
                 if (doc.size > 4 && doc[0] == 'P'.code.toByte() && doc[1] == 'K'.code.toByte()) {
                     val got = Backup.open(doc)
@@ -1133,7 +1133,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val was = runCatching { s.current().preset }.getOrNull()
             val said = try {
                 val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME), ::taken, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
-                app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame, r.irs, r.irsSame) +
+                val stop = r.stopped
+                (if (stop == null) app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame, r.irs, r.irsSame)
+                 else app.getString(R.string.restore_stopped, stop.first, stop.second, r.presets, r.presetsSame, r.presetsLeft, r.irs, r.irsSame, r.irsLeft, r.settings, r.settingsSame, r.settingsLeft)) +
                     if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             // each preset written leaves the unit on its slot: back to the one that was loaded, however the restore ended
@@ -1261,21 +1263,22 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.fromParts("package", context.packageName, null))) }
             }
             br.app.hxpad.core.InstallPlan.SESSION -> thread(name = "update-install") {
-                InstallResults.onEnded = { failed -> installStopped(); if (failed) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_install_failed)) } }
+                InstallResults.onEnded = installEnded
                 _state.update { it.copy(update = UpdateOffer.Installing(apk)) }      // before the session: the install can close the app at any moment
                 try { if (!updater.installWithSession(apk)) { installStopped(); runCatching { context.startActivity(updater.installIntent(apk)) } } } finally { installing.set(false) }
             }
             br.app.hxpad.core.InstallPlan.SCREEN -> { installing.set(false); runCatching { context.startActivity(updater.installIntent(apk)) } }
         }
     }
+    private val installEnded = { failed: Boolean -> installStopped(); if (failed) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_install_failed)) } }
     private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun copyPreset(n: Int) = _state.update { it.copy(copied = n, carried = -1) }
 
     // ---- presets changing places (Reorder)
 
-    /** Where the presets being moved are kept while the unit does not hold them all. */
-    private val moveFile get() = java.io.File(getApplication<Application>().filesDir, "preset-move.zip")
+    /** The unfinished move that is this unit's, of those kept on this device (a new one is kept beside them, never over one): see [Reorder]. */
+    @Volatile private var unfinished: java.io.File? = null
 
     fun carryPreset(n: Int) = _state.update { it.copy(carried = n, copied = -1) }
 
@@ -1289,23 +1292,25 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             // the loaded preset stays the loaded one, wherever it goes
             val was = runCatching { s.current().preset }.getOrDefault(from)
             val then = plan.entries.firstOrNull { it.value == was }?.key ?: was
-            val places = try { Reorder.read(s, plan, s.presetNames()).also { Reorder.keep(moveFile, it) } } catch (e: Exception) {
+            val file = Reorder.free(getApplication<Application>().filesDir)
+            val places = try { Reorder.read(s, plan, s.presetNames()).also { Reorder.keep(file, it) } } catch (e: Exception) {
                 // nothing was written yet
                 _state.update { it.copy(backup = null, reordering = false, message = why(e)) }
                 runCatching { s.select(was); refresh(s) }
                 null
             }
-            if (places != null) reorder(s, places, then)
+            if (places != null) reorder(s, file, places, then)
         }
     }
 
-    private fun reorder(s: Session, places: List<Reorder.Place>, then: Int) {
+    private fun reorder(s: Session, file: java.io.File, places: List<Reorder.Place>, then: Int) {
         try {
             touched = false
             Reorder.apply(s, places, catalog::fit) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
-            moveFile.delete()
+            file.delete(); unfinished = null
             _state.update { it.copy(unfinishedMove = 0) }
         } catch (e: Exception) {
+            unfinished = file
             _state.update { it.copy(notice = getApplication<Application>().getString(R.string.move_stopped, why(e)), unfinishedMove = places.size) }
         }
         runCatching { s.select(then) }
@@ -1315,14 +1320,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun lookForUnfinishedMove(s: Session) {
-        val places = Reorder.kept(moveFile)
-        val count = if (places != null && runCatching { Reorder.belongs(s, places) }.getOrDefault(false)) places.size else 0
-        _state.update { it.copy(unfinishedMove = count) }
+        val found = Reorder.files(getApplication<Application>().filesDir).firstNotNullOfOrNull { f ->
+            Reorder.kept(f)?.takeIf { places -> runCatching { Reorder.belongs(s, places) }.getOrDefault(false) }?.let { f to it.size } }
+        unfinished = found?.first
+        _state.update { it.copy(unfinishedMove = found?.second ?: 0) }
     }
 
     /** The move that was cut short, taken to its end. */
     fun finishMove() {
-        val places = Reorder.kept(moveFile) ?: return _state.update { it.copy(unfinishedMove = 0) }
+        val file = unfinished
+        val places = file?.let(Reorder::kept) ?: return _state.update { it.copy(unfinishedMove = 0) }
         long({ it.copy(unfinishedMove = 0, selected = 0, end = 0, reordering = true, backup = 0 to places.size) }, { it.copy(backup = null, reordering = false) }) { s ->
             // the unit's firmware may be another since the move was cut short: looked at before any position is written
             val lacking = places.flatMap { _state.value.runs.lacking(Preset.decode(it.doc)) }.distinct()
@@ -1331,7 +1338,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 !belongs -> _state.update { it.copy(backup = null, reordering = false) }
                 lacking.isNotEmpty() -> _state.update { it.copy(backup = null, reordering = false, unfinishedMove = places.size,
                     notice = getApplication<Application>().getString(R.string.move_stopped, why(LackingBlockException(lacking.map(OwnBlock::name))))) }
-                else -> reorder(s, places, s.current().preset)
+                else -> reorder(s, file, places, s.current().preset)
             }
         }
     }
@@ -1373,8 +1380,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun loadIrs() { jobs += { s -> val l = s.irs(); _state.update { it.copy(irs = l) } } }
 
     /** The block's value that picks a User IR slot, and the kind of file it takes: set when its list opens. */
-    @Volatile private var importTarget: Triple<Int, Int, String>? = null
-    fun importInto(cell: Int, index: Int, kind: String) { importTarget = Triple(cell, index, kind) }
+    private class Target(val cell: Int, val index: Int, val kind: String, val preset: Int, val model: Int)
+    @Volatile private var importTarget: Target? = null
+    fun importInto(cell: Int, index: Int, kind: String) {
+        val st = _state.value
+        importTarget = Target(cell, index, kind, st.preset, st.blocks.firstOrNull { cell(it) == cell }?.model ?: -1)
+    }
 
     val tone3000 = Tone3000(app)
 
@@ -1386,19 +1397,18 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val target = importTarget ?: return
         if (uri == null) return
         val app = getApplication<Application>()
-        val file = app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null } ?: "file"
-        val capture = target.third == "nam" || file.endsWith(".nam", true)
-        // a capture plays only in NAM A2 Lite, a customised firmware's block: without it the file is not stored as an IR that is none
-        if (capture && !_state.value.runs.nam) return _state.update { it.copy(notice = app.getString(R.string.nam_needs_firmware)) }
-        import(target, file.substringBeforeLast('.'), capture) {
-            app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw java.io.IOException(app.getString(R.string.why_file))
+        // the file's own app is asked for its name, and may take its time (a file kept in a cloud)
+        thread(name = "import") {
+            val file = app.nameOf(uri)
+            val capture = target.kind == "nam" || file.endsWith(".nam", true)
+            // a capture plays only in NAM A2 Lite, a customised firmware's block: without it the file is not stored as an IR that is none
+            if (capture && !_state.value.runs.nam) _state.update { it.copy(notice = app.getString(R.string.nam_needs_firmware)) }
+            else import(target, file.substringBeforeLast('.'), capture) { app.readWhole(uri) }
         }
     }
 
     /** Converts what `read` gives, stores it in the first free IR slot and points the block's value at it. */
-    private fun import(target: Triple<Int, Int, String>, name: String, isNam: Boolean, read: () -> ByteArray) {
-        val (cell, index, _) = target
+    private fun import(target: Target, name: String, isNam: Boolean, read: () -> ByteArray) {
         val clean = name.take(IR_NAME_MAX)
         _state.update { it.copy(importing = "") }                // what was downloading has come
         long({ it.copy(importing = clean, message = "") }, { it.copy(importing = "") }) { s ->
@@ -1410,44 +1420,50 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 s.sendIr(slot, clean, samples)
                 val l = s.irs()
                 _state.update { it.copy(irs = l) }
-                pick(s, cell, index, slot)
+                // the block that asked for it may be gone: the import took its time, and the unit has its own footswitches
+                if (s.current().preset == target.preset && s.preset().blocks.any { cell(it) == target.cell && it.model == target.model }) pick(s, target.cell, target.index, slot)
+                else { _state.update { it.copy(notice = getApplication<Application>().getString(R.string.ir_stored_elsewhere, clean, slot + 1)) }; refresh(s) }
             } catch (e: Exception) {
-                if (e is br.app.hxpad.core.ProtocolException && e !is RefusedException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) throw e
+                if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) throw e
                 _state.update { it.copy(message = why(e)) }
             }
         }
     }
 
     /** The browser came back from TONE3000 with the tone the user picked: its models are asked for, off the USB thread. */
-    fun toneCallback(uri: android.net.Uri) {
-        _state.update { it.copy(importing = "TONE3000", message = "", tone = null) }
+    fun toneCallback(uri: android.net.Uri) = toneAsked("TONE3000") { tone3000.finish(uri).also { if (it.models.isEmpty()) throw Tone3000.Failed("this tone has no model of the kind asked for") } }
+
+    /** One of the user's own tones: its models are asked for; one model alone, or one Lite for a capture, is imported at once. */
+    fun tonePick(t: Tone3000.Tone) = toneAsked(t.title.take(24)) { tone3000.tone(t.id).also { if (it.models.isEmpty()) throw Tone3000.Failed("this tone has no model the unit can take (architecture A2)") } }
+
+    private fun toneFailed(e: Exception) = _state.update { it.copy(importing = "", toneSearching = false, message = "TONE3000: " + why(e)) }
+
+    private fun toneAsked(shown: String, ask: () -> Tone3000.Tone) {
+        val target = importTarget
+        _state.update { it.copy(importing = shown, message = "", tone = null) }
         thread(name = "tone3000") {
             try {
-                val tone = tone3000.finish(uri)
-                if (tone.models.isEmpty()) throw Tone3000.Failed("this tone has no model of the kind asked for")
+                val tone = ask()
                 _state.update { it.copy(tone = tone, importing = "") }
                 // one model, or one of the Lite size (the size NAM A2 Lite plays): no need to ask which
                 val lite = tone.models.filter { it.size == "lite" }
-                (tone.models.singleOrNull() ?: lite.singleOrNull()?.takeIf { importTarget?.third == "nam" })?.let { toneModel(it) }
-            } catch (e: Exception) {
-                _state.update { it.copy(importing = "", message = "TONE3000: " + (e.message ?: e.toString())) }
-            }
+                (tone.models.singleOrNull() ?: lite.singleOrNull()?.takeIf { target?.kind == "nam" })?.let { toneModel(it, target) }
+            } catch (e: Exception) { toneFailed(e) }
         }
     }
 
     /** One of the picked tone's models: downloaded for this user, converted and sent to the unit. */
-    fun toneModel(m: Tone3000.Model) {
-        val target = importTarget ?: return
+    fun toneModel(m: Tone3000.Model) = toneModel(m, importTarget)
+    private fun toneModel(m: Tone3000.Model, target: Target?) {
+        if (target == null) return
         val tone = _state.value.tone
         val name = listOfNotNull(tone?.title?.takeIf { it.isNotBlank() }, m.name.takeIf { it.isNotBlank() && it != tone?.title }).joinToString(" ").ifEmpty { "TONE3000" }
         _state.update { it.copy(importing = name.take(24), message = "") }
         thread(name = "tone3000") {
             try {
                 val bytes = tone3000.download(m)
-                import(target, name, target.third == "nam") { bytes }
-            } catch (e: Exception) {
-                _state.update { it.copy(importing = "", message = "TONE3000: " + (e.message ?: e.toString())) }
-            }
+                import(target, name, target.kind == "nam") { bytes }
+            } catch (e: Exception) { toneFailed(e) }
         }
     }
 
@@ -1490,27 +1506,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val l = if (text.isBlank()) tone3000.mine(format).ifEmpty { tone3000.trending(format) } else tone3000.search(text.trim(), format)
                 _state.update { it.copy(toneMine = l, toneSearching = false) }
-            } catch (e: Exception) { _state.update { it.copy(toneSearching = false, message = "TONE3000: " + (e.message ?: e.toString())) } }
+            } catch (e: Exception) { toneFailed(e) }
         }
     }
 
     fun toneSignOut() { tone3000.signOut(); _state.update { it.copy(toneSigned = false, toneMine = emptyList(), tone = null) } }
-
-    /** One of the user's own tones: its models are asked for; one model alone, or one Lite for a capture, is imported at once. */
-    fun tonePick(t: Tone3000.Tone) {
-        _state.update { it.copy(importing = t.title.take(24), message = "", tone = null) }
-        thread(name = "tone3000") {
-            try {
-                val tone = tone3000.tone(t.id)
-                if (tone.models.isEmpty()) throw Tone3000.Failed("this tone has no model the unit can take (architecture A2)")
-                _state.update { it.copy(tone = tone, importing = "") }
-                val lite = tone.models.filter { it.size == "lite" }
-                (tone.models.singleOrNull() ?: lite.singleOrNull()?.takeIf { importTarget?.third == "nam" })?.let { toneModel(it) }
-            } catch (e: Exception) {
-                _state.update { it.copy(importing = "", message = "TONE3000: " + (e.message ?: e.toString())) }
-            }
-        }
-    }
 
     /** Points a block's IR value at a slot (counted from 0; the value counts from 1), in the type the value has. */
     private fun pick(s: Session, cell: Int, index: Int, slot: Int) {
@@ -1624,6 +1624,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         synchronized(turn) { live = null; gone = true }
+        meter.stop()
+        pairing = false
+        // held by objects that outlive this one, or holding the activity that made them
+        if (InstallResults.onEnded === installEnded) InstallResults.onEnded = {}
+        askSave = {}; askOpen = {}
         runCatching { getApplication<Application>().unregisterReceiver(receiver) }
         getApplication<Application>().unregisterComponentCallbacks(languageFollower)
     }
