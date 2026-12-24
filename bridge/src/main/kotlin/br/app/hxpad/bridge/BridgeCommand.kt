@@ -42,6 +42,8 @@ data class BridgeOptions(
     val source: UnitSource = UnitSource.REAL,
     /** whether an app may have a firmware installed in the unit */
     val install: Boolean = true,
+    /** started at login: the graphical program shows only its icon */
+    val inBar: Boolean = false,
 )
 
 /** What the unit on USB is, as far as a look at the USB list tells. */
@@ -81,8 +83,8 @@ interface BridgeListener : BridgeServerListener {
  * Both `hxpad-bridge` (this module's main) and the developer tool's `desk bridge` run this.
  */
 object BridgeCommand {
-    const val USAGE = "usage: bridge [--terminal] [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config DIR] [--fake | --no-usb]\n" +
-        "       (with a screen it opens in the bar; --terminal keeps it in the terminal, as it is with no screen)\n" +
+    const val USAGE = "usage: bridge [--terminal | --in-bar] [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config DIR] [--fake | --no-usb]\n" +
+        "       (with a screen it opens in the bar; --terminal keeps it in the terminal, as it is with no screen; --in-bar opens no window)\n" +
         "       bridge code [--config DIR]       shows the pairing code kept by an earlier start\n" +
         "       bridge --check-libusb            whether libusb is found, and where (touches no USB device)\n" +
         "       bridge --version"
@@ -107,6 +109,7 @@ object BridgeCommand {
                 "--new-code" -> o.copy(newCode = true)
                 "--no-announce" -> o.copy(announce = false)
                 "--no-install" -> o.copy(install = false)
+                "--in-bar" -> o.copy(inBar = true)
                 "--hide-code" -> o.copy(hideCode = true)
                 "--config" -> o.copy(config = File(value() ?: return bad()))
                 "--fake" -> o.copy(source = UnitSource.FAKE)

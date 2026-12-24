@@ -48,7 +48,7 @@ class PicturesTest {
 
     @Test fun theWindowInEveryState() {
         for (pt in listOf(false, true)) for (dark in listOf(false, true)) for ((name, state) in states) {
-            val view = View(Texts(pt), if (name == "access") Os.LINUX else Os.MAC, tray = name != "no-network", object : ViewActions {})
+            val view = View(Texts(pt), when (name) { "access" -> Os.LINUX; "busy" -> Os.WINDOWS; else -> Os.MAC }, tray = name != "no-network", object : ViewActions {})
             view.show(state, Theme.of(dark), startsWithComputer = name == "connected")
             val inside = Rectangle(0, 0, View.WIDTH, View.HEIGHT)
             val parts = view.components.toList()

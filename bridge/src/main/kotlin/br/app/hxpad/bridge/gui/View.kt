@@ -107,7 +107,7 @@ class View(private val texts: Texts, private val os: Os, private val tray: Boole
             val fresh = Pill(texts.newCode, theme) { actions.newCode() }
             place(fresh, quit.x - 10 - fresh.width, FOOT)
         }
-        place(Words(if (tray) texts.closeKeeps else texts.closeStops, Theme.font(11), theme.muted, WIDTH - 2 * MARGIN), MARGIN, FOOT + 38)
+        place(Words(if (!tray) texts.closeStops else if (os == Os.WINDOWS) texts.closeKeepsWindows else texts.closeKeeps, Theme.font(11), theme.muted, WIDTH - 2 * MARGIN), MARGIN, FOOT + 38)
 
         this.cards = cards
         revalidate()

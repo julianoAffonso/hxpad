@@ -100,7 +100,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       # the system's libusb, which the package depends on and does not carry; fakeroot is what jpackage's .deb needs
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot xvfb xauth libx11-6 libxext6 libxi6 libxrender1 libxtst6
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot xvfb xauth stalonetray libx11-6 libxext6 libxi6 libxrender1 libxtst6
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:test :bridge:jpackageBridge
       - run: bridge/package/archive.sh linux ${{ matrix.arch }}
       - name: Try the package
@@ -116,6 +116,11 @@ jobs:
           xvfb-run -a sh -c '"$1" --fake --bind 127.0.0.1 --no-announce --config "$2" > "$3" 2>&1 & p=$!; sleep 15; cat "$3"; kill -0 $p; ok=$?; kill $p; exit $ok' sh "$app" "$RUNNER_TEMP/cfg-gui" "$RUNNER_TEMP/gui.log"
           test -f "$RUNNER_TEMP/cfg-gui/bridge-gui"
           grep -q "graphical program started" "$RUNNER_TEMP/gui.log"
+          grep -qx window "$RUNNER_TEMP/cfg-gui/bridge-gui"
+          # with a bar that comes 8 s after the program, as at login: the icon goes there
+          # shellcheck disable=SC2016
+          xvfb-run -a sh -c '"$1" --in-bar --fake --bind 127.0.0.1 --no-announce --config "$2" & p=$!; sleep 8; stalonetray & t=$!; sleep 10; kill -0 $p; ok=$?; kill $p $t; exit $ok' sh "$app" "$RUNNER_TEMP/cfg-bar"
+          grep -qx bar "$RUNNER_TEMP/cfg-bar/bridge-gui"
       - run: bridge/package/test-install.sh
       - run: mkdir -p upload && cp bridge/build/jpackage/dist/* upload/
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:jpackageBridge -Phxpad.type=deb && cp bridge/build/jpackage/out/*.deb upload/
@@ -166,7 +171,7 @@ jobs:
           # the graphical program (no console) opens: it leaves the file bridge-gui once it did
           app=bridge/build/jpackage/out/hxpad-bridge/hxpad-bridge.exe
           "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg-gui" & p=$!
-          sleep 20; test -f "$RUNNER_TEMP/cfg-gui/bridge-gui"; kill $p || true
+          sleep 20; echo "icon: $(cat "$RUNNER_TEMP/cfg-gui/bridge-gui")"; test -f "$RUNNER_TEMP/cfg-gui/bridge-gui"; kill $p || true
           taskkill //F //IM hxpad-bridge.exe || true
       - name: Zip
         shell: pwsh

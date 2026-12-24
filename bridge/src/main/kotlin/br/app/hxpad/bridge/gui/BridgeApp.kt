@@ -49,8 +49,10 @@ import kotlin.system.exitProcess
 /** Whether there is a screen to show a window on. */
 object Screen {
     fun there(os: Os = Os.current(), env: (String) -> String? = System::getenv, headless: () -> Boolean = GraphicsEnvironment::isHeadless): Boolean {
-        // a Mac reached over SSH has a screen, but not for whoever typed the command
-        if (os == Os.MAC && env("SSH_CONNECTION") != null) return false
+        // a Mac or a Windows computer reached over SSH has a screen, but not for whoever typed the command. On a Mac "open" hands
+        // that variable on to the program it starts on the screen, which macOS then names in XPC_SERVICE_NAME
+        val opened = os == Os.MAC && env("XPC_SERVICE_NAME")?.startsWith("application.") == true
+        if (os != Os.LINUX && env("SSH_CONNECTION") != null && !opened) return false
         return !headless()
     }
 }
@@ -90,7 +92,8 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
 
     private fun update(change: (ViewState) -> ViewState) = ui { state = change(state); draw() }
 
-    private fun open(firstTime: Boolean) {
+    /** [quiet]: started at login ([BridgeOptions.inBar]), not by somebody who then looks for it: the icon is enough. */
+    private fun open(quiet: Boolean) {
         theme = Theme.of(Theme.systemIsDark(os))
         startsWithComputer = autostart.enabled()
         tray()
@@ -98,8 +101,10 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         window()
         desktop()
         draw()
-        if (firstTime || trayIcon == null) showWindow()
+        if (!quiet) showWindow()
+        if (trayIcon == null) barLater(quiet)
         println("HXpad Bridge: graphical program started (icon in the bar: ${if (trayIcon != null) "yes" else "no, a window instead"})")
+        noteOpened()
         Timer(4000) { if (frame?.isVisible == true) worker.execute { val dark = Theme.systemIsDark(os); ui { if (dark != theme.dark) { theme = Theme.of(dark); draw() } } } }.start()
         worker.execute { serve() }
         worker.scheduleWithFixedDelay(::look, 5, 5, TimeUnit.SECONDS)
@@ -192,6 +197,35 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
             println("HXpad Bridge: no icon in the bar: ${e.message}")
         }
     }
+
+    /** At login this program may be there before the bar is: it is looked for again for a minute, and only then is it a window. */
+    private fun barLater(quiet: Boolean) {
+        var left = 30
+        lateinit var again: Timer
+        again = Timer(2000) {
+            tray()
+            left--
+            if (trayIcon != null) {
+                again.stop()
+                val shown = frame?.isVisible == true
+                frame?.dispose()
+                view = View(texts, os, true, actions)       // it says now that closing it leaves the bridge running
+                window()
+                shownMark = null; shownMenu = emptyList()
+                draw()
+                if (shown) showWindow()
+                println("HXpad Bridge: the icon is in the bar now")
+                noteOpened()
+            } else if (left == 0) {
+                again.stop()
+                if (quiet && frame?.isVisible != true) showWindow()
+            }
+        }
+        again.start()
+    }
+
+    /** Leaves in a file that the program opened, and whether the bar has its icon (read when a package is tried). */
+    private fun noteOpened() { runCatching { File(configDir, OPENED).writeText(if (trayIcon != null) "bar" else "window") } }
 
     private fun picture(mark: Mark, size: Int): java.awt.Image {
         val template = os == Os.MAC
@@ -329,8 +363,8 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
     companion object {
         private const val LOCK = "bridge-gui.lock"
         private const val SHOW = "bridge-gui.show"
-        /** there once the graphical program has opened: the first start opens the window (the workflow looks for it too) */
-        private const val SEEN = "bridge-gui"
+        /** there once the graphical program has opened (the workflow looks for it) */
+        private const val OPENED = "bridge-gui"
         private var lock: FileLock? = null
 
         /**
@@ -353,21 +387,18 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
             val tried = runCatching { RandomAccessFile(File(dir, LOCK), "rw").channel.tryLock() }
             lock = tried.getOrNull()
             if (tried.isSuccess && lock == null) {      // held by another; a disk that takes no locks is not that
-                File(dir, SHOW).writeText("")
+                if (!options.inBar) File(dir, SHOW).writeText("")
                 println("HXpad Bridge is already open.")
                 exitProcess(0)
             }
             File(dir, SHOW).delete()
-            val seen = File(dir, SEEN)
-            val first = !seen.exists()
             Runtime.getRuntime().addShutdownHook(Thread { app.running?.close() })
-            try { EventQueue.invokeAndWait { app.open(first) } } catch (e: java.lang.reflect.InvocationTargetException) {
+            try { EventQueue.invokeAndWait { app.open(options.inBar) } } catch (e: java.lang.reflect.InvocationTargetException) {
                 println("HXpad Bridge: the window could not be made (${e.cause}); running in the terminal")
                 app.worker.shutdownNow()
                 runCatching { lock?.release() }
                 return false
             }
-            if (first) runCatching { seen.writeText("") }      // only once it did open
             return true
         }
     }

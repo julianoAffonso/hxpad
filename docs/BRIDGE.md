@@ -130,8 +130,9 @@ the state, who is connected and **Disconnect**, **Show code**, **Start with the 
 
 The window shows the QR code, the pairing code with **Copy**, the address, the HX Stomp's state, who is connected, and what
 is wrong when something is: no HX Stomp, another program has it (HX Edit), the port is in use, no private network, no
-libusb. It opens by itself the first time; after that, **Show code**, or starting the program again, brings it up. Closing it
-leaves the bridge running. A desktop with no place for icons in the bar (GNOME, often) gets an ordinary window: keep it
+libusb. It opens when you start the program, and **Show code** brings it back. At login, with **Start with the computer**, only the
+icon appears. Closing the window leaves the bridge running. Windows keeps a new icon behind the **^** arrow by the clock: drag
+it out to have it always in sight. A desktop with no place for icons in the bar (GNOME, often) gets an ordinary window: keep it
 open (it can be minimised); closing it asks before it stops the bridge.
 
 That another program has the HX Stomp is found out when the app connects, since only then is the unit opened.

@@ -68,10 +68,10 @@ class AutostartTest {
 
     @Test fun whatIsStartedIsThisProgramWithItsOptions() {
         val packaged = { k: String -> if (k == "jpackage.app-path") "/opt/b/bin/hxpad-bridge" else null }
-        assertEquals(listOf("/opt/b/bin/hxpad-bridge", "--port", "5000"), Autostart.command(listOf("--port", "5000", "--new-code"), packaged, Os.LINUX))
-        assertEquals(File("here").absolutePath, Autostart.command(listOf("--config", "here"), packaged, Os.LINUX).last())
+        assertEquals(listOf("/opt/b/bin/hxpad-bridge", "--port", "5000", "--in-bar"), Autostart.command(listOf("--in-bar", "--port", "5000", "--new-code"), packaged, Os.LINUX))
+        assertEquals(File("here").absolutePath, Autostart.command(listOf("--config", "here"), packaged, Os.LINUX)[2])
         val plain = mapOf("java.home" to "/j", "java.class.path" to "a.jar:b.jar")
-        assertEquals(listOf(File("/j", "bin/java").path, "--enable-native-access=ALL-UNNAMED", "-cp", "a.jar:b.jar", "br.app.hxpad.bridge.MainKt"),
+        assertEquals(listOf(File("/j", "bin/java").path, "--enable-native-access=ALL-UNNAMED", "-cp", "a.jar:b.jar", "br.app.hxpad.bridge.MainKt", "--in-bar"),
             Autostart.command(emptyList(), plain::get, Os.LINUX))
     }
 }

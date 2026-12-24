@@ -87,10 +87,10 @@ class Autostart(
 
         /**
          * The command for this program: the package's own launcher (jpackage says which), or else Java with the same classes.
-         * The options it was started with go along, but not `--new-code`, which would turn every device away at each login.
+         * The options it was started with go along, but not `--new-code`, which would turn every device away at each login. `--in-bar`: at login nobody asked for the window.
          */
         fun command(args: List<String>, property: (String) -> String? = System::getProperty, os: Os = Os.current()): List<String> {
-            val kept = args.filter { it != "--new-code" }
+            val kept = args.filter { it != "--new-code" && it != "--in-bar" } + "--in-bar"
             val pathed = kept.mapIndexed { i, a -> if (i > 0 && kept[i - 1] == "--config") File(a).absolutePath else a }
             property("jpackage.app-path")?.let { return listOf(it) + pathed }
             val java = File(property("java.home").orEmpty(), if (os == Os.WINDOWS) "bin/javaw.exe" else "bin/java").path

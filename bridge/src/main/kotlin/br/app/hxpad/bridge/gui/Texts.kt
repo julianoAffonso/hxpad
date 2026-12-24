@@ -80,6 +80,9 @@ class Texts(val portuguese: Boolean) {
     val cancel = t("Cancel", "Cancelar")
     val quit = t("Quit", "Sair")
     val closeKeeps = t("Closing this window leaves the bridge running, in the bar.", "Fechar esta janela deixa a ponte funcionando, na barra.")
+    /** Windows puts a new program's icon behind the arrow by the clock */
+    val closeKeepsWindows = t("Closing this window leaves the bridge running. Its icon is by the clock, behind the ^ arrow: drag it out to keep it in sight.",
+        "Fechar esta janela deixa a ponte funcionando. O ícone fica perto do relógio, na setinha ^: arraste para fora para deixar à vista.")
     val closeStops = t("Keep this window open while you use the app.", "Deixe esta janela aberta enquanto usar o app.")
     val quitQuestion = t("Stop the bridge? The app loses the HX Stomp.", "Parar a ponte? O app perde o HX Stomp.")
     val stop = t("Stop the bridge", "Parar a ponte")

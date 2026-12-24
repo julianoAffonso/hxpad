@@ -113,6 +113,10 @@ class ViewStateTest {
         assertTrue(Screen.there(Os.LINUX, none) { false })
         assertFalse(Screen.there(Os.LINUX, none) { true })
         assertFalse(Screen.there(Os.MAC, { if (it == "SSH_CONNECTION") "x" else null }) { false })
+        // opened as a program from there, it is on the screen
+        assertTrue(Screen.there(Os.MAC, { mapOf("SSH_CONNECTION" to "x", "XPC_SERVICE_NAME" to "application.br.app.hxpad.bridge.1.2")[it] }) { false })
+        assertFalse(Screen.there(Os.MAC, { mapOf("SSH_CONNECTION" to "x", "XPC_SERVICE_NAME" to "0")[it] }) { false })
+        assertFalse(Screen.there(Os.WINDOWS, { if (it == "SSH_CONNECTION") "x" else null }) { false })
         assertTrue(Screen.there(Os.LINUX, { if (it == "SSH_CONNECTION") "x" else null }) { false })     // X forwarded: there is a screen
     }
 

@@ -135,8 +135,9 @@ estado, quem está conectado e **Desconectar**, **Mostrar código**, **Abrir jun
 
 A janela mostra o QR code, o código de pareamento com **Copiar**, o endereço, o estado do HX Stomp, quem está conectado e o
 que está errado quando algo está: sem HX Stomp, outro programa está com ele (HX Edit), a porta está em uso, sem rede local,
-sem libusb. Ela abre sozinha na primeira vez; depois, **Mostrar código**, ou abrir o programa de novo, traz a janela.
-Fechá-la deixa a ponte funcionando. Num sistema sem lugar para ícones na barra (o GNOME, muitas vezes) ela é uma janela
+sem libusb. Ela abre junto com o programa, e **Mostrar código** a traz de volta. Quando a ponte abre junto com o computador,
+só o ícone aparece. Fechar a janela deixa a ponte funcionando. O Windows guarda o ícone novo atrás da setinha **^**, perto do
+relógio: arraste para fora para deixar sempre à vista. Num sistema sem lugar para ícones na barra (o GNOME, muitas vezes) ela é uma janela
 comum: deixe aberta (pode minimizar); ao fechar, ela pergunta antes de parar a ponte.
 
 Que outro programa está com o HX Stomp só se descobre quando o app conecta, pois só aí o aparelho é aberto.
