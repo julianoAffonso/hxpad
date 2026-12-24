@@ -75,6 +75,13 @@ object Reorder {
         if (!part.renameTo(file)) throw java.io.IOException("the presets to move could not be kept on this device")
     }
 
+    /** Every move left unfinished and kept in [dir]: one of another unit's, or one that could not be looked at, may be waiting there. */
+    fun files(dir: File): List<File> = dir.listFiles { f -> KEPT.matches(f.name) }.orEmpty().sortedBy { it.name }
+
+    /** A name for the next one that is none of theirs: what an unfinished move holds is on no unit, and nothing may be written over it. */
+    fun free(dir: File): File = generateSequence(1) { it + 1 }.map { File(dir, if (it == 1) "preset-move.zip" else "preset-move-$it.zip") }.first { !it.exists() }
+    private val KEPT = Regex("preset-move(-\\d+)?\\.zip")
+
     /** The move left unfinished, or null. */
     fun kept(file: File): List<Place>? = if (!file.exists()) null else
         runCatching { Backup.open(file.readBytes()).presets.map { Place(it.slot, it.name, it.doc) } }.getOrNull()?.takeIf { it.isNotEmpty() }

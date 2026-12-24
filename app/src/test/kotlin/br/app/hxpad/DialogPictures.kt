@@ -61,7 +61,8 @@ class DialogPictures {
             val values = model.catalog[id]!!.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
             Preset.Block(0, i, id, -1, 0, true, values, values.size)
         }
-        return UiState(link = Link.Connected, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, load = 58, volume = 0.75f, volumeControls = 1,
+        model.load.value = 58
+        return UiState(link = Link.Connected, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, volume = 0.75f, volumeControls = 1,
             names = List(126) { if (it == 12) "Sweet Child Lead" else "Preset $it" }, selected = selected, blocks = blocks,
             snapshots = listOf("Clean", "Crunch", "Lead").map { Preset.Snapshot(it, true) }, snapshot = 2, irs = listOf(Session.Ir(0, "Mesa 4x12 SM57"), Session.Ir(1, "Greenback 421")),
             commands = List(13) { Preset.Command(it, 0, emptyList()) }, writesOwnSettings = true,

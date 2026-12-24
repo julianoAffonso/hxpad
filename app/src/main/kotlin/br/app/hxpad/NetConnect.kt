@@ -18,7 +18,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +31,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.app.hxpad.core.PairingCode
 
@@ -53,8 +53,12 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     fun allowed() = Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(Bridges.LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
     var refused by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> refused = !granted; if (granted) model.bridgeFinder.start() }
-    LaunchedEffect(Unit) { if (allowed()) model.bridgeFinder.start() else ask.launch(Bridges.LOCAL_NETWORK) }
-    DisposableEffect(Unit) { onDispose { model.bridgeFinder.stop() } }
+    LaunchedEffect(Unit) { if (!allowed()) ask.launch(Bridges.LOCAL_NETWORK) }
+    // looked for only while this window is seen: out of sight it would keep the radio awake for nobody
+    LifecycleStartEffect(Unit) {
+        if (allowed()) model.bridgeFinder.start()
+        onStopOrDispose { model.bridgeFinder.stop() }
+    }
 
     val target = Bridges.address(address)
     val parsed = PairingCode.parse(code)

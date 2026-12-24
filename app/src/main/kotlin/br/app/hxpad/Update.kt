@@ -13,6 +13,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import br.app.hxpad.core.InstallPlan
 import br.app.hxpad.core.PublishedVersion
 import br.app.hxpad.core.VersionNotes
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -23,7 +24,8 @@ import java.util.concurrent.atomic.AtomicReference
 /** The update window's states. */
 sealed interface UpdateOffer {
     class Available(val versionName: String, val notes: List<VersionNotes> = emptyList()) : UpdateOffer
-    class Downloading(val percent: Int) : UpdateOffer
+    /** its progress is told apart from the rest of the screen, which is not made again for every hundredth of it */
+    class Downloading(percent: Int = 0) : UpdateOffer { val percent = MutableStateFlow(percent) }
     class Ready(val apk: File) : UpdateOffer         // downloaded: Android's "Install" is still needed
     class Installing(val apk: File) : UpdateOffer    // handed to Android, which has not answered yet
     object Failed : UpdateOffer

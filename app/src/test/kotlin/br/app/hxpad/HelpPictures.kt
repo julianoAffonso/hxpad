@@ -98,6 +98,7 @@ class HelpPictures {
 
     private fun shots(): List<Shot> {
         val edit = preset(stock, chain, selected = 3)
+        custom.load.value = 58
         val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
         stock.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
         val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
@@ -127,7 +128,7 @@ class HelpPictures {
             Shot("install") { InstallOf(InstallState(file = hxf)) },
             Shot("installing") { InstallOf(InstallState(file = hxf, busy = true, writing = true, step = 3, progress = 0.4f)) },
             Shot("hold") { CommandsOf(preset(custom, chain), custom, start = 6, held = true) },
-            Shot("more_blocks") { EditorOf(preset(custom, chain + listOf("Simple Pitch", "Parametric"), listOf("Minotaur", "Glitz", "Ducked Delay", "Hall"), selected = 3, max = 16).copy(load = 58), custom) },
+            Shot("more_blocks") { EditorOf(preset(custom, chain + listOf("Simple Pitch", "Parametric"), listOf("Minotaur", "Glitz", "Ducked Delay", "Hall"), selected = 3, max = 16), custom) },
             Shot("bassist") { EditorOf(preset(bassist, listOf("Bassist") + chain.take(3) + "Plate", selected = 1), bassist) },
         )
     }

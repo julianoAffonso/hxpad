@@ -16,7 +16,7 @@ import java.security.SecureRandom
  * chosen tone's models, each downloaded with the user's token only when the user asks for it. Nothing is kept beyond the tokens:
  * a model goes straight to the unit.
  */
-class Tone3000(context: Context) {
+class Tone3000(context: Context, /** where the API answers; a test's own server */ private val base: String = BASE) {
     data class Model(val id: String, val name: String, val size: String, val url: String)
     data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>, val format: String = "", val gear: String = "")
     /** What the device flow shows the user: the code to type at the address, on any device they have at hand. */
@@ -31,7 +31,7 @@ class Tone3000(context: Context) {
 
     /** The device flow's first step: a code for the user to type at tone3000.com/activate, signed in there on any device. */
     fun pair(): Pairing {
-        val (code, body) = raw("$BASE/oauth/device_authorization", "client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
+        val (code, body) = raw("$base/oauth/device_authorization", "client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
         if (code !in 200..299) throw Failed("TONE3000 answered $code: ${body.take(160)}")
         val j = JSONObject(body)
         return Pairing(j.getString("device_code"), j.getString("user_code"), j.optString("verification_uri", "https://www.tone3000.com/activate"),
@@ -44,7 +44,7 @@ class Tone3000(context: Context) {
         val end = System.currentTimeMillis() + p.expiresIn * 1000L
         while (go() && System.currentTimeMillis() < end) {
             Thread.sleep(wait * 1000L)
-            val (code, body) = raw("$BASE/oauth/token", "grant_type=${enc("urn:ietf:params:oauth:grant-type:device_code")}&device_code=${enc(p.deviceCode)}" +
+            val (code, body) = raw("$base/oauth/token", "grant_type=${enc("urn:ietf:params:oauth:grant-type:device_code")}&device_code=${enc(p.deviceCode)}" +
                 "&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
             val j = runCatching { JSONObject(body) }.getOrNull() ?: throw Failed("TONE3000 answered $code")
             if (code in 200..299) { keep(j); return true }
@@ -60,13 +60,13 @@ class Tone3000(context: Context) {
     }
 
     private fun keep(tokens: JSONObject) =
-        prefs.edit().putString("access", tokens.getString("access_token")).putString("refresh", tokens.optString("refresh_token")).apply()
+        prefs.edit().putString("access", tokens.getString("access_token")).apply { tokens.optString("refresh_token").takeIf { it.isNotEmpty() && it != "null" }?.let { putString("refresh", it) } }.apply()
 
     /** The user's own lists: what they marked as a favourite and what they downloaded, each tone once, of the format asked for. */
     fun mine(format: String): List<Tone> {
         val seen = LinkedHashMap<String, Tone>()
         for (list in listOf("favorited", "downloaded")) {
-            val arr = JSONObject(get("$BASE/tones/$list?page_size=100")).optJSONArray("data") ?: continue
+            val arr = JSONObject(get("$base/tones/$list?page_size=100")).optJSONArray("data") ?: continue
             for (i in 0 until arr.length()) tone(arr.getJSONObject(i), emptyList()).let { if (it.format == format) seen.putIfAbsent(it.id, it) }
         }
         return seen.values.toList()
@@ -75,20 +75,20 @@ class Tone3000(context: Context) {
     /** Tones found by a text, of this format; for captures, of architecture A2 and the Lite size, the one NAM A2 Lite plays. */
     fun search(text: String, format: String): List<Tone> {
         val extra = if (format == "nam") "&architecture=2&sizes=lite" else ""
-        val arr = JSONObject(get("$BASE/tones/search?query=${enc(text)}&format=$format$extra&page_size=25")).optJSONArray("data") ?: return emptyList()
+        val arr = JSONObject(get("$base/tones/search?query=${enc(text)}&format=$format$extra&page_size=25")).optJSONArray("data") ?: return emptyList()
         return List(arr.length()) { tone(arr.getJSONObject(it), emptyList()) }
     }
 
     /** What is trending there, when nothing was typed (at most ten, of any format: the caller keeps those of its kind). */
     fun trending(format: String): List<Tone> {
-        val arr = JSONObject(get("$BASE/tones/trending")).optJSONArray("data") ?: return emptyList()
+        val arr = JSONObject(get("$base/tones/trending")).optJSONArray("data") ?: return emptyList()
         return List(arr.length()) { tone(arr.getJSONObject(it), emptyList()) }.filter { it.format == format }
     }
 
     /** A tone with its models (architecture A2 by default, as the API lists them). */
     fun tone(id: String): Tone {
-        val t = JSONObject(get("$BASE/tones/$id"))
-        val arr = JSONObject(get("$BASE/models?tone_id=$id&page_size=100")).optJSONArray("data") ?: JSONArray()
+        val t = JSONObject(get("$base/tones/$id"))
+        val arr = JSONObject(get("$base/models?tone_id=$id&page_size=100")).optJSONArray("data") ?: JSONArray()
         return tone(t, List(arr.length()) { arr.getJSONObject(it) }.map { Model(it.optString("id"), it.optString("name"), it.optString("size").takeIf { x -> x != "null" }.orEmpty(), it.optString("model_url")) })
     }
 
@@ -108,7 +108,7 @@ class Tone3000(context: Context) {
         val state = b64(ByteArray(16).also(random::nextBytes))
         prefs.edit().putString("verifier", verifier).putString("state", state).putString("format", format).apply()
         val challenge = b64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
-        return Uri.parse("$BASE/oauth/authorize?client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}&redirect_uri=${enc(REDIRECT)}&response_type=code" +
+        return Uri.parse("$base/oauth/authorize?client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}&redirect_uri=${enc(REDIRECT)}&response_type=code" +
             "&code_challenge=$challenge&code_challenge_method=S256&state=${enc(state)}&prompt=select_tone&format=$format" +
             (if (format == "nam") "&architecture=2" else ""))
     }
@@ -120,7 +120,7 @@ class Tone3000(context: Context) {
         if (callback.getQueryParameter("state") != prefs.getString("state", null)) throw Failed("the answer is not to this app's request")
         val code = callback.getQueryParameter("code") ?: throw Failed("no code in the answer")
         val toneId = callback.getQueryParameter("tone_id") ?: throw Failed("no tone was picked")
-        val t = JSONObject(post("$BASE/oauth/token", "grant_type=authorization_code&code=${enc(code)}&code_verifier=${enc(prefs.getString("verifier", "")!!)}" +
+        val t = JSONObject(post("$base/oauth/token", "grant_type=authorization_code&code=${enc(code)}&code_verifier=${enc(prefs.getString("verifier", "")!!)}" +
             "&redirect_uri=${enc(REDIRECT)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}"))
         keep(t)
         prefs.edit().remove("verifier").remove("state").apply()
@@ -128,20 +128,31 @@ class Tone3000(context: Context) {
     }
 
     /** One model's file, fetched for the user who asked for it. */
-    fun download(m: Model): ByteArray = authorized { request(m.url, null) { it.inputStream.use { s -> s.readBytes() } } }
+    fun download(m: Model): ByteArray = authorized { request(m.url, null) { it.inputStream.use { s -> s.readUpTo(MODEL_MAX) } } }
 
     private fun get(url: String) = authorized { request(url, null) { it.inputStream.use { s -> s.readBytes().toString(Charsets.UTF_8) } } }
     private fun post(url: String, form: String) = request(url, form) { it.inputStream.use { s -> s.readBytes().toString(Charsets.UTF_8) } }
 
     private class Unauthorized : Exception()
 
-    /** Runs a call with the access token; when the server says it is no longer good, asks for another with the refresh token, once. */
-    private fun <T> authorized(call: () -> T): T = try { call() } catch (e: Unauthorized) {
-        val refresh = prefs.getString("refresh", null)?.takeIf { it.isNotEmpty() } ?: throw Failed("sign in to TONE3000 again")
-        val (code, body) = raw("$BASE/oauth/token", "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
-        if (code !in 200..299) { signOut(); throw Failed("sign in to TONE3000 again") }
-        keep(JSONObject(body))
-        try { call() } catch (e: Unauthorized) { throw Failed("TONE3000 refused the request") }
+    /**
+     * Runs a call with the access token; when the server says it is no longer good, asks for another with the refresh token, once. A
+     * refresh token is good for one use: two calls at a time ask one after the other, and the second takes what the first was given.
+     * Only the server's own no to that token signs the user out: a server with a fault, or no network, says nothing about it.
+     */
+    private fun <T> authorized(call: () -> T): T {
+        val used = prefs.getString("access", null)
+        try { return call() } catch (e: Unauthorized) { /* another token is asked for */ }
+        synchronized(this) {
+            if (prefs.getString("access", null) == used) {
+                val refresh = prefs.getString("refresh", null)?.takeIf { it.isNotEmpty() } ?: throw Failed("sign in to TONE3000 again")
+                val (code, body) = raw("$base/oauth/token", "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
+                if (code == 400 || code == 401) { signOut(); throw Failed("sign in to TONE3000 again") }
+                if (code !in 200..299) throw Failed("TONE3000 answered $code")
+                keep(JSONObject(body))
+            }
+        }
+        return try { call() } catch (e: Unauthorized) { throw Failed("TONE3000 refused the request") }
     }
 
     /** A form posted without a token: the status and the body, whatever the status. */
@@ -170,6 +181,8 @@ class Tone3000(context: Context) {
     }
 
     companion object {
+        /** a capture of the Lite size is some hundred KB, an IR a few MB at most */
+        private const val MODEL_MAX = 32 * 1024 * 1024
         private const val BASE = "https://www.tone3000.com/api/v1"
         const val REDIRECT = "hxpad://tone3000"
     }

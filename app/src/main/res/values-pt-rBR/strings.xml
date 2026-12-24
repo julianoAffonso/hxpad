@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="no_unit">Ligue o HX Stomp na porta USB deste tablet ou celular.</string>
+    <string name="not_connected">! O aparelho não está conectado\n\nNada foi feito.\n\n→ Conecte o aparelho e tente de novo.</string>
+    <string name="preset_changed">! O aparelho está em outro preset agora\n\nO preset foi trocado no aparelho enquanto o app perguntava. Nada foi salvo nem renomeado.\n\n→ Veja o preset que está na tela e repita se ainda quiser.</string>
+    <string name="work_channel">Trabalho no aparelho</string>
+    <string name="work_title">Trabalhando no seu HX Stomp</string>
+    <string name="work_text">Deixe-o ligado e conectado até terminar.</string>
+    <string name="firmware_running">Um firmware ainda está sendo enviado ao aparelho. Deixe-o ligado e conectado. O app se conecta sozinho quando terminar.</string>
+    <string name="restore_stopped">! A restauração parou em %1$s\n\n%2$s\n\n→ Confira no aparelho. Não deu para confirmar se foi gravado.\n\nPresets: %3$d gravados, %4$d já estavam iguais, %5$d ficaram por fazer\nIRs: %6$d gravados, %7$d já estavam iguais, %8$d ficaram por fazer\nConfigurações globais: %9$d alteradas, %10$d já estavam iguais, %11$d ficaram por fazer</string>
+    <string name="why_too_big">o arquivo é grande demais, com mais de 32 MB</string>
+    <string name="ir_stored_elsewhere">✓ %1$s está no slot de IR %2$d\n\nO aparelho está em outro preset ou bloco agora, então nenhum bloco foi alterado.\n\n→ Escolha o IR no bloco que deve usá-lo.</string>
+    <string name="unit_busy">O app ainda está terminando algo no aparelho. Espere um pouco e tente de novo.</string>
     <string name="needs_permission">Permita que o HXpad use o HX Stomp.</string>
     <string name="connecting">Conectando…</string>
     <string name="retry">Tentar de novo</string>

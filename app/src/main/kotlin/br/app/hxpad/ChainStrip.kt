@@ -2,9 +2,6 @@ package br.app.hxpad
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -19,12 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,9 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -51,7 +44,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import br.app.hxpad.core.Preset
@@ -167,27 +159,27 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onD
         }
 
         // a block held and carried: which one, how far the finger went, and where the strip was rolled to when it was picked up
-        var dragged by remember { mutableIntStateOf(0) }
-        var finger by remember { mutableStateOf(Offset.Zero) }
+        val carry = remember { Carry() }
         var picked by remember { mutableIntStateOf(0) }
         val shape = rememberUpdatedState(strip)
         val drop = rememberUpdatedState(onDrop)
-        fun carried() = finger + Offset((scroll.value - picked).toFloat(), 0f)
+        fun carried() = carry.by + Offset((scroll.value - picked).toFloat(), 0f)
         fun under(): Int {
-            if (dragged == 0) return 0
+            if (carry.cell == 0) return 0
             val s = shape.value
-            val x = s.left(dragged % 10) + s.cellWidth / 2 + carried().x / density.density
-            val y = s.middle(dragged / 10) + carried().y / density.density
-            return s.cellAt(x, y).takeIf { it != dragged } ?: 0
+            val x = s.left(carry.cell % 10) + s.cellWidth / 2 + carried().x / density.density
+            val y = s.middle(carry.cell / 10) + carried().y / density.density
+            return s.cellAt(x, y).takeIf { it != carry.cell } ?: 0
         }
-        val over = under()
+        // the cell under the finger, not the finger: the strip is made again when it comes over another one, not at every step
+        val over by remember(density) { derivedStateOf { under() } }
         // carried into either side of the window, it takes the strip along
-        LaunchedEffect(dragged) {
-            if (dragged == 0) return@LaunchedEffect
+        LaunchedEffect(carry.cell) {
+            if (carry.cell == 0) return@LaunchedEffect
             while (true) {
                 withFrameNanos { }
                 val s = shape.value
-                val at = px(s.left(dragged % 10) + s.cellWidth / 2) - picked + finger.x
+                val at = px(s.left(carry.cell % 10) + s.cellWidth / 2) - picked + carry.by.x
                 val edge = px(48f)
                 val push = when { at < edge -> at - edge; at > px(s.viewport) - edge -> at - px(s.viewport) + edge; else -> 0f }
                 if (push != 0f) scroll.dispatchRawDelta(push.coerceIn(-edge, edge) / 4)
@@ -224,48 +216,29 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onD
                     Box(Modifier.offset(strip.outLeft.dp, middle.dp)) { End("OUT", rail, st.end == HxViewModel.OUT, strip.end.dp, ends, 4.dp) { onEnd(HxViewModel.OUT) } }
                     for (row in 0..if (showB) 1 else 0) for (position in 1..8) {
                         val cell = row * 10 + position
-                        val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
-                        val held = dragged == cell
+                        val block = st.blocks.firstOrNull { it.row == row && it.cell == cell }
+                        val held = carry.cell == cell
                         val said = said(block, catalog, row, position)
                         Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
-                            target = (st.moving != 0 || dragged != 0) && block == null, aim = over == cell && block == null && dragged != 0, full = full,
+                            target = (st.moving != 0 || carry.cell != 0) && block == null, aim = over == cell && block == null, full = full,
                             modifier = Modifier.offset(strip.left(position).dp, strip.top(row).dp).zIndex(if (held) 1f else 0f).width(strip.cellWidth.dp)
-                                .then(if (block == null) Modifier else Modifier.pointerInput(cell) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = { dragged = cell; finger = Offset.Zero; picked = scroll.value },
-                                        onDrag = { change, by -> change.consume(); finger += by },
-                                        onDragEnd = { val to = under(); val from = dragged; dragged = 0; finger = Offset.Zero; if (to != 0) drop.value(from, to) },
-                                        onDragCancel = { dragged = 0; finger = Offset.Zero })
-                                })
-                                .graphicsLayer { if (held) { val c = carried(); translationX = c.x; translationY = c.y; scaleX = 1.08f; scaleY = 1.08f; alpha = 0.9f } }
+                                .then(if (block == null) Modifier else Modifier.carries(cell, carry, ::under, { from, to -> drop.value(from, to) }) { picked = scroll.value })
+                                .graphicsLayer { if (held) lifted(carried()) }
                                 .semantics { contentDescription = said },
                             onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                     // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
                     if (usesB && st.split != null && st.merge != null) {
-                        for ((x, what) in listOf(strip.splitX(st.splitAt) to HxViewModel.SPLIT, strip.mergeX(st.splitAt, st.mergeAt) to HxViewModel.MERGE)) {
-                            val on = st.end == what
-                            val text = if (what == HxViewModel.SPLIT) "Split" else "Mixer"
-                            Box(Modifier.offset((x - 24).dp, ((strip.middle(0) + strip.middle(1)) / 2 - 24).dp).zIndex(0.5f).size(48.dp).clip(CircleShape).clickable { onEnd(what) }
-                                .semantics { contentDescription = text }, contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(28.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
-                                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else rail, CircleShape), contentAlignment = Alignment.Center) {
-                                    Text(text.take(1), fontSize = ends, lineHeight = ends, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
+                        Junctions(st, rail, strip.splitX(st.splitAt).dp, strip.mergeX(st.splitAt, st.mergeAt).dp, ((strip.middle(0) + strip.middle(1)) / 2).dp,
+                            touch = 48.dp, node = 28.dp, letter = ends, line = ends, over = 0.5f, onEnd = onEnd)
                     }
                 }
             }
             // path B folded, or opened by hand and still holding nothing: the line that opens it or folds it again
-            if (!showB || (!usesB && openB && st.moving == 0)) Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
-                .clickable { openB = !showB }.drawBehind {
-                    drawLine(rail.copy(alpha = 0.3f), Offset(0f, center.y), Offset(size.width, center.y), 3.dp.toPx(), StrokeCap.Round,
-                        PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())))
-                }, contentAlignment = Alignment.Center) {
-                Text(stringResource(if (showB) R.string.path_b_close else R.string.path_b_open), Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 10.dp),
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
+            if (!showB || (!usesB && openB && st.moving == 0)) PathB(showB, 48.dp, Modifier.padding(horizontal = 16.dp), Modifier.drawBehind {
+                drawLine(rail.copy(alpha = 0.3f), Offset(0f, center.y), Offset(size.width, center.y), 3.dp.toPx(), StrokeCap.Round,
+                    PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 8.dp.toPx())))
+            }) { openB = !showB }
         }
     }
 }
@@ -323,7 +296,7 @@ private fun Overview(st: UiState, catalog: Catalog, strip: StripLayout, scroll: 
         }
         for (row in 0..if (two) 1 else 0) for (position in 1..8) {
             val cell = row * 10 + position
-            val block = st.blocks.firstOrNull { it.row == row && HxViewModel.cell(it) == cell }
+            val block = st.blocks.firstOrNull { it.row == row && it.cell == cell }
             val middle = Offset((edge + slot * (position - 0.5f)).dp.toPx(), y(row))
             if (block == null) { drawCircle(rail.copy(alpha = 0.7f), 2.dp.toPx(), middle); continue }
             val tint = colour(catalog[block.model]?.category ?: "")

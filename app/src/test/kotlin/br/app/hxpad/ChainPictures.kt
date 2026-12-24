@@ -47,7 +47,8 @@ class ChainPictures {
             val id = ids.getValue(what)
             return Preset.Block(line, at - 1, id, -1, kindOf(model.catalog[id]!!), at != 3, valuesOf(model.catalog[id]!!), model.catalog[id]!!.knobs.size)
         }
-        return UiState(link = Link.Connected, runs = HXTRA, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, load = 58, volume = 0.75f, volumeControls = 1,
+        model.load.value = 58
+        return UiState(link = Link.Connected, runs = HXTRA, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, volume = 0.75f, volumeControls = 1,
             names = List(126) { "Preset $it" }, maxBlocks = max, selected = selected, moving = moving,
             blocks = a.map { block(0, it, row[it - 1]) } + b.map { block(1, it, other[it - 1]) },
             snapshots = listOf("Clean", "Crunch", "Lead", "Ambient").map { Preset.Snapshot(it, true) }, snapshot = 2,
