@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- TONE3000 when the user asks for a tone from there, the app's own update, and a bridge on the local network -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- to say that TONE3000 needs the internet when there is none -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- a MIDI controller plugged into the device tells the app its CC number -->
+    <uses-feature android:name="android.software.midi" android:required="false" />
     <!-- Android 17: finding and reaching a bridge on the local network; asked when "Connect over the network" is opened -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- updating the app: opens the installer with the APK downloaded from GitHub -->

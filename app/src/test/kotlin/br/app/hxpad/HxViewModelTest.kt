@@ -1220,6 +1220,34 @@ class HxViewModelTest {
         assertEquals(0, count(0x47))
     }
 
+    @Test fun `what the unit assigns to a block by itself does not stay in a preset that comes from a file, nor in a pasted block`() {
+        connect()
+        val free = Preset.ROW_A.first { c -> unit.buffer.blocks.none { it.cell == c } }
+        vm.setModel(free, FakeUnit.PAN); done()
+        assertTrue("the unit gives it a pedal", unit.buffer.controllers.any { it.cell == free })
+        // the player takes both away, copies the block, and writes the preset to a file
+        vm.setController(free, 0, 0, Mp.F32(0f), Mp.F32(1f)); vm.setBypassSwitch(free, -1); done()
+        fun assigned(cell: Int) = unit.buffer.controllers.count { it.cell == cell } to unit.buffer.bypassSwitch(cell)
+        assertEquals(0 to -1, assigned(free))
+        vm.copyBlock(free); done()
+        vm.save(st.preset, st.name); done()
+        val uri = Uri.parse("content://test/pan.hlx")
+        val out = into(uri)
+        vm.exportPreset(st.preset, hlx = true); vm.exportTo(uri)
+        until("exported") { st.notice == text(R.string.export_done, st.preset) }
+        from(uri, out.toByteArray())
+        vm.selectPreset(20); done()
+        vm.importPreset(uri)
+        until("imported", 60000) { st.notice.startsWith(text(R.string.import_done)) }
+        done()
+        assertTrue(unit.buffer.blocks.any { it.cell == free && it.model == FakeUnit.PAN })
+        assertEquals(0 to -1, assigned(free))
+        vm.remove(free); done()
+        vm.pasteBlock(free); done()
+        assertTrue(unit.buffer.blocks.any { it.cell == free && it.model == FakeUnit.PAN })
+        assertEquals(0 to -1, assigned(free))
+    }
+
     /** A backup of the fake unit as the app writes one. */
     private fun backedUp(): ByteArray {
         val uri = Uri.parse("content://test/backup.zip")

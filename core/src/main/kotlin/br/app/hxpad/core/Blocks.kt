@@ -54,6 +54,19 @@ object Blocks {
             p.snapshots.mapIndexed { i, s -> if (!s.valid) null else if (i == current) b.on else p.snapshotStates(i).getOrNull(cell) })
     }
 
+    /**
+     * The preset without what the unit assigned to the block of `cell` by itself as it made it (a pedal and a footswitch, for a
+     * pan and its like): what `was` did not have there. A copy brings its own. Itself when there is nothing of that.
+     */
+    fun asItWas(now: Preset, was: Preset, cell: Int): Preset {
+        var q = now
+        fun what(c: Preset.Controller) = listOf(c.source, c.param, c.part, c.number)
+        val had = was.controllers.filter { it.cell == cell && !it.bypass }.map(::what)
+        for (c in now.controllers) if (c.cell == cell && !c.bypass && what(c) !in had) q = q.withController(cell, c.param, 0, c.min, c.max, c.min, "", c.part)
+        if (now.bypassSwitch(cell) >= 0 && was.bypassSwitch(cell) < 0) q = q.withBypass(cell, -1, "", 0 to 0)
+        return q
+    }
+
     /** Whether the pasted block is to be on in the snapshot that is loaded: as the copy was in that snapshot or, where it says nothing of it, as it was when copied. */
     fun onNow(clip: Clip, snapshot: Int) = clip.states.getOrNull(snapshot) ?: clip.on
 

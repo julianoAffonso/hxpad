@@ -146,6 +146,8 @@ data class UiState(
     val toneSearching: Boolean = false,
     /** the user's favourite and downloaded tones at TONE3000, of the kind the open list takes */
     val toneMine: List<Tone3000.Tone> = emptyList(),
+    /** what that list is: null the user's own, "" what is trending, or the text it was looked up by */
+    val toneFound: String? = null,
 
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
@@ -984,8 +986,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             fun at() = s.preset().let { p -> p.blocks.firstOrNull { it.cell == cell } to p }
             val name = catalog[clip.model]?.name ?: "#${clip.model}"
             fun cost(model: Int, cab: Int) = (catalog[model]?.cost ?: 0) + (catalog[cab]?.cost ?: 0)
-            val before = at().first
-            val refusal = try { if (!clip.sameModel(before)) s.setModel(cell, clip.model, clip.cab); null } catch (e: RefusedException) { e }
+            val (before, was) = at()
+            val refusal = try { if (!clip.sameModel(before)) { s.setModel(cell, clip.model, clip.cab); s.preset().let { now -> Blocks.asItWas(now, was, cell).let { if (it !== now) s.write(it) } } }; null } catch (e: RefusedException) { e }
             val (b, p) = if (refusal == null) at() else null to null
             val said = when {
                 refusal != null -> {
@@ -1257,6 +1259,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (!b.block.on) s.setOn(b.cell, false)
         }
+        // the unit gives some blocks a pedal and a footswitch as it makes them (a volume, a pan, a wah): the file says what is there
+        s.preset().let { now -> HxbRestore.unassigned(now).let { if (it !== now) s.write(it) } }
         // the split and the merge exist once the second row holds a block
         if (placed.keys.any { it.first == 1 }) {
             file.split?.let { r ->
@@ -1735,7 +1739,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** One of the user's own tones: its models are asked for; one model alone, or one Lite for a capture, is imported at once. */
     fun tonePick(t: Tone3000.Tone) = toneAsked(t.title.take(24)) { tone3000.tone(t.id).also { if (it.models.isEmpty()) throw Tone3000.Failed("this tone has no model the unit can take (architecture A2)") } }
 
-    private fun toneFailed(e: Exception) = _state.update { it.copy(importing = "", toneSearching = false, message = "TONE3000: " + why(e)) }
+    private fun toneFailed(e: Exception) = _state.update { it.copy(importing = "", toneSearching = false, message = if (Why.noInternet(e)) getApplication<Application>().getString(R.string.tone_failed_offline) else "TONE3000: " + why(e)) }
 
     private fun toneAsked(shown: String, ask: () -> Tone3000.Tone) {
         val target = importTarget
@@ -1768,18 +1772,21 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearTone() { pairing = false; _state.update { it.copy(tone = null, toneCode = "") } }
 
+    /** From a tone's models back to the list it was in. */
+    fun toneBack() { _state.update { it.copy(tone = null) } }
+
     @Volatile private var pairing = false
 
     /** Whether the user is signed in to TONE3000 here, and their tones of this kind: asked when a list opens. */
     fun toneOpen(kind: String) {
-        _state.update { it.copy(toneSigned = tone3000.signedIn, toneMine = emptyList()) }
+        _state.update { it.copy(toneSigned = tone3000.signedIn, toneMine = emptyList(), toneFound = null, toneSearching = tone3000.available && tone3000.signedIn) }
         if (tone3000.available && tone3000.signedIn) thread(name = "tone3000") { toneList(kind) }
     }
 
     private fun toneList(kind: String) = try {
         val l = tone3000.mine(if (kind == "nam") "nam" else "ir")
-        _state.update { it.copy(toneMine = l, toneSigned = tone3000.signedIn) }
-    } catch (e: Exception) { _state.update { it.copy(message = "TONE3000: " + (e.message ?: e.toString()), toneSigned = tone3000.signedIn) } }
+        _state.update { it.copy(toneMine = l, toneFound = null, toneSearching = false, toneSigned = tone3000.signedIn) }
+    } catch (e: Exception) { toneFailed(e); _state.update { it.copy(toneSigned = tone3000.signedIn) } }
 
     /** Signs in without a browser on this device: a code shows, the user types it at tone3000.com/activate wherever they are. */
     fun tonePair(kind: String) {
@@ -1792,7 +1799,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(toneCode = p.userCode) }
                 if (tone3000.awaitPairing(p) { pairing }) { _state.update { it.copy(toneCode = "", toneSigned = true) }; toneList(kind) }
             } catch (e: Exception) {
-                _state.update { it.copy(message = "TONE3000: " + (e.message ?: e.toString())) }
+                toneFailed(e)
             } finally { pairing = false; _state.update { it.copy(toneCode = "") } }
         }
     }
@@ -1803,13 +1810,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(message = "", tone = null, toneSearching = true) }
         thread(name = "tone3000") {
             try {
-                val l = if (text.isBlank()) tone3000.mine(format).ifEmpty { tone3000.trending(format) } else tone3000.search(text.trim(), format)
-                _state.update { it.copy(toneMine = l, toneSearching = false) }
+                val mine = if (text.isBlank()) tone3000.mine(format) else emptyList()
+                val l = mine.ifEmpty { if (text.isBlank()) tone3000.trending(format) else tone3000.search(text.trim(), format) }
+                _state.update { it.copy(toneMine = l, toneFound = if (mine.isEmpty()) text.trim() else null, toneSearching = false) }
             } catch (e: Exception) { toneFailed(e) }
         }
     }
 
-    fun toneSignOut() { tone3000.signOut(); _state.update { it.copy(toneSigned = false, toneMine = emptyList(), tone = null) } }
+    fun toneSignOut() { tone3000.signOut(); _state.update { it.copy(toneSigned = false, toneMine = emptyList(), toneFound = null, tone = null) } }
 
     /** Points a block's IR value at a slot (counted from 0; the value counts from 1), in the type the value has. */
     private fun pick(s: Session, cell: Int, index: Int, slot: Int) {

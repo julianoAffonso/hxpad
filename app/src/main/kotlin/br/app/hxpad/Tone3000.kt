@@ -18,7 +18,9 @@ import java.security.SecureRandom
  */
 class Tone3000(context: Context, /** where the API answers; a test's own server */ private val base: String = BASE) {
     data class Model(val id: String, val name: String, val size: String, val url: String)
-    data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>, val format: String = "", val gear: String = "")
+    data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>, val format: String = "", val gear: String = "",
+                    /** the addresses of its picture, of its maker's, and of its page there; how many downloaded it */
+                    val image: String = "", val avatar: String = "", val url: String = "", val downloads: Int = 0)
     /** What the device flow shows the user: the code to type at the address, on any device they have at hand. */
     data class Pairing(val deviceCode: String, val userCode: String, val address: String, val expiresIn: Int, val interval: Int)
     class Failed(why: String) : Exception(why)
@@ -95,9 +97,11 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
     private fun tone(t: JSONObject, models: List<Model>): Tone {
         val user = t.optJSONObject("user")
         val maker = user?.optString("display_name").orEmpty().takeIf { it.isNotEmpty() && it != "null" } ?: user?.optString("username").orEmpty()
-        return Tone(t.optString("id"), t.optString("title"), maker, t.optString("license"), models, t.optString("format"), t.optString("gear").takeIf { it != "null" }.orEmpty())
+        return Tone(t.optString("id"), t.optString("title"), maker, t.optString("license"), models, t.optString("format"), said(t, "gear"),
+            t.optJSONArray("images")?.optString(0)?.takeIf { it != "null" }.orEmpty(), user?.let { said(it, "avatar_url") }.orEmpty(), said(t, "url"), t.optInt("downloads_count"))
     }
 
+    private fun said(j: JSONObject, key: String) = j.optString(key).takeIf { it != "null" }.orEmpty()
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
