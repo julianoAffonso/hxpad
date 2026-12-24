@@ -37,7 +37,10 @@ tablet with a USB host port, install it, and plug the HX Stomp in with a data ca
 version itself, with what it brings (About → Check for updates).
 
 To use it over your Wi-Fi instead, with the HX Stomp on a computer's USB port, open [HXpad Bridge](https://github.com/julianoAffonso/hxpad/releases/tag/bridge)
-on that computer. Tried with a unit on a Mac with Apple silicon; the other systems are still to be tried.
+on that computer, then
+tap **Connect over the network** and **Scan QR code** in the app. On macOS and Linux it also installs with one command:
+`curl -fsSL https://hxpad.app.br/bridge.sh | sh`. The connection was tried with a unit on a Mac with Apple silicon; the other
+systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge).
 
 ## What it does
 

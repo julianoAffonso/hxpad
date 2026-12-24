@@ -37,7 +37,9 @@ com porta USB host, instale e ligue o HX Stomp com um cabo de dados. Daí em dia
 o que ela traz (Sobre → Procurar atualização).
 
 Para usar pelo Wi-Fi, com o HX Stomp no USB de um computador, abra o [HXpad Bridge](https://github.com/julianoAffonso/hxpad/releases/tag/bridge) nesse
-computador. Já foi testado com um aparelho num Mac com Apple silicon; nos outros sistemas, ainda não.
+computador e, no app, toque em **Conectar pela rede** e **Ler QR code**. No macOS e no Linux ela também se instala com um comando:
+`curl -fsSL https://hxpad.app.br/bridge.sh | sh`. A conexão já foi testada com um aparelho num Mac com Apple silicon; nos outros
+sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge).
 
 ## O que faz
 
