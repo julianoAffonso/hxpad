@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
  *     app     PART       the file's bytes, as many frames as it takes
  *     bridge  STATE      READY once the file is whole and is a firmware for the unit, or FAILED
  *     app     START      1 to write, 0 to only read
- *     app     STOP       give up; obeyed only while nothing is being written
+ *     app     STOP       give up; obeyed up to the first image's begin (Installer.write decides), and not after it
  *     bridge  STATE      at each step, and while the images go; also the first thing told to an app that connects
  *
  * PING, PONG and CLOSE are as for the unit.
@@ -185,7 +185,7 @@ class InstallJobs(
             var writing = false
             var last = 0L
             val end = try {
-                val back = run.install(p, Installer.Options(dryRun = !write, cancelled = { synchronized(lock) { stop && !writing } }),
+                val back = run.install(p, Installer.Options(dryRun = !write, cancelled = { synchronized(lock) { stop } }),
                     stage = { s ->
                         if (s == Installer.Stage.Write && write) synchronized(lock) { writing = true }
                         set(RemoteState(token, when (s) { Installer.Stage.Reboot, Installer.Stage.Dfu -> InstallPhase.REBOOT; Installer.Stage.Updater -> InstallPhase.UPDATER; Installer.Stage.Write -> InstallPhase.WRITE; Installer.Stage.Back -> InstallPhase.BACK }))
@@ -298,11 +298,15 @@ class RemoteInstall(
                     line.close()
                     if (lostAt == 0L) lostAt = System.nanoTime()
                     while (true) {
+                        // a user who gives up here is given one more try, for the bridge to hear of it (the STOP goes again, below), and
+                        // is then let go. Not once images are being written: that goes to its end, and the user is to see it
+                        val leaving = cancelled() && (seen?.phase ?: InstallPhase.NONE) < InstallPhase.WRITE
                         if ((System.nanoTime() - lostAt) / 1_000_000 > seekMs) throw LostSight(e.message.orEmpty())
                         Thread.sleep(againMs)
-                        line = try { Line() } catch (again: BridgeException) { continue }
+                        line = try { Line() } catch (again: BridgeException) { if (leaving) throw LostSight(again.message.orEmpty()); continue }
                         break
                     }
+                    stopped = false             // the one sent may have gone with the connection
                     continue
                 } ?: continue
                 if (s.token != token) {

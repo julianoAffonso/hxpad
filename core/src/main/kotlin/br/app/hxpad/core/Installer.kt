@@ -594,6 +594,10 @@ object Installer {
         val dryRun: Boolean = false,
         /** images to send even when the unit and the baseline agree */
         val force: Boolean = false,
+        /**
+         * true once the user gave up. Obeyed up to the first image's begin and never after it: an image left half way is an image
+         * the unit has no longer, and only the end of the install puts it right.
+         */
         val cancelled: () -> Boolean = { false },
     )
 
@@ -629,15 +633,18 @@ object Installer {
     /**
      * The install through an open updater app: hello, device info, enter, image info, then each image that differs or is needed
      * (handshake, begin, chunks, end), then exit. No command is sent again after a refusal: the first failure ends the run and says
-     * what to do ([InstallException.advice]). With [Options.dryRun] only the read-only commands are sent.
+     * what to do ([InstallException.advice]). With [Options.dryRun] only the read-only commands are sent. [Options.cancelled] is
+     * looked at until the first begin; from there the install goes to its end.
      */
     fun write(channel: UpdaterChannel, plan: Plan, options: Options = Options(), progress: (Progress) -> Unit = {}): Report {
         val u = Updater(channel)
         val protocol = u.protocolInfo()
         val n = u.deviceInfo()
         if (n != plan.headers.size) fail(Kind.WRONG_IMAGE_COUNT, Step.DEVICE_INFO, "the unit has $n images, the file ${plan.headers.size}")
+        fun giveUp(image: Int? = null) { if (!u.wrote && options.cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "stopped by the user", image) }
+        giveUp()
         if (!options.dryRun) u.enterUpdateMode()
-        val infos = plan.images.map { u.imageInfo(it.index) }
+        val infos = plan.images.map { giveUp(); u.imageInfo(it.index) }
         val byIndex = arrayOfNulls<DeviceImage>(IMAGES)
         infos.forEach { byIndex[it.index] = it }
         // the bootloader is not asked about: nothing here touches it
@@ -649,12 +656,11 @@ object Installer {
         var done = 0L
         val sent = ArrayList<Int>()
         for ((k, image) in todo.withIndex()) {
-            if (options.cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "stopped by the user", image.index, wrote = u.wrote)
+            giveUp(image.index)
             val h = image.header
             progress(Progress(Step.BEGIN, h.index, k, todo.size, done, total))
             u.begin(h)
             chunks(plan, image) { c ->
-                if (options.cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "stopped by the user", h.index, wrote = true)
                 u.chunk(h.index, c)
                 done += c.words * 4L
                 progress(Progress(Step.CHUNK, h.index, k, todo.size, done, total))
@@ -681,10 +687,10 @@ object Installer {
 
     enum class Stage { Reboot, Dfu, Updater, Write, Back }
 
-    private fun await(host: Host, seconds: Int, what: () -> Boolean): Boolean {
+    private fun await(host: Host, seconds: Int, giveUp: () -> Unit = {}, what: () -> Boolean): Boolean {
         val end = host.now() + seconds * 1000L
         while (!what()) {
-            if (host.cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "cancelled")
+            giveUp()
             if (host.now() > end) return false
             host.sleep(200)
         }
@@ -695,6 +701,9 @@ object Installer {
      * Everything from wherever the unit is (running, in update mode, or already in the updater app): the restart in update mode,
      * the updater app into RAM, the write. Returns true when the unit came back on USB running its application. Before any transfer
      * it refuses a file for another unit than the one on USB. The first failure ends it: see [InstallException.advice].
+     *
+     * A user who gives up, through [options] or through the host, is obeyed at every step and wait before the first image is begun,
+     * and not after it: not between images, not inside one, and not while the unit restarts.
      */
     fun install(host: Host, plan: Plan, options: Options = Options(), stage: (Stage) -> Unit = {}, progress: (Progress) -> Unit = {}, log: (String) -> Unit = {}): Boolean {
         val running = listOf(RamRun.UNIT, RamRun.UNIT_XL).firstOrNull { host.present(it) }
@@ -704,26 +713,31 @@ object Installer {
             running != null -> 1
             else -> fail(Kind.DROPPED, Step.ENTER, "no HX Stomp on USB: is it on and connected?")
         }
+        val cancelled = { host.cancelled() || options.cancelled() }
+        val giveUp = { if (cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "cancelled") }
         if (start == 1) {
             if (RamRun.productOf(running!!) != plan.product) fail(Kind.WRONG_PRODUCT, Step.ENTER, "this firmware is for the ${RamImage.PRODUCTS[plan.product]}, and the unit on USB is the ${RamImage.PRODUCTS[RamRun.productOf(running)]}")
             stage(Stage.Reboot)
+            giveUp()
             val link = host.unit(running)
             try { RamRun.enterUpdateMode(link, host::now) } catch (e: ProtocolException) { fail(Kind.REFUSED, Step.ENTER, "the unit did not go to update mode: ${e.message}", cause = e) } finally { runCatching { link.close() } }
             log("the unit restarts in update mode")
-            if (!await(host, 60) { host.present(RamRun.DFU) }) fail(Kind.DROPPED, Step.ENTER, "the unit accepted, but update mode (${RamRun.DFU}) did not appear on USB within a minute")
+            if (!await(host, 60, giveUp) { host.present(RamRun.DFU) }) fail(Kind.DROPPED, Step.ENTER, "the unit accepted, but update mode (${RamRun.DFU}) did not appear on USB within a minute")
         }
         if (start <= 2) {
             stage(Stage.Dfu)
+            giveUp()
             val port = host.control(RamRun.DFU)
             try { RamRun.dfuDownload(port, plan.updater, host::sleep) } catch (e: RamRunException) { fail(Kind.REFUSED, Step.ENTER, e.message ?: "update mode refused the updater app", cause = e) } finally { runCatching { port.close() } }
             log("the updater app was sent")
-            if (!await(host, 60) { host.updaterPresent() }) fail(Kind.DROPPED, Step.ENTER, "the updater app did not appear on USB within a minute")
+            if (!await(host, 60, giveUp) { host.updaterPresent() }) fail(Kind.DROPPED, Step.ENTER, "the updater app did not appear on USB within a minute")
         }
         stage(Stage.Updater)
+        giveUp()
         val link = host.updater()
         try {
             stage(Stage.Write)
-            val report = write(open(link, host::now), plan, options, progress)
+            val report = write(open(link, host::now), plan, Options(options.dryRun, options.force, cancelled), progress)
             val (send, leave) = report.decisions.partition { it.send }
             log((if (options.dryRun) "would write: " else "wrote: ") + send.joinToString { "image ${it.image.index} (${it.image.header.bytes / 1024} KiB, ${it.why})" }.ifEmpty { "nothing" })
             log("left as they are: " + leave.joinToString { "${it.image.index}" }.ifEmpty { "none" })

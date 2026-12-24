@@ -63,6 +63,7 @@ class RemoteInstallTest {
     private inner class Between(val to: Int) : AutoCloseable {
         private val server = ServerSocket(0, 8, loopback)
         private val open = ArrayList<Socket>()
+        @Volatile var deaf = false
         val port get() = server.localPort
         init {
             thread(isDaemon = true) {
@@ -75,7 +76,7 @@ class RemoteInstallTest {
                 }
             }
         }
-        private fun pour(from: InputStream, to: Socket) { val buf = ByteArray(8192); while (true) { val n = from.read(buf); if (n < 0) return; to.getOutputStream().write(buf, 0, n) } }
+        private fun pour(from: InputStream, to: Socket) { val buf = ByteArray(8192); while (true) { val n = from.read(buf); if (n < 0) return; if (!deaf) to.getOutputStream().write(buf, 0, n) } }
         fun pull() = synchronized(open) { open.forEach { runCatching { it.close() } }; open.clear() }
         override fun close() { server.close(); pull() }
     }
@@ -175,6 +176,75 @@ class RemoteInstallTest {
         stop = true; Thread.sleep(800); late.go.countDown()
         again.join(20_000)
         assertEquals(InstallPhase.INSTALLED, end?.phase)
+    }
+
+    @Test fun `the bridge stops an install that waits for the unit, through the installer's own look`() {
+        // the unit accepts the restart and never shows in update mode; the host, as the bridge's, knows nothing of giving up
+        val asked = CountDownLatch(1)
+        val host = object : Installer.Host {
+            val unit = RamFixtures.Stomp()
+            override fun present(id: RamRun.UsbId) = id == RamRun.UNIT && !unit.entered
+            override fun unit(id: RamRun.UsbId): Link = unit
+            override fun control(id: RamRun.UsbId): ControlPort = throw IllegalStateException("must not open")
+            override fun updaterPresent(): Boolean { if (unit.entered) asked.countDown(); return false }
+            override fun updater(): Link = throw IllegalStateException("must not open")
+            override fun now() = if (unit.entered) System.nanoTime() / 1_000_000 else unit.clock
+            override fun sleep(ms: Long) { if (unit.entered) asked.countDown(); Thread.sleep(ms) }
+        }
+        var stop = false
+        var end: RemoteState? = null
+        val port = bridge { plan, options, stage, progress, say -> Installer.install(host, plan, options, stage, progress, say) }.second
+        val phone = thread { end = app(port).go(cancelled = { stop }) }
+        assertTrue(asked.await(20, TimeUnit.SECONDS))
+        stop = true
+        phone.join(10_000)
+        assertEquals("CANCELLED", end?.kind)
+        assertFalse(end!!.wrote)
+    }
+
+    @Test fun `a stop that went with the connection is sent again`() {
+        val unit = Unit().apply { beforeWrite = CountDownLatch(1) }
+        val between = Between(bridge(unit).second).also { closers += it }
+        var stop = false
+        var end: RemoteState? = null
+        val phone = thread { end = app(between.port).go(cancelled = { stop }) }
+        assertTrue(unit.rebooting.await(20, TimeUnit.SECONDS))
+        // the cable is pulled in the middle: what the app sends from here arrives nowhere, and it does not know it yet
+        between.deaf = true
+        stop = true
+        Thread.sleep(800)
+        between.pull(); between.deaf = false
+        Thread.sleep(1500)
+        unit.beforeWrite.countDown()
+        phone.join(20_000)
+        assertEquals("CANCELLED", end?.kind)
+        assertEquals(0, unit.sim.writes)
+    }
+
+    @Test fun `giving up while the bridge is looked for lets the user go, but not once images are written`() {
+        val early = Unit().apply { beforeWrite = CountDownLatch(1) }
+        val gone = Between(bridge(early).second)
+        var stop = false
+        var why: Throwable? = null
+        val phone = thread { why = runCatching { app(gone.port).go(cancelled = { stop }) }.exceptionOrNull() }
+        assertTrue(early.rebooting.await(20, TimeUnit.SECONDS))
+        Thread.sleep(300); gone.close(); Thread.sleep(300)
+        stop = true
+        phone.join(8000)
+        assertTrue("$why", why is RemoteInstall.LostSight)
+        early.beforeWrite.countDown()
+
+        val late = Unit().apply { go = CountDownLatch(1) }
+        val away = Between(bridge(late).second)
+        stop = false
+        val again = thread { why = runCatching { app(away.port).go(cancelled = { stop }) }.exceptionOrNull() }
+        assertTrue(late.writing.await(20, TimeUnit.SECONDS))
+        Thread.sleep(300); away.close(); Thread.sleep(300)
+        stop = true
+        again.join(1500)
+        assertTrue("it goes on looking", again.isAlive)
+        late.go.countDown()
+        again.interrupt()
     }
 
     @Test fun `a file that is damaged, cut or changed on the way never reaches the unit`() {
