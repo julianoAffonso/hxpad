@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import android.app.Application
 import android.net.Uri
+import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.BridgeServer
 import br.app.hxpad.core.FakeUnit
@@ -124,13 +125,18 @@ class HxViewModelTest {
     @Test fun `an answer that does not come is tried again once, by itself, and then told`() {
         vm.newSession = { Session(it, 300, 20) }
         val links = java.util.concurrent.CopyOnWriteArrayList<Quiet>()
-        fun open() = run { unit.again(); Quiet().also { links += it } }
+        var busy = 0
+        fun open() = run {
+            if (links.size == 1 && busy++ < 2) throw BridgeException(BridgeException.Reason.BUSY, "in use")        // the bridge has not noticed yet
+            unit.again(); Quiet().also { links += it }
+        }
         vm.steadyMs = 0
         vm.connectTo { open() }
         until("connected") { st.link == Link.Connected }
         Thread.sleep(50); links[0].quiet = true
         until("connected again by itself") { links.size == 2 && st.link == Link.Connected }
         assertEquals("", st.error)
+        assertEquals("a bridge still busy with the last session is asked again", 3, busy)
         vm.steadyMs = 60_000
         links[1].quiet = true
         until("told") { st.link == Link.Failed }

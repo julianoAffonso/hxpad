@@ -10,6 +10,7 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
@@ -200,7 +201,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * One session: what was asked of it and is not done yet, and of each knob the last value waiting to go. Every session has
      * its own, so nothing asked of one is done by the next, and the end of one never ends another.
      */
-    private class Run {
+    private class Run(/** until when one that began by itself, after a silence, is tried again; 0 for one the user asked for */ val until: Long = 0) {
         val jobs = LinkedBlockingQueue<(Session) -> Unit>()
         val latest = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Mp>()
         /** the preset asked for last and not loaded yet; read and written under this object's lock */
@@ -345,22 +346,23 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     internal fun connectTo(open: () -> br.app.hxpad.core.Link) {
         if (busy) return
         bridge = null
-        start(open)
+        start(open = open)
     }
 
     /** how long a session must have gone well for a silence to be tried again by itself */
     internal var steadyMs = 10_000L
 
-    private fun start(open: () -> br.app.hxpad.core.Link) {
+    private fun start(until: Long = 0, open: () -> br.app.hxpad.core.Link) {
         synchronized(turn) {
             if (busy) return
-            val run = Run()
+            val run = Run(until)
             val before = worker
             live = run
             _state.update { it.idle().copy(link = Link.Connecting, error = "") }
             worker = thread(name = "hx") {
                 // the session before this one may still be at something: the unit takes one at a time
                 before?.join()
+                if (until > 0) Thread.sleep(AGAIN_WAIT_MS)
                 serve(run, open)
             }
         }
@@ -371,7 +373,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         var session: Session? = null
         var link: br.app.hxpad.core.Link? = null
         var since = 0L                      // when it was connected; 0 before that
-        var again = false
+        var again = 0L                      // until when it is to be opened again by itself; 0: not
         try {
             if (live !== run) return
             extras = true; touched = false
@@ -426,8 +428,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 live = null
                 // one answer that did not come (the Wi-Fi held for some seconds, a phone out of a pocket): the user's own Try again is
                 // done for him, once. A unit that is silent again so soon is told, as is one that never connected
-                again = since > 0 && System.currentTimeMillis() - since > steadyMs && (e as? ProtocolException)?.limit == ProtocolException.Limit.SILENT
-                if (again) { _state.update { it.idle().copy(link = Link.Connecting, error = "") }; return@synchronized false }
+                val now = System.currentTimeMillis()
+                val silent = (e as? ProtocolException)?.limit == ProtocolException.Limit.SILENT
+                if (since > 0 && now - since > steadyMs && silent) again = now + AGAIN_MS
+                // on the way back: the network may take a while, and the bridge may not have noticed yet that the last session is over
+                else if (since == 0L && now < run.until && (silent || (e as? BridgeException)?.reason in COMING_BACK)) again = run.until
+                if (again > 0) { _state.update { it.idle().copy(link = Link.Connecting, error = "") }; return@synchronized false }
                 // a session through a bridge that ends by the unit or the network going away is the cable pulled
                 _state.update { if (bridges.gone(e) && it.link == Link.Connected) ended(Link.NoUnit).copy(error = said) else it.idle().copy(link = Link.Failed, error = said) }
                 true
@@ -440,7 +446,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             meter.stop(); load.value = -1
             runCatching { session?.close() }
             if (session == null) runCatching { link?.close() }      // a link whose session never opened: a bridge would stay taken
-            if (again) start(open)
+            if (again > 0) start(again, open)
         }
     }
 
@@ -1683,6 +1689,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         private const val MORE_BLOCKS = 245
         /** how the catalog marks a knob that picks one of the unit's slots: an IR block's IR, a capture player's capture */
         private const val SLOT_LIST = "dynamicList"
+        /** how long the app tries by itself to have back a unit that went silent, and what it waits before each try */
+        private const val AGAIN_MS = 20_000L
+        private const val AGAIN_WAIT_MS = 1000L
+        private val COMING_BACK = setOf(BridgeException.Reason.BUSY, BridgeException.Reason.UNREACHABLE, BridgeException.Reason.LOST)
         const val PERMISSION = "br.app.hxpad.USB_PERMISSION"
         /** in the list of an opened .hxb, where the app's own backup has a preset's document: HX Edit's presets are not documents of the unit */
         private val NO_DOC = ByteArray(0)
