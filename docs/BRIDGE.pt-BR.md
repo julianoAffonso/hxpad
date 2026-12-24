@@ -25,10 +25,10 @@ Vale saber antes de instalar: os pacotes são novos.
 
 | | Montado | Rodado |
 |---|---|---|
-| macOS, Apple silicon | sim | sim: o programa na barra de menus e no terminal, atendendo um aparelho simulado. A ponte no terminal também com um HX Stomp de verdade (23/12/2026): conectou, leu e ficou 12 s parada sem cair |
+| macOS, Apple silicon | sim | sim: o programa empacotado, na barra de menus, com um HX Stomp de verdade (24/12/2026); um tablet Android pareou lendo o QR code com a câmera e depois editou pelo Wi-Fi. A ponte no terminal também com um aparelho de verdade (23/12/2026) |
 | macOS, Intel | pelo workflow | não rodado |
-| Linux x64 e arm64 | pelo workflow | não rodado |
-| Windows x64 | pelo workflow | não rodado |
+| Linux x64 e arm64 | pelo workflow | só aberto nas máquinas de teste do GitHub; nenhuma pessoa usou |
+| Windows x64 | pelo workflow | só aberto nas máquinas de teste do GitHub; nenhuma pessoa usou |
 
 O ícone na barra ainda não foi visto no Linux nem no Windows. Em todos os sistemas fora o Apple silicon, a parte da USB em
 si (abrir o HX Stomp pela libusb) ainda precisa ser testada com um aparelho.
@@ -152,7 +152,8 @@ isso.
 
 Com nada na porta USB do próprio celular ou tablet, a primeira tela tem **Conectar pela rede**. Uma ponte na mesma rede
 aparece ali sozinha: toque nela e digite o código de pareamento, uma vez. Ou digite o endereço que a ponte mostra. Ou toque
-em **Ler QR code** e aponte a câmera para a tela do computador. Dali em diante a ponte fica na lista, a um toque;
+em **Ler QR code** e aponte a câmera para a tela do computador (tocar numa ponte da lista também abre a câmera;
+**Cancelar** volta para digitar). Dali em diante a ponte fica na lista, a um toque;
 **Esquecer** tira a ponte e o código do aparelho. **Sobre → Desconectar** deixa a ponte livre para outro aparelho (um de
 cada vez).
 

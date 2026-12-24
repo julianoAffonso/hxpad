@@ -46,7 +46,8 @@ sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge).
 Para cuidar de um HX Stomp, a Line 6 oferece dois programas de computador: o HX Edit, para os presets, e o Line 6 Updater, para o
 firmware. O HXpad traz o trabalho dos dois para o Android. Não existe manual público de como o aparelho conversa com o computador,
 então cada comando foi estudado um a um, e o app foi testado num HX Stomp de verdade. A [comparação com o HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
-mostra item por item o que ele cobre e o que ainda falta, como desfazer cada passo, setlists e MIDI Learn (em inglês).
+mostra item por item o que ele cobre e o que ainda falta, como apagar um preset e exportar bundles (em inglês). O MIDI Learn
+é feito no próprio aparelho.
 
 - Presets: a lista do aparelho, selecionar, salvar em qualquer posição, copiar e colar em outra posição, renomear, exportar e
   abrir arquivos (o `.hxp` do próprio aparelho e o `.hlx` do HX Edit).
@@ -61,6 +62,9 @@ mostra item por item o que ele cobre e o que ainda falta, como desfazer cada pas
 - Configurações globais, página por página como no menu do próprio aparelho, e o Global EQ.
 - Backup de todos os presets e configurações num zip, e o caminho de volta: um preset ou tudo.
 - Instalar um arquivo de firmware (`.hxf`), pelo cabo ou pela ponte. Leia antes o aviso acima.
+- Desfazer e refazer uma mudança de cada vez, limpar todos os blocos e deixar um bloco fora do liga e desliga dos snapshots.
+- Setlists e bundles do HX Edit: abrir, pegar um preset ou restaurar todos, e exportar o setlist. Os IRs saem em `.wav` e podem
+  ser copiados ou movidos para outro slot. Isso, e o desfazer, por enquanto só foi testado com um aparelho simulado.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
 
 ## Qual firmware
