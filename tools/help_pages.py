@@ -293,13 +293,13 @@ SECTIONS = [
         ]),
         topic("bridge-install", "Instalar no computador", "Installing it on the computer", [
             f"Baixe o do seu computador: [Mac com Apple silicon]({BRIDGE}mac-arm64.zip), [Mac Intel]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian ou Ubuntu]({BRIDGE}linux-x64.deb), [Raspberry Pi de 64 bits]({BRIDGE}linux-arm64.deb). Os outros arquivos estão na [página do Bridge]({REPO}/releases/tag/bridge). Depois:",
-            "- **Mac:** descompacte, clique com o botão direito em `Start-HXpad-Bridge.command` → Abrir → Abrir. O programa não é assinado, por isso o macOS pergunta.",
+            "- **Mac:** descompacte e abra `Start-HXpad-Bridge.command`. O programa não é assinado, então o macOS bloqueia na primeira vez. Feche o aviso, vá em Ajustes do Sistema → Privacidade e Segurança, role até Segurança e clique em **Abrir Mesmo Assim**. Se o aviso voltar com o nome HXpad Bridge, faça o mesmo de novo.",
             "- **Linux:** instale o pacote `.deb` e rode `hxpad-bridge`. Depois de instalar, tire o HX Stomp do USB e ligue de novo.",
             "- **Windows:** descompacte e abra `Start-HXpad-Bridge.bat`.",
             "Antes de abrir, feche o HX Edit e o Line 6 Updater, porque o aparelho só fala com um programa por vez. A janela mostra o endereço, o código de pareamento e um QR code. Deixe-a aberta enquanto usa.",
         ], [
             f"Download the one for your computer: [Mac with Apple silicon]({BRIDGE}mac-arm64.zip), [Intel Mac]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian or Ubuntu]({BRIDGE}linux-x64.deb), [64-bit Raspberry Pi]({BRIDGE}linux-arm64.deb). The other files are on the [Bridge page]({REPO}/releases/tag/bridge). Then:",
-            "- **Mac:** unzip it, right-click `Start-HXpad-Bridge.command` → Open → Open. macOS asks because the program isn't signed.",
+            "- **Mac:** unzip it and open `Start-HXpad-Bridge.command`. The program isn't signed, so macOS blocks it the first time. Close the warning, go to System Settings → Privacy & Security, scroll down to Security and click **Open Anyway**. If the warning comes back naming HXpad Bridge, do the same again.",
             "- **Linux:** install the `.deb` package and run `hxpad-bridge`. After installing, unplug the HX Stomp's USB cable and plug it back in.",
             "- **Windows:** unzip it and open `Start-HXpad-Bridge.bat`.",
             "Quit HX Edit and Line 6 Updater first, because the unit can only talk to one program at a time. The window shows the address, the pairing code and a QR code. Leave it open while you use it.",

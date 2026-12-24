@@ -39,8 +39,10 @@ by the repository's workflow "Bridge packages".
 ### macOS
 
 1. Unzip `hxpad-bridge-mac-arm64.zip` (Apple silicon) or `-mac-x64.zip` (Intel).
-2. The first time, macOS refuses a program that is not signed. Right-click `Start-HXpad-Bridge.command` → Open → Open. If it
-   still refuses, once, in Terminal: `xattr -dr com.apple.quarantine <the unzipped folder>`.
+2. Open `Start-HXpad-Bridge.command`. The first time, macOS blocks it, because it is not signed. Close the warning, go to
+   System Settings → Privacy & Security, scroll down to Security and click **Open Anyway**. The warning may come back for
+   `HXpad Bridge`, the program that file starts; allow it the same way. On macOS 14 and older, right-click → Open also works.
+   If it is still blocked, once, in Terminal: `xattr -dr com.apple.quarantine <the unzipped folder>`.
 3. Quit HX Edit and Line 6 Updater (only one program at a time can talk to the unit), plug the HX Stomp into the Mac, and
    open `Start-HXpad-Bridge.command`. A Terminal window shows the address, the pairing code and a QR code.
 
