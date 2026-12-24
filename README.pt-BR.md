@@ -64,7 +64,7 @@ mostra item por item o que ele cobre e o que ainda falta, como apagar um preset 
 - Instalar um arquivo de firmware (`.hxf`), pelo cabo ou pela ponte. Leia antes o aviso acima.
 - Desfazer e refazer uma mudança de cada vez, limpar todos os blocos e deixar um bloco fora do liga e desliga dos snapshots.
 - Setlists e bundles do HX Edit: abrir, pegar um preset ou restaurar todos, e exportar o setlist. Os IRs saem em `.wav` e podem
-  ser copiados ou movidos para outro slot. Isso, e o desfazer, por enquanto só foi testado com um aparelho simulado.
+  ser copiados ou movidos para outro slot. Isso por enquanto só foi testado com um aparelho simulado.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
 
 ## Qual firmware

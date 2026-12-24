@@ -43,7 +43,7 @@ jobs:
           fetch-depth: 0   # the version comes from the commit count
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: temurin
+          distribution: microsoft   # OpenJDK 21; the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       # libusb is built from the project's source tarball, unchanged, for this Mac's own architecture
@@ -96,7 +96,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: temurin
+          distribution: microsoft   # OpenJDK 21; the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       # the system's libusb, which the package depends on and does not carry; fakeroot is what jpackage's .deb needs

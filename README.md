@@ -65,7 +65,7 @@ bundles. MIDI Learn is done on the unit itself.
 - Installing a firmware file (`.hxf`), over the cable or through the bridge. Read the warning above first.
 - Undo and redo one change at a time, clear all blocks, and leave a block out of the snapshots' on and off.
 - HX Edit's setlists and bundles: open one, take a preset or restore them all, and export the setlist. User IRs go out as `.wav`
-  and can be copied or moved to another slot. These, and undo, have so far only been tried with a simulated unit.
+  and can be copied or moved to another slot. These have so far only been tried with a simulated unit.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
 
 ## Which firmware

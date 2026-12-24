@@ -73,7 +73,7 @@ SECTIONS = [
             "- **Arquivos do HX Edit:** presets, backups e [setlists](#setlists).",
             "- **O aparelho todo:** configurações globais, EQ global, IRs, [backup](#backup) e restauração.",
             "- **Firmware:** [instalar um arquivo `.hxf`](#install-firmware) pelo cabo ou pela ponte.",
-            "Desfazer e refazer, limpar todos os blocos, tirar um bloco dos snapshots, copiar comandos, os setlists e as novas funções de IR chegaram agora, e por enquanto só foram testados com um aparelho simulado.",
+            "Os setlists e as novas funções de IR chegaram agora, e por enquanto só foram testados com um aparelho simulado.",
             f"Ainda faltam apagar um preset, ler os favoritos e padrões que o HX Edit guarda no aparelho e exportar bundles. O MIDI Learn é feito no próprio aparelho. A [comparação completa]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad), em inglês, mostra item por item.",
         ], [
             "On Android, HXpad does the work of two computer programs: HX Edit, which edits the presets, and Line 6 Updater, which installs the firmware.",
@@ -81,7 +81,7 @@ SECTIONS = [
             "- **HX Edit's files:** presets, backups and [setlists](#setlists).",
             "- **The whole unit:** Global Settings, Global EQ, IRs, [backup](#backup) and restore.",
             "- **Firmware:** [install an `.hxf` file](#install-firmware) over the cable or through the bridge.",
-            "Undo and redo, clearing all blocks, leaving a block out of the snapshots, copying commands, setlists and the new IR tools have just arrived, and so far have only been tried with a simulated unit.",
+            "Setlists and the new IR tools have just arrived, and so far have only been tried with a simulated unit.",
             f"Still missing: deleting a preset, reading the favourites and defaults HX Edit keeps on the unit, and exporting bundles. MIDI Learn is done on the unit itself. The [full comparison]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) goes item by item.",
         ]),
         topic("install-app", "Instalar o app", "Installing the app", [
