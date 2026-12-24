@@ -741,6 +741,9 @@ def blocks(lines):
     out, items, warned = [], [], []
     for line in lines + [""]:
         if line.startswith("! "):
+            if items:      # a warning after a list comes after it
+                out.append(f"<ul>{''.join(items)}</ul>")
+                items = []
             warned.append(f"<p>{md(line[2:])}</p>")
             continue
         if warned:
