@@ -714,7 +714,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun clearBlocks() {
         if (changing) return
         _state.update { it.copy(selected = 0, moving = 0) }
-        jobs += { s -> s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell) } }); refresh(s) }
+        jobs += { s -> s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell).withSnapshotFollows(b.cell, true) } }); refresh(s) }
     }
 
     /** The block's on and off given to a footswitch (0..4), or to none (-1). The whole preset is written back. */
@@ -809,7 +809,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
-    fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollows(cell, follows) }
+    fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollowing(cell, follows) }
 
     fun setSwitchLook(switch: Int, label: String, colour: Int) = rewrite { it.withSwitchLook(switch, label, colour) }
     fun setSnapshotColour(index: Int, colour: Int) = rewrite { it.withSnapshotColour(index, colour) }

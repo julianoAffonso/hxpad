@@ -513,7 +513,6 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             it[index] = r.with(3, states.copy(items = states.items.toMutableList().also { t -> t[cell] = now })) }))))
     }
 
-    /** The preset's tempo, in beats a minute. */
     /**
      * Whether the snapshots turn the block in a grid cell on and off: true unless its Snapshot Bypass flag says to leave it
      * alone. The flags are section 10's key 13, one a cell, as the firmware's preset writer and reader keep them.
@@ -528,6 +527,14 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(10, s10.with(13, flags.copy(items = flags.items.toMutableList().also { it[cell] = Mp.Bool(follows) }))))
     }
 
+    /** [withSnapshotFollows] as the unit's own command 0x66 does it: the block's on or off of now goes to every snapshot too. */
+    fun withSnapshotFollowing(cell: Int, follows: Boolean): Preset {
+        if (snapshotFollows(cell) == follows) return this
+        val on = blocks.firstOrNull { it.cell == cell }?.on ?: return withSnapshotFollows(cell, follows)
+        return snapshots.indices.fold(withSnapshotFollows(cell, follows)) { p, i -> p.withSnapshotState(i, cell, on) }
+    }
+
+    /** The preset's tempo, in beats a minute. */
     val tempo: Float get() = (sections[5]?.map?.get(16) as? Mp.F32)?.value ?: 120f
 
     /** This preset with another tempo, and each snapshot's own (as many as given). */

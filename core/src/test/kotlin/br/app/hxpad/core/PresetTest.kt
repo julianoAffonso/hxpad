@@ -232,6 +232,16 @@ class PresetTest {
         assertTrue(runCatching { ltd12().withEndValues(3, emptyList()) }.exceptionOrNull() is ProtocolException)
     }
 
+    @Test fun `a block left to itself by the snapshots is in each of them as it is now`() {
+        val p0 = ltd12().withSnapshotState(1, 7, false).withSnapshotState(2, 7, true)
+        val on = p0.blocks.single { it.cell == 7 }.on
+        val p = Preset.decode(p0.withSnapshotFollowing(7, false).encode())
+        assertEquals(listOf(7), (0 until 20).filter { !p.snapshotFollows(it) })
+        assertEquals(listOf(on, on, on), (0..2).map { p.snapshotStates(it)[7] })
+        for (i in 0..2) assertEquals(p0.snapshotStates(i).filterIndexed { c, _ -> c != 7 }, p.snapshotStates(i).filterIndexed { c, _ -> c != 7 })
+        assertEquals(p, p.withSnapshotFollowing(7, false))
+    }
+
     @Test fun `a block is on or off in a snapshot by the second of its cell's pair, and nothing else changes`() {
         val p0 = ltd12()
         val was = p0.snapshotStates(1)[7]
