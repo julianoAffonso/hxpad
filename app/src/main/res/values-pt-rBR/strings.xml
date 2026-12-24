@@ -249,6 +249,7 @@
     <string name="update_installing">Instalando a atualização. Se o Android pedir, confirme. O HXpad fecha ao terminar, e aí é só abrir de novo.</string>
     <string name="update_auto_blocker">Se a instalação for bloqueada, desligue o Bloqueador automático da Samsung e volte.</string>
     <string name="update_auto_blocker_open">Abrir o Bloqueador automático</string>
+    <string name="update_quiet">O Android ainda não respondeu. Se nada estiver pedindo a sua confirmação, tente de novo.</string>
     <string name="update_failed">O download não terminou. Verifique a internet e tente de novo.</string>
     <string name="update_other_signer">Este HXpad não veio do site oficial, e por isso o Android não deixa atualizar. Desinstale-o e instale o de hxpad.app.br. Os favoritos, os valores salvos dos blocos e a ponte pareada se perdem; os presets continuam no HX Stomp.</string>
     <string name="update_latest">Você já tem a versão mais recente.</string>

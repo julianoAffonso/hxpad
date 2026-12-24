@@ -93,7 +93,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     val installing = UnitWork.firmware.collectAsStateWithLifecycle().value > 0
     val autoBlocker = remember { AutoBlocker.available(context) }
     // over work on the unit there is no window to tap: it shows when the work ends
-    if (!st.working && unitWork == 0) st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate,
+    if (!st.working && unitWork == 0) st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onQuiet = model::installStopped, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate,
         onAutoBlocker = if (autoBlocker) ({ AutoBlocker.open(context) }) else null) }
     val told by model.told.collectAsStateWithLifecycle()
     // what went well is said in passing; what did not, or is to be read, waits to be closed

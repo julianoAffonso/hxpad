@@ -146,4 +146,16 @@ class UpdateTest {
         compose.onNodeWithText("Instalando a atualização", substring = true).assertExists()
         shot("update-installing")
     }
+
+    @Test fun `an install Android says nothing of can be asked for again`() {
+        var again = false
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Themed { UpdateDialog(UpdateOffer.Installing(apk), {}, {}, {}, {}, onQuiet = { again = true }) } }
+        compose.mainClock.advanceTimeBy(INSTALL_QUIET_MS - 1000)
+        compose.onNodeWithText("Tentar de novo").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(2000)
+        shot("update-installing-quiet")
+        compose.onNodeWithText("Tentar de novo").performClick()
+        assertTrue(again)
+    }
 }

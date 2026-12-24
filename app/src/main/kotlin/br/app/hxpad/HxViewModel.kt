@@ -1487,8 +1487,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var leftInstalling = false
     @Volatile private var visible = true
 
-    /** Android did not take the update: Install can be tapped again. */
-    private fun installStopped() = _state.update { st -> (st.update as? UpdateOffer.Installing)?.let { st.copy(update = UpdateOffer.Ready(it.apk)) } ?: st }
+    /** Android did not take the update, or says nothing of it: Install can be tapped again. */
+    fun installStopped() = _state.update { st -> (st.update as? UpdateOffer.Installing)?.let { st.copy(update = UpdateOffer.Ready(it.apk)) } ?: st }
 
     /** "Update": downloads, with the progress in the window, and leaves it ready for Android's installer. */
     fun acceptUpdate() {

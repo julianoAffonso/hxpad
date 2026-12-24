@@ -11,18 +11,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import br.app.hxpad.core.VersionNotes
+import kotlinx.coroutines.delay
+
+/** how long Android may take to answer an install before the window offers to ask again: its own check of the file can end without a word */
+internal const val INSTALL_QUIET_MS = 30_000L
 
 /** New app version: asks, shows the download and opens the Android installer. */
 @Composable
-fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, onInstall: () -> Unit, onClose: () -> Unit, onAutoBlocker: (() -> Unit)? = null) {
+fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, onInstall: () -> Unit, onClose: () -> Unit, onAutoBlocker: (() -> Unit)? = null, onQuiet: () -> Unit = {}) {
     val busy = offer is UpdateOffer.Downloading || offer is UpdateOffer.Installing
+    var quiet by remember(offer) { mutableStateOf(false) }
+    if (offer is UpdateOffer.Installing) LaunchedEffect(offer) { delay(INSTALL_QUIET_MS); quiet = true }
     AppDialog(
         // downloading or installing: tapping outside doesn't close it. Only "Not now" puts the version off: a stray tap outside would
         // hide it until tomorrow
@@ -55,6 +65,7 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                     is UpdateOffer.Installing -> {
                         Text(stringResource(R.string.update_installing), style = MaterialTheme.typography.bodyLarge)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (quiet) Text(stringResource(R.string.update_quiet), style = MaterialTheme.typography.bodyMedium)
                     }
                     UpdateOffer.Failed -> Text(stringResource(R.string.update_failed), style = MaterialTheme.typography.bodyLarge)
                     UpdateOffer.OtherSigner -> Text(stringResource(R.string.update_other_signer), style = MaterialTheme.typography.bodyLarge)
@@ -68,7 +79,8 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                 is UpdateOffer.Ready -> TextButton(onClick = onInstall) { Text(stringResource(R.string.update_install)) }
                 UpdateOffer.Failed -> TextButton(onClick = onUpdate) { Text(stringResource(R.string.update_offer_retry)) }
                 UpdateOffer.UpToDate, UpdateOffer.OtherSigner -> TextButton(onClick = onClose) { Text("OK") }
-                is UpdateOffer.Downloading, is UpdateOffer.Installing -> Unit
+                is UpdateOffer.Installing -> if (quiet) TextButton(onClick = onQuiet) { Text(stringResource(R.string.update_offer_retry)) }
+                is UpdateOffer.Downloading -> Unit
             }
         },
         dismissButton = {

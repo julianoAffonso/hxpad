@@ -336,8 +336,8 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 2. No setlist file has crossed between HXpad and a real HX Edit; an IR is moved by its slot number, and presets do not follow it.
 3. No MIDI Learn. HX Edit's asks for it by writing Global Setting 1003; the unit's own 3.80.0 refuses any setting number
    from 382 up (its write parser at 0x28e17c98, check at 0x28e20274), and no other command for it is known, so nothing is sent
-   and nothing is offered. It would be settled by a read-only 0x18 of setting 1003 on a unit, and by a USB capture of HX Edit
-   choosing "MIDI Learn..." with an HX Stomp, if HX Edit offers it there at all. The unit's own screen has a Learn.
+   and nothing is offered. A unit asked to read setting 1003 (0x18, 2026-12-24) refused it with the same error (-3) as a
+   setting it does not have. The unit's own screen has a Learn, and the app takes the CC's number typed in.
 4. A firmware installed over Android's own USB port has not been tried on a unit; through the bridge it has.
 5. On HXtra with More Blocks, a preset with two blocks in one column and one of them on the second row (always so above
    eight blocks), or with its rows in series, takes no whole preset: see "What a whole-preset write is needed for". The app

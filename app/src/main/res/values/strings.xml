@@ -250,6 +250,7 @@
     <string name="update_installing">Installing the update. If Android asks, confirm. HXpad closes when it finishes, and you can open it again.</string>
     <string name="update_auto_blocker">If the install is blocked, turn off Samsung\'s Auto Blocker and come back.</string>
     <string name="update_auto_blocker_open">Open Auto Blocker</string>
+    <string name="update_quiet">Android has not answered yet. If nothing is asking you to confirm, try again.</string>
     <string name="update_failed">The download didn\'t finish. Check your internet and try again.</string>
     <string name="update_other_signer">This HXpad was not installed from the official site, so Android will not update it. Uninstall it and install the one from hxpad.app.br. Your favourites, saved block values and paired bridge are lost; the presets stay on the HX Stomp.</string>
     <string name="update_latest">You already have the latest version.</string>
