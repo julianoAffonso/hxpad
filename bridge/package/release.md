@@ -11,6 +11,10 @@ O programa para o computador que está com o HX Stomp no USB. Com ele aberto, o 
 | Raspberry Pi OS 64-bit | `hxpad-bridge-linux-arm64.deb` | not with a unit yet · ainda não com um aparelho |
 | Other Linux · Outros Linux | the `.tar.gz` files · os arquivos `.tar.gz` | not with a unit yet · ainda não com um aparelho |
 
+On macOS and Linux, one command in a terminal installs it under your home folder, with no sudo · No macOS e no Linux, um comando no terminal instala na sua pasta, sem sudo:
+
+    curl -fsSL https://hxpad.app.br/bridge.sh | sh
+
 How to install and pair: [Help](https://hxpad.app.br/help/#bridge). The programs are not signed, so the computer asks before opening them.
 
 Como instalar e parear: [Ajuda](https://hxpad.app.br/ajuda/#bridge). Os programas não são assinados, por isso o computador pergunta antes de abrir.

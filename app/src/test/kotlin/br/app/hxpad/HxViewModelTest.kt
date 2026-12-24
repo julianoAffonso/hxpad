@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import android.app.Application
 import android.net.Uri
+import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.BridgeServer
 import br.app.hxpad.core.FakeUnit
@@ -19,6 +20,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -71,9 +74,169 @@ class HxViewModelTest {
         until("the jobs before $mark") { unit.names[at] == mark && st.names.getOrNull(at) == mark }
     }
 
-    private fun cells() = unit.buffer.blocks.map { HxViewModel.cell(it) }
+    private fun cells() = unit.buffer.blocks.map { it.cell }
     private fun count(command: Int) = unit.commands().count { it == command }
     private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
+
+    // --- undo and redo
+
+    private fun loaded() {
+        unit.current = 7; unit.buffer = sample; unit.bufferName = "Sample"
+        vm.stepPauseMs = 50
+        connect()
+    }
+    private fun knobCell() = sample.blocks.first { it.values.first() is Mp.F32 }.cell
+    private fun first(cell: Int) = (unit.buffer.blocks.first { it.cell == cell }.values[0] as Mp.F32).value
+    private fun turn(cell: Int, to: Float) {
+        vm.setValue(cell, 0, Mp.F32(to))
+        until("$to sent") { first(cell) == to }
+        until("the step") { st.canUndo }
+        Thread.sleep(150)
+    }
+
+    @Test fun `each edit is undone and redone on its own`() {
+        loaded()
+        val cell = knobCell()
+        val was = first(cell)
+        assertFalse(st.canUndo)
+        turn(cell, 0.11f)
+        turn(cell, 0.22f)
+        vm.undo()
+        until("one back") { first(cell) == 0.11f && st.canRedo }
+        vm.undo()
+        until("two back") { first(cell) == was && !st.canUndo }
+        vm.redo()
+        until("one forward") { first(cell) == 0.11f }
+        assertEquals("", st.notice)
+        assertEquals("nothing is saved", 0, count(0x47))
+    }
+
+    @Test fun `a block removed comes back with undo`() {
+        loaded()
+        vm.remove(sample.blocks.first().cell)
+        until("removed") { st.canUndo }
+        vm.undo()
+        until("back") { cells() == sample.blocks.map { it.cell } }
+    }
+
+    @Test fun `an edit made on the unit is told when undone, and redo brings it back`() {
+        loaded()
+        val cell = knobCell()
+        turn(cell, 0.11f)
+        unit.buffer = unit.buffer.withoutBlock(sample.blocks.last().cell)
+        unit.tell()
+        until("the unit's edit on the screen") { st.blocks.size == sample.blocks.size - 1 }
+        Thread.sleep(250)
+        vm.undo()
+        until("the unit's edit undone, the app's kept") { cells() == sample.blocks.map { it.cell } && first(cell) == 0.11f }
+        until("and said") { st.notice == text(R.string.undone_unit) }
+        vm.redo()
+        until("brought back") { unit.buffer.blocks.size == sample.blocks.size - 1 }
+    }
+
+    @Test fun `an edit on the unit that the app has not noticed is not lost by undo`() {
+        loaded()
+        val cell = knobCell()
+        turn(cell, 0.11f)
+        unit.buffer = unit.buffer.withoutBlock(sample.blocks.last().cell)      // no word of it on the notify stream
+        vm.undo()
+        until("it is the step taken back, and can be redone") { st.canRedo && cells() == sample.blocks.map { it.cell } }
+        assertEquals(0.11f, first(cell))
+        vm.redo()
+        until("brought back") { unit.buffer.blocks.size == sample.blocks.size - 1 }
+    }
+
+    @Test fun `another preset chosen on the unit ends the steps`() {
+        loaded()
+        turn(knobCell(), 0.11f)
+        unit.store(8, "Other", sample)
+        unit.current = 8; unit.buffer = sample; unit.bufferName = "Other"
+        unit.tell()
+        until("the other preset") { st.preset == 8 }
+        assertFalse(st.canUndo)
+        assertFalse(st.canRedo)
+        val writes = count(0x15)
+        vm.undo(); done()
+        assertEquals(writes, count(0x15))
+    }
+
+    @Test fun `clearing all blocks is one write, and one undo brings them all back`() {
+        loaded()
+        vm.clearBlocks()
+        until("cleared") { unit.buffer.blocks.isEmpty() && st.blocks.isEmpty() && st.canUndo }
+        assertEquals(1, count(0x15))
+        vm.undo()
+        until("back") { cells() == sample.blocks.map { it.cell } }
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `a block is taken out of the snapshots' on and off, and put back`() {
+        loaded()
+        val cell = sample.blocks.first().cell
+        assertEquals(emptySet<Int>(), st.apart)
+        vm.setSnapshotFollows(cell, false)
+        until("written") { !unit.buffer.snapshotFollows(cell) && st.apart == setOf(cell) }
+        assertTrue(sample.blocks.drop(1).all { unit.buffer.snapshotFollows(it.cell) })
+        until("a step") { st.canUndo }
+        vm.undo()
+        until("undone") { unit.buffer.snapshotFollows(cell) && st.apart.isEmpty() }
+        vm.setSnapshotFollows(cell, false); vm.setSnapshotFollows(cell, true)
+        until("back again") { count(0x15) >= 4 && unit.buffer.snapshotFollows(cell) && st.apart.isEmpty() }
+        assertEquals("", st.message)
+    }
+
+    @Test fun `commands are copied, pasted where the slot takes them, all cleared and brought back`() {
+        loaded()
+        fun types() = unit.buffer.commands.map { it.type }
+        vm.clearCommands()
+        until("none") { types().all { it == 0 } && st.commands.all { it.type == 0 } }
+        vm.setCommand(0, 19, listOf(2, 0, 1, 7)); vm.setCommand(6, 1, listOf(1, 20, 127))
+        until("two set") { st.commands.getOrNull(6)?.type == 1 && st.commands[0].type == 19 }
+        val sent = count(0x31)
+        vm.copyCommand(0)
+        vm.pasteCommand(1)
+        until("pasted") { st.commands[1].type == 19 }
+        assertEquals(st.commands[0].values, st.commands[1].values)
+        vm.pasteCommand(7); done()
+        assertEquals("a footswitch does not take an Instant's kind", 0, types()[7])
+        assertEquals(sent + 1, count(0x31))
+        vm.copyCommands()
+        val all = st.commandClip
+        vm.clearCommands()
+        until("cleared") { types().all { it == 0 } }
+        assertEquals("only the slots in use are sent", sent + 4, count(0x31))
+        vm.pasteCommands()
+        until("all back") { types() == all.map { it.type } && unit.buffer.commands[6].values == all[6].values }
+        assertEquals("", st.message)
+        assertEquals(0, count(0x47))
+    }
+
+    @Test fun `the setlist goes to a file that reads back the same, and its presets are listed when opened`() {
+        loaded()
+        unit.store(3, "Three", sample)
+        unit.names[7] = "Sample"
+        for (i in unit.stored.indices) if (unit.stored[i] == null) unit.store(i, unit.names[i], FakeUnit.empty())
+        vm.renamePresetAt(125, "Last"); done()
+        var asked = ""
+        vm.askSave = { asked = it }
+        vm.exportSetlist()
+        assertEquals("HXpad.hls", asked)
+        val file = java.io.File.createTempFile("list", ".hls")
+        vm.exportTo(android.net.Uri.fromFile(file))
+        until("written") { st.notice.startsWith("✓") && !st.listing }
+        val got = br.app.hxpad.core.Hls.open(file.readText())!!
+        assertEquals(126, got.backup.presets.size)
+        assertEquals("Three", got.backup.presets[3].name)
+        assertEquals(0, count(0x47)); assertEquals(0, count(0x15))
+
+        vm.clearNotice()
+        vm.importPreset(android.net.Uri.fromFile(file))
+        until("listed") { st.restore.size == 126 }
+        assertTrue(st.restoreList); assertFalse(st.restoreOne)
+        vm.pickRestore(3)
+        until("in the edit buffer") { st.notice.isNotEmpty() && cells() == sample.blocks.map { it.cell } }
+        assertEquals("", st.message)
+    }
 
     // --- connecting
 
@@ -91,7 +254,7 @@ class HxViewModelTest {
         Thread.sleep(600)
         assertEquals("a firmware without the extras is asked once, not ten times a second", 1, count(0x36))
         assertEquals(1, count(0x50))
-        assertEquals(-1, st.load)
+        assertEquals(-1, vm.load.value)
     }
 
     @Test fun `a customised unit tells its features, its load and that it takes its own settings`() {
@@ -99,7 +262,7 @@ class HxViewModelTest {
         unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(5), 2L to Mp.Int(84), 5L to Mp.Int(40))
         unit.globals[245] = Mp.Int(1); unit.globals[157] = Mp.F32(0.5f); unit.globals[244] = Mp.Int(2)
         connect()
-        until("load and volume") { st.load == 84 && st.volume == 0.5f }
+        until("load and volume") { vm.load.value == 84 && st.volume == 0.5f }
         assertEquals(listOf("more_blocks", "volume_off"), st.firmware?.features)
         assertTrue(st.writesOwnSettings)
         assertEquals(16, st.maxBlocks)
@@ -110,6 +273,36 @@ class HxViewModelTest {
         vm.connectTo { throw java.io.IOException("no unit there") }
         until("failed") { st.link == Link.Failed }
         assertEquals("no unit there", st.error)
+    }
+
+    /** The unit behind a link that can go quiet: what is sent is lost and nothing comes, as on a Wi-Fi that stopped for a while. */
+    private inner class Quiet : br.app.hxpad.core.Link by unit {
+        @Volatile var quiet = false
+        override fun write(data: ByteArray) { if (!quiet) unit.write(data) }
+        override fun read(timeoutMs: Int) = if (quiet) { Thread.sleep(timeoutMs.toLong()); ByteArray(0) } else unit.read(timeoutMs)
+    }
+
+    @Test fun `an answer that does not come is tried again once, by itself, and then told`() {
+        vm.newSession = { Session(it, 300, 20) }
+        val links = java.util.concurrent.CopyOnWriteArrayList<Quiet>()
+        var busy = 0
+        fun open() = run {
+            if (links.size == 1 && busy++ < 2) throw BridgeException(BridgeException.Reason.BUSY, "in use")        // the bridge has not noticed yet
+            unit.again(); Quiet().also { links += it }
+        }
+        vm.steadyMs = 0
+        vm.connectTo { open() }
+        until("connected") { st.link == Link.Connected }
+        Thread.sleep(50); links[0].quiet = true
+        until("connected again by itself") { links.size == 2 && st.link == Link.Connected }
+        assertEquals("", st.error)
+        assertEquals("a bridge still busy with the last session is asked again", 3, busy)
+        vm.steadyMs = 60_000
+        links[1].quiet = true
+        until("told") { st.link == Link.Failed }
+        assertEquals(text(R.string.why_silent), st.error)
+        Thread.sleep(300)
+        assertEquals("not tried for ever", 2, links.size)
     }
 
     @Test fun `a change made on the unit itself reaches the screen`() {
@@ -131,6 +324,287 @@ class HxViewModelTest {
             vm.lend()
             until("the bridge let the unit go") { unit.closed }
         } finally { server.close() }
+    }
+
+    // --- the end of a session and the beginning of the next
+
+    /** The cable pulled, as Android tells it. */
+    private fun unplug() {
+        app.sendBroadcast(android.content.Intent(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+    private fun other() = FakeUnit().also { u -> u.models.putAll(unit.models); u.store(7, "Sample", sample) }
+
+    @Test fun `a session begun while the last one is still at work goes on after that one ends`() {
+        connect()
+        unit.slow[FakeUnit.EDITOR to 0x14] = 1000
+        vm.selectPreset(7)
+        until("at work") { count(0x14) == 1 }
+        unplug()
+        assertEquals(Link.NoUnit, st.link)
+        val next = other()
+        vm.connectTo { next }
+        until("connected again") { st.link == Link.Connected && next.commands().isNotEmpty() }
+        Thread.sleep(500)
+        vm.selectPreset(7)
+        until("the new session still does what it is asked") { next.current == 7 && st.preset == 7 }
+        assertEquals("the unit left behind was asked nothing more", 1, count(0x14))
+        assertTrue("and was let go", unit.closed)
+    }
+
+    @Test fun `the unit is not lent while the session is still at work on it`() {
+        connect()
+        unit.slow[FakeUnit.EDITOR to 0x14] = 1500
+        vm.lendWaitMs = 100
+        vm.selectPreset(7)
+        until("at work") { count(0x14) == 1 }
+        val e = org.junit.Assert.assertThrows(br.app.hxpad.core.RamRunException::class.java) { vm.lend() }
+        assertEquals(text(R.string.unit_busy), e.message)
+        vm.lendWaitMs = 10_000
+        vm.lend()
+        assertTrue(unit.closed)
+    }
+
+    @Test fun `a volume left waiting when a session ends does not silence the next one`() {
+        unit.globals[157] = Mp.F32(0.5f)
+        connect(); until("read") { st.volume == 0.5f }
+        unit.slow[FakeUnit.EDITOR to 0x14] = 600
+        vm.selectPreset(7); until("at work") { count(0x14) == 1 }
+        vm.setVolume(0.9f); vm.setTempo(90f)
+        unplug()
+        val next = other().also { it.globals[157] = Mp.F32(0.3f) }
+        vm.connectTo { next }
+        until("the level and the tempo are read again") { st.volume == 0.3f && st.tempo == 120f }
+    }
+
+    @Test fun `a backup the unit breaks off says so and leaves no window behind`() {
+        connect()
+        unit.refuse[FakeUnit.LIBRARIAN to 0x04] = 2L to -3L
+        val uri = Uri.parse("content://test/backup.zip")
+        into(uri); vm.backup(uri)
+        until("said") { st.backupResult.isNotEmpty() }
+        done()
+        assertNull(st.backup)
+        assertFalse(st.backupResult.startsWith("ok"))
+    }
+
+    @Test fun `long work asked for with the unit gone is not begun, and is not on the screen at the next connection`() {
+        connect(); unplug()
+        val uri = Uri.parse("content://test/backup.zip")
+        into(uri); vm.backup(uri)
+        assertNull(st.backup)
+        assertEquals(text(R.string.not_connected), st.notice)
+        vm.clearNotice(); vm.carryPreset(3); vm.movePreset(5, false)
+        assertFalse(st.reordering)
+        assertEquals(text(R.string.not_connected), st.notice)
+        vm.clearNotice(); vm.loadSettings()
+        assertFalse(st.settingsLoading)
+        vm.connectTo { other() }
+        until("connected") { st.link == Link.Connected }
+        assertFalse(st.working)
+    }
+
+    @Test fun `work cut by the cable leaves no window at the next connection, and a backup says how it ended`() {
+        connect()
+        unit.slow[FakeUnit.LIBRARIAN to 0x04] = 300
+        val uri = Uri.parse("content://test/backup.zip")
+        into(uri); vm.backup(uri); vm.loadSettings()
+        until("reading") { (st.backup?.first ?: 0) > 1 }
+        unit.close()
+        until("said") { st.backupResult.isNotEmpty() }
+        until("ended") { st.link == Link.Failed }
+        vm.connectTo { other() }
+        until("connected") { st.link == Link.Connected }
+        assertFalse(st.working); assertFalse(st.settingsLoading)
+    }
+
+    @Test fun `a unit that tells its levels does not silence the meters of the next one`() {
+        unit.hxtra(); unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(7), 2L to Mp.Int(40), 3L to Mp.F32(0.5f), 4L to Mp.F32(0.5f), 5L to Mp.Int(1))
+        connect(); until("told") { vm.meter.fed }
+        unplug()
+        vm.connectTo { other() }
+        until("connected") { st.link == Link.Connected }
+        assertFalse(vm.meter.fed)
+    }
+
+    @Test fun `the unit's USB refused by the user is not asked for again until they say so`() {
+        val device = org.robolectric.shadow.api.Shadow.newInstanceOf(android.hardware.usb.UsbDevice::class.java)
+        for ((field, value) in listOf("mName" to "/dev/bus/usb/001/002", "mVendorId" to AndroidLink.LINE6, "mProductId" to 0x4246)) org.robolectric.util.ReflectionHelpers.setField(device, field, value)
+        val usb = app.getSystemService(android.content.Context.USB_SERVICE) as android.hardware.usb.UsbManager
+        shadowOf(usb).addOrUpdateUsbDevice(device, false)
+        var asked = 0
+        vm.askPermission = { asked++ }
+        vm.connect()
+        assertEquals(1, asked)
+        fun answer(granted: Boolean) {
+            app.sendBroadcast(android.content.Intent(HxViewModel.PERMISSION).setPackage(app.packageName).putExtra(android.hardware.usb.UsbManager.EXTRA_PERMISSION_GRANTED, granted))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        answer(false)
+        assertEquals("the window does not come back by itself", 1, asked)
+        assertEquals(Link.NeedsPermission, st.link)
+        vm.connect()
+        assertEquals("Try again asks", 2, asked)
+    }
+
+    @Test fun `no session is opened while a firmware goes into the unit`() {
+        UnitWork.begin(firmware = true)
+        try {
+            vm.connectTo { unit }
+            Thread.sleep(100)
+            assertEquals(Link.NoUnit, st.link)
+            assertTrue(unit.commands().isEmpty())
+        } finally { UnitWork.end(firmware = true) }
+        connect()
+    }
+
+    @Test fun `a backup asks Android to keep the app alive until it ends`() {
+        connect()
+        shadowOf(app).clearStartedServices()
+        unit.slow[FakeUnit.LIBRARIAN to 0x04] = 20
+        val uri = Uri.parse("content://test/backup.zip")
+        into(uri); vm.backup(uri)
+        until("asked") { UnitWork.running.value == 1 }
+        until("the service") { shadowOf(app).peekNextStartedService()?.component?.className == WorkService::class.java.name }
+        until("said") { st.backupResult == "ok" }
+        until("over") { UnitWork.running.value == 0 }
+    }
+
+    @Test fun `out of sight the unit is not asked for what only a screen shows`() {
+        vm.updater.versionUrl = "http://127.0.0.1:1/v.json"
+        unit.hxtra(); connect(); until("asked") { count(0x36) > 1 }
+        vm.leftFront(); done(); Thread.sleep(200)
+        val before = count(0x36) to count(0x18)
+        Thread.sleep(1000)
+        assertEquals(before, count(0x36) to count(0x18))
+        assertEquals(Link.Connected, st.link)
+        unitGoesTo(7)
+        until("still listened to") { st.preset == 7 }
+        vm.cameToFront()
+        until("asked again") { count(0x36) > before.first && count(0x18) > before.second }
+    }
+
+    // --- a preset on its way, and one that changed under the screen
+
+    /** The unit's own footswitches took it to another preset, which it holds from now on. */
+    private fun unitGoesTo(n: Int, tell: Boolean = true) {
+        unit.current = n
+        unit.buffer = unit.stored[n]?.let { Preset.decode(it) } ?: FakeUnit().buffer
+        unit.modified = false
+        if (tell) unit.tell()
+    }
+
+    @Test fun `two quick taps go two presets on, and only the last is loaded`() {
+        connect()
+        unit.slow[FakeUnit.EDITOR to 0x17] = 300; vm.save(9, "x")      // something for the taps to wait behind
+        until("saving") { count(0x17) > 0 }
+        vm.stepPreset(1); vm.stepPreset(1); vm.stepPreset(1); vm.stepPreset(-1)
+        assertEquals("counted from the one that was on the screen", 2, st.target)
+        unit.slow.clear()
+        until("there") { st.target < 0 && st.preset == 2 }
+        done()
+        assertEquals("one load for them all", 1, count(0x14))
+    }
+
+    @Test fun `an edit made while another preset is on its way is not made to it`() {
+        connect(); vm.selectPreset(7); done()
+        val b = st.blocks.first(); val c = b.cell
+        val i = b.values.indexOfFirst { it is Mp.F32 }
+        unit.store(20, "Same", sample)
+        unit.slow[FakeUnit.EDITOR to 0x14] = 400
+        vm.selectPreset(20)
+        vm.setValue(c, i, Mp.F32(0.123f)); vm.setOn(c, !b.on); vm.remove(c); vm.setSnapshotColour(0, 3); vm.renamePreset("No")
+        unit.slow.clear()
+        until("there") { st.target < 0 && st.preset == 20 }; done()
+        assertEquals(sample.blocks, unit.buffer.blocks)
+        assertEquals(0, count(0x1e) + count(0x29) + count(0x15))
+        assertFalse(st.modified)
+        vm.setValue(c, i, Mp.F32(0.5f)); done()
+        assertEquals("and from there on it is edited", Mp.F32(0.5f), unit.buffer.blocks.first { it.cell == c }.values[i])
+    }
+
+    @Test fun `a preset the unit refuses to load leaves the screen usable`() {
+        connect(); val was = st.preset
+        unit.refuse[FakeUnit.EDITOR to 0x14] = 2L to -3L
+        vm.selectPreset(20)
+        until("said") { st.message.isNotEmpty() && st.target < 0 }
+        done()
+        assertEquals(was, st.preset)
+    }
+
+    @Test fun `a save asked for on one preset is not made when the unit is on another`() {
+        connect(); vm.selectPreset(7); done()
+        val from = st.preset
+        unitGoesTo(20, tell = false)
+        vm.save(7, "Sample", from)
+        until("said") { st.notice == text(R.string.preset_changed) }
+        done()
+        assertEquals(0, count(0x47)); assertTrue(unit.saves.isEmpty())
+        assertEquals("the screen shows where the unit is", 20, st.preset)
+    }
+
+    @Test fun `the question about unsaved edits goes away when the unit leaves the preset`() {
+        connect(); vm.selectPreset(7); done()
+        vm.setSnapshotColour(0, 3); until("edited") { st.modified }
+        vm.changePreset(30); assertEquals(30, st.pendingPreset)
+        unitGoesTo(20)
+        until("said") { st.pendingPreset < 0 && st.notice == text(R.string.preset_changed) }
+        assertEquals(20, st.preset); assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
+    }
+
+    @Test fun `edits are not saved over the preset the unit went to, and the change does not go on`() {
+        connect(); vm.selectPreset(7); done()
+        vm.setSnapshotColour(0, 3); until("edited") { st.modified }
+        vm.changePreset(30)
+        unitGoesTo(20, tell = false)
+        vm.answerPending(true)
+        until("said") { st.notice == text(R.string.preset_changed) }; done()
+        assertTrue(unit.saves.isEmpty()); assertEquals(20, unit.current); assertEquals(-1, st.target)
+    }
+
+    @Test fun `what the app marked as edited is over when the unit goes to another preset`() {
+        connect(); vm.selectPreset(7); done()
+        vm.setCommand(6, 3, listOf(1, 2)); until("edited") { st.modified }
+        unitGoesTo(20)
+        until("there") { st.preset == 20 }
+        assertFalse(st.modified)
+    }
+
+    @Test fun `a save the unit refuses leaves the preset marked as edited`() {
+        connect(); vm.selectPreset(7); done()
+        vm.setCommand(6, 3, listOf(1, 2)); until("edited") { st.modified }
+        unit.refuse[FakeUnit.EDITOR to 0x47] = 2L to -3L
+        vm.save(7, "Sample")
+        until("said") { st.message.isNotEmpty() }; done()
+        assertTrue(st.modified)
+        assertEquals(Link.Connected, st.link)
+    }
+
+    @Test fun `a knob being turned does not jump back when the unit is read`() {
+        connect(); vm.selectPreset(7); done()
+        val b = st.blocks.first(); val c = b.cell; val i = b.values.indexOfFirst { it is Mp.F32 }
+        val seen = java.util.Collections.synchronizedList(mutableListOf<Mp>())
+        val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        try {
+            unit.slow[FakeUnit.EDITOR to 0x16] = 300
+            vm.setSnapshotColour(0, 3)                          // reads the whole preset, slowly
+            until("being read") { count(0x16) > 0 }
+            vm.setValue(c, i, Mp.F32(0.321f)); vm.setOn(c, !b.on)
+            watch.launch { vm.state.collect { s -> s.blocks.firstOrNull { it.cell == c }?.let { seen += it.values[i] } } }
+            done()
+        } finally { watch.cancel() }
+        assertEquals(setOf<Mp>(Mp.F32(0.321f)), seen.toSet())
+        assertEquals(!b.on, st.blocks.first { it.cell == c }.on)
+        assertEquals(Mp.F32(0.321f), unit.buffer.blocks.first { it.cell == c }.values[i])
+    }
+
+    @Test fun `a value past the end of what is on the screen, or of a preset that is gone, is not sent`() {
+        connect(); vm.selectPreset(7); done()
+        val b = st.blocks.first(); val c = b.cell
+        vm.setValue(c, 999, Mp.F32(0f)); vm.setSecondValue(c, 999, Mp.F32(0f)); vm.setEndValue(HxViewModel.IN, 999, Mp.F32(0f)); vm.setEndValue(HxViewModel.SPLIT, 999, Mp.F32(0f))
+        vm.setValue(c, 0, Mp.F32(0.1f), of = 20)
+        done()
+        assertEquals(0, count(0x1e)); assertFalse(st.modified)
     }
 
     // --- blocks
@@ -158,7 +632,7 @@ class HxViewModelTest {
         connect()
         vm.selectPreset(7); done()
         val b = sample.blocks.first { it.values.firstOrNull() is Mp.F32 }
-        val cell = HxViewModel.cell(b)
+        val cell = b.cell
         unit.slow[FakeUnit.EDITOR to 0x1e] = 150
         for (i in 1..40) vm.setValue(cell, 0, Mp.F32(i / 100f))
         done()
@@ -170,7 +644,7 @@ class HxViewModelTest {
     @Test fun `a move onto a taken cell is not sent`() {
         connect()
         vm.selectPreset(7); done()
-        val (a, b) = sample.blocks.map { HxViewModel.cell(it) }
+        val (a, b) = sample.blocks.map { it.cell }
         vm.startMove(a); vm.moveTo(b)
         vm.drop(a, b)
         done()
@@ -196,7 +670,7 @@ class HxViewModelTest {
         connect()
         vm.selectPreset(7); done()
         unit.dropWrites = 1
-        val cell = HxViewModel.cell(sample.blocks.first())
+        val cell = sample.blocks.first().cell
         vm.remove(cell)
         until("removed") { st.blocks.size == sample.blocks.size - 1 }
         assertEquals(2, count(0x15))
@@ -207,7 +681,7 @@ class HxViewModelTest {
         connect()
         vm.selectPreset(7); done()
         unit.dropWrites = 9
-        vm.remove(HxViewModel.cell(sample.blocks.first()))
+        vm.remove(sample.blocks.first().cell)
         until("the user is told") { st.message == text(R.string.not_taken) }
         until("the screen is the unit's") { st.blocks.isEmpty() }
         assertEquals(2, count(0x15))
@@ -218,7 +692,7 @@ class HxViewModelTest {
         connect()
         vm.selectPreset(7); done()
         unit.ignoreWrites = 1
-        vm.remove(HxViewModel.cell(sample.blocks.first()))
+        vm.remove(sample.blocks.first().cell)
         until("the user is told") { st.message == text(R.string.not_applied) }
         done()
         assertEquals("the block is still on the unit, and on the screen", sample.blocks, st.blocks)
@@ -230,11 +704,54 @@ class HxViewModelTest {
         assertEquals(0, count(0x47))
     }
 
+    @Test fun `the screen waits for a command and not for a knob, and is let go whatever became of it`() {
+        connect()
+        vm.selectPreset(7); done(); until("idle") { !st.busy }
+        val cell = sample.blocks.first().cell
+        vm.setOn(cell, false); assertTrue("a switch answers at once", !st.busy)
+        vm.remove(cell); assertTrue("from the tap on", st.busy)
+        until("done") { !st.busy }; assertTrue(st.blocks.none { it.cell == cell })
+        unit.ignoreWrites = 1
+        vm.setSplitModel(258)
+        until("the user is told") { st.message == text(R.string.not_applied) }
+        until("and let go") { !st.busy }
+    }
+
+    @Test fun `the input, the output, the split and the mixer copied in one preset go into another, and nothing is saved`() {
+        val from = sample.withInputSource(3).withEndValues(0, listOf(Mp.Bool(true), Mp.F32(-31f), Mp.F32(0.25f))).withEndValues(9, listOf(Mp.F32(0.25f), Mp.F32(-7f)))
+            .withSplit(257, listOf(Mp.F32(0.2f), Mp.F32(0.8f), Mp.Bool(false)))
+        assertTrue("the sample has two paths", sample.blocks.any { it.row == 1 })
+        unit.store(3, "Three", from)
+        connect()
+        vm.selectPreset(3); done()
+        vm.setEndValue(HxViewModel.MERGE, 0, Mp.F32(-9f)); done()
+        val mixer = st.merge!!.values
+        for (end in listOf(HxViewModel.IN, HxViewModel.OUT, HxViewModel.SPLIT, HxViewModel.MERGE)) vm.copyEnd(end)
+        assertTrue("the preset they came from holds them", vm.endsToPaste(st, vm.endClips.value).isEmpty())
+        vm.selectPreset(7); done()
+        val before = unit.buffer
+        assertEquals(4, vm.endsToPaste(st, vm.endClips.value).size)
+        vm.pasteEnds(vm.endClips.value.keys); done()
+        val p = unit.buffer
+        assertEquals(3, p.inputSource); assertEquals(from.endValues(0), p.endValues(0)); assertEquals(from.endValues(9), p.endValues(9))
+        assertEquals(from.routing(Preset.SPLIT), p.routing(Preset.SPLIT)); assertEquals(mixer, p.routing(Preset.MERGE)!!.values)
+        assertEquals("the blocks are this preset's own", before.blocks, p.blocks)
+        for (c in listOf(Preset.SPLIT, Preset.MERGE)) assertEquals("and so is where the paths part and join", before.routingPosition(c), p.routingPosition(c))
+        assertTrue("there is something to save", st.modified); assertEquals("", st.message)
+        assertTrue(vm.endsToPaste(st, vm.endClips.value).isEmpty())
+        assertEquals(0, count(0x47))
+        // one path alone: the split and the mixer have no place there
+        val single = p.blocks.filter { it.row == 1 }.fold(p) { q, b -> q.withoutBlock(b.cell) }
+        unit.store(5, "Five", single.withEndValues(9, listOf(Mp.F32(0.5f), Mp.F32(0f))))
+        vm.selectPreset(5); done()
+        assertEquals(setOf(HxViewModel.OUT), vm.endsToPaste(st, vm.endClips.value))
+    }
+
     @Test fun `a restore in place of which the unit keeps the old preset saves nothing over the slot`() {
         unit.store(3, "Three", sample.withTempo(90f))
         connect()
         val zip = backedUp()
-        val changed = sample.withoutBlock(HxViewModel.cell(sample.blocks.first()))
+        val changed = sample.withoutBlock(sample.blocks.first().cell)
         unit.store(3, "Three", changed)
         unit.current = 7; unit.buffer = changed
         unit.ignoreWrites = 1
@@ -362,8 +879,8 @@ class HxViewModelTest {
     @Test fun `a copied block is pasted into another preset with its values and what was assigned to it`() {
         connect()
         vm.selectPreset(7); done()
-        val b = sample.blocks.first { blk -> sample.bypassSwitch(HxViewModel.cell(blk)) >= 0 }
-        val from = HxViewModel.cell(b)
+        val b = sample.blocks.first { blk -> sample.bypassSwitch(blk.cell) >= 0 }
+        val from = b.cell
         val fs = sample.bypassSwitch(from)
         val moved = sample.controllers.filter { it.cell == from && !it.bypass }
         vm.copyBlock(from); done()
@@ -385,9 +902,9 @@ class HxViewModelTest {
     @Test fun `a paste whose footswitch is taken there says what did not come`() {
         connect()
         vm.selectPreset(7); done()
-        val b = sample.blocks.first { blk -> sample.bypassSwitch(HxViewModel.cell(blk)) >= 0 }
-        val fs = sample.bypassSwitch(HxViewModel.cell(b))
-        vm.copyBlock(HxViewModel.cell(b)); done()
+        val b = sample.blocks.first { blk -> sample.bypassSwitch(blk.cell) >= 0 }
+        val fs = sample.bypassSwitch(b.cell)
+        vm.copyBlock(b.cell); done()
         vm.selectPreset(20); done()
         val other = vm.catalog.browser.first { it.first == "delay" }.second.first().first
         vm.setModel(1, other); done()
@@ -405,7 +922,7 @@ class HxViewModelTest {
         val name = vm.catalog[b.model]!!.name
         val cost = (vm.catalog[b.model]?.cost ?: 0) + (vm.catalog[b.secondModel]?.cost ?: 0)
         assertTrue("the sample has a block that costs DSP", cost > 100)
-        vm.copyBlock(HxViewModel.cell(b)); done()
+        vm.copyBlock(b.cell); done()
         unit.refuse[FakeUnit.EDITOR to 0x28] = 2L to -28L
         unit.dsp = 9500 - cost + 1                  // one hundredth short of room for it
         vm.selectPreset(20); done()
@@ -431,10 +948,10 @@ class HxViewModelTest {
         vm.saveDefault(1, 0)
         assertEquals(text(R.string.default_saved, m.name), st.notice)
         vm.setModel(5, id); done()
-        assertEquals(Mp.F32(0.33f), unit.buffer.blocks.first { HxViewModel.cell(it) == 5 }.values[0])
+        assertEquals(Mp.F32(0.33f), unit.buffer.blocks.first { it.cell == 5 }.values[0])
         vm.clearDefault(id)
         vm.setModel(6, id); done()
-        assertEquals(Mp.F32(m.knobs[0].default), unit.buffer.blocks.first { HxViewModel.cell(it) == 6 }.values[0])
+        assertEquals(Mp.F32(m.knobs[0].default), unit.buffer.blocks.first { it.cell == 6 }.values[0])
     }
 
     // --- a block of HXtra's own: Bassist
@@ -547,7 +1064,7 @@ class HxViewModelTest {
     @Test fun `a save writes the slot, renews the list and clears the edited mark`() {
         connect()
         vm.selectPreset(7); done()
-        vm.setOn(HxViewModel.cell(sample.blocks.first()), !sample.blocks.first().on); done()
+        vm.setOn(sample.blocks.first().cell, !sample.blocks.first().on); done()
         vm.save(30, "Kept")
         until("saved") { st.preset == 30 && st.names[30] == "Kept" && !st.modified }
         assertEquals(!sample.blocks.first().on, Preset.decode(unit.stored[30]!!).blocks.first().on)
@@ -578,7 +1095,7 @@ class HxViewModelTest {
     @Test fun `leaving a preset with edits asks first, and each answer does what it says`() {
         connect()
         vm.selectPreset(7); done()
-        val cell = HxViewModel.cell(sample.blocks.first())
+        val cell = sample.blocks.first().cell
         vm.setOn(cell, !sample.blocks.first().on); done()
         vm.changePreset(9)
         assertEquals(9, st.pendingPreset)
@@ -900,6 +1417,58 @@ class HxViewModelTest {
         assertEquals(emptyList<Any>(), other.saves.toList())
     }
 
+    @Test fun `a new move is kept beside an unfinished one, never over it`() {
+        five(); connect()
+        // another unit's move, cut short: what it holds is nowhere else
+        val first = java.io.File(app.filesDir, "preset-move.zip")
+        Reorder.keep(first, listOf(Reorder.Place(10, "Theirs", sample.withTempo(200f).encode())))
+        val theirs = first.readBytes()
+        unit.dropWrites = 2
+        moved(10, 12)
+        assertEquals(3, st.unfinishedMove)
+        assertArrayEquals(theirs, first.readBytes())
+        assertEquals(2, Reorder.files(app.filesDir).size)
+        // and it is this unit's own that is found again
+        vm.lend(); vm.clearNotice()
+        val again = FakeUnit().also { u -> for (n in 0 until 126) { u.stored[n] = unit.stored[n]; u.names[n] = unit.names[n] }; u.globals.putAll(unit.globals) }
+        vm.takeBack(); vm.connectTo { again }
+        until("offered") { st.unfinishedMove == 3 }
+        vm.finishMove(); until("finished", 60000) { !st.reordering && st.unfinishedMove == 0 }
+        assertEquals(listOf(71, 72, 70), (10..12).map { Preset.decode(again.stored[it]!!).tempo.toInt() })
+        assertEquals("only the finished one is taken away", listOf(first), Reorder.files(app.filesDir))
+        assertArrayEquals(theirs, first.readBytes())
+    }
+
+    @Test fun `a restore whose unit goes silent stops there and says what was not reached`() {
+        for (n in 3..6) unit.store(n, "P$n", sample.withTempo(90f + n))
+        unit.globals[16] = Mp.F32(120f)
+        connect()
+        val zip = backedUp()
+        for (n in 3..6) unit.store(n, "P$n", sample)
+        openBackup(zip)
+        unit.slow[FakeUnit.EDITOR to 0x47] = 300
+        unit.calls.clear()
+        vm.restoreAll()
+        until("the second save") { count(0x47) == 2 }
+        unit.close()
+        until("said") { st.notice.isNotEmpty() }
+        val n = unit.stored.count { it != null }
+        assertTrue(st.notice, st.notice.startsWith(text(R.string.restore_stopped, "preset 004", "X", 0, 0, 0, 0, 0, 0, 0, 0, 0).substringBefore("X")))
+        assertTrue(st.notice, "1 written, 0 already the same, ${n - 2} not reached" in st.notice)
+        assertEquals("no save was asked for after it", 2, count(0x47))
+        until("the session ended") { st.link != Link.Connected }
+        assertTrue("and it is still there to be read", st.notice.isNotEmpty())
+    }
+
+    @Test fun `a file far too big is refused in words`() {
+        connect()
+        val uri = Uri.parse("content://test/film.mp4")
+        from(uri, ByteArray(33 * 1024 * 1024))
+        vm.importPreset(uri)
+        until("said") { st.notice == text(R.string.file_failed, text(R.string.why_too_big)) }
+        done()
+    }
+
     // --- HX Edit's whole backup
 
     /** A backup of HX Edit put together here, as HxbTest lays one out: one setlist, whose positions are its places in the list. */
@@ -1037,8 +1606,8 @@ class HxViewModelTest {
     @Test fun `a paste whose assignments the unit does not take keeps the block and says what is missing`() {
         connect()
         vm.selectPreset(7); done()
-        val b = sample.blocks.first { blk -> sample.bypassSwitch(HxViewModel.cell(blk)) >= 0 }
-        vm.copyBlock(HxViewModel.cell(b)); done()
+        val b = sample.blocks.first { blk -> sample.bypassSwitch(blk.cell) >= 0 }
+        vm.copyBlock(b.cell); done()
         vm.selectPreset(20); done()
         unit.ignoreWrites = 1
         vm.pasteBlock(4)
@@ -1103,5 +1672,75 @@ class HxViewModelTest {
         assertEquals("the value counts slots from 1", 2f, (v as? Mp.F32)?.value ?: (v as Mp.Int).value.toFloat())
         vm.renameIr(1, "Mine"); vm.deleteIr(0)
         until("renamed and deleted") { st.irs == listOf(Session.Ir(1, "Mine")) }
+    }
+
+    private fun irBytes(seed: Int) = java.nio.ByteBuffer.allocate(4 * 2048).order(java.nio.ByteOrder.LITTLE_ENDIAN).also { b -> repeat(2048) { b.putFloat((it + seed) / 4096f) } }.array()
+
+    @Test fun `an IR is exported as a wav that reads back the same, copied and moved`() {
+        unit.irs[2] = "Two" to irBytes(1); unit.irs[5] = "Five" to irBytes(9)
+        connect()
+        var asked = ""
+        vm.askSave = { asked = it }
+        vm.exportIr(2)
+        assertEquals("Two.wav", asked)
+        val file = java.io.File.createTempFile("cab", ".wav")
+        vm.exportTo(Uri.fromFile(file))
+        until("exported") { st.notice.startsWith("✓") }
+        org.junit.Assert.assertArrayEquals(irBytes(1), br.app.hxpad.core.Wav.ir(file.readBytes()))
+        assertEquals("a read writes nothing", 0, count(0x47))
+
+        vm.copyIr(2, 7, false)
+        until("copied") { unit.irs[7]?.first == "Two" }
+        org.junit.Assert.assertArrayEquals(irBytes(1), unit.irs[7]!!.second)
+        vm.copyIr(7, 5, true)
+        until("moved over another") { unit.irs[5]?.first == "Two" && 7 !in unit.irs }
+        until("listed") { st.irs.map { it.slot } == listOf(2, 5) }
+    }
+
+    @Test fun `a move whose copy does not take keeps the IR where it was`() {
+        unit.irs[2] = "Two" to irBytes(1)
+        connect()
+        unit.refuse[FakeUnit.LIBRARIAN to 0x09] = 2L to -3L
+        vm.copyIr(2, 7, true)
+        until("said") { st.message.isNotEmpty() || st.notice.isNotEmpty() }
+        done()
+        assertEquals(setOf(2), unit.irs.keys)
+    }
+
+    @Test fun `several files at once go to the free slots, and the one that is no IR is named`() {
+        unit.irs[0] = "taken" to ByteArray(4 * 2048)
+        connect()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        val index = m.knobs.indexOfFirst { it.display == "dynamicList" }
+        vm.setModel(1, id); done()
+        val uris = listOf("a.wav", "bad.wav", "b.wav").map { Uri.parse("content://test/$it") }
+        from(uris[0], wav()); from(uris[1], "no".toByteArray()); from(uris[2], wav())
+        vm.importInto(1, index, "ir")
+        vm.importPicked(uris)
+        until("imported") { st.notice.isNotEmpty() && st.importing.isEmpty() }
+        done()
+        assertEquals(listOf("taken", "a", "b"), unit.irs.values.map { it.first })
+        assertTrue(st.notice, st.notice.startsWith(text(R.string.irs_imported, 2)) && "bad.wav" in st.notice)
+        val v = unit.buffer.blocks.single().values[index]
+        assertEquals(2f, (v as? Mp.F32)?.value ?: (v as Mp.Int).value.toFloat())
+    }
+
+    @Test fun `an IR that arrives when the unit is on another preset is stored, and no block of that one is touched`() {
+        connect()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        val index = m.knobs.indexOfFirst { it.display == "dynamicList" }
+        vm.setModel(1, id); done()
+        unit.store(20, "Same block", unit.buffer)
+        val uri = Uri.parse("content://test/cab.wav")
+        from(uri, wav())
+        vm.importInto(1, index, "ir")
+        unit.slow[FakeUnit.LIBRARIAN to 0x09] = 400
+        unit.calls.clear()
+        vm.importPicked(uri)
+        until("on its way") { unit.commands(FakeUnit.LIBRARIAN).contains(0x09) }
+        unitGoesTo(20, tell = false)
+        until("said") { st.notice == text(R.string.ir_stored_elsewhere, "cab", 1) }
+        done()
+        assertEquals(1, st.irs.size); assertEquals(0, count(0x1e)); assertEquals(20, st.preset)
     }
 }

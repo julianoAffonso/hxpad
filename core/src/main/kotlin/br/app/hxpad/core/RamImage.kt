@@ -1,6 +1,5 @@
 package br.app.hxpad.core
 
-import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.InputStream
@@ -70,7 +69,7 @@ object RamImage {
     private val ALLOWED = listOf(0x10000000L to 0x10020000L, 0x10080000L to 0x10092000L, 0x20000000L to 0x20010000L, 0x28000000L to 0x29F00000L)
 
     /** Where each entry's partition starts in the internal memory; its payload starts one sector on. */
-    private val PART_START = intArrayOf(0x0, 0x8001, 0x8802, 0x8c03, 0x940c, 0x11005, 0x11406, 0x19407, 0x19c08,
+    internal val PART_START = intArrayOf(0x0, 0x8001, 0x8802, 0x8c03, 0x940c, 0x11005, 0x11406, 0x19407, 0x19c08,
         0x11f753, 0x120956, 0x1209f7, 0x120a98, 0x1a14da, 0x222856)
     const val ENTRIES = 15
     internal fun payload(entry: Int) = PART_START[entry] + 1
@@ -106,8 +105,7 @@ object RamImage {
         b[at] = v.toByte(); b[at + 1] = (v shr 8).toByte(); b[at + 2] = (v shr 16).toByte(); b[at + 3] = (v shr 24).toByte()
     }
 
-    private fun be32(b: ByteArray, at: Int): Long =
-        ((b[at].toLong() and 0xFF) shl 24) or ((b[at + 1].toLong() and 0xFF) shl 16) or ((b[at + 2].toLong() and 0xFF) shl 8) or (b[at + 3].toLong() and 0xFF)
+    private fun be32(b: ByteArray, at: Int): Long = HxfContainer.be32(b, at)
 
     fun crc32(b: ByteArray, from: Int = 0, to: Int = b.size): Long = CRC32().also { it.update(b, from, to - from) }.value
 
@@ -116,55 +114,28 @@ object RamImage {
      * of the image archive (L6IA): fifteen entries, each a header, a one-sector sub-header and a payload of big-endian words.
      */
     internal class Hxf(input: InputStream, private val name: String) : Closeable {
-        private val file = BufferedInputStream(input, 1 shl 16)
+        private val errors = object : HxfErrors {
+            override fun notAnHxf(): Nothing = fail("$name: not an .hxf firmware file")
+            override fun endsTooSoon(): Nothing = fail("$name: the file ends too soon")
+            override fun damaged(e: Exception): Nothing = fail("$name: damaged (${e.message})")
+            override fun noProduct(): Nothing = fail("$name: its header does not name a product")
+        }
         private val data: InputStream
         val product: Int
         private var next = 0
 
         init {
-            val form = exactly(file, 12)
-            if (String(form, 0, 4, Charsets.ISO_8859_1) != "FORM" || String(form, 8, 4, Charsets.ISO_8859_1) != "L6FF") fail("$name: not an .hxf firmware file")
-            var head: ByteArray? = null
-            while (true) {
-                val h = exactly(file, 8)
-                val size = be32(h, 4)
-                val id = String(h, 0, 4, Charsets.ISO_8859_1)
-                if (id == "data") break
-                if (size > 1 shl 20) fail("$name: not an .hxf firmware file")
-                val body = exactly(file, size.toInt() + (size.toInt() and 1))
-                if (id == "HEAD") head = body
-            }
-            if (head == null || head.size < 0x0C) fail("$name: its header does not name a product")
-            product = ((head[0x0A].toInt() and 0xFF) shl 8) or (head[0x0B].toInt() and 0xFF)
+            val file = HxfContainer(input, errors, chunkMax = 1 shl 20, headMin = 0x0C)
+            product = file.product
             if (product !in PRODUCTS) fail("$name: product 0x%04x is neither the HX Stomp's nor the HX Stomp XL's".format(product))
-            data = InflaterInputStream(file, java.util.zip.Inflater(), 1 shl 16)
+            data = InflaterInputStream(file.raw, java.util.zip.Inflater(), 1 shl 16)
             val root = exactly(data, 0x18)
             if (String(root, 0, 4, Charsets.ISO_8859_1) != "L6IA") fail("$name: no image archive inside")
             val count = be32(root, 0x14)
             if (count != ENTRIES.toLong()) fail("$name: $count entries, the unit has $ENTRIES")
         }
 
-        private fun exactly(from: InputStream, n: Int): ByteArray {
-            val b = ByteArray(n)
-            if (fill(from, b) != n) fail("$name: the file ends too soon")
-            return b
-        }
-
-        private fun fill(from: InputStream, b: ByteArray): Int {
-            var at = 0
-            try {
-                while (at < b.size) {
-                    val n = from.read(b, at, b.size - at)
-                    if (n < 0) break
-                    at += n
-                }
-            } catch (e: java.io.EOFException) {
-                // the compressed stream stops short: told by the caller as a file that ends too soon
-            } catch (e: java.util.zip.ZipException) {
-                fail("$name: damaged (${e.message})")
-            }
-            return at
-        }
+        private fun exactly(from: InputStream, n: Int): ByteArray = HxfContainer.exactly(from, n, errors)
 
         /** The next entry's payload in the form the internal memory holds it (little-endian words), or null when it is passed over. */
         fun entry(keep: Boolean): ByteArray? {

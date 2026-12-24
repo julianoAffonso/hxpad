@@ -128,7 +128,7 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
 /** A block of the preset, for a list of them: where it is, its model's name and its category. */
 internal class BlockRef(val cell: Int, val name: String, val category: String)
 
-internal fun blockRefs(st: UiState, catalog: Catalog) = st.blocks.map { b -> catalog[b.model].let { BlockRef(HxViewModel.cell(b), it?.name ?: "Block", it?.category.orEmpty()) } }
+internal fun blockRefs(st: UiState, catalog: Catalog) = st.blocks.map { b -> catalog[b.model].let { BlockRef(b.cell, it?.name ?: "Block", it?.category.orEmpty()) } }
 
 /** Where what a footswitch panel changes goes: each is one of the writes the app already made, as `HxViewModel` has them. */
 internal class FsActions(val setCommand: (slot: Int, type: Int, values: List<Int>) -> Unit, val setSetting: (id: Int, value: Mp) -> Unit, val setBypassCc: (cell: Int, cc: Int) -> Unit)

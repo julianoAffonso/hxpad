@@ -86,7 +86,7 @@ class PresetTest {
 
     @Test fun `a ninth assignment on one footswitch is refused`() {
         var p = ltd12()
-        val cells = p.blocks.map { (if (it.row == 0) Preset.ROW_A else Preset.ROW_B)[it.column] }
+        val cells = p.blocks.map { it.cell }
         for (c in cells.filter { it != 19 }.take(7)) p = p.withBypass(c, 0, "x", Preset.switchColour("eq"))
         assertEquals(8, p.switches.count { it.switch == 0 })
         assertTrue(runCatching { p.withBypass(cells.last(), 0, "x", Preset.switchColour("eq")) }.isFailure)
@@ -232,6 +232,16 @@ class PresetTest {
         assertTrue(runCatching { ltd12().withEndValues(3, emptyList()) }.exceptionOrNull() is ProtocolException)
     }
 
+    @Test fun `a block left to itself by the snapshots is in each of them as it is now`() {
+        val p0 = ltd12().withSnapshotState(1, 7, false).withSnapshotState(2, 7, true)
+        val on = p0.blocks.single { it.cell == 7 }.on
+        val p = Preset.decode(p0.withSnapshotFollowing(7, false).encode())
+        assertEquals(listOf(7), (0 until 20).filter { !p.snapshotFollows(it) })
+        assertEquals(listOf(on, on, on), (0..2).map { p.snapshotStates(it)[7] })
+        for (i in 0..2) assertEquals(p0.snapshotStates(i).filterIndexed { c, _ -> c != 7 }, p.snapshotStates(i).filterIndexed { c, _ -> c != 7 })
+        assertEquals(p, p.withSnapshotFollowing(7, false))
+    }
+
     @Test fun `a block is on or off in a snapshot by the second of its cell's pair, and nothing else changes`() {
         val p0 = ltd12()
         val was = p0.snapshotStates(1)[7]
@@ -288,29 +298,28 @@ class PresetTest {
     @Test fun `a preset with blocks that comes back with none was dropped, and nothing else counts as dropped`() {
         val full = Preset.decode(javaClass.getResourceAsStream("/ltd12.hxp")!!.readBytes())
         var none = full
-        for (b in full.blocks) none = none.withoutBlock((if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column])
+        for (b in full.blocks) none = none.withoutBlock(b.cell)
         assertEquals(0, none.blocks.size)
         assertTrue(emptied(full, none))
         assertTrue(!emptied(full, full))
         assertTrue(!emptied(none, none))                       // an empty preset written is an empty preset held
-        assertTrue(!emptied(full, full.withoutBlock((if (full.blocks[0].row == 0) Preset.ROW_A else Preset.ROW_B)[full.blocks[0].column])))
+        assertTrue(!emptied(full, full.withoutBlock(full.blocks[0].cell)))
     }
 
     @Test fun `values of knobs a unit lacks are cut from a block with both its counts, and nothing else changes`() {
         val p = ltd12()
-        fun cell(b: Preset.Block) = (if (b.row == 0) 1 else 11) + b.column
-        fun counts(q: Preset, b: Preset.Block) = q.grid[cell(b)].map!![20]!!.map!![11]!!.map!!.let { it[2]!!.long!! to it[3]!!.long!! }
+        fun counts(q: Preset, b: Preset.Block) = q.grid[b.cell].map!![20]!!.map!![11]!!.map!!.let { it[2]!!.long!! to it[3]!!.long!! }
         fun cut(b: Preset.Block, knobs: IntRange) = p.fitted { model, kind, sent, second -> knobs.takeIf { !second && model == b.model && kind == b.kind && sent == b.values } }
-        val b = p.blocks.first { cell(it) != 5 && it.shown > 3 }
+        val b = p.blocks.first { it.cell != 5 && it.shown > 3 }
         val q = Preset.decode(cut(b, 1..2).encode())
-        val c = q.blocks.first { cell(it) == cell(b) }
+        val c = q.blocks.first { it.cell == b.cell }
         assertEquals(b.values.filterIndexed { i, _ -> i !in 1..2 }, c.values)
         assertEquals(b.values.size.toLong() to b.shown.toLong(), counts(p, b))
         assertEquals(c.values.size.toLong() to b.shown - 2L, counts(q, c))
         assertEquals(p.blocks - b, q.blocks - c)
         assertEquals(p.controllers, q.controllers)
         // a value a footswitch moves is not cut unseen, and a preset with nothing to cut is the same one
-        assertTrue(p === cut(p.blocks.first { cell(it) == 5 }, 0..0))
+        assertTrue(p === cut(p.blocks.first { it.cell == 5 }, 0..0))
         assertTrue(p === p.fitted { _, _, _, _ -> null })
     }
 }

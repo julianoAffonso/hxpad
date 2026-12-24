@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-15 }          # Apple silicon
+          - { arch: arm64, runner: macos-26 }          # Apple silicon (macos-15 found no machine for 15 minutes, twice, on 2026-12-24)
           - { arch: x64, runner: macos-15-intel }      # Intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -43,11 +43,14 @@ jobs:
           fetch-depth: 0   # the version comes from the commit count
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: temurin
+          distribution: microsoft   # OpenJDK 21; the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       # libusb is built from the project's source tarball, unchanged, for this Mac's own architecture
+      # and for macOS 14 on, whichever the machine that builds it has
       - name: libusb from source
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
           mkdir -p "$RUNNER_TEMP/libusb" && cd "$RUNNER_TEMP/libusb"
           curl -sSLO "https://github.com/libusb/libusb/releases/download/v$LIBUSB_VERSION/libusb-$LIBUSB_VERSION.tar.bz2"
@@ -56,6 +59,7 @@ jobs:
           cd "libusb-$LIBUSB_VERSION"
           ./configure --disable-static --prefix="$RUNNER_TEMP/libusb/install"
           make -j4 && make install
+          otool -l "$RUNNER_TEMP/libusb/install/lib/libusb-1.0.0.dylib" | grep -E 'minos 14(\.0)?$'
           printf 'libusb %s, built from the project source tarball (sha256 %s), unchanged.\nSource: https://github.com/libusb/libusb\n' "$LIBUSB_VERSION" "$LIBUSB_SRC_SHA256" > "$RUNNER_TEMP/libusb/notes.txt"
           echo "LIBUSB_FILE=$RUNNER_TEMP/libusb/install/lib/libusb-1.0.0.dylib" >> "$GITHUB_ENV"
           echo "LIBUSB_NOTES=$RUNNER_TEMP/libusb/notes.txt" >> "$GITHUB_ENV"
@@ -68,9 +72,12 @@ jobs:
           app="bridge/build/jpackage/out/HXpad Bridge.app/Contents/MacOS/HXpad Bridge"
           "$app" --version
           "$app" --check-libusb
-          # still serving after 8 s (macOS has no `timeout`)
-          "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" & p=$!
-          sleep 8; kill -0 $p; kill $p
+          # the terminal program still serving after 8 s (macOS has no `timeout`)
+          "$app" --terminal --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" & p=$!
+          sleep 8; kill -0 $p; kill $p; wait $p || true
+          # the graphical program opens (it leaves the file bridge-gui once it did) and serves
+          "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg-gui" > "$RUNNER_TEMP/gui.log" 2>&1 & p=$!
+          sleep 15; cat "$RUNNER_TEMP/gui.log"; kill -0 $p; test -f "$RUNNER_TEMP/cfg-gui/bridge-gui"; grep -q "graphical program started" "$RUNNER_TEMP/gui.log"; kill $p
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: hxpad-bridge-mac-${{ matrix.arch }}
@@ -93,11 +100,11 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: temurin
+          distribution: microsoft   # OpenJDK 21; the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       # the system's libusb, which the package depends on and does not carry; fakeroot is what jpackage's .deb needs
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot xvfb xauth stalonetray libx11-6 libxext6 libxi6 libxrender1 libxtst6
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:test :bridge:jpackageBridge
       - run: bridge/package/archive.sh linux ${{ matrix.arch }}
       - name: Try the package
@@ -105,9 +112,20 @@ jobs:
           app=bridge/build/jpackage/out/hxpad-bridge/bin/hxpad-bridge
           "$app" --version
           "$app" --check-libusb
-          # still serving after 8 s (macOS has no `timeout`)
+          # with no screen it is the terminal program, still serving after 8 s
           "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg" & p=$!
-          sleep 8; kill -0 $p; kill $p
+          sleep 8; kill -0 $p; kill $p; wait $p || true
+          # with a screen (a virtual one, with no bar: an ordinary window) it is the graphical program
+          # shellcheck disable=SC2016   # $1, $2 and $3 are the inner shell's
+          xvfb-run -a sh -c '"$1" --fake --bind 127.0.0.1 --no-announce --config "$2" > "$3" 2>&1 & p=$!; sleep 15; cat "$3"; kill -0 $p; ok=$?; kill $p; exit $ok' sh "$app" "$RUNNER_TEMP/cfg-gui" "$RUNNER_TEMP/gui.log"
+          test -f "$RUNNER_TEMP/cfg-gui/bridge-gui"
+          grep -q "graphical program started" "$RUNNER_TEMP/gui.log"
+          grep -qx window "$RUNNER_TEMP/cfg-gui/bridge-gui"
+          # with a bar that comes 8 s after the program, as at login: the icon goes there
+          # shellcheck disable=SC2016
+          xvfb-run -a sh -c '"$1" --in-bar --fake --bind 127.0.0.1 --no-announce --config "$2" & p=$!; sleep 8; stalonetray & t=$!; sleep 10; kill -0 $p; ok=$?; kill $p $t; exit $ok' sh "$app" "$RUNNER_TEMP/cfg-bar"
+          grep -qx bar "$RUNNER_TEMP/cfg-bar/bridge-gui"
+      - run: bridge/package/test-install.sh
       - run: mkdir -p upload && cp bridge/build/jpackage/dist/* upload/
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:jpackageBridge -Phxpad.type=deb && cp bridge/build/jpackage/out/*.deb upload/
       - name: Install the .deb and try it
@@ -151,10 +169,14 @@ jobs:
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:test :bridge:jpackageBridge "-Phxpad.libusb=$LIBUSB_FILE" "-Phxpad.libusb.notes=$LIBUSB_NOTES"
       - name: Try the package
         run: |
+          cli=bridge/build/jpackage/out/hxpad-bridge/hxpad-bridge-cli.exe
+          "$cli" --version
+          "$cli" --check-libusb
+          # the graphical program (no console) opens: it leaves the file bridge-gui once it did
           app=bridge/build/jpackage/out/hxpad-bridge/hxpad-bridge.exe
-          "$app" --version
-          "$app" --check-libusb
-          # (the simulated unit is run on the other systems; here the program's start and its libusb are what is looked at)
+          "$app" --fake --bind 127.0.0.1 --no-announce --config "$RUNNER_TEMP/cfg-gui" & p=$!
+          sleep 20; echo "icon: $(cat "$RUNNER_TEMP/cfg-gui/bridge-gui")"; test -f "$RUNNER_TEMP/cfg-gui/bridge-gui"; kill $p || true
+          taskkill //F //IM hxpad-bridge.exe || true
       - name: Zip
         shell: pwsh
         run: |
@@ -162,7 +184,7 @@ jobs:
           $name = "hxpad-bridge-0.1.$count-windows-x64"
           New-Item -ItemType Directory -Force "bridge/build/jpackage/stage/$name", "upload" | Out-Null
           Copy-Item -Recurse "bridge/build/jpackage/out/hxpad-bridge" "bridge/build/jpackage/stage/$name/"
-          Copy-Item "bridge/package/windows/Start-HXpad-Bridge.bat", "bridge/package/README.txt" "bridge/build/jpackage/stage/$name/"
+          Copy-Item "bridge/package/README.txt" "bridge/build/jpackage/stage/$name/"
           Compress-Archive -Path "bridge/build/jpackage/stage/$name" -DestinationPath "upload/$name.zip"
       # an installer, tried: it needs WiX on the runner; if it is not there this step fails and the zip is still kept
       - name: msi (tried)
@@ -200,6 +222,9 @@ jobs:
           # the names the site links to: no version in them
           cp packages/hxpad-bridge-*-mac-arm64.zip out/hxpad-bridge-mac-arm64.zip
           cp packages/hxpad-bridge-*-mac-x64.zip out/hxpad-bridge-mac-x64.zip
+          # what docs/bridge.sh installs from a terminal (Linux's are the ones below)
+          cp packages/hxpad-bridge-*-mac-arm64.tar.gz out/hxpad-bridge-mac-arm64.tar.gz
+          cp packages/hxpad-bridge-*-mac-x64.tar.gz out/hxpad-bridge-mac-x64.tar.gz
           cp packages/hxpad-bridge-*-windows-x64.zip out/hxpad-bridge-windows-x64.zip
           cp packages/hxpad-bridge-*-linux-x64.tar.gz out/hxpad-bridge-linux-x64.tar.gz
           cp packages/hxpad-bridge-*-linux-arm64.tar.gz out/hxpad-bridge-linux-arm64.tar.gz

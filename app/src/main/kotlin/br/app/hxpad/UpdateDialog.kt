@@ -11,6 +11,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -38,8 +40,9 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                         Text(stringResource(R.string.update_offer_keeps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     is UpdateOffer.Downloading -> {
-                        Text(stringResource(R.string.update_downloading, offer.percent), style = MaterialTheme.typography.bodyLarge)
-                        LinearProgressIndicator(progress = { offer.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                        val percent by offer.percent.collectAsState()
+                        Text(stringResource(R.string.update_downloading, percent), style = MaterialTheme.typography.bodyLarge)
+                        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
                     }
                     is UpdateOffer.Ready -> {
                         Text(stringResource(R.string.update_offer_ready), style = MaterialTheme.typography.bodyLarge)
@@ -54,6 +57,7 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     UpdateOffer.Failed -> Text(stringResource(R.string.update_failed), style = MaterialTheme.typography.bodyLarge)
+                    UpdateOffer.OtherSigner -> Text(stringResource(R.string.update_other_signer), style = MaterialTheme.typography.bodyLarge)
                     UpdateOffer.UpToDate -> Text(stringResource(R.string.update_latest), style = MaterialTheme.typography.bodyLarge)
                 }
             }
@@ -63,7 +67,7 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
                 is UpdateOffer.Available -> TextButton(onClick = onUpdate) { Text(stringResource(R.string.update_offer_update)) }
                 is UpdateOffer.Ready -> TextButton(onClick = onInstall) { Text(stringResource(R.string.update_install)) }
                 UpdateOffer.Failed -> TextButton(onClick = onUpdate) { Text(stringResource(R.string.update_offer_retry)) }
-                UpdateOffer.UpToDate -> TextButton(onClick = onClose) { Text("OK") }
+                UpdateOffer.UpToDate, UpdateOffer.OtherSigner -> TextButton(onClick = onClose) { Text("OK") }
                 is UpdateOffer.Downloading, is UpdateOffer.Installing -> Unit
             }
         },

@@ -3,7 +3,7 @@
 set -e
 case "$1" in
 remove|purge)
-    rm -f /etc/udev/rules.d/60-hxpad-bridge.rules /usr/bin/hxpad-bridge
+    rm -f /etc/udev/rules.d/60-hxpad-bridge.rules /usr/bin/hxpad-bridge /usr/share/applications/hxpad-bridge.desktop /usr/share/icons/hicolor/256x256/apps/hxpad-bridge.png
     ;;
 esac
 exit 0

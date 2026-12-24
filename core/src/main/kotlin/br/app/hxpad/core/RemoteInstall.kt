@@ -20,7 +20,7 @@ import kotlin.concurrent.thread
  *     app     PART       the file's bytes, as many frames as it takes
  *     bridge  STATE      READY once the file is whole and is a firmware for the unit, or FAILED
  *     app     START      1 to write, 0 to only read
- *     app     STOP       give up; obeyed only while nothing is being written
+ *     app     STOP       give up; obeyed up to the first image's begin (Installer.write decides), and not after it
  *     bridge  STATE      at each step, and while the images go; also the first thing told to an app that connects
  *
  * PING, PONG and CLOSE are as for the unit.
@@ -68,6 +68,10 @@ class InstallJobs(
     private var file: File? = null
     private var stop = false
     private var closing = false
+    /** the file that is arriving or being read through, by its install's token, while the app that sends it is there */
+    private var awaited: Long? = null
+    /** how a file is read through: a test's way to hold it there */
+    internal var read: (File, String) -> Installer.Plan = { f, name -> Installer.plan({ f.inputStream() }, name) }
 
     val running: Boolean get() = synchronized(lock) { state.phase.busy }
 
@@ -75,10 +79,20 @@ class InstallJobs(
 
     private fun drop() = synchronized(lock) { plan = null; file?.delete(); file = null }
 
+    /**
+     * Files left behind by a bridge that was cut off (its computer lost power) are taken away. Only the ones made here, by their
+     * name, and only from an hour on: another bridge of this computer, on another port, may be installing one right now.
+     */
+    internal fun sweep() {
+        val old = System.currentTimeMillis() - LEFT_MS
+        dir.listFiles { f -> f.isFile && OURS.matches(f.name) && f.lastModified() < old }?.forEach { it.delete() }
+    }
+
     /** Waits for an install that is writing; one that is not yet writing is given up. */
     fun finish(log: (String) -> Unit) = synchronized(lock) {
         closing = true
         stop = true
+        awaited = null
         if (state.phase.busy) log("a firmware is being installed: the bridge stops when that is over. Do not turn anything off")
         while (state.phase.busy) lock.wait(1000)
         drop()
@@ -105,6 +119,7 @@ class InstallJobs(
             } catch (e: IOException) { runCatching { socket.close() } }
         }
         var coming: Coming? = null
+        var mine: Long? = null              // the last file this connection sent
         try {
             while (true) {
                 val f = BridgeWire.read(input)
@@ -112,14 +127,23 @@ class InstallJobs(
                 when (f.type) {
                     BridgeWire.FILE -> {
                         coming?.drop(); coming = null
-                        if (running || f.data.size < 48) continue
-                        drop()
+                        if (f.data.size < 48) continue
                         val b = ByteBuffer.wrap(f.data)
                         val token = b.long; val size = b.long
                         val sum = ByteArray(32).also { b.get(it) }
                         val name = BridgeWire.text(f.data, 48).filter { it >= ' ' && it != '\u007f' }.take(80).ifEmpty { "the firmware" }
-                        if (size !in 1..MAX_FILE) { set(RemoteState(token, InstallPhase.FAILED, kind = Installer.Kind.BAD_FILE.name, message = "$size bytes is no firmware")); continue }
-                        set(RemoteState(token, InstallPhase.NONE))
+                        val fine = size in 1..MAX_FILE
+                        // in one piece: no install begins, and no other file is taken, between the look and the change
+                        val taken = synchronized(lock) {
+                            if (state.phase.busy || closing) return@synchronized false
+                            drop()
+                            mine = token
+                            awaited = token.takeIf { fine }
+                            set(if (fine) RemoteState(token, InstallPhase.NONE) else RemoteState(token, InstallPhase.FAILED, kind = Installer.Kind.BAD_FILE.name, message = "$size bytes is no firmware"))
+                            true
+                        }
+                        if (!taken || !fine) continue
+                        sweep()
                         log("$who sends a firmware: $name, ${size / 1024} KiB")
                         coming = Coming(token, size, sum, name, File.createTempFile("firmware", ".hxf", dir.also { it.mkdirs() }))
                     }
@@ -140,7 +164,11 @@ class InstallJobs(
         } finally {
             synchronized(lock) { gone = true; lock.notifyAll() }
             coming?.drop()
-            synchronized(lock) { if (!state.phase.busy) drop() }        // a file nobody started
+            // a file nobody started: this connection's own, not one that came after it
+            synchronized(lock) {
+                if (mine != null && awaited == mine) awaited = null
+                if (mine != null && state.token == mine && !state.phase.busy) drop()
+            }
             runCatching { socket.close() }
             teller.join(2000)
         }
@@ -158,16 +186,27 @@ class InstallJobs(
         fun drop() { runCatching { out.close() }; file.delete() }
     }
 
+    /**
+     * Reads a file through, and says whether it is ready. Reading takes a while, and the app may have left or sent another file
+     * meanwhile: what is found then is about a file nobody waits for, and changes nothing.
+     */
     private fun check(c: Coming, log: (String) -> Unit) {
-        try {
+        val (p, why) = try {
             if (!c.whole) throw IOException("the file did not arrive whole")
-            val p = Installer.plan({ c.file.inputStream() }, c.name)
-            synchronized(lock) { plan = p; file = c.file; stop = false }
-            set(RemoteState(c.token, InstallPhase.READY))
-        } catch (e: Exception) {
-            c.drop()
-            log("${c.name} is refused: ${e.message ?: e}")
-            set(RemoteState(c.token, InstallPhase.FAILED, kind = (e as? Installer.InstallException)?.kind?.name ?: Installer.Kind.DAMAGED_FILE.name, message = e.message ?: e.toString()))
+            read(c.file, c.name) to null
+        } catch (e: Exception) { null to e }
+        synchronized(lock) {
+            if (awaited != c.token) return c.drop()
+            awaited = null
+            if (p != null) {
+                plan = p; file = c.file; stop = false
+                return set(RemoteState(c.token, InstallPhase.READY))
+            }
+        }
+        c.drop()
+        log("${c.name} is refused: ${why!!.message ?: why}")
+        synchronized(lock) {
+            if (state.token == c.token) set(RemoteState(c.token, InstallPhase.FAILED, kind = (why as? Installer.InstallException)?.kind?.name ?: Installer.Kind.DAMAGED_FILE.name, message = why.message ?: why.toString()))
         }
     }
 
@@ -185,7 +224,7 @@ class InstallJobs(
             var writing = false
             var last = 0L
             val end = try {
-                val back = run.install(p, Installer.Options(dryRun = !write, cancelled = { synchronized(lock) { stop && !writing } }),
+                val back = run.install(p, Installer.Options(dryRun = !write, cancelled = { synchronized(lock) { stop } }),
                     stage = { s ->
                         if (s == Installer.Stage.Write && write) synchronized(lock) { writing = true }
                         set(RemoteState(token, when (s) { Installer.Stage.Reboot, Installer.Stage.Dfu -> InstallPhase.REBOOT; Installer.Stage.Updater -> InstallPhase.UPDATER; Installer.Stage.Write -> InstallPhase.WRITE; Installer.Stage.Back -> InstallPhase.BACK }))
@@ -214,6 +253,8 @@ class InstallJobs(
     companion object {
         const val MAX_FILE = 256L shl 20
         private const val TELL_MS = 200L
+        private const val LEFT_MS = 3_600_000L
+        private val OURS = Regex("firmware\\d+\\.hxf")          // File.createTempFile's names
     }
 }
 
@@ -298,11 +339,15 @@ class RemoteInstall(
                     line.close()
                     if (lostAt == 0L) lostAt = System.nanoTime()
                     while (true) {
+                        // a user who gives up here is given one more try, for the bridge to hear of it (the STOP goes again, below), and
+                        // is then let go. Not once images are being written: that goes to its end, and the user is to see it
+                        val leaving = cancelled() && (seen?.phase ?: InstallPhase.NONE) < InstallPhase.WRITE
                         if ((System.nanoTime() - lostAt) / 1_000_000 > seekMs) throw LostSight(e.message.orEmpty())
                         Thread.sleep(againMs)
-                        line = try { Line() } catch (again: BridgeException) { continue }
+                        line = try { Line() } catch (again: BridgeException) { if (leaving) throw LostSight(again.message.orEmpty()); continue }
                         break
                     }
+                    stopped = false             // the one sent may have gone with the connection
                     continue
                 } ?: continue
                 if (s.token != token) {

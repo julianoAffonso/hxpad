@@ -47,6 +47,7 @@ typedef struct { uint8_t type; uint16_t len; uint8_t data[HXB_MAX_FRAME]; } hxb_
 typedef struct { uint8_t hdr[3]; size_t have; size_t need; bool in_body; } hxb_reader_t;
 // 1: a whole frame is in *f; 0: not yet (the socket's receive timeout passed); -1: the connection is gone or the frame too big
 int wire_poll(mbedtls_ssl_context *ssl, hxb_reader_t *r, hxb_frame_t *f);
+// 0: sent; -1: the connection is gone, or took nothing for SILENCE_MS
 int wire_send(mbedtls_ssl_context *ssl, uint8_t type, const uint8_t *data, size_t len);
 
 // ---- usb_link.c: the unit, as the host side of the two bulk endpoints

@@ -55,7 +55,10 @@ val prepareInput by tasks.registering(Sync::class) {
     from(rootProject.file("LICENSE")) { into("licenses") }
     from(rootProject.file("NOTICE")) { into("licenses") }
     from("package/licenses") { into("licenses") }
-    if (!isMac && !isWindows) from("package/linux") { into("linux") }
+    if (!isMac && !isWindows) {
+        from("package/linux") { into("linux") }
+        from("package/icons/hxpad-bridge.png") { into("linux") }
+    }
     // the copy of libusb that goes in the package (macOS, Windows): one file, as it came from its project
     (findProperty("hxpad.libusb") as String?)?.let { path ->
         from(file(path)) { rename { if (isWindows) "libusb-1.0.dll" else "libusb-1.0.dylib" } }
@@ -71,6 +74,9 @@ val jpackageBridge by tasks.registering(Exec::class) {
     inputs.dir(packageInput)
     inputs.property("type", type)        // the same program as another kind of package is made again
     outputs.dir(packageOut)
+    inputs.dir("package/icons")
+    if (isMac) inputs.dir("package/macos/resources")
+    if (isWindows) inputs.file("package/windows/cli.properties")
     doFirst {
         val out = packageOut.get().asFile
         out.deleteRecursively(); out.mkdirs()
@@ -78,14 +84,19 @@ val jpackageBridge by tasks.registering(Exec::class) {
         val args = mutableListOf(jpackage, "--type", type, "--name", appName, "--app-version", installerVersion,
             "--input", packageInput.get().asFile.path, "--main-jar", tasks.jar.get().archiveFileName.get(), "--main-class", "br.app.hxpad.bridge.MainKt",
             "--dest", out.path, "--vendor", "HXpad", "--description", "The HX Stomp on this computer's USB, served to the HXpad app over the network",
+            "--icon", file("package/icons/hxpad-bridge." + if (isMac) "icns" else if (isWindows) "ico" else "png").path,
             "--add-modules", "java.base,java.desktop,java.logging,jdk.crypto.ec,jdk.unsupported",
             "--jlink-options", "--strip-debug --no-header-files --no-man-pages --compress zip-9")
         if (type != "app-image") args += listOf("--license-file", rootProject.file("LICENSE").path)
         // a small, quiet JVM, fit for a Raspberry Pi Zero 2 W's 512 MB: one collector thread, a small heap, a small code cache.
         // $APPDIR is the folder of the program's jars, where a copy of libusb in the package is
         for (o in listOf("-Xms16m", "-Xmx96m", "-Xss512k", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=24m",
-            "-XX:MaxMetaspaceSize=64m", "-XX:-UsePerfData", "-Djava.awt.headless=true", "--enable-native-access=ALL-UNNAMED", "-Dhxpad.libdir=\$APPDIR")) args += listOf("--java-options", o)
-        if (isWindows) args += "--win-console"
+            "-XX:MaxMetaspaceSize=64m", "-XX:-UsePerfData", "--enable-native-access=ALL-UNNAMED", "-Dhxpad.libdir=\$APPDIR")) args += listOf("--java-options", o)
+        // a Mac's program lives in the menu bar: jpackage's Info.plist with LSUIElement (package/macos/resources)
+        if (isMac) args += listOf("--mac-package-identifier", "br.app.hxpad.bridge", "--resource-dir", file("package/macos/resources").path)
+        // on Windows the program has no console; a second launcher has one, for the terminal way (--terminal, code, --version)
+        if (isWindows) args += listOf("--add-launcher", "hxpad-bridge-cli=" + file("package/windows/cli.properties").path)
+        if (type == "msi") args += listOf("--win-menu", "--win-shortcut")
         if (type == "deb") args += listOf("--resource-dir", file("package/linux").path, "--linux-package-deps", "libusb-1.0-0, avahi-utils", "--linux-app-category", "sound")
         commandLine(args)
     }

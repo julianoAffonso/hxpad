@@ -206,6 +206,48 @@ class BridgeTest {
         door.close()
     }
 
+    /** The client's side of a TLS record that never ends: its header, then a byte now and then, each well inside a read's limit. */
+    private fun trickle(port: Int): Socket {
+        val s = Socket("127.0.0.1", port).also { it.soTimeout = 1 }
+        thread(isDaemon = true) { runCatching { s.getOutputStream().write(byteArrayOf(0x16, 3, 1, 0x40, 0, 1)); while (true) { Thread.sleep(50); s.getOutputStream().write(0) } } }
+        return s
+    }
+
+    @Test fun whoeverDribblesBytesBeforeTheProofIsSentAwayWhenTheTimeIsUp() {
+        val s = BridgeServer(code, { FakeLink() }, { log += it }, pollMs = 20, proofMs = 700).also { servers += it }
+        val port = s.listen(listOf(loopback), 0)
+        val slow = List(8) { trickle(port) }            // every place there is for those who proved nothing
+        Thread.sleep(300)
+        assertTrue("the places are taken", runCatching { client(port) }.isFailure)
+        waitFor("a place for an app with the code") { runCatching { client(port) }.isSuccess }
+        // and one that proved it is not sent away when that time comes
+        Thread.sleep(1000)
+        assertNotNull(s.connected)
+        slow.forEach { it.close() }
+    }
+
+    private fun tls(port: Int): SSLSocket = (BridgeTls.client().socketFactory.createSocket(Socket("127.0.0.1", port), "127.0.0.1", port, true) as SSLSocket)
+        .also { it.startHandshake(); it.soTimeout = 2000 }
+
+    @Test fun aBigFrameBeforeTheProofEndsTheConnectionAtItsHeader() {
+        val port = bridge({ FakeLink() }).second
+        val s = tls(port)
+        s.outputStream.write(byteArrayOf(BridgeWire.HELLO.toByte(), 0xFF.toByte(), 0xFF.toByte()))
+        assertEquals("closed without waiting for the rest", -1, s.inputStream.read())
+        // as a PROOF too
+        val p = tls(port)
+        BridgeWire.write(p.outputStream, BridgeWire.HELLO, byteArrayOf(1) + ByteArray(32))
+        assertEquals(BridgeWire.CHALLENGE, BridgeWire.read(DataInputStream(p.inputStream)).type)
+        p.outputStream.write(byteArrayOf(BridgeWire.PROOF.toByte(), 0x40, 0))
+        assertEquals(-1, p.inputStream.read())
+    }
+
+    @Test fun theLongestNameAnAppSendsIsTaken() {
+        val (s, port) = bridge({ FakeLink() })
+        links += NetLink("127.0.0.1", port, code, "\u6f22".repeat(60))
+        waitFor("connected") { s.connected?.startsWith("\u6f22".repeat(40)) == true }
+    }
+
     @Test fun aSecondAppIsRefusedWhileTheFirstIsThere() {
         val (server, port) = bridge({ FakeLink() })
         val first = client(port)

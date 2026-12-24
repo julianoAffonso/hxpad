@@ -37,14 +37,18 @@ tablet with a USB host port, install it, and plug the HX Stomp in with a data ca
 version itself, with what it brings (About → Check for updates).
 
 To use it over your Wi-Fi instead, with the HX Stomp on a computer's USB port, open [HXpad Bridge](https://github.com/julianoAffonso/hxpad/releases/tag/bridge)
-on that computer. Tried with a unit on a Mac with Apple silicon; the other systems are still to be tried.
+on that computer, then
+tap **Connect over the network** and **Scan QR code** in the app. On macOS and Linux it also installs with one command:
+`curl -fsSL https://hxpad.app.br/bridge.sh | sh`. The connection was tried with a unit on a Mac with Apple silicon; the other
+systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge).
 
 ## What it does
 
 Line 6 gives HX Stomp owners two computer programs: HX Edit for the presets and Line 6 Updater for the firmware. HXpad brings the
 work of both to Android. There is no public manual for how the unit talks to a computer, so each command was worked out one by one,
 and the app was tried on a real HX Stomp. The [comparison with HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
-shows, item by item, what it covers and what is still missing, such as step-by-step undo, setlists and MIDI Learn.
+shows, item by item, what it covers and what is still missing, such as deleting a preset and exporting
+bundles. MIDI Learn is done on the unit itself.
 
 - Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the
   unit's own `.hxp` and HX Edit's `.hlx`).
@@ -59,6 +63,9 @@ shows, item by item, what it covers and what is still missing, such as step-by-s
 - Global Settings, page by page as the unit's own menu has them, and the Global EQ.
 - A backup of every preset and setting in one zip, and its way back: one preset or everything.
 - Installing a firmware file (`.hxf`), over the cable or through the bridge. Read the warning above first.
+- Undo and redo one change at a time, clear all blocks, and leave a block out of the snapshots' on and off.
+- HX Edit's setlists and bundles: open one, take a preset or restore them all, and export the setlist. User IRs go out as `.wav`
+  and can be copied or moved to another slot. These have so far only been tried with a simulated unit.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
 
 ## Which firmware

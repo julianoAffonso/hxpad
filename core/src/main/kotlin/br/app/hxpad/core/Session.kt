@@ -9,6 +9,10 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
     private var seq = 0
     /** the requests whose last answer had not come when the wait for it was over: it can still come, before the next one's */
     private val unanswered = HashSet<Long>()
+    /** what those requests' last answers said, once they came: the newest few */
+    private val came = LinkedHashMap<Long, Mp.Map>()
+    /** the number of the last request sent */
+    val number get() = seq
 
     init {
         write(header(1, service, 1) + byteArrayOf(service.toByte()))
@@ -54,12 +58,37 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
             val rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
             val its = rep[SEQ]?.long
             val late = its != null && its != seq.toLong() && its in unanswered
-            if (rep[STATUS]?.long != 1L) unanswered -= if (late) its!! else seq.toLong()
+            if (rep[STATUS]?.long != 1L) unanswered -= if (late) its else seq.toLong()
             if (!late) return rep
+            keep(its, rep)
         }
     }
 
-    /** The result (key 0x68) of a command, or null when the unit accepted it and reports its end on the notify stream. */
+    private fun keep(number: Long, rep: Mp.Map) {
+        if (rep[STATUS]?.long == 1L) return
+        came[number] = rep
+        while (came.size > 8) came.remove(came.keys.first())
+    }
+
+    /**
+     * Whether the last answer of an earlier request, one [request] gave up on, has come since: false while it has not. Throws
+     * when it was a refusal.
+     */
+    fun ended(command: Int, number: Int): Boolean {
+        streams.poll(20)
+        while (stream.buffered >= 8) {
+            val rep = Mp.decode(readMessage(timeoutMs).third).map ?: continue
+            rep[SEQ]?.long?.let { if (rep[STATUS]?.long != 1L) unanswered -= it; keep(it, rep) }
+        }
+        return ok(command, came.remove(number.toLong()) ?: return false).let { true }
+    }
+
+    private fun ok(command: Int, rep: Mp.Map): Mp {
+        if (rep[STATUS]?.long != 0L) throw RefusedException(command, rep[STATUS]?.long, rep[RESULT]?.map?.get(ERROR)?.long)
+        return rep[RESULT] ?: Mp.Nil
+    }
+
+    /** The result (key 0x68) of a command, or null when the unit accepted it and its end had not come in [pendingWaitMs] (see [ended]). */
     fun request(command: Int, params: Mp = Mp.Nil, timeout: Long = timeoutMs, pendingWaitMs: Long = 1500): Mp? {
         seq = (seq + 1) and 0xffff
         val req = Mp.encode(Mp.map(SEQ to Mp.Int(seq.toLong()), CMD to Mp.Int(command.toLong()), PARAMS to params))
@@ -71,8 +100,7 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
             if (stream.buffered < 8) return null
             rep = answer(timeout)
         }
-        if (rep[STATUS]?.long != 0L) throw RefusedException(command, rep[STATUS]?.long, rep[RESULT]?.map?.get(ERROR)?.long)
-        return rep[RESULT] ?: Mp.Nil
+        return ok(command, rep)
     }
 
     /** A command's whole first answer, as it comes (for looking at a command not yet understood). */
@@ -135,7 +163,8 @@ private fun differs(a: Preset, b: Preset): Boolean {
     fun switches(p: Preset) = p.switches.map { listOf(it.switch, it.kind, it.cell, it.param, it.part, it.custom, it.momentary, it.colour) }.toSet()
     fun controllers(p: Preset) = p.controllers.map { it.copy(index = 0) }.toSet()
     return switches(a) != switches(b) || controllers(a) != controllers(b) || a.commands.filter { it.type != 0 } != b.commands.filter { it.type != 0 } ||
-        a.snapshots.map { it.name to it.colour } != b.snapshots.map { it.name to it.colour }
+        a.snapshots.map { it.name to it.colour } != b.snapshots.map { it.name to it.colour } ||
+        b.blocks.any { a.snapshotFollows(it.cell) != b.snapshotFollows(it.cell) }
 }
 
 class RefusedException(val command: Int, val status: Long?, val error: Long?) :
@@ -147,7 +176,9 @@ class RefusedException(val command: Int, val status: Long?, val error: Long?) :
  */
 class Session(link: Link, private val timeoutMs: Long = 3000,
               /** how long the notify stream is read after a command that makes the unit talk; null: as long as each command asks, a second at least */
-              private val settleMs: Long? = null) {
+              private val settleMs: Long? = null,
+              /** how long a save or a rename that did not say its end is looked for in its slot, and how long a deleted IR may stay listed */
+              private val endMs: Long = 15000, private val goneMs: Long = 15000) {
     private val streams = Streams(link)
     private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
     private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
@@ -157,6 +188,16 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     data class Current(val setlist: Int, val preset: Int, val name: String)
 
     private fun settle(ms: Long) { notify.drain(settleMs ?: maxOf(ms, 1000)) }
+
+    /**
+     * After a command that the unit answers once it is done, as measured on one with `desk timing` and `desk answers` (a preset or
+     * a whole edit buffer in 1.5 s, the others in 0.1 s at most, and nothing changed after the answer): only what it says of it
+     * meanwhile is taken in. [there] looks whether it is so, for a unit that answers sooner than it is done; that one gets its second.
+     */
+    private fun done(there: () -> Boolean = { true }) {
+        notify.drain(settleMs ?: HEARD_MS)
+        if (!there()) settle(1000)
+    }
 
     fun current(): Current {
         val r = editor.request(0x17)?.map ?: throw ProtocolException("no current preset")
@@ -172,7 +213,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     fun select(preset: Int, setlist: Int = current().setlist): Current {
         editor.request(0x14, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000))
-        settle(1000)
+        done { current().preset == preset }
         return current()
     }
 
@@ -230,10 +271,11 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         fun send() {
             // HX Edit sends the blob as a MessagePack string, not a bin
             editor.request(0x15, Mp.map(BLOB to Mp.Str(blob, if (blob.size <= 0xffff) 0xda else 0xdb)), maxOf(timeoutMs, 10000))
-            settle(1000)
+            done()
         }
         send()
-        val held = preset()
+        var held = preset()
+        if (emptied(preset, held)) { settle(1000); held = preset() }        // the same: it is not sent again before it had its time
         if (!emptied(preset, held)) {
             if (!ignored(before, preset, held)) return
             settle(1000)                 // a unit that answers before it is done has had its time
@@ -268,7 +310,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** Moves a block between grid cells, as a drag to a free cell does in HX Edit. */
     fun move(from: Int, to: Int) {
         editor.request(0x2b, Mp.map(0x4bL to Mp.Int(from.toLong()), 0x4cL to Mp.Int(to.toLong())), maxOf(timeoutMs, 10000))
-        settle(1000)
+        done { preset().blocks.any { it.cell == to } }
     }
 
     /**
@@ -278,19 +320,48 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun setModel(cell: Int, model: Int, cab: Int = -1) {
         editor.request(0x28, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x64L to Mp.map(23L to Mp.Bool(cab >= 0), 25L to Mp.Int(model.toLong()),
             26L to Mp.Int(cab.toLong()))), maxOf(timeoutMs, 8000))
-        settle(600)
+        done { preset().blocks.any { it.cell == cell && it.model == model } }
     }
 
-    /** Saves the edit buffer to a slot under a name (HX Edit's saveToDevice). */
+    /**
+     * Saves the edit buffer to a slot under a name (HX Edit's saveToDevice). A unit may only acknowledge it and not say its end:
+     * the slot is then read, and the save is done once it holds the edit buffer under that name. One refused late, or that never
+     * shows, is an exception; the command is not sent again.
+     */
     fun save(preset: Int, name: String, setlist: Int = current().setlist) {
-        editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
+        val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 10000), 4000)
+        if (ended == null) {
+            val number = editor.number
+            val buffer = preset()
+            confirm(editor, 0x47, number, "the save") {
+                holds(preset, buffer, setlist) && named(preset, name, setlist)
+            }
+        }
         settle(1500)
+    }
+
+    /** Whether a slot holds [buffer], in everything a player sets. */
+    fun holds(preset: Int, buffer: Preset, setlist: Int = 0) =
+        stored(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { !differs(buffer, it) } == true
+
+    private fun named(preset: Int, name: String, setlist: Int) = presetNames(setlist).getOrNull(preset)?.trim() == name.take(16).trim()
+
+    /** Waits for the end of a command the unit only acknowledged: its last answer, or [done], what it was to do seen on the unit. */
+    private fun confirm(channel: Channel, command: Int, number: Int, what: String, done: () -> Boolean) {
+        val end = System.nanoTime() / 1_000_000 + endMs
+        while (true) {
+            if (channel.ended(command, number) || done()) return
+            // looked at once more after the reading, which may have brought it
+            if (channel.ended(command, number)) return
+            if (System.nanoTime() / 1_000_000 > end) throw ProtocolException("the unit accepted $what, but did not say it ended, and the slot does not show it")
+            notify.drain(400)
+        }
     }
 
     fun recallSnapshot(index: Int) {
         editor.request(0x58, Mp.map(0x5cL to Mp.Int(index.toLong())), maxOf(timeoutMs, 5000))
-        settle(400)
+        done()
     }
 
     fun renameSnapshot(index: Int, name: String) {
@@ -307,7 +378,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val seven = listOf(type) + values.take(6) + List(6 - minOf(6, values.size)) { 0 }
         editor.request(0x31, Mp.map(0x18L to Mp.Int(slot.toLong()), 0x4dL to Mp.Int(type.toLong()), 0x4eL to Mp.Arr(seven.map { Mp.Int(it.toLong()) })),
             maxOf(timeoutMs, 5000))
-        settle(400)
+        done()
     }
 
     /**
@@ -351,15 +422,20 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             (r[3] as? Mp.F32)?.value?.takeIf { peaks }, (r[4] as? Mp.F32)?.value?.takeIf { peaks }, r[5]?.long ?: 0, flags and 4 != 0)
     }
 
+    /** What the unit runs, with the answers that say it: [build] and [extras] are null on a firmware without them. */
+    class Running(val build: BuildInfo?, val extras: Extras?, val firmware: Firmware)
+
     /**
      * What the unit runs (see [Firmware]): asked once, as a session starts. Line 6's own firmware is asked two commands and
-     * five settings it does not have, and refuses each; nothing is written.
+     * five settings it does not have, and refuses each; nothing is written. A build info that cannot be read is as none.
      */
-    fun firmware(): Firmware {
-        val info = buildInfo()
-        val extras = extras() != null
-        return Firmware.of(info, extras, preset(), ownSetting = info == null && !extras && Firmware.OWN_SETTINGS.any { global(it) != null })
+    fun running(): Running {
+        val build = try { buildInfo() } catch (e: ProtocolException) { null }
+        val extras = extras()
+        return Running(build, extras, Firmware.of(build, extras != null, preset(), ownSetting = build == null && extras == null && Firmware.OWN_SETTINGS.any { global(it) != null }))
     }
+
+    fun firmware(): Firmware = running().firmware
 
     /** What the unit's customised firmware says it has (HXtra's build info, command 0x50); null on a firmware without the command. */
     fun buildInfo(): BuildInfo? = BuildInfo.parse(try { editor.request(0x50) } catch (e: RefusedException) { null })
@@ -398,6 +474,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val before = global(TEMPO)
         makeWay()
         write(doc)
+        settle(1000)                     // it goes into the storage next: no hurry there
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
         try { save(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
         settle(500)
@@ -415,6 +492,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         librarianOpen = true
         librarian.request(0x06, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 8000), 3000)
+            ?: confirm(librarian, 0x06, librarian.number, "the new name") { named(preset, name, setlist) }
         settle(800)
     }
 
@@ -451,7 +529,22 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         librarian.request(0xff, Mp.map(), maxOf(timeoutMs, 5000))
     }
 
-    private fun irEnd() { librarian.request(0xfe, Mp.map(), maxOf(timeoutMs, 5000)) }
+    /**
+     * One IR operation between BEGIN and END. The END goes whatever happened in between, a refusal or an answer that never came;
+     * what went wrong first is what the caller gets, not what the END made of it.
+     */
+    private fun <T> irTransfer(operation: () -> T): T {
+        var first: Throwable? = null
+        try {
+            irBegin()
+            return operation()
+        } catch (e: Throwable) {
+            first = e
+            throw e
+        } finally {
+            try { librarian.request(0xfe, Mp.map(), maxOf(timeoutMs, 5000)) } catch (e: Exception) { if (first == null) throw e else first.addSuppressed(e) }
+        }
+    }
 
     private fun waitIrs(ms: Long, done: (List<Ir>) -> Boolean): Boolean {
         val end = System.nanoTime() / 1_000_000 + ms
@@ -467,15 +560,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (samples.size != 4 * 2048 && samples.size != 4 * 1024) throw ProtocolException("an IR is 1,024 or 2,048 samples")
         val clean = name.replace("\u0000", "").trim().take(31).ifEmpty { "IR ${slot + 1}" }
         if (irs().any { it.slot == slot && it.name.trim() == clean }) {       // the same name there would look finished before the write
-            irBegin(); librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000)); irEnd()
-            waitIrs(15000) { l -> l.none { it.slot == slot } }
+            deleteIr(slot)
         }
-        irBegin()
         val sum = irSumOf(samples)
-        librarian.request(0x09, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to Mp.Str(clean + "\u0000"), 0x72L to Mp.Int(1),
+        irTransfer { librarian.request(0x09, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to Mp.Str(clean + "\u0000"), 0x72L to Mp.Int(1),
             0x73L to Mp.Int(if (samples.size == 4 * 1024) 2 else 3), 123L to Mp.Bool(false), 124L to Mp.Bool(false), 125L to Mp.Int(0),
-            BLOB to Mp.Str(samples, 0xda)), maxOf(timeoutMs, 20000), 4000)
-        irEnd()
+            BLOB to Mp.Str(samples, 0xda)), maxOf(timeoutMs, 20000), 4000) }
         if (!waitIrs(30000) { l -> l.any { it.slot == slot && it.name.trim() == clean } })
             throw ProtocolException("the unit took the IR, but slot ${slot + 1} does not show it yet", ProtocolException.Limit.IR_NOT_SHOWN, slot + 1)
     }
@@ -493,10 +583,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         // 1, 2, 3: 512, 1,024 and 2,048 samples
         val size = when (info?.get(0x73)?.long) { 1L -> 512; 2L -> 1024; 3L -> 2048; else -> throw ProtocolException("IR ${slot + 1}: a length that is not known") }
         if (info[0x72]?.long != 1L) throw ProtocolException("IR ${slot + 1}: not a mono IR")
-        irBegin()
-        val data = try {
+        val data = irTransfer {
             (librarian.request(0x0b, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x65L to Mp.Int(2)), maxOf(timeoutMs, 20000)) as? Mp.Str)?.bytes
-        } finally { irEnd() }
+        }
         if (data == null || data.size < size * 4) throw ProtocolException("IR ${slot + 1}: ${data?.size ?: 0} bytes came of ${size * 4}")
         if (irSumOf(data) != info[0x71]?.long?.and(0xffffffffL)) throw ProtocolException("IR ${slot + 1}: what came is not what the unit holds")
         // a short one with silence after it, which is the same IR in a length that can be sent
@@ -512,17 +601,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     fun renameIr(slot: Int, name: String) {
-        irBegin()
-        librarian.request(0x0a, Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to Mp.Str(name.replace("\u0000", "").trim().take(31) + "\u0000")), maxOf(timeoutMs, 8000))
-        irEnd()
+        irTransfer { librarian.request(0x0a, Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to Mp.Str(name.replace("\u0000", "").trim().take(31) + "\u0000")), maxOf(timeoutMs, 8000)) }
         notify.drain(750)
     }
 
+    /** Takes an IR out of its slot, and says so when the unit still lists it a while after: what follows would be about the old one. */
     fun deleteIr(slot: Int) {
-        irBegin()
-        librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000))
-        irEnd()
-        waitIrs(15000) { l -> l.none { it.slot == slot } }
+        irTransfer { librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000)) }
+        if (!waitIrs(goneMs) { l -> l.none { it.slot == slot } }) throw ProtocolException("the unit accepted, but IR ${slot + 1} is still in its slot")
     }
 
     /** One Global Setting by its ID, or null when the unit has none there. */
@@ -540,11 +626,13 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (librarianOpen) runCatching { librarian.close() }
         runCatching { editor.close() }
         runCatching { notify.close() }
-        streams.poll(200)
-        streams.closeAll()
+        // the last thing a unit that is gone may refuse; its link is closed all the same, or the next session finds it taken
+        try { streams.poll(200) } catch (e: Exception) { /* nothing more to hear */ } finally { streams.closeAll() }
     }
 
     private companion object {
+        /** how long what a command says on the notify stream is taken in after its answer */
+        const val HEARD_MS = 60L
         /** the Global Setting that holds the tempo a save writes into the preset */
         const val TEMPO = 16
         const val SETLIST = 0x6bL

@@ -1,0 +1,95 @@
+package br.app.hxpad.bridge.gui
+
+import br.app.hxpad.bridge.Os
+import br.app.hxpad.bridge.UnitProblem
+import java.util.Locale
+
+/**
+ * Every word the graphical program says, in English and in Brazilian Portuguese side by side, chosen by the system's language.
+ * The names of the app's buttons are the app's own.
+ */
+class Texts(val portuguese: Boolean) {
+    private fun t(en: String, pt: String) = if (portuguese) pt else en
+
+    val title = "HXpad Bridge"
+    val starting = t("Starting", "Abrindo")
+    val ready = t("Ready", "Pronta")
+    val readySimulated = t("Ready, with a simulated HX Stomp", "Pronta, com um HX Stomp simulado")
+    val readyHelp = t("In the app, tap Connect over the network, then Scan QR code.", "No app, toque em Conectar pela rede e depois em Ler QR code.")
+    fun connected(who: String) = t("Connected: $who", "Conectado: $who")
+    val connectedHelp = t("The app is using the HX Stomp.", "O app está usando o HX Stomp.")
+    val installing = t("Installing firmware", "Instalando firmware")
+    val installingHelp = t("Do not turn off the HX Stomp or this computer.", "Não desligue o HX Stomp nem este computador.")
+    val noUnit = t("No HX Stomp on USB", "Nenhum HX Stomp na USB")
+    val noUnitHelp = t("Plug the HX Stomp into this computer and turn it on.", "Ligue o cabo USB do HX Stomp neste computador e ligue o aparelho.")
+    val noUsbFlag = t("No HX Stomp (started with --no-usb)", "Sem HX Stomp (aberta com --no-usb)")
+    val noUsbFlagHelp = t("The USB port is not used.", "A porta USB não é usada.")
+    val unknown = t("Cannot see the USB ports", "Não dá para ver as portas USB")
+    val unknownHelp = t("Unplug the HX Stomp and plug it in again.", "Desligue o cabo do HX Stomp e ligue de novo.")
+
+    fun problem(p: UnitProblem): String = when (p) {
+        UnitProblem.BUSY -> t("Another program has the HX Stomp", "Outro programa está com o HX Stomp")
+        UnitProblem.ACCESS -> t("Access to the HX Stomp was refused", "O acesso ao HX Stomp foi negado")
+        UnitProblem.DRIVER -> t("The HX Stomp has no driver the bridge can use", "O HX Stomp está sem um driver que a ponte use")
+        UnitProblem.ABSENT -> noUnit
+        UnitProblem.NO_LIBUSB -> t("libusb is missing", "Falta a libusb")
+        UnitProblem.OTHER -> t("The HX Stomp did not open", "O HX Stomp não abriu")
+    }
+
+    fun problemHelp(p: UnitProblem, os: Os, detail: String): String = when (p) {
+        UnitProblem.BUSY -> t("Quit HX Edit and Line 6 Updater, then connect again from the app.", "Feche o HX Edit e o Line 6 Updater e conecte de novo pelo app.")
+        UnitProblem.ACCESS -> when (os) {
+            Os.LINUX -> t("Install the udev rule (see the guide), then unplug the HX Stomp and plug it in again.", "Instale a regra udev (veja o guia), depois desligue o cabo do HX Stomp e ligue de novo.")
+            Os.MAC -> t("Quit HX Edit and any program that uses the HX Stomp, then connect again.", "Feche o HX Edit e qualquer programa que use o HX Stomp e conecte de novo.")
+            Os.WINDOWS -> t("Quit HX Edit and Line 6 Updater. If it goes on, see the driver notes in the guide.", "Feche o HX Edit e o Line 6 Updater. Se continuar, veja no guia a parte do driver.")
+        }
+        UnitProblem.DRIVER -> t("See the Windows notes in the guide.", "Veja no guia a parte do Windows.")
+        UnitProblem.ABSENT -> noUnitHelp
+        UnitProblem.NO_LIBUSB -> when (os) {
+            Os.MAC -> t("In Terminal, run: brew install libusb", "No Terminal, rode: brew install libusb")
+            Os.LINUX -> t("In a terminal, run: sudo apt install libusb-1.0-0", "Num terminal, rode: sudo apt install libusb-1.0-0")
+            Os.WINDOWS -> t("Install the bridge again.", "Instale a ponte de novo.")
+        }
+        UnitProblem.OTHER -> detail
+    }
+
+    fun portBusy(port: Int) = t("Port $port is in use", "A porta $port está em uso")
+    val portBusyHelp = t("Another bridge may be open. Close it; this one tries again by itself.", "Pode haver outra ponte aberta. Feche-a; esta tenta de novo sozinha.")
+    val noNetwork = t("No private network", "Sem rede local")
+    val noNetworkHelp = t("Join your Wi-Fi or plug in the network cable. The bridge tries again by itself.", "Entre no seu Wi-Fi ou ligue o cabo de rede. A ponte tenta de novo sozinha.")
+    fun noAddress(a: String) = t("This computer does not have the address $a", "Este computador não tem o endereço $a")
+    val noAddressHelp = t("Check the address given with --bind.", "Confira o endereço passado em --bind.")
+    val failed = t("The bridge could not start", "A ponte não abriu")
+
+    val disconnect = t("Disconnect", "Desconectar")
+    val code = t("Pairing code", "Código de pareamento")
+    val copy = t("Copy", "Copiar")
+    val copied = t("Copied", "Copiado")
+    val address = t("Address", "Endereço")
+    val camera = t("Point the tablet's camera here, on the same Wi-Fi.", "Aponte a câmera do tablet para cá, no mesmo Wi-Fi.")
+    val keep = t("Whoever has the code can change everything on the HX Stomp.", "Quem tem o código muda tudo no HX Stomp.")
+    val hidden = t("The code is hidden.", "O código está escondido.")
+    val showCode = t("Show code", "Mostrar código")
+    val startWithComputer = t("Start with the computer", "Abrir junto com o computador")
+    val startFailed = t("Could not change what starts with the computer.", "Não deu para mudar o que abre junto com o computador.")
+    val moveFirst = t("Move HXpad Bridge to Applications and open it from there first.", "Primeiro leve o HXpad Bridge para Aplicativos e abra de lá.")
+    val newCode = t("New code…", "Novo código…")
+    val newCodeTitle = t("New pairing code", "Novo código de pareamento")
+    val newCodeQuestion = t("Every paired phone and tablet will need the new code. Make a new one?", "Todos os celulares e tablets pareados vão precisar do código novo. Criar outro?")
+    val newCodeYes = t("New code", "Criar código")
+    val cancel = t("Cancel", "Cancelar")
+    val quit = t("Quit", "Sair")
+    val closeKeeps = t("Closing this window leaves the bridge running, in the bar.", "Fechar esta janela deixa a ponte funcionando, na barra.")
+    /** Windows puts a new program's icon behind the arrow by the clock */
+    val closeKeepsWindows = t("Closing this window leaves the bridge running. Its icon is by the clock, behind the ^ arrow: drag it out to keep it in sight.",
+        "Fechar esta janela deixa a ponte funcionando. O ícone fica perto do relógio, na setinha ^: arraste para fora para deixar à vista.")
+    val closeStops = t("Keep this window open while you use the app.", "Deixe esta janela aberta enquanto usar o app.")
+    val quitQuestion = t("Stop the bridge? The app loses the HX Stomp.", "Parar a ponte? O app perde o HX Stomp.")
+    val stop = t("Stop the bridge", "Parar a ponte")
+    val wait = t("A firmware is being installed. Wait for it to finish.", "Um firmware está sendo instalado. Espere terminar.")
+    val open = t("Open", "Abrir")
+
+    companion object {
+        fun system(locale: Locale = Locale.getDefault()) = Texts(locale.language == "pt")
+    }
+}

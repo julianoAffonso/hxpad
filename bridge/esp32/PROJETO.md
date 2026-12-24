@@ -96,6 +96,15 @@ de flash nem o boot seguro: quem tem a placa na mão lê o código do NVS.
 
 ## A pergunta em aberto: o HX Stomp funciona a 12 Mb/s?
 
+**Atualização, 24/12/2026: quase certo que sim.** Lido no aparelho e no firmware 3.80, sem placa nenhuma:
+
+- o HX Stomp responde ao *device qualifier*, a pergunta do USB 2.0 a quem fala as duas velocidades (recusa a
+  *other-speed configuration*, que viria a seguir);
+- o firmware guarda, logo depois dessa resposta, uma segunda configuração, com pacotes de 64 bytes, os de full speed. Ela tem uma
+  interface só, a do editor (classe 0xFF, bulk 0x81 e 0x01), que é a que a ponte usa. **Não tem áudio nem MIDI.**
+
+Falta a prova: ligar o aparelho no ESP32-S3 e abrir uma sessão. O texto abaixo é de antes disso.
+
 O ESP32-S3 só fala USB **full speed (12 Mb/s)**; a documentação da Espressif diz que o host da S3 suporta full e low speed. O
 HX Stomp liga a **480 Mb/s (high speed)** no Mac, com pacotes bulk de 512 bytes (medido). Um aparelho USB 2.0 de high speed deve
 saber se apresentar também a 12 Mb/s (com pacotes de 64 bytes), mas **ninguém tentou isso com o HX Stomp**: o firmware dele
@@ -157,6 +166,9 @@ vista em 2026, sem data confiável; quad-core Cortex-A53 de 1 GHz e 512 MB de RA
 
 **Compilado (verdade):** `idf.py build` passou para `esp32s3` e `esp32s31` com o ESP-IDF v6.1.1 (mbedTLS 4.1 e a biblioteca
 `espressif/usb` 1.x do registro de componentes). O `esp32p4` não foi compilado.
+Os consertos de 24/12/2026 (prazo para provar o código, envio que não espera para sempre, a corrida entre escrever e o
+aparelho sair, nome de rede e chave no tamanho máximo) só foram compilados arquivo por arquivo com o ESP-IDF v5.5.5, para
+`esp32s3`: o `tls_identity.c` pede o mbedTLS do v6, então a imagem inteira ainda falta compilar de novo com o v6.
 
 **Rodado: nada em placa.** Isto é, **não testado**, e precisa de uma placa e de uma pessoa: (1) se grava e liga; (2) o
 autoteste do pareamento no início (compara a prova HMAC com um valor que o teste do app, `PairingVectorTest`, também fixa);

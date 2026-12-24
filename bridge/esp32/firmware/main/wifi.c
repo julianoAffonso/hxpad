@@ -75,10 +75,10 @@ static void unescape(char *s)
 
 static esp_err_t save(httpd_req_t *r)
 {
-    char body[200] = {0};
+    char body[320] = {0};               // each character of either may come as three (%C3)
     int n = httpd_req_recv(r, body, sizeof body - 1);
     if (n <= 0) return ESP_FAIL;
-    char ssid[64] = {0}, pass[100] = {0};
+    char ssid[3 * 32 + 1] = {0}, pass[3 * 64 + 1] = {0};
     if (httpd_query_key_value(body, "s", ssid, sizeof ssid) != ESP_OK || !ssid[0]) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "no network");
     httpd_query_key_value(body, "p", pass, sizeof pass);
     unescape(ssid); unescape(pass);
@@ -150,8 +150,10 @@ esp_err_t wifi_start(void)
     char ssid[33] = {0}, pass[65] = {0};
     if (saved(ssid, pass)) {
         wifi_config_t c = {0};
-        strlcpy((char *)c.sta.ssid, ssid, sizeof c.sta.ssid);
-        strlcpy((char *)c.sta.password, pass, sizeof c.sta.password);
+        // both fields may be full, with no NUL: a name of 32 characters, a key of 64 digits
+        _Static_assert(sizeof c.sta.ssid == 32 && sizeof c.sta.password == 64, "what is saved must fit");
+        memcpy(c.sta.ssid, ssid, strnlen(ssid, sizeof c.sta.ssid));
+        memcpy(c.sta.password, pass, strnlen(pass, sizeof c.sta.password));
         ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
         ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &c));
         ESP_ERROR_CHECK(esp_wifi_start());

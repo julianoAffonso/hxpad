@@ -15,6 +15,7 @@
 // frame by frame. Nothing here reads what the frames hold.
 static const char *TAG = "bridge";
 #define MAX_UNPROVED 2
+#define PROOF_MS 10000          // how long a connection has, from its start, to prove the code: as proofMs in BridgeServer.kt
 #define POLL_MS 5               // how long a read waits before the loop looks at what the unit has said
 
 static SemaphoreHandle_t lock;
@@ -33,6 +34,13 @@ static void refuse(mbedtls_ssl_context *ssl, uint8_t why, const char *said)
     b[0] = why; memcpy(b + 1, said, n);
     wire_send(ssl, F_REFUSED, b, 1 + n);
 }
+
+// The socket under the TLS session. Until the proof it has a time of its own to end: a socket's receive timeout starts again
+// with every byte, and mbedTLS asks for a record's next byte by itself, so only here is there a look between two of them.
+typedef struct { mbedtls_net_context net; int64_t until; } link_t;       // until: 0 once the code is proved
+static bool late(const link_t *l) { return l->until && now_ms() > l->until; }
+static int link_recv(void *ctx, unsigned char *buf, size_t len) { link_t *l = ctx; return late(l) ? MBEDTLS_ERR_NET_RECV_FAILED : mbedtls_net_recv(&l->net, buf, len); }
+static int link_send(void *ctx, const unsigned char *buf, size_t len) { link_t *l = ctx; return late(l) ? MBEDTLS_ERR_NET_SEND_FAILED : mbedtls_net_send(&l->net, buf, len); }
 
 static void set_timeout(int fd, int ms)
 {
@@ -60,7 +68,7 @@ static void pump(mbedtls_ssl_context *ssl, int fd, hxb_frame_t *f, hxb_reader_t 
                     ended = "the unit went away"; break;
                 }
                 frames++;
-            } else if (f->type == F_PING) wire_send(ssl, F_PONG, f->data, f->len);
+            } else if (f->type == F_PING) { if (wire_send(ssl, F_PONG, f->data, f->len) < 0) { ended = "the connection dropped"; break; } }
             else if (f->type == F_CLOSE) break;
         }
         hxb_in_t it;
@@ -83,8 +91,8 @@ done:
 
 static void serve(int fd, const char *from)
 {
-    mbedtls_ssl_config conf; mbedtls_ssl_context ssl; mbedtls_net_context net;
-    mbedtls_ssl_config_init(&conf); mbedtls_ssl_init(&ssl); mbedtls_net_init(&net); net.fd = fd;
+    mbedtls_ssl_config conf; mbedtls_ssl_context ssl; link_t link = { .until = now_ms() + PROOF_MS };
+    mbedtls_ssl_config_init(&conf); mbedtls_ssl_init(&ssl); mbedtls_net_init(&link.net); link.net.fd = fd;
     hxb_frame_t *f = malloc(sizeof *f);
     hxb_reader_t rd = {0};
     bool counted = true, mine = false;
@@ -93,14 +101,16 @@ static void serve(int fd, const char *from)
     mbedtls_ssl_conf_min_tls_version(&conf, MBEDTLS_SSL_VERSION_TLS1_2);
     tls_identity_apply(&conf);
     if (mbedtls_ssl_setup(&ssl, &conf) != 0) goto out;
-    mbedtls_ssl_set_bio(&ssl, &net, mbedtls_net_send, mbedtls_net_recv, NULL);
+    mbedtls_ssl_set_bio(&ssl, &link, link_send, link_recv, NULL);
     int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
-    set_timeout(fd, 5000);                      // the handshake and the proof: five seconds, as handshakeMs
+    setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof one);
+    set_timeout(fd, 500);                       // the handshake and the proof look at their time this often: see link_t
     int rc;
     while ((rc = mbedtls_ssl_handshake(&ssl)) != 0) if (rc != MBEDTLS_ERR_SSL_WANT_READ && rc != MBEDTLS_ERR_SSL_WANT_WRITE) goto out;
 
-    int p = wire_poll(&ssl, &rd, f);        // no HELLO within the five seconds: gone
-    if (p <= 0 || f->type != F_HELLO || f->len < 1 + HXB_NONCE) goto out;
+    int p;
+    while ((p = wire_poll(&ssl, &rd, f)) == 0) { }         // ends: past its time the socket fails
+    if (p < 0 || f->type != F_HELLO || f->len < 1 + HXB_NONCE) goto out;
     if (f->data[0] != HXB_WIRE_VERSION) { refuse(&ssl, NO_VERSION, "this bridge speaks version 1 of the protocol: update the bridge or the app"); goto out; }
     uint8_t theirs[HXB_NONCE], mine_n[HXB_NONCE], expect[32], reply[1 + HXB_NONCE + 32];
     memcpy(theirs, f->data + 1, HXB_NONCE);
@@ -113,8 +123,8 @@ static void serve(int fd, const char *from)
     reply[0] = HXB_WIRE_VERSION; memcpy(reply + 1, mine_n, HXB_NONCE);
     if (!pairing_proof(true, theirs, mine_n, tls_identity_fingerprint(), reply + 1 + HXB_NONCE)) goto out;
     if (wire_send(&ssl, F_CHALLENGE, reply, sizeof reply) < 0) goto out;
-    p = wire_poll(&ssl, &rd, f);
-    if (p <= 0) goto out;
+    while ((p = wire_poll(&ssl, &rd, f)) == 0) { }
+    if (p < 0) goto out;
     if (f->type != F_PROOF || f->len != 32 || !pairing_proof(false, theirs, mine_n, tls_identity_fingerprint(), expect) || !pairing_same(f->data, expect, 32)) {
         ESP_LOGW(TAG, "refused %s: wrong pairing code", from);
         refuse(&ssl, NO_CODE, "the pairing code is not this bridge's");
@@ -122,6 +132,7 @@ static void serve(int fd, const char *from)
     }
     xSemaphoreTake(lock, portMAX_DELAY);
     unproved--; counted = false;
+    link.until = 0;
     if (busy && now_ms() - busy_heard_ms > 2 * PING_MS + 500) {       // one that went silent is taken for gone
         busy_drop = true;
         xSemaphoreGive(lock);

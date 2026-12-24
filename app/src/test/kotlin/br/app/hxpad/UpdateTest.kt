@@ -23,6 +23,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -53,6 +55,14 @@ class UpdateTest {
     }
     private fun settle() { Thread.sleep(400) }
 
+    @Test fun `an app signed by another key is told apart, and its window says what to do`() {
+        assertFalse(sameSigner(setOf("a"), setOf("b")))
+        assertTrue(sameSigner(setOf("a", "b"), setOf("b")))
+        assertTrue("what cannot be read is left to Android", sameSigner(emptySet(), setOf("b")) && sameSigner(setOf("a"), emptySet()))
+        compose.setContent { UpdateDialog(UpdateOffer.OtherSigner, {}, {}, {}, {}) }
+        compose.onNodeWithText("Desinstale-o", substring = true).assertExists()
+    }
+
     @Test fun `coming back to the app looks for a new version`() {
         vm.cameToFront()
         until("offered") { offer is UpdateOffer.Available }
@@ -64,6 +74,20 @@ class UpdateTest {
         vm.closeUpdate(); vm.leftFront(); vm.cameToFront(); settle()
         assertNull(offer)
         vm.checkUpdate(byHand = true); until("offered by hand") { offer is UpdateOffer.Available }
+    }
+
+    @Test fun `a download moves its own bar and not the whole screen's state`() {
+        server.createContext("/a.apk") { x -> x.sendResponseHeaders(200, 8L shl 20); x.responseBody.use { o -> repeat(128) { o.write(ByteArray(64 * 1024)); o.flush() } } }
+        vm.updater.apkUrl = "http://127.0.0.1:${server.address.port}/a.apk"
+        val states = java.util.Collections.synchronizedList(mutableListOf<UiState>())
+        val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        watch.launch { vm.state.collect { states += it } }
+        vm.acceptUpdate()
+        val going = offer as UpdateOffer.Downloading
+        until("ended") { offer is UpdateOffer.Failed }        // it is no APK
+        watch.cancel()
+        assertEquals("the bar went to its end", 100, going.percent.value)
+        assertTrue("${states.size} states for one download", states.size <= 3)
     }
 
     @Test fun `long work on the unit holds the update`() {

@@ -6,7 +6,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.CRC32
-import java.util.zip.DataFormatException
 import java.util.zip.InflaterInputStream
 import java.util.zip.ZipException
 
@@ -51,12 +50,10 @@ object Installer {
     /** The payload of an HX Stomp's updater app answers the product it was built for. */
     private val UPDATER_NAME = "P33Updater".toByteArray()
 
-    /** Where each image's partition starts in the unit's storage (a sector for the header, its payload after), and where the last ends. */
-    private val PART_START = intArrayOf(0x0, 0x8001, 0x8802, 0x8c03, 0x940c, 0x11005, 0x11406, 0x19407, 0x19c08,
-        0x11f753, 0x120956, 0x1209f7, 0x120a98, 0x1a14da, 0x222856)
+    /** The size of the last image's partition, header sector included; where each one starts is [RamImage.PART_START]. */
     private const val LAST_PARTITION_SECTORS = 0x113a00 + 1
 
-    private fun partitionSectors(i: Int) = if (i + 1 < PART_START.size) PART_START[i + 1] - PART_START[i] else LAST_PARTITION_SECTORS
+    private fun partitionSectors(i: Int) = if (i + 1 < RamImage.PART_START.size) RamImage.PART_START[i + 1] - RamImage.PART_START[i] else LAST_PARTITION_SECTORS
 
     // ---------------------------------------------------------------- what went wrong
 
@@ -142,8 +139,7 @@ object Installer {
         }
     }
 
-    private fun be32(b: ByteArray, at: Int): Long =
-        ((b[at].toLong() and 0xFF) shl 24) or ((b[at + 1].toLong() and 0xFF) shl 16) or ((b[at + 2].toLong() and 0xFF) shl 8) or (b[at + 3].toLong() and 0xFF)
+    private fun be32(b: ByteArray, at: Int): Long = HxfContainer.be32(b, at)
 
     private fun le32(v: Long) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
 
@@ -171,37 +167,19 @@ object Installer {
         return out
     }
 
-    private class Container(input: InputStream, val name: String, val step: Step = Step.FILE) {
-        val data: InputStream
-        val head: ByteArray
-        val dinf = ArrayList<LongArray>()
+    private class Errors(val name: String, val step: Step) : HxfErrors {
+        override fun notAnHxf(): Nothing = fail(Kind.BAD_FILE, step, "$name: not an .hxf firmware file")
+        override fun endsTooSoon(): Nothing = fail(Kind.DAMAGED_FILE, step, "$name: the file ends too soon")
+        override fun damaged(e: Exception): Nothing = fail(Kind.DAMAGED_FILE, step, "$name: damaged (${e.message})", cause = e)
+        override fun noProduct(): Nothing = fail(Kind.BAD_FILE, step, "$name: its header does not name a product")
+    }
 
-        init {
-            val raw = input.buffered(1 shl 16)
-            val form = need(raw, 12)
-            if (String(form, 0, 4, Charsets.ISO_8859_1) != "FORM" || String(form, 8, 4, Charsets.ISO_8859_1) != "L6FF") fail(Kind.BAD_FILE, step, "$name: not an .hxf firmware file")
-            var h: ByteArray? = null
-            var found: InputStream? = null
-            while (found == null) {
-                val c = need(raw, 8)
-                val id = String(c, 0, 4, Charsets.ISO_8859_1)
-                val size = be32(c, 4)
-                if (id == "data") {
-                    found = InflaterInputStream(Limited(raw, size))
-                    break
-                }
-                if (size > 1 shl 16) fail(Kind.BAD_FILE, step, "$name: not an .hxf firmware file")
-                val body = need(raw, size.toInt() + (size.toInt() and 1))
-                if (id == "HEAD") h = body.copyOf(size.toInt())
-                if (id == "dinf" && size >= 16) dinf += longArrayOf(be32(body, 0), be32(body, 4), be32(body, 8), be32(body, 12))
-            }
-            head = h?.takeIf { it.size >= 0x24 } ?: fail(Kind.BAD_FILE, step, "$name: its header does not name a product")
-            data = found!!
-        }
-
-        val product get() = ((head[0x0A].toInt() and 0xFF) shl 8) or (head[0x0B].toInt() and 0xFF)
-
-        private fun need(from: InputStream, n: Int): ByteArray = read(from, n, name, step)
+    private class Container(input: InputStream, name: String, step: Step = Step.FILE) {
+        private val outside = HxfContainer(input, Errors(name, step), chunkMax = 1 shl 16, headMin = 0x24)
+        val head get() = outside.head
+        val dinf get() = outside.dinf
+        val product get() = outside.product
+        val data: InputStream = InflaterInputStream(Limited(outside.raw, outside.dataSize))
 
         class Limited(private val from: InputStream, private var left: Long) : InputStream() {
             override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 0xFF }
@@ -214,25 +192,7 @@ object Installer {
         }
     }
 
-    private fun read(from: InputStream, n: Int, name: String, step: Step): ByteArray {
-        val b = ByteArray(n)
-        var at = 0
-        try {
-            while (at < n) {
-                val k = from.read(b, at, n - at)
-                if (k < 0) break
-                at += k
-            }
-        } catch (e: EOFException) {
-            // the compressed stream stops short
-        } catch (e: ZipException) {
-            fail(Kind.DAMAGED_FILE, step, "$name: damaged (${e.message})", cause = e)
-        } catch (e: DataFormatException) {
-            fail(Kind.DAMAGED_FILE, step, "$name: damaged (${e.message})", cause = e)
-        }
-        if (at != n) fail(Kind.DAMAGED_FILE, step, "$name: the file ends too soon")
-        return b
-    }
+    private fun read(from: InputStream, n: Int, name: String, step: Step): ByteArray = HxfContainer.exactly(from, n, Errors(name, step))
 
     private class Scanned(val product: Int, val md5: String, val headers: List<ImageHeader>, val updater: ByteArray)
 
@@ -393,31 +353,15 @@ object Installer {
         } catch (e: ProtocolException) { throw ChannelLost(e.message ?: "the stream failed") }
     }
 
-    private fun message(a: Int, service: Int, length: Int, vararg body: Int): ByteArray {
-        val out = ByteArray(8 + body.size)
-        out[0] = a.toByte(); out[2] = service.toByte(); out[4] = length.toByte()
-        body.forEachIndexed { i, v -> out[8 + i] = v.toByte() }
-        return out
-    }
-
     /**
      * Opens the updater app's command stream on its link, as the running application's update service is opened (the same
      * select-service and version handshake), and says hello. The link is the caller's to close. [Streams] owns the heartbeat.
      */
     fun open(link: Link, now: () -> Long = { System.nanoTime() / 1_000_000 }): StreamChannel {
-        var end = now() + 1000
-        while (now() < end) link.read(100)          // what is left waiting, as Line 6 Updater drops it
-        val streams = Streams(link, now)
-        val st = try { streams.stream(0x1001, 0x03EF, 3000) } catch (e: ProtocolException) { fail(Kind.DROPPED, Step.PROTOCOL, "the updater app did not open its stream: ${e.message}", cause = e) }
-        try {
-            st.write(message(0, 3, 1, 3), 3000)         // select service 3: no answer
-            end = now() + 425
-            while (now() < end) streams.poll(50)
-            st.write(message(1, 0, 2, 0, 0), 3000)      // the version handshake
-            val hello = st.read(8, 3000)
-            if (RamImage.u32(hello, 4) != 2L) fail(Kind.UNEXPECTED_REPLY, Step.PROTOCOL, "the updater app's service is not the one this knows")
-            st.read(2, 3000)
-            st.windowUpdate()
+        val st = try {
+            RamRun.updateStream(link, now,
+                silent = { e -> fail(Kind.DROPPED, Step.PROTOCOL, "the updater app did not open its stream: ${e.message}", cause = e) },
+                unknown = { fail(Kind.UNEXPECTED_REPLY, Step.PROTOCOL, "the updater app's service is not the one this knows") })
         } catch (e: ProtocolException) { fail(Kind.DROPPED, Step.PROTOCOL, "the updater app did not answer its handshake: ${e.message}", cause = e) }
         return StreamChannel(st)
     }
@@ -594,6 +538,10 @@ object Installer {
         val dryRun: Boolean = false,
         /** images to send even when the unit and the baseline agree */
         val force: Boolean = false,
+        /**
+         * true once the user gave up. Obeyed up to the first image's begin and never after it: an image left half way is an image
+         * the unit has no longer, and only the end of the install puts it right.
+         */
         val cancelled: () -> Boolean = { false },
     )
 
@@ -629,15 +577,18 @@ object Installer {
     /**
      * The install through an open updater app: hello, device info, enter, image info, then each image that differs or is needed
      * (handshake, begin, chunks, end), then exit. No command is sent again after a refusal: the first failure ends the run and says
-     * what to do ([InstallException.advice]). With [Options.dryRun] only the read-only commands are sent.
+     * what to do ([InstallException.advice]). With [Options.dryRun] only the read-only commands are sent. [Options.cancelled] is
+     * looked at until the first begin; from there the install goes to its end.
      */
     fun write(channel: UpdaterChannel, plan: Plan, options: Options = Options(), progress: (Progress) -> Unit = {}): Report {
         val u = Updater(channel)
         val protocol = u.protocolInfo()
         val n = u.deviceInfo()
         if (n != plan.headers.size) fail(Kind.WRONG_IMAGE_COUNT, Step.DEVICE_INFO, "the unit has $n images, the file ${plan.headers.size}")
+        fun giveUp(image: Int? = null) { if (!u.wrote && options.cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "stopped by the user", image) }
+        giveUp()
         if (!options.dryRun) u.enterUpdateMode()
-        val infos = plan.images.map { u.imageInfo(it.index) }
+        val infos = plan.images.map { giveUp(); u.imageInfo(it.index) }
         val byIndex = arrayOfNulls<DeviceImage>(IMAGES)
         infos.forEach { byIndex[it.index] = it }
         // the bootloader is not asked about: nothing here touches it
@@ -649,12 +600,11 @@ object Installer {
         var done = 0L
         val sent = ArrayList<Int>()
         for ((k, image) in todo.withIndex()) {
-            if (options.cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "stopped by the user", image.index, wrote = u.wrote)
+            giveUp(image.index)
             val h = image.header
             progress(Progress(Step.BEGIN, h.index, k, todo.size, done, total))
             u.begin(h)
             chunks(plan, image) { c ->
-                if (options.cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "stopped by the user", h.index, wrote = true)
                 u.chunk(h.index, c)
                 done += c.words * 4L
                 progress(Progress(Step.CHUNK, h.index, k, todo.size, done, total))
@@ -681,20 +631,13 @@ object Installer {
 
     enum class Stage { Reboot, Dfu, Updater, Write, Back }
 
-    private fun await(host: Host, seconds: Int, what: () -> Boolean): Boolean {
-        val end = host.now() + seconds * 1000L
-        while (!what()) {
-            if (host.cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "cancelled")
-            if (host.now() > end) return false
-            host.sleep(200)
-        }
-        return true
-    }
-
     /**
      * Everything from wherever the unit is (running, in update mode, or already in the updater app): the restart in update mode,
      * the updater app into RAM, the write. Returns true when the unit came back on USB running its application. Before any transfer
      * it refuses a file for another unit than the one on USB. The first failure ends it: see [InstallException.advice].
+     *
+     * A user who gives up, through [options] or through the host, is obeyed at every step and wait before the first image is begun,
+     * and not after it: not between images, not inside one, and not while the unit restarts.
      */
     fun install(host: Host, plan: Plan, options: Options = Options(), stage: (Stage) -> Unit = {}, progress: (Progress) -> Unit = {}, log: (String) -> Unit = {}): Boolean {
         val running = listOf(RamRun.UNIT, RamRun.UNIT_XL).firstOrNull { host.present(it) }
@@ -704,32 +647,40 @@ object Installer {
             running != null -> 1
             else -> fail(Kind.DROPPED, Step.ENTER, "no HX Stomp on USB: is it on and connected?")
         }
+        val cancelled = { host.cancelled() || options.cancelled() }
+        val giveUp = { if (cancelled()) fail(Kind.CANCELLED, Step.STOPPED, "cancelled") }
         if (start == 1) {
             if (RamRun.productOf(running!!) != plan.product) fail(Kind.WRONG_PRODUCT, Step.ENTER, "this firmware is for the ${RamImage.PRODUCTS[plan.product]}, and the unit on USB is the ${RamImage.PRODUCTS[RamRun.productOf(running)]}")
             stage(Stage.Reboot)
+            giveUp()
             val link = host.unit(running)
-            try { RamRun.enterUpdateMode(link, host::now) } catch (e: ProtocolException) { fail(Kind.REFUSED, Step.ENTER, "the unit did not go to update mode: ${e.message}", cause = e) } finally { runCatching { link.close() } }
+            try { RamRun.enterUpdateMode(link, host::now) } catch (e: Exception) {
+                if (e !is ProtocolException && e !is RamRunException) throw e           // the unit's silence, and its no
+                fail(Kind.REFUSED, Step.ENTER, "the unit did not go to update mode: ${e.message}", cause = e)
+            } finally { runCatching { link.close() } }
             log("the unit restarts in update mode")
-            if (!await(host, 60) { host.present(RamRun.DFU) }) fail(Kind.DROPPED, Step.ENTER, "the unit accepted, but update mode (${RamRun.DFU}) did not appear on USB within a minute")
+            if (!RamRun.await(host, 60, giveUp) { host.present(RamRun.DFU) }) fail(Kind.DROPPED, Step.ENTER, "the unit accepted, but update mode (${RamRun.DFU}) did not appear on USB within a minute")
         }
         if (start <= 2) {
             stage(Stage.Dfu)
+            giveUp()
             val port = host.control(RamRun.DFU)
             try { RamRun.dfuDownload(port, plan.updater, host::sleep) } catch (e: RamRunException) { fail(Kind.REFUSED, Step.ENTER, e.message ?: "update mode refused the updater app", cause = e) } finally { runCatching { port.close() } }
             log("the updater app was sent")
-            if (!await(host, 60) { host.updaterPresent() }) fail(Kind.DROPPED, Step.ENTER, "the updater app did not appear on USB within a minute")
+            if (!RamRun.await(host, 60, giveUp) { host.updaterPresent() }) fail(Kind.DROPPED, Step.ENTER, "the updater app did not appear on USB within a minute")
         }
         stage(Stage.Updater)
+        giveUp()
         val link = host.updater()
         try {
             stage(Stage.Write)
-            val report = write(open(link, host::now), plan, options, progress)
+            val report = write(open(link, host::now), plan, Options(options.dryRun, options.force, cancelled), progress)
             val (send, leave) = report.decisions.partition { it.send }
             log((if (options.dryRun) "would write: " else "wrote: ") + send.joinToString { "image ${it.image.index} (${it.image.header.bytes / 1024} KiB, ${it.why})" }.ifEmpty { "nothing" })
             log("left as they are: " + leave.joinToString { "${it.image.index}" }.ifEmpty { "none" })
         } finally { runCatching { link.close() } }
         if (options.dryRun) return false
         stage(Stage.Back)
-        return await(host, 120) { !host.updaterPresent() && listOf(RamRun.UNIT, RamRun.UNIT_XL).any { host.present(it) } }
+        return RamRun.await(host, 120, giveUp = {}) { !host.updaterPresent() && listOf(RamRun.UNIT, RamRun.UNIT_XL).any { host.present(it) } }
     }
 }

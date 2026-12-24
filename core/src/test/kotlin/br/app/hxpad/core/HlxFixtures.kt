@@ -33,7 +33,6 @@ object HlxFixtures {
         when (k["type"]) { "bool" -> Mp.Bool(d == true); "int" -> Mp.Int(Math.round(d as Double)); else -> Mp.F32((d as Double).toFloat()) }
     }
 
-    private fun cellOf(b: Preset.Block) = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
     private fun table(values: List<Mp>, shown: Int = values.size) = Mp.map(2L to Mp.Int(values.size.toLong()), 3L to Mp.Int(shown.toLong()), 4L to Mp.Arr(values))
     private fun withCell(p: Preset, cell: Int, kind: Long, body: Mp): Preset {
         val s0 = p.sections[0]!!.map!!
@@ -71,7 +70,7 @@ object HlxFixtures {
     /** A unit's preset with no block in it: the repository's one, emptied. */
     fun empty(): Preset {
         var q = bare(Preset.decode(javaClass.getResourceAsStream("/ltd12.hxp")!!.readBytes()))
-        for (b in q.blocks) q = q.withoutBlock(cellOf(b))
+        for (b in q.blocks) q = q.withoutBlock(b.cell)
         val s10 = q.sections[10]!!.map!!
         val snaps = s10[10] as Mp.Arr
         return Preset(q.magic, q.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.map { (it as Mp.Map).with(12, Mp.Int(0)) }))))

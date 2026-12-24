@@ -33,12 +33,14 @@ object Hlx {
 
     /** `values`: a Boolean or a Double under each knob's name. `cab`: the second model of an amp with its cab, or of a pair of cabs. */
     data class Block(val path: Int, val position: Int, val model: String, val stereo: Boolean?, val on: Boolean, val values: Map<String, Any>, val cab: Block? = null,
-                     val mic: Int? = null, val trails: Boolean? = null)
+                     val mic: Int? = null, val trails: Boolean? = null,
+                     /** false: the snapshots leave it on or off as it is ("@no_snapshot_bypass") */
+                     val follows: Boolean = true)
     /** `index` counts the footswitches from 1, as the file does. `custom` is the name its owner gave it; `colour` a place in the unit's list, 0 its own. */
     data class Switch(val path: Int, val position: Int, val index: Int, val momentary: Boolean, val label: String, val custom: String, val colour: Int)
     data class Snapshot(val name: String, val colour: Int, val valid: Boolean, val states: Map<Pair<Int, Int>, Boolean>, val tempo: Double? = null)
     /** `position`: where the split leaves the first row or the merge comes back to it, counted as the file counts the row's places. */
-    data class Routing(val model: String, val values: Map<String, Any>, val position: Int = 0)
+    data class Routing(val model: String, val values: Map<String, Any>, val position: Int = 0, val follows: Boolean = true)
     /** What a snapshot keeps for a controller: the value, and whether its footswitch is lit. */
     data class Step(val value: Any, val lit: Boolean)
     /** How the footswitch of a controller looks. */
@@ -58,7 +60,7 @@ object Hlx {
 
     /** What a file held that did not come: said to the user in the app's own words, with these two details. */
     enum class What {
-        SECOND_DSP, MORE_SNAPSHOTS, BLOCK, BLOCK_REFUSED, CAB, PLACE, KNOB, VALUE, SPLIT, SWITCH, CONTROLLER, COMMAND, INPUT_SOURCE, SNAPSHOT_BYPASS, BYPASS_VOLUME,
+        SECOND_DSP, MORE_SNAPSHOTS, BLOCK, BLOCK_REFUSED, CAB, PLACE, KNOB, VALUE, SPLIT, SWITCH, CONTROLLER, COMMAND, INPUT_SOURCE, BYPASS_VOLUME,
         SNAPSHOT_DISABLE, TRAILS, MIC, TEMPO, INPUT, ROUTING
     }
     data class Left(val what: What, val a: String = "", val b: String = "")
@@ -118,10 +120,9 @@ object Hlx {
         fun values(o: Map<String, Any?>) = o.filter { (k, v) -> !k.startsWith("@") && (v is Boolean || v is Double) }.mapValues { it.value!! }
         fun block(o: Map<String, Any?>, at: Map<String, Any?> = o): Block? {
             val model = o["@model"] as? String ?: return null
-            if (o["@no_snapshot_bypass"] == true) left += Left(What.SNAPSHOT_BYPASS, model)
             (o["@bypassvolume"] as? Double)?.let { if (it != 1.0) left += Left(What.BYPASS_VOLUME, model) }
             return Block(at["@path"].int() ?: 0, at["@position"].int() ?: 0, model, o["@stereo"] as? Boolean, o["@enabled"] as? Boolean ?: true, values(o),
-                mic = o["@mic"].int(), trails = o["@trails"] as? Boolean)
+                mic = o["@mic"].int(), trails = o["@trails"] as? Boolean, follows = o["@no_snapshot_bypass"] != true)
         }
         // the file names its blocks block0, block1…; where each sits is said inside it
         val named = dsp.filterKeys { it.startsWith("block") }.mapNotNull { (key, v) ->
@@ -178,7 +179,7 @@ object Hlx {
             Snapshot(o["@name"] as? String ?: "", o["@ledcolor"].int() ?: 0, o["@valid"] as? Boolean ?: false, states, o["@tempo"] as? Double)
         }
         if (tone.keys.any { it.startsWith("snapshot") && (it.removePrefix("snapshot").toIntOrNull() ?: 0) > 2 && tone[it].obj()?.get("@valid") == true }) left += Left(What.MORE_SNAPSHOTS)
-        fun routing(key: String, place: String = "@position") = dsp[key].obj()?.let { o -> (o["@model"] as? String)?.let { Routing(it, values(o), o[place].int() ?: 0) } }
+        fun routing(key: String, place: String = "@position") = dsp[key].obj()?.let { o -> (o["@model"] as? String)?.let { Routing(it, values(o), o[place].int() ?: 0, o["@no_snapshot_bypass"] != true) } }
         val input = routing("inputA", "@input")
         // 1 is the unit's own input, the one number a file was seen with
         if (input != null && input.position != 1) left += Left(What.INPUT_SOURCE)
@@ -317,7 +318,6 @@ object Hlx {
         else -> null
     }
 
-    private fun cellOf(b: br.app.hxpad.core.Preset.Block) = (if (b.row == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B)[b.column]
 
     /**
      * A preset that already holds the file's blocks (the unit made them, model by model) given the rest of what the file says:
@@ -329,7 +329,7 @@ object Hlx {
         var q = preset
         val left = ArrayList<Left>()
         fun cell(path: Int, position: Int) = (if (path == 0) br.app.hxpad.core.Preset.ROW_A else if (path == 1) br.app.hxpad.core.Preset.ROW_B else emptyList()).getOrNull(position)
-        fun live(c: Int?) = q.blocks.firstOrNull { cellOf(it) == c }
+        fun live(c: Int?) = q.blocks.firstOrNull { it.cell == c }
         fun attempt(said: Left, change: () -> br.app.hxpad.core.Preset) { try { q = change() } catch (e: ProtocolException) { left += said.copy(b = e.message ?: "") } }
 
         for (b in file.blocks) {
@@ -340,6 +340,7 @@ object Hlx {
                 if (at != values.size - 1 || now == null || now::class != (if (v is Boolean) Mp.Bool::class else Mp.Int::class)) { if (v != false) left += said }
                 else if (now != values[at]) attempt(said) { q.withValue(l.row, l.column, at, now, part) }
             }
+            attempt(Left(What.VALUE, models.name(l.model), "Snapshot Bypass")) { q.withSnapshotFollows(l.cell, b.follows) }
             b.trails?.let { hidden(l.values, l.shown, 0, it, Left(What.TRAILS, models.name(l.model))) }
             b.mic?.let { hidden(l.values, l.shown, 0, it.toDouble(), Left(What.MIC, models.name(l.model))) }
             b.cab?.mic?.let { if (l.secondModel >= 0) hidden(l.second, maxOf(models.knobs(l.secondModel).size, l.second.size - 1), 1, it.toDouble(), Left(What.MIC, models.name(l.secondModel))) }
@@ -347,6 +348,8 @@ object Hlx {
         if (file.split != null && file.join != null && q.blocks.any { it.row == 1 }) attempt(Left(What.ROUTING)) {
             q.withRoutingPosition(br.app.hxpad.core.Preset.SPLIT, file.split.position + 1).withRoutingPosition(br.app.hxpad.core.Preset.MERGE, file.join.position + 1)
         }
+        if (q.blocks.any { it.row == 1 }) for ((cell, r) in listOf(br.app.hxpad.core.Preset.SPLIT to file.split, br.app.hxpad.core.Preset.MERGE to file.join))
+            if (r != null) attempt(Left(What.ROUTING)) { q.withSnapshotFollows(cell, r.follows) }
         file.tempo?.let { t -> attempt(Left(What.TEMPO)) { q.withTempo(t.toFloat(), file.snapshots.map { (it.tempo ?: t).toFloat() }.take(q.snapshots.size)) } }
         if (q.inputImpedance != file.impedance || q.inputPad != file.pad) attempt(Left(What.INPUT)) { q.withInput(file.impedance, file.pad) }
         for ((end, names, r) in listOf(Triple(0, listOf("noiseGate", "threshold", "decay"), file.input), Triple(9, listOf("pan", "gain"), file.output))) {
@@ -411,7 +414,7 @@ object Hlx {
     private fun midi(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): List<Pair<Controller, Midi>> = file.controllers.mapNotNull { c ->
         if (c.source != br.app.hxpad.core.Preset.MIDI_CC || !byCommand(c)) return@mapNotNull null
         val at = (if (c.path == 0) br.app.hxpad.core.Preset.ROW_A else if (c.path == 1) br.app.hxpad.core.Preset.ROW_B else emptyList()).getOrNull(c.position)
-        val l = preset.blocks.firstOrNull { cellOf(it) == at } ?: return@mapNotNull null
+        val l = preset.blocks.firstOrNull { it.cell == at } ?: return@mapNotNull null
         val i = knob(models, l.model, c.knob)
         // a knob the model has not, or ends that are no value of it: `dress` said so
         if (i < 0 || like(l.values.getOrNull(i), c.min) == null || like(l.values.getOrNull(i), c.max) == null) null else c to Midi(at!!, i, c.cc)
@@ -429,7 +432,7 @@ object Hlx {
         var q = preset
         val left = ArrayList<Left>()
         for ((c, m) in midi(preset, file, models)) {
-            val l = q.blocks.first { cellOf(it) == m.cell }
+            val l = q.blocks.first { it.cell == m.cell }
             val said = Left(What.CONTROLLER, "${models.name(l.model)}: ${c.knob}", "MIDI CC ${c.cc}")
             val made = q.controllers.firstOrNull { it.source == br.app.hxpad.core.Preset.MIDI_CC && !it.bypass && it.cell == m.cell && it.param == m.index && it.part == 0 && it.number == m.cc }
             if (made == null) { left += said; continue }
@@ -489,12 +492,12 @@ object Hlx {
         val keys = HashMap<Int, String>()
         val cabKeys = HashMap<Int, String>()
         var cabs = 0
-        for ((n, b) in p.blocks.sortedBy { cellOf(it) }.withIndex()) {
+        for ((n, b) in p.blocks.sortedBy { it.cell }.withIndex()) {
             val symbol = models.symbol(b.model) ?: throw Refused("the model ${b.model} has no name in this catalog")
             val (model, stereo) = family(symbol)
             val category = models.category(b.model)
             val o = LinkedHashMap<String, Any?>()
-            o["@model"] = model; o["@path"] = b.row; o["@position"] = b.column; o["@enabled"] = b.on; o["@no_snapshot_bypass"] = false
+            o["@model"] = model; o["@path"] = b.row; o["@position"] = b.column; o["@enabled"] = b.on; o["@no_snapshot_bypass"] = !p.snapshotFollows(b.cell)
             // "@stereo" only for a model that comes both ways
             if (stereo != null && (model in SAYS_STEREO || model(models, model, !stereo).let { it != null && it != b.model })) o["@stereo"] = stereo
             o["@type"] = type(b.kind, category, b.secondModel >= 0)
@@ -511,9 +514,9 @@ object Hlx {
                 val knobs = models.knobs(b.secondModel).size
                 if (models.category(b.secondModel) == "cab") (b.second.getOrNull(knobs) as? Mp.Int)?.let { c["@mic"] = it.value }
                 c.putAll(named(b.secondModel, b.second.take(knobs)))
-                dsp[key] = c; o["@cab"] = key; cabKeys[cellOf(b)] = key
+                dsp[key] = c; o["@cab"] = key; cabKeys[b.cell] = key
             }
-            keys[cellOf(b)] = "block$n"; dsp["block$n"] = o
+            keys[b.cell] = "block$n"; dsp["block$n"] = o
         }
         fun end(model: String, what: String, select: Int, names: List<String>, values: List<Mp>) =
             LinkedHashMap<String, Any?>().apply { put("@model", model); put(what, select); names.zip(values).forEach { (k, v) -> plain(v)?.let { put(k, it) } } }
@@ -524,7 +527,7 @@ object Hlx {
         val second = p.blocks.any { it.row == 1 }
         for ((key, c) in listOf("split" to br.app.hxpad.core.Preset.SPLIT, "join" to br.app.hxpad.core.Preset.MERGE)) p.routing(c)?.let { r ->
             val o = LinkedHashMap<String, Any?>()
-            o["@model"] = models.symbol(r.model) ?: return@let; o["@enabled"] = true; o["@no_snapshot_bypass"] = false
+            o["@model"] = models.symbol(r.model) ?: return@let; o["@enabled"] = true; o["@no_snapshot_bypass"] = !p.snapshotFollows(c)
             o["@position"] = if (c == br.app.hxpad.core.Preset.SPLIT) (p.routingPosition(c) - 1).coerceAtLeast(0) else (p.routingPosition(c) - 1).coerceIn(0, 8)
             o.putAll(named(r.model, r.values)); dsp[key] = o; keys[c] = key
         }
@@ -541,7 +544,7 @@ object Hlx {
         }
         // what moves a value, and what each snapshot keeps for it
         val moved = p.controllers.filter { !it.bypass && (it.source in br.app.hxpad.core.Preset.SOURCES || it.source == br.app.hxpad.core.Preset.MIDI_CC) }.mapNotNull { c ->
-            val b = p.blocks.firstOrNull { cellOf(it) == c.cell }
+            val b = p.blocks.firstOrNull { it.cell == c.cell }
             val id = when { b != null -> if (c.part == 1) b.secondModel else b.model; else -> p.routing(c.cell)?.model } ?: return@mapNotNull null
             val key = (if (c.part == 1) cabKeys[c.cell] else keys[c.cell]) ?: return@mapNotNull null
             val knob = models.knobs(id).getOrNull(c.param)?.let { spelled(models.symbol(id).orEmpty(), it) } ?: return@mapNotNull null

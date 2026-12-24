@@ -4,7 +4,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
@@ -13,6 +15,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import br.app.hxpad.core.InstallPlan
 import br.app.hxpad.core.PublishedVersion
 import br.app.hxpad.core.VersionNotes
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -23,13 +26,22 @@ import java.util.concurrent.atomic.AtomicReference
 /** The update window's states. */
 sealed interface UpdateOffer {
     class Available(val versionName: String, val notes: List<VersionNotes> = emptyList()) : UpdateOffer
-    class Downloading(val percent: Int) : UpdateOffer
+    /** its progress is told apart from the rest of the screen, which is not made again for every hundredth of it */
+    class Downloading(percent: Int = 0) : UpdateOffer { val percent = MutableStateFlow(percent) }
     class Ready(val apk: File) : UpdateOffer         // downloaded: Android's "Install" is still needed
     class Installing(val apk: File) : UpdateOffer    // handed to Android, which has not answered yet
     object Failed : UpdateOffer
+    /** the installed app was not signed by who signs the published one: Android never puts one over the other */
+    object OtherSigner : UpdateOffer
     /** asked for by hand, and the installed version is the published one */
     object UpToDate : UpdateOffer
 }
+
+/** The published app and the installed one are signed by different keys (a build made at home, say). */
+class OtherSignerException : IOException("the installed app is signed with another key")
+
+/** Whether Android would take one over the other, as far as can be told: what could not be read is left for Android to say. */
+internal fun sameSigner(installed: Set<String>, published: Set<String>) = installed.isEmpty() || published.isEmpty() || installed.any { it in published }
 
 /**
  * App update from the latest GitHub release: reads the published version, downloads the APK and opens the Android installer,
@@ -84,8 +96,20 @@ class AppUpdater(private val context: Context) {
             part.delete()
             throw IOException("the downloaded file isn't a newer HXpad version")
         }
+        if (!sameSigner(signers(context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)),
+                signers(context.packageManager.getPackageArchiveInfo(part.path, PackageManager.GET_SIGNING_CERTIFICATES)))) {
+            part.delete()
+            throw OtherSignerException()
+        }
         if (!part.renameTo(apk)) throw IOException("couldn't save the downloaded file")
         return apk
+    }
+
+    private fun signers(info: PackageInfo?): Set<String> {
+        val s = info?.signingInfo ?: return emptySet()
+        val now = s.apkContentsSigners?.toList().orEmpty()
+        val before = if (s.hasMultipleSigners()) emptyList() else s.signingCertificateHistory?.toList().orEmpty()
+        return (now + before).map { it.toCharsString() }.toSet()
     }
 
     /** Opens the Android installer with the downloaded APK. */

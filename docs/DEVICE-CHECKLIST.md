@@ -29,7 +29,7 @@ Do these first, with a fresh head. After each item, look at the unit's own scree
 3. **[WRITES]** In V with an edit: the › arrow → the question Save / Discard / Cancel; try all three (Cancel stays; Discard loses; Save keeps).
 4. **[WRITES]** List: hold a preset of yours that has its own tempo → Copy; hold W → Paste → W equals the original, **its BPM included** (compare on the unit's screen).
 5. **[WRITES]** List: hold W → Rename → the new name in the list and on the unit, without W being loaded.
-6. **[WRITES]** **[first time]** Restore all: open the backup just made (Open preset file… → the zip) → Restore all… → confirm → the message counts W and V as "written" and the rest as "already the same"; V and W are empty again; your main preset is the same; BPM and VOLUME as noted.
+6. **[WRITES]** **[first time]** Restore all: open the backup just made (Open a file… → the zip) → Restore all… → confirm → the message counts W and V as "written" and the rest as "already the same"; V and W are empty again; your main preset is the same; BPM and VOLUME as noted.
 7. **[WRITES]** **[first time]** Restore all again, with nothing changed → "0 written", and nothing flickers on the unit.
 8. **[WRITES]** **[first time]** Restore all from HX Edit's own `.hxb`, made from this unit: first change one knob of a preset the backup holds and save it, then open the `.hxb` → Restore all… → that one (and what else differs) is written, the rest "already the same", a position empty in the backup is left as it is, and the unit is back on the preset it was on. If it stops, note the position and the reason.
 9. **[WRITES]** Settings → Preferences: change an option and change it back → the unit's screen follows both times.
@@ -44,7 +44,7 @@ At the end: `tools/unit-check.sh` from the computer (or the comparison with the 
 
 ## 2. The preset being edited: blocks and knobs (20 min)
 
-All in V, without saving. Undo at the end.
+All in V, without saving. Menu → Discard changes at the end.
 
 16. Add a block (Distortion), change its model, drag it to another position and to the lower row, remove it → the app's chain and the unit's screen the same at each step.
 17. **[first time]** A rotary knob: drag up and down (the whole range in about 200 dp), slowly (fine), starting sideways (follows the arc) → the sound follows with no lag; a single tap changes nothing.

@@ -116,7 +116,7 @@ class BridgeFinder(context: Context) {
         val l = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(type: String) {}
             override fun onDiscoveryStopped(type: String) {}
-            override fun onStartDiscoveryFailed(type: String, code: Int) { listener = null }
+            override fun onStartDiscoveryFailed(type: String, code: Int) { if (listener === this) listener = null }
             override fun onStopDiscoveryFailed(type: String, code: Int) {}
             override fun onServiceFound(info: NsdServiceInfo) { synchronized(waiting) { waiting += info }; next() }
             override fun onServiceLost(info: NsdServiceInfo) = found.update { all -> all.filter { it.name != info.serviceName } }

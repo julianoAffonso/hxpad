@@ -94,6 +94,12 @@ class FakeUnit(slots: Int = 126) : Link {
     var savePending = false
     /** with [savePending]: the save's last answer comes on the same stream this long after the acknowledgement; null: never */
     var saveEndsAfterMs: Long? = null
+    /** with [savePending]: the save is not done; its last answer, if one comes, is this status and error */
+    var saveFails: Pair<Long, Long>? = null
+    /** the librarian answers the deletion of an IR as done and keeps it */
+    var keepsIrs = false
+    /** the next preset rename is only acknowledged, and not done */
+    var renamePending = false
     /** what the customised firmware's commands answer; null: a firmware without them, which refuses */
     var extras: Mp? = null
     var buildInfo: Mp? = null
@@ -199,7 +205,8 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun answer(p: Port, seq: Mp, command: Int, params: Mp) {
         val answer = try {
             refuse[p.service to command]?.let { no(it.second, it.first) }
-            if (p.service == EDITOR && command == 0x47 && savePending) { editor(command, params); null }
+            if (p.service == EDITOR && command == 0x47 && savePending) { if (saveFails == null) editor(command, params); null }
+            else if (p.service == LIBRARIAN && command == 0x06 && renamePending) null
             else Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(0), Channel.RESULT to (if (p.service == LIBRARIAN) librarian(command, params) else editor(command, params)))
         } catch (r: Refusal) {
             Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(r.status), Channel.RESULT to Mp.map(Channel.ERROR to Mp.Int(r.error)))
@@ -208,9 +215,11 @@ class FakeUnit(slots: Int = 126) : Link {
         }
         p.message(p.service, Mp.encode(answer ?: Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(1))))
         val late = saveEndsAfterMs
-        if (answer == null && late != null) kotlin.concurrent.thread(isDaemon = true) {
+        val failed = saveFails
+        if (answer == null && command == 0x47 && late != null) kotlin.concurrent.thread(isDaemon = true) {
             Thread.sleep(late)
-            synchronized(this) { p.message(p.service, Mp.encode(Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(0), Channel.RESULT to Mp.Nil))) }
+            synchronized(this) { p.message(p.service, Mp.encode(if (failed == null) Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(0), Channel.RESULT to Mp.Nil)
+                else Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(failed.first), Channel.RESULT to Mp.map(Channel.ERROR to Mp.Int(failed.second))))) }
         }
     }
 
@@ -344,7 +353,7 @@ class FakeUnit(slots: Int = 126) : Link {
         globals[TEMPO] = Mp.F32(buffer.tempo)
     }
 
-    private fun taken(cell: Int) = buffer.blocks.any { (if (it.row == 0) 1 else 11) + it.column == cell }
+    private fun taken(cell: Int) = buffer.blocks.any { it.cell == cell }
 
     private fun grid(change: (MutableList<Mp>) -> Unit) {
         val s0 = buffer.sections[0]!!.map!!
@@ -406,7 +415,7 @@ class FakeUnit(slots: Int = 126) : Link {
 
     /** What moves a value (0x25): a MIDI CC is made here, as the unit makes it; the others as the app itself writes them. */
     private fun assign(cell: Int, param: Int, source: Int, number: Int) {
-        val block = buffer.blocks.firstOrNull { (if (it.row == 0) 1 else 11) + it.column == cell } ?: no()
+        val block = buffer.blocks.firstOrNull { it.cell == cell } ?: no()
         val now = block.values.getOrNull(param) ?: no()
         if (buffer.controllers.any { it.cell == cell && it.param == param && !it.bypass }) buffer = buffer.withController(cell, param, 0, now, now, now, "")
         when (source) {
@@ -449,12 +458,12 @@ class FakeUnit(slots: Int = 126) : Link {
 
     /** the loaded snapshot takes each block's on and off as it is now */
     private fun keepStates() {
-        for (b in buffer.blocks) buffer = buffer.withSnapshotState(snapshot, (if (b.row == 0) 1 else 11) + b.column, b.on)
+        for (b in buffer.blocks) buffer = buffer.withSnapshotState(snapshot, b.cell, b.on)
     }
 
     private fun applyStates(index: Int) {
         val states = buffer.snapshotStates(index)
-        for (b in buffer.blocks) { val cell = (if (b.row == 0) 1 else 11) + b.column; body(cell) { it.with(10, Mp.Bool(states.getOrElse(cell) { b.on })) } }
+        for (b in buffer.blocks) { val cell = b.cell; body(cell) { it.with(10, Mp.Bool(states.getOrElse(cell) { b.on })) } }
     }
 
     private fun recall(index: Int) {
@@ -497,7 +506,7 @@ class FakeUnit(slots: Int = 126) : Link {
                 0x73L to Mp.Int(when (ir?.second?.size) { 8192 -> 3; 4096 -> 2; else -> 1 })) }
         0x0b -> { inTransfer("an IR was read"); Mp.Str(irs[int(params, 0x70)]?.second ?: no(), 0xda) }
         0x0d -> Mp.Arr(irs.map { (slot, ir) -> Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to text(ir.first)) }, 0xdc)
-        0x0f -> { inTransfer("an IR was deleted"); irs.remove(int(params, 0x70)); Mp.Nil }
+        0x0f -> { inTransfer("an IR was deleted"); val slot = int(params, 0x70); if (!keepsIrs) irs.remove(slot); Mp.Nil }
         0x70 -> Mp.Nil
         0xfe -> { irTransfer = false; Mp.Nil }
         0xff -> { irTransfer = true; Mp.Nil }
@@ -524,14 +533,14 @@ class FakeUnit(slots: Int = 126) : Link {
         private val TEMPLATE: Mp.Map by lazy {
             val p = sample()
             val b = p.blocks.first { it.secondModel < 0 && it.kind != 7 && it.values.isNotEmpty() }
-            p.grid[(if (b.row == 0) 1 else 11) + b.column].map!!
+            p.grid[b.cell].map!!
         }
 
         /** The sample with nothing in it: no block, nothing assigned, no command. */
         fun empty(): Preset {
             var p = sample()
             for (b in p.blocks) {
-                val cell = (if (b.row == 0) 1 else 11) + b.column
+                val cell = b.cell
                 p = p.withoutAssignments(cell).withoutBlock(cell)
             }
             // what moved a value of the split, the merge or an end of the path

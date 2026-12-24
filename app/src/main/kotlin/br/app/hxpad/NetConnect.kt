@@ -13,16 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.app.hxpad.core.PairingCode
 
@@ -53,18 +55,30 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     fun allowed() = Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(Bridges.LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
     var refused by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> refused = !granted; if (granted) model.bridgeFinder.start() }
-    LaunchedEffect(Unit) { if (allowed()) model.bridgeFinder.start() else ask.launch(Bridges.LOCAL_NETWORK) }
-    DisposableEffect(Unit) { onDispose { model.bridgeFinder.stop() } }
+    LaunchedEffect(Unit) { if (!allowed()) ask.launch(Bridges.LOCAL_NETWORK) }
+    // looked for only while this window is seen: out of sight it would keep the radio awake for nobody
+    LifecycleStartEffect(Unit) {
+        if (allowed()) model.bridgeFinder.start()
+        onStopOrDispose { model.bridgeFinder.stop() }
+    }
 
     val target = Bridges.address(address)
     val parsed = PairingCode.parse(code)
     fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    // the bridge touched in the list is the one asked for: its code read, it connects. Any other is asked as a link is
+    // (BridgeOffer): the address is seen before anything connects
+    if (scanning) return QrScan(onFound = { read ->
+        if (name.isNotEmpty() && read.address == address) go(read.copy(name = name)) else { onClose(); model.bridgeOffer.value = read }
+    }, onClose = { scanning = false })
 
     AppDialog(onDismissRequest = onClose,
         title = { Text(stringResource(R.string.net_connect)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.net_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // always there: some tablets have a camera and do not declare it; with none, the next screen says so
+                Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 if (refused) Text(stringResource(R.string.net_no_permission), color = MaterialTheme.colorScheme.error)
                 if (saved.isNotEmpty()) {
                     Text(stringResource(R.string.net_saved), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -76,7 +90,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
                                 Text(b.name.ifEmpty { b.host })
                                 Text(now.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { model.bridges.forget(b) }) { Text(stringResource(R.string.net_forget)) }
+                            TextButton(onClick = { model.forgetBridge(b); if (address == b.address || address == now.address) { address = ""; code = ""; name = "" } }) { Text(stringResource(R.string.net_forget)) }
                         }
                     }
                 }
@@ -84,7 +98,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
                 Text(stringResource(if (fresh.isEmpty()) R.string.net_searching else R.string.net_found), style = MaterialTheme.typography.titleSmall,
                     color = if (fresh.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
                 fresh.forEach { f ->
-                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name }.padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name; scanning = true }.padding(vertical = 8.dp)) {
                         Text(f.name)
                         Text(f.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

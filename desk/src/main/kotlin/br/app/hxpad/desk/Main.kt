@@ -13,6 +13,8 @@ fun main(args: Array<String>) {
     if (args.firstOrNull() == "sweep") return StockRun.sweep(args.toList()) { Session(UsbLink()) }
     if (args.firstOrNull() == "foreign") return StockRun.foreign(args.toList()) { Session(UsbLink()) }
     if (args.firstOrNull() == "smoke") return StockRun.smoke(args.toList()) { Session(UsbLink()) }
+    if (args.firstOrNull() == "timing") return Session(UsbLink(), settleMs = 0).let { try { EditCheck.timing(it, args.drop(1).map(String::toInt)) } finally { it.close() } }
+    if (args.firstOrNull() == "answers") return Session(UsbLink(), settleMs = 0).let { try { EditCheck.answers(it, args[1].toInt(), args[2].toInt()) } finally { it.close() } }
     val s = Session(UsbLink())
     try {
         when (args.firstOrNull() ?: "status") {
@@ -44,13 +46,18 @@ fun main(args: Array<String>) {
                 val (cell, index) = args[1].toInt() to args[2].toInt()
                 s.setValue(cell, index, br.app.hxpad.core.Mp.F32(args[3].toFloat()))
                 Thread.sleep(400)
-                val b = s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == cell }
+                val b = s.preset().blocks.first { it.cell == cell }
                 println("cell $cell value $index is now ${b.values[index]}")
+            }
+            "model" -> {        // model CELL ID: a block in that cell, as the app puts it there; the edit buffer only
+                val cell = args[1].toInt()
+                s.setModel(cell, args[2].toInt())
+                println(s.preset().blocks.firstOrNull { it.cell == cell }?.let { "cell $cell: model ${it.model} kind ${it.kind} ${if (it.on) "on" else "off"} ${it.values.map(::show)}" } ?: "cell $cell is empty")
             }
             "on", "off" -> {
                 s.setOn(args[1].toInt(), args[0] == "on")
                 Thread.sleep(400)
-                println(s.preset().blocks.first { (if (it.row == 0) 1 else 11) + it.column == args[1].toInt() }.let { "cell ${args[1]} is ${if (it.on) "on" else "off"}" })
+                println(s.preset().blocks.first { it.cell == args[1].toInt() }.let { "cell ${args[1]} is ${if (it.on) "on" else "off"}" })
             }
             "extras" -> repeat(args.getOrNull(1)?.toInt() ?: 1) { println(s.extras()); Thread.sleep(200) }
             "buildinfo" -> println(s.buildInfo() ?: "this firmware does not tell what it has")
@@ -72,11 +79,17 @@ fun main(args: Array<String>) {
                 println(if (doc == null) "slot ${args[1]} has no document" else "slot ${args[1]}: ${doc.size} bytes, md5 ${md5(doc)}")
                 if (doc != null && args.size > 2) java.io.File(args[2]).writeBytes(doc)
             }
+            "keep" -> { val b = s.preset().encode(); java.io.File(args[1]).writeBytes(b); println("${b.size} bytes of the edit buffer kept") }        // keep FILE: the edit buffer, unsaved edits and all
+            "putback" -> {          // putback FILE: into the edit buffer of the preset that is loaded; not saved
+                val p = br.app.hxpad.core.Preset.decode(java.io.File(args[1]).readBytes()); s.write(p)
+                println("blocks as kept: ${s.preset().blocks == p.blocks}")
+            }
             "restore" -> {          // restore N FILE: a document back into slot N, under the name the slot has
                 val n = args[1].toInt()
                 s.restore(n, s.presetNames()[n].trim(), java.io.File(args[2]).readBytes())
-                println("slot $n: ${s.stored(n)?.size} bytes stored; loaded ${s.current()}")
+                println("slot $n: ${s.stored(n)?.size} bytes stored; loaded ${s.current()}; the slot holds what is loaded: ${s.holds(n, s.preset())}")
             }
+            "edits" -> EditCheck.edits(s, args[1].toInt(), args[2].toInt())      // edits FULL EMPTY: the edit buffer only
             "audit" -> Audit.run(s, java.io.File(args[1])).let { if (it != 0) { s.close(); System.exit(it) } }     // audit DIR: every slot against its backup file
             "globals" -> {          // globals: every Global Setting the unit answers, one "id value" a line
                 for (id in 0..255) when (val v = s.global(id)) {
@@ -100,7 +113,7 @@ fun main(args: Array<String>) {
                 val (r, n) = s.probe(args[1] == "l", args[2].toInt(16), params)
                 println(show(r)); n.forEach { println("  notify ${show(it)}") }
             }
-            else -> println("usage: check SLOT [--parts a,b] [--from PART] [--whole N,N] [--bridge HOST:PORT --code CODE] | rt [N] | idle [SECONDS] | bridge [--port N] | firmware | sweep [--files DIR [--as KIND]] | smoke N | foreign N | buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
+            else -> println("usage: check SLOT [--parts a,b] [--from PART] [--whole N,N] [--bridge HOST:PORT --code CODE] | rt [N] | idle [SECONDS] | bridge [--port N] | firmware | sweep [--files DIR [--as KIND]] | smoke N | foreign N | buildinfo | status | presets | select N | roundtrip | raw17 | knob CELL INDEX VALUE | model CELL ID | on CELL | off CELL | extras [N] | global ID | setglobal ID VALUE | globals | stored N [FILE] | restore N FILE | audit DIR | irs | irput SLOT | irdel SLOT | probe e|l CMDHEX [HEX] | ramplan IMAGE --stock FILE [--installed FILE] | ramrun IMAGE --stock FILE [--installed FILE]")
         }
     } finally {
         s.close()

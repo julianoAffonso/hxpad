@@ -68,7 +68,7 @@ class HelpPictures {
         }
         fun pick(id: Int, vararg text: String) = m.settingDefs.firstOrNull { it.id == id }?.options?.firstOrNull { it.second in text }?.let { mapOf(id to Mp.Int(it.first.toLong())) }.orEmpty()
         val settings = m.settingDefs.associate { d -> d.id to when { d.options.isNotEmpty() -> Mp.Int(d.options.first().first.toLong()); d.type == "bool" -> Mp.Bool(true); d.type == "float" -> Mp.F32(((d.min ?: 0f) + (d.max ?: 1f)) / 2); else -> Mp.Int((d.min ?: 0f).toLong()) } }
-        return UiState(link = Link.Connected, runs = m.state.value.runs, preset = 12, name = "Rock Lead", modified = true, dsp = 6140, volume = 0.75f, volumeControls = 1, tempo = 120f,
+        return UiState(link = Link.Connected, runs = m.state.value.runs, preset = 12, name = "Rock Lead", modified = true, canUndo = true, dsp = 6140, volume = 0.75f, volumeControls = 1, tempo = 120f,
             names = List(126) { songs.getOrElse(it) { "New Preset" } }, maxBlocks = max, selected = selected,
             blocks = first.mapIndexed { i, n -> block(0, i, n) } + second.mapIndexed { i, n -> block(1, i + 2, n) },
             snapshots = listOf("Clean", "Crunch", "Lead").map { Preset.Snapshot(it, true) }, snapshot = 2, irs = listOf(Session.Ir(0, "4x12 SM57"), Session.Ir(1, "2x12 Ribbon"), Session.Ir(2, "1x12 Open Back")),
@@ -98,6 +98,7 @@ class HelpPictures {
 
     private fun shots(): List<Shot> {
         val edit = preset(stock, chain, selected = 3)
+        custom.load.value = 58
         val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
         stock.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
         val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
@@ -120,14 +121,18 @@ class HelpPictures {
             Shot("menu", { said(R.string.menu).performClick() }) { EditorOf(preset(stock, chain)) },
             Shot("restore") { RestoreAllDialog(126, whole = true, {}, {}) },
             Shot("commands") { CommandsOf(preset(stock, chain), stock) },
-            Shot("command") { CommandsOf(preset(stock, chain), stock, start = 0) },
+            Shot("command") { CommandsOf(preset(stock, chain).let { it.copy(commandClip = listOf(it.commands[0])) }, stock, start = 0) },
+            Shot("commands_menu", { said(R.string.menu).performClick() }) { CommandsOf(preset(stock, chain).let { it.copy(commandClip = it.commands) }, stock) },
+            Shot("clear_blocks", { said(R.string.menu).performClick(); text(R.string.clear_blocks).performScrollTo().performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("setlist_restore") { RestoreAllDialog(126, whole = false, {}, {}, list = true) },
+            Shot("ir_actions", { compose.onNode(hasText("4x12 SM57", substring = true)).performScrollTo().performClick(); compose.waitForIdle(); compose.onNodeWithText("2x12 Ribbon").performTouchInput { longClick() } }) { EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1)) },
             Shot("settings") { SettingsScreen(edit, stock, {}, "Ins/Outs") },
             Shot("settings_eq") { SettingsScreen(edit, stock, {}, "Global EQ") },
             Shot("about") { About(runs = Firmware(Firmware.Kind.STOCK, version = Firmware.KNOWN_VERSION, device = Firmware.KNOWN_DEVICE), onClose = {}) },
             Shot("install") { InstallOf(InstallState(file = hxf)) },
             Shot("installing") { InstallOf(InstallState(file = hxf, busy = true, writing = true, step = 3, progress = 0.4f)) },
             Shot("hold") { CommandsOf(preset(custom, chain), custom, start = 6, held = true) },
-            Shot("more_blocks") { EditorOf(preset(custom, chain + listOf("Simple Pitch", "Parametric"), listOf("Minotaur", "Glitz", "Ducked Delay", "Hall"), selected = 3, max = 16).copy(load = 58), custom) },
+            Shot("more_blocks") { EditorOf(preset(custom, chain + listOf("Simple Pitch", "Parametric"), listOf("Minotaur", "Glitz", "Ducked Delay", "Hall"), selected = 3, max = 16), custom) },
             Shot("bassist") { EditorOf(preset(bassist, listOf("Bassist") + chain.take(3) + "Plate", selected = 1), bassist) },
         )
     }

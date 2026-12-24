@@ -86,7 +86,7 @@ object Wire {
 }
 
 /** What the protocol or a preset's document could not do. [limit] marks the ones a user can run into, for the app to say in their language; [number] is what it counts. */
-class ProtocolException(message: String, val limit: Limit = Limit.NONE, val number: Int = 0) : Exception(message) {
+open class ProtocolException(message: String, val limit: Limit = Limit.NONE, val number: Int = 0) : Exception(message) {
     enum class Limit { NONE, SILENT, SWITCH_FULL, CONTROLLERS_FULL, COMMANDS_FULL, IR_NOT_SHOWN }
 }
 

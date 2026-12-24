@@ -69,6 +69,7 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
                 Text(stringResource(R.string.about_what), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.about_free), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 Button(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DONATE))) } }) { Text(stringResource(R.string.donate)) }
+                androidx.compose.material3.TextButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://stagebook.app.br"))) } }) { Text(stringResource(R.string.about_stagebook)) }
             }
             Part(stringResource(R.string.about_privacy_title)) { SaidBody(Said.of(stringResource(R.string.about_privacy))) }
             Text(stringResource(R.string.about_disclaimer), Modifier.widthIn(max = 720.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

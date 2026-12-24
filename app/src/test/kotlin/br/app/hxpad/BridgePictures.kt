@@ -8,11 +8,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.core.PairingCode
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -36,6 +39,9 @@ class BridgePictures {
         val model = HxViewModel(RuntimeEnvironment.getApplication())
         model.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, code))
         compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { NetConnect(model) {} } } }
+        // Robolectric's device declares no camera, as some tablets that have one: the button is there all the same
+        assertFalse(RuntimeEnvironment.getApplication().packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY))
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.qr_scan)).assertIsDisplayed()
         compose.waitForIdle()
         model.bridgeFinder.found.value = listOf(BridgeFinder.Found("HXpad bridge (pedalboard)", "192.168.0.31", 4300, "0a1b2c3d4e5f"))      // as the network would
         compose.waitForIdle()

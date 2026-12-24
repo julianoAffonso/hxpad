@@ -96,7 +96,8 @@ class Pictures {
             val id = ids.getValue(what)
             return Preset.Block(row, column, id, -1, kindOf(model.catalog[id]!!), column != 2, valuesOf(model.catalog[id]!!), model.catalog[id]!!.knobs.size)
         }
-        return UiState(link = Link.Connected, runs = HXTRA, preset = 12, name = "Sweet Child Lead", modified = true, dsp = 6140, load = 58, volume = 0.75f, volumeControls = 1,
+        model.load.value = 58
+        return UiState(link = Link.Connected, runs = HXTRA, preset = 12, name = "Sweet Child Lead", modified = true, canUndo = true, dsp = 6140, volume = 0.75f, volumeControls = 1,
             names = List(126) { if (it == 12) "Sweet Child Lead" else if (it % 5 == 0) "WWWWWWWWWWWWWWWW" else "Preset $it" }, maxBlocks = max, selected = selected, moving = moving,
             blocks = first.mapIndexed { i, n -> block(0, i, n) } + second.mapIndexed { i, n -> block(1, i + from, n) },
             snapshots = listOf("Clean", "Crunch", "Lead", "Ambient").map { Preset.Snapshot(it, true) }, snapshot = 2,
@@ -140,7 +141,7 @@ class Pictures {
     /** A chain with HXtra's Bassist in it, its values open: the unit's build lists it, and its On has no knob. */
     private fun bassist(name: String) {
         val runs = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA, setOf(br.app.hxpad.core.Firmware.BASSIST), version = br.app.hxpad.core.Firmware.KNOWN_VERSION, device = br.app.hxpad.core.Firmware.KNOWN_DEVICE)
-        val told = HxViewModel(RuntimeEnvironment.getApplication()).also { it.use(runs) }
+        val told = HxViewModel(RuntimeEnvironment.getApplication()).also { it.use(runs); it.load.value = 58 }
         val m = told.catalog[383]!!
         val st = preset(listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Plate"))
         val block = Preset.Block(0, 4, 383, -1, 24, true, valuesOf(m), 5)
@@ -172,7 +173,7 @@ class Pictures {
         compose.setContent { Themed { EditorOf(preset(chain, selected = 3)) } }
         compose.onNodeWithContentDescription("More for this block").performClick()
         compose.waitForIdle()
-        for (action in listOf("FS2", "Model", "Move", "Remove", "Copy this block")) assertTrue("$action is on the line or in the menu", compose.onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty())
+        for (action in listOf("FS2", "Model", "Move", "Remove", "Copy")) assertTrue("$action is on the line or in the menu", compose.onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty())
         captureScreenRoboImage("$dir/$name.png")
     }
     @Config(qualifiers = PHONE) @Test fun blockMenuPhone() = blockMenu("block-menu-phone-standing")
@@ -184,7 +185,7 @@ class Pictures {
     @Config(qualifiers = PHONE_LYING) @Test fun pastePhoneLying() = paste("paste-over-phone-lying")
     @Test fun pasteTablet() = paste("paste-over-tablet")
 
-    private fun pasteHere(name: String, full: Boolean) = window(name) { EditorOf(preset(chain)); ClipBanner("Transistor Tape") {}; PasteDialog("Transistor Tape", null, full, {}, {}) }
+    private fun pasteHere(name: String, full: Boolean) = window(name) { EditorOf(preset(chain)); PasteDialog("Transistor Tape", null, full, {}, {}) }
     @Config(qualifiers = PHONE) @Test fun pasteHerePhone() = pasteHere("paste-here-phone-standing", false)
     @Config(qualifiers = PHONE_LYING) @Test fun pasteHerePhoneLying() = pasteHere("paste-here-phone-lying", false)
     @Test fun pasteHereTablet() = pasteHere("paste-here-tablet", false)

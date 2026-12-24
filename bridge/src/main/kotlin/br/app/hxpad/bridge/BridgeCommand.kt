@@ -1,6 +1,7 @@
 package br.app.hxpad.bridge
 
 import br.app.hxpad.core.BridgeServer
+import br.app.hxpad.core.BridgeServerListener
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.core.FakeUnit
 import br.app.hxpad.core.InstallJobs
@@ -41,7 +42,38 @@ data class BridgeOptions(
     val source: UnitSource = UnitSource.REAL,
     /** whether an app may have a firmware installed in the unit */
     val install: Boolean = true,
+    /** started at login: the graphical program shows only its icon */
+    val inBar: Boolean = false,
 )
+
+/** What the unit on USB is, as far as a look at the USB list tells. */
+enum class UnitPresence {
+    PRESENT,
+    ABSENT,
+    /** `--fake` */
+    SIMULATED,
+    /** `--no-usb` */
+    NONE,
+    NO_LIBUSB,
+    /** the USB list could not be read */
+    UNKNOWN,
+}
+
+/** Why a bridge did not start. */
+sealed class StartProblem {
+    object NoNetwork : StartProblem()
+    data class PortBusy(val port: Int) : StartProblem()
+    /** `--bind` names an address this computer does not have */
+    data class NoAddress(val address: String) : StartProblem()
+    data class Other(val message: String) : StartProblem()
+}
+
+/** What [BridgeCommand.start] tells besides what it prints. Called from the bridge's threads: hand the news on and return. */
+interface BridgeListener : BridgeServerListener {
+    fun presence(unit: UnitPresence) {}
+    fun installing(on: Boolean) {}
+    fun failed(problem: StartProblem) {}
+}
 
 /**
  * The Bridge as a program: the unit on this computer's USB, served to the app over the local network (core's Bridge.kt).
@@ -51,18 +83,20 @@ data class BridgeOptions(
  * Both `hxpad-bridge` (this module's main) and the developer tool's `desk bridge` run this.
  */
 object BridgeCommand {
-    const val USAGE = "usage: bridge [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config DIR] [--fake | --no-usb]\n" +
+    const val USAGE = "usage: bridge [--terminal | --in-bar] [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config DIR] [--fake | --no-usb]\n" +
+        "       (with a screen it opens in the bar; --terminal keeps it in the terminal, as it is with no screen; --in-bar opens no window)\n" +
         "       bridge code [--config DIR]       shows the pairing code kept by an earlier start\n" +
         "       bridge --check-libusb            whether libusb is found, and where (touches no USB device)\n" +
         "       bridge --version"
 
     /** What [parse] makes of the arguments: the options, or the sentence to show instead. */
-    class Parsed(val options: BridgeOptions?, val show: String?, val exit: Int, val code: Boolean = false, val checkLibusb: Boolean = false)
+    class Parsed(val options: BridgeOptions?, val show: String?, val exit: Int, val code: Boolean = false, val checkLibusb: Boolean = false, val terminal: Boolean = false)
 
     fun parse(args: List<String>): Parsed {
         var o = BridgeOptions()
         var code = false
         var check = false
+        var terminal = false
         val rest = args.iterator()
         fun value() = if (rest.hasNext()) rest.next() else null
         fun bad(why: String? = null) = Parsed(null, (if (why != null) "bridge: $why\n" else "") + USAGE, 2)
@@ -75,18 +109,20 @@ object BridgeCommand {
                 "--new-code" -> o.copy(newCode = true)
                 "--no-announce" -> o.copy(announce = false)
                 "--no-install" -> o.copy(install = false)
+                "--in-bar" -> o.copy(inBar = true)
                 "--hide-code" -> o.copy(hideCode = true)
                 "--config" -> o.copy(config = File(value() ?: return bad()))
                 "--fake" -> o.copy(source = UnitSource.FAKE)
                 "--no-usb" -> o.copy(source = UnitSource.NONE)
                 "code" -> { code = true; o }
                 "--check-libusb" -> { check = true; o }
+                "--terminal" -> { terminal = true; o }
                 "--version" -> return Parsed(null, "HXpad Bridge ${version()}", 0)
                 "--help", "-h" -> return Parsed(null, USAGE, 0)
                 else -> return bad("what is \"$a\"?")
             }
         }
-        return Parsed(o, null, 0, code, check)
+        return Parsed(o, null, 0, code, check, terminal)
     }
 
     fun version(): String = BridgeCommand::class.java.`package`?.implementationVersion ?: "development"
@@ -125,7 +161,7 @@ object BridgeCommand {
         out.println("Pairing code  ${code.text}")
         val address = (if (o.bind != null) listOf(InetAddress.getByName(o.bind)) else lan()).firstOrNull()
         if (address != null) {
-            val link = "hxpad://bridge?a=${address.hostAddress}:${o.port}&c=${code.text}"
+            val link = pairingLink(address.hostAddress, o.port, code)
             out.println("Address       ${address.hostAddress}" + (if (o.port == BridgeWire.PORT) "" else ":${o.port}"))
             out.println()
             Qr.encode(link)?.let { Qr.terminal(it).forEach { line -> out.println("  $line") } }
@@ -138,7 +174,15 @@ object BridgeCommand {
     /** A bridge that is running. */
     class Running(
         private val server: BridgeServer, val port: Int, val code: PairingCode, private val announced: Process?, private val watcher: Thread?,
+        val addresses: List<InetAddress>,
     ) : AutoCloseable {
+        /** the first address, the one in [link] */
+        val address: String get() = addresses.first().hostAddress
+        /** what the QR code holds */
+        val link: String get() = pairingLink(address, port, code)
+        /** sends the connected app away; false when there is none or a firmware is being installed */
+        fun disconnect(): Boolean = server.disconnect()
+        val installing: Boolean get() = server.installing
         /** who is connected (the device's name and address), or null */
         val connected: String? get() = server.connected
         override fun close() {
@@ -148,16 +192,19 @@ object BridgeCommand {
         }
     }
 
+    fun pairingLink(address: String, port: Int, code: PairingCode) = "hxpad://bridge?a=$address:$port&c=${code.text}"
+
     /**
      * Starts the bridge and says, on [out], how to reach it. Null when it cannot (nothing to listen on, the port taken): the
      * reason is already told. [presence] is the tests' way to say whether the unit is on USB.
      */
-    fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null): Running? {
+    fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null, listener: BridgeListener = object : BridgeListener {}): Running? {
         val name = o.name ?: runCatching { InetAddress.getLocalHost().hostName.substringBefore('.') }.getOrDefault("").ifEmpty { "bridge" }
         val addresses = if (o.bind != null) listOf(InetAddress.getByName(o.bind)) else lan()
         if (addresses.isEmpty()) {
             out.println("This computer has no address on a private network (10.x, 172.16-31.x, 192.168.x), and the bridge does not listen " +
                 "anywhere else by itself. Join the Wi-Fi or plug the network in, or name the address: bridge --bind ADDRESS")
+            listener.failed(StartProblem.NoNetwork)
             return null
         }
         for (a in addresses) if (!a.isSiteLocalAddress && !a.isLoopbackAddress && !a.isLinkLocalAddress)
@@ -178,17 +225,23 @@ object BridgeCommand {
             when (o.source) {
                 UnitSource.FAKE -> fake!!.also { it.again() }
                 UnitSource.NONE -> throw ProtocolException("this bridge was started with --no-usb: it has no unit")
-                UnitSource.REAL -> UsbLink(usb = usb.value ?: throw ProtocolException(LibUsbLocator.hint(os)), os = os)
+                UnitSource.REAL -> UsbLink(usb = usb.value ?: throw UsbFailure(UnitProblem.NO_LIBUSB, LibUsbLocator.hint(os)), os = os)
             }
-        }, log = { out.println(stamp() + "  " + it) })
+        }, log = { out.println(stamp() + "  " + it) }, listener = listener)
         val listening = try { server.listen(addresses, o.port) } catch (e: java.io.IOException) {
             out.println("The bridge could not listen on ${addresses.joinToString { it.hostAddress }} port ${o.port}: ${e.message}. Is another bridge running? Try --port N.")
             server.close()
+            val elsewhere = addresses.firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress && NetworkInterface.getByInetAddress(it) == null }
+            listener.failed(when {
+                elsewhere != null -> StartProblem.NoAddress(elsewhere.hostAddress)
+                e is java.net.BindException -> StartProblem.PortBusy(o.port)
+                else -> StartProblem.Other(e.message ?: e.toString())
+            })
             return null
         }
         val port = if (listening == BridgeWire.PORT) "" else ":$listening"
         val where = addresses.first().hostAddress + port
-        val link = "hxpad://bridge?a=${addresses.first().hostAddress}:$listening&c=${code.text}"
+        val link = pairingLink(addresses.first().hostAddress, listening, code)
 
         out.println("HXpad bridge \"$name\" ${version()}")
         out.println()
@@ -224,9 +277,12 @@ object BridgeCommand {
         val watcher = Thread {
             var last: Boolean? = null
             var first = true
+            var installing = false
             try {
                 while (true) {
-                    if (jobs?.running == true) { Thread.sleep(WATCH_MS); continue }      // it leaves and comes back several times
+                    val busy = jobs?.running == true
+                    if (busy != installing) { installing = busy; listener.installing(busy) }
+                    if (busy) { Thread.sleep(WATCH_MS); continue }      // it leaves and comes back several times
                     val now = look()
                     if (first || now != last) {
                         out.println(stamp() + "  " + when (now) {
@@ -236,6 +292,11 @@ object BridgeCommand {
                         })
                         first = false
                         last = now
+                        listener.presence(when (now) {
+                            true -> if (o.source == UnitSource.FAKE) UnitPresence.SIMULATED else UnitPresence.PRESENT
+                            false -> if (o.source == UnitSource.NONE) UnitPresence.NONE else UnitPresence.ABSENT
+                            null -> if (o.source == UnitSource.REAL && usb.value == null) UnitPresence.NO_LIBUSB else UnitPresence.UNKNOWN
+                        })
                     }
                     Thread.sleep(WATCH_MS)
                 }
@@ -243,7 +304,7 @@ object BridgeCommand {
                 // stopped
             }
         }.apply { isDaemon = true; this.name = "hx-bridge-unit"; start() }
-        return Running(server, listening, code, announced, watcher)
+        return Running(server, listening, code, announced, watcher, addresses)
     }
 
     private const val WATCH_MS = 2000L

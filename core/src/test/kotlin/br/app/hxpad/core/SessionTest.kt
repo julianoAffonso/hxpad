@@ -111,7 +111,7 @@ class SessionTest {
         val s = open()
         s.select(7)
         val b = FakeUnit.sample().blocks.first()
-        val cell = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
+        val cell = b.cell
         unit.ignoreWrites = 1
         thrown<NotAppliedException> { s.write(s.preset().withoutBlock(cell)) }
         assertEquals(1, writes())
@@ -126,7 +126,7 @@ class SessionTest {
         s.select(7)
         val p = FakeUnit.sample()
         val b = p.blocks.first { it.values.firstOrNull() is Mp.F32 }
-        val cell = (if (b.row == 0) Preset.ROW_A else Preset.ROW_B)[b.column]
+        val cell = b.cell
         val split = p.routing(Preset.SPLIT)!!
         for ((what, sent) in mapOf("a value" to p.withValue(b.row, b.column, 0, Mp.F32((b.values[0] as Mp.F32).value + 0.1f)),
             "the split's kind" to p.withSplit(split.model + 1, split.values), "the split's place" to p.withRoutingPosition(Preset.SPLIT, p.routingPosition(Preset.SPLIT) + 1),
@@ -252,6 +252,64 @@ class SessionTest {
         assertEquals(Session.Current(0, 3, "Kept"), s.current())
         assertEquals(FakeUnit.sample().blocks, s.preset().blocks)
         assertEquals(unit.globals[FakeUnit.TEMPO], s.global(FakeUnit.TEMPO))
+    }
+
+    @Test fun `a save refused after its acknowledgement is told as refused, at whatever moment that comes`() {
+        val s = Session(unit, timeoutMs = 3000, settleMs = 20, endMs = 3000).also { session = it }
+        s.write(FakeUnit.sample())
+        unit.savePending = true
+        unit.saveFails = 2L to -28L
+        for (after in listOf(500L, 4600L)) {        // within the 4 s it is waited for, and after them
+            unit.saveEndsAfterMs = after
+            val e = thrown<RefusedException> { s.save(3, "Lost") }
+            assertEquals(0x47, e.command); assertEquals(-28L, e.error)
+        }
+        assertNull(unit.stored[3])
+        assertEquals("asked once each time", 2, unit.commands().count { it == 0x47 })
+        assertEquals(Session.Current(0, 0, "New Preset"), s.current())
+    }
+
+    @Test fun `a save that never ends and is not in its slot is not taken for done`() {
+        val s = Session(unit, timeoutMs = 3000, settleMs = 20, endMs = 1000).also { session = it }
+        s.write(FakeUnit.sample())
+        unit.savePending = true
+        unit.saveFails = 2L to -28L
+        thrown<ProtocolException> { s.save(3, "Lost") }
+        // over a slot that already holds the same preset, its name tells
+        unit.store(9, "Old name", s.preset())
+        thrown<ProtocolException> { s.save(9, "New name") }
+        assertEquals("Old name", unit.names[9])
+        assertEquals("never sent again", 2, unit.commands().count { it == 0x47 })
+        assertTrue("nothing new is written", unit.commands(FakeUnit.LIBRARIAN).all { it == 0x04 || it == 0x01 })
+    }
+
+    @Test fun `the tempo is put back when a save does not end`() {
+        unit.globals[FakeUnit.TEMPO] = Mp.F32(133f)
+        val s = Session(unit, timeoutMs = 3000, settleMs = 20, endMs = 500).also { session = it }
+        unit.savePending = true
+        unit.saveFails = 2L to -28L
+        thrown<ProtocolException> { s.restore(40, "Back again", FakeUnit.sample().encode()) }
+        assertEquals(Mp.F32(133f), unit.globals[FakeUnit.TEMPO])
+    }
+
+    @Test fun `a rename that is only acknowledged and does not show is not taken for done`() {
+        unit.renamePending = true
+        val s = Session(unit, timeoutMs = 3000, settleMs = 20, endMs = 500).also { session = it }
+        thrown<ProtocolException> { s.rename(7, "Renamed") }
+        assertEquals("Sample", unit.names[7])
+    }
+
+    @Test fun `a unit that is gone while a session closes leaves its link closed`() {
+        var gone = false
+        var closed = false
+        val link = object : Link by unit {
+            override fun read(timeoutMs: Int): ByteArray { if (gone) throw ProtocolException("the unit is gone"); return unit.read(timeoutMs) }
+            override fun close() { closed = true; unit.close() }
+        }
+        val s = Session(link, timeoutMs = 3000, settleMs = 20)
+        gone = true
+        s.close()
+        assertTrue(closed)
     }
 
     @Test fun `a stored preset is renamed by the librarian without being loaded`() {
@@ -393,6 +451,18 @@ class SessionTest {
         assertEquals(Session.Extras(1, 84, 0.5f, 0.25f, 40, true), s.extras())
     }
 
+    @Test fun `what the unit runs comes with the answers that say it, each asked once`() {
+        val s = open()
+        val stock = s.running()
+        assertNull(stock.build); assertNull(stock.extras)
+        assertEquals(Firmware.Kind.STOCK, stock.firmware.kind)
+        unit.hxtra(); unit.calls.clear()
+        val told = s.running()
+        assertEquals(1, told.extras?.version)
+        assertEquals(Firmware.Kind.HXTRA_UNTOLD, told.firmware.kind)
+        assertEquals(listOf(0x50, 0x36, 0x16), unit.commands())
+    }
+
     @Test fun `extras without the load or the peaks say so`() {
         unit.extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(0), 2L to Mp.Int(84), 3L to Mp.F32(0.5f), 4L to Mp.F32(0.25f), 5L to Mp.Int(40))
         assertEquals(Session.Extras(1, null, null, null, 40, false), open().extras())
@@ -425,6 +495,35 @@ class SessionTest {
         val l = unit.commands(FakeUnit.LIBRARIAN)
         assertTrue(l.indexOf(0x0f) in 0 until l.indexOf(0x09))
         assertArrayEquals(ramp(), unit.irs[4]!!.second)
+    }
+
+    @Test fun `an IR operation that is refused still ends its transfer, and the refusal is what is told`() {
+        unit.irs[2] = "old" to ByteArray(4 * 2048)
+        val s = open()
+        for ((command, operation) in listOf<Pair<Int, () -> Unit>>(0x09 to { s.sendIr(4, "my ir", ramp()) }, 0x0a to { s.renameIr(2, "new") }, 0x0f to { s.deleteIr(2) }, 0x0b to { s.readIr(2) })) {
+            unit.refuse[FakeUnit.LIBRARIAN to command] = 2L to -7L
+            unit.calls.clear()
+            val e = thrown<RefusedException> { operation() }
+            assertEquals(command, e.command); assertEquals(-7L, e.error)
+            assertEquals("the last thing said is END", 0xfe, unit.commands(FakeUnit.LIBRARIAN).last())
+            unit.refuse.clear()
+        }
+        // an END that fails too does not hide why; a BEGIN whose answer is a refusal may have begun all the same
+        unit.refuse[FakeUnit.LIBRARIAN to 0xff] = 2L to -7L
+        unit.refuse[FakeUnit.LIBRARIAN to 0xfe] = 2L to -9L
+        assertEquals(0xff, thrown<RefusedException> { s.deleteIr(2) }.command)
+        assertEquals(0xfe, unit.commands(FakeUnit.LIBRARIAN).last())
+        unit.refuse.clear()
+        assertEquals("the session goes on", listOf(Session.Ir(2, "old")), s.irs())
+    }
+
+    @Test fun `an IR the unit keeps is not told as deleted, and nothing is sent over it`() {
+        unit.irs[4] = "my ir" to ByteArray(4 * 2048)
+        unit.keepsIrs = true
+        val s = Session(unit, timeoutMs = 3000, settleMs = 20, goneMs = 600).also { session = it }
+        thrown<ProtocolException> { s.deleteIr(4) }
+        thrown<ProtocolException> { s.sendIr(4, "my ir", ramp()) }
+        assertFalse(0x09 in unit.commands(FakeUnit.LIBRARIAN))
     }
 
     @Test fun `an IR is renamed and deleted inside a transfer`() {

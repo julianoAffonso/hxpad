@@ -82,5 +82,15 @@ class AlertsTest {
     @Test fun `a restore that ended well`() = shoot("notice-done") { NoticeDialog(app.getString(R.string.restore_done, 12, 114, 3, 160, 2, 5)) {} }
     @Test @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") fun `an unknown firmware on a phone`() = shoot("notice-firmware-phone") { NoticeDialog(app.getString(R.string.firmware_unknown, "3.82.0", "P33")) {} }
     @Test fun `asked before a restore`() = shoot("restore-all") { RestoreAllDialog(126, true, {}, {}) }
+    @Config(qualifiers = "en-w360dp-h740dp") @Test fun `good news in a line or two pass, the rest waits to be read`() {
+        for (s in listOf(R.string.import_done, R.string.setlist_done, R.string.default_saved, R.string.undone_unit, R.string.backup_done, R.string.export_done, R.string.ir_exported, R.string.irs_imported))
+            assertTrue(app.resources.getResourceEntryName(s), Said.of(app.getString(s, 3)).passing != null)
+        assertEquals("Preset loaded from the file. Save it to keep it on the unit.", Said.of(app.getString(R.string.import_done)).passing)
+        for (s in listOf(R.string.preset_changed, R.string.not_connected, R.string.backup_done_but)) assertEquals(app.resources.getResourceEntryName(s), null, Said.of(app.getString(s, 3)).passing)
+        assertEquals("a restore's account", null, Said.of(app.getString(R.string.restore_done, 1, 2, 3, 4, 5, 6)).passing)
+        assertEquals("some did not come", null, Said.of(app.getString(R.string.irs_imported, 3) + "\n\n• x.wav").passing)
+        assertEquals(null, Said.of("").passing)
+    }
+
     @Test fun `about`() = shoot("about-tablet") { About(firmware = BuildInfo(1, listOf("dsp_meter", "edit_keep", "fx_gate", "gate_sidechain", "io_meter", "long_press", "more_blocks", "real_names"), 2, emptyMap()), onClose = {}, bridge = "192.168.0.10") }
 }

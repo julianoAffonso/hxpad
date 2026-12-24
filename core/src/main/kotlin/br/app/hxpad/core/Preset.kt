@@ -16,7 +16,10 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
                      /** all its values; the first `shown` are the knobs the unit shows */
                      val values: List<Mp>, val shown: Int,
                      /** the values of the second model of an amp with its cab, or of a pair of cabs; empty for one model */
-                     val second: List<Mp> = emptyList())
+                     val second: List<Mp> = emptyList()) {
+        /** its cell in the grid, as the unit's commands name it */
+        val cell: Int get() = cell(row, column)
+    }
 
     val grid: List<Mp> get() = sections[0]?.map?.get(22)?.list ?: throw ProtocolException("the preset has no grid")
 
@@ -37,7 +40,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
 
     /** This preset with the value at `index` of the block in (row, column) replaced; the value keeps its type. `part` 1 is the block's second model. */
     fun withValue(row: Int, column: Int, index: Int, value: Mp, part: Int = 0): Preset {
-        val cell = (if (row == 0) ROW_A else ROW_B)[column]
+        val cell = cell(row, column)
         val e = grid[cell].map ?: throw ProtocolException("no block there")
         val body = e[20]?.map ?: throw ProtocolException("no block there")
         val key = if (part == 1) 12L else 11L
@@ -63,7 +66,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         for (b in blocks) for (part in 0..1) {
             val sent = if (part == 1) b.second else b.values
             val cut = extra(if (part == 1) b.secondModel else b.model, b.kind, sent, part == 1) ?: continue
-            val cell = (if (b.row == 0) ROW_A else ROW_B)[b.column]
+            val cell = b.cell
             if (controllers.any { !it.bypass && it.cell == cell && it.part == part && it.param in cut }) return this
             p = p.withoutValues(cell, if (part == 1) 12L else 11L, cut)
         }
@@ -239,7 +242,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val s3 = sections[3]?.map ?: throw ProtocolException("the preset has no footswitch section")
         val lists = s3[8] as? Mp.Arr ?: throw ProtocolException("the preset has no footswitch lists")
         if (switch >= lists.items.size) throw ProtocolException("no footswitch ${switch + 1}")
-        val on = blocks.firstOrNull { (if (it.row == 0) ROW_A else ROW_B)[it.column] == cell }?.on ?: throw ProtocolException("no block at cell $cell")
+        val on = blocks.firstOrNull { it.cell == cell }?.on ?: throw ProtocolException("no block at cell $cell")
         val out = lists.items.mapIndexed { fs, l ->
             val kept = l.list.orEmpty().filterNot { n -> n.map?.get(11)?.map?.let { it[0]?.long == 1L && it[8]?.long == cell.toLong() } == true }
             val nodes = if (fs != switch) kept else {
@@ -510,6 +513,27 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             it[index] = r.with(3, states.copy(items = states.items.toMutableList().also { t -> t[cell] = now })) }))))
     }
 
+    /**
+     * Whether the snapshots turn the block in a grid cell on and off: true unless its Snapshot Bypass flag says to leave it
+     * alone. The flags are section 10's key 13, one a cell, as the firmware's preset writer and reader keep them.
+     */
+    fun snapshotFollows(cell: Int): Boolean = (sections[10]?.map?.get(13)?.list?.getOrNull(cell) as? Mp.Bool)?.value ?: true
+
+    fun withSnapshotFollows(cell: Int, follows: Boolean): Preset {
+        if (snapshotFollows(cell) == follows) return this
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshot section")
+        val flags = s10[13] as? Mp.Arr ?: throw ProtocolException("the preset has no Snapshot Bypass flags")
+        if (cell !in flags.items.indices) throw ProtocolException("no Snapshot Bypass flag for cell $cell")
+        return Preset(magic, sections.with(10, s10.with(13, flags.copy(items = flags.items.toMutableList().also { it[cell] = Mp.Bool(follows) }))))
+    }
+
+    /** [withSnapshotFollows] as the unit's own command 0x66 does it: the block's on or off of now goes to every snapshot too. */
+    fun withSnapshotFollowing(cell: Int, follows: Boolean): Preset {
+        if (snapshotFollows(cell) == follows) return this
+        val on = blocks.firstOrNull { it.cell == cell }?.on ?: return withSnapshotFollows(cell, follows)
+        return snapshots.indices.fold(withSnapshotFollows(cell, follows)) { p, i -> p.withSnapshotState(i, cell, on) }
+    }
+
     /** The preset's tempo, in beats a minute. */
     val tempo: Float get() = (sections[5]?.map?.get(16) as? Mp.F32)?.value ?: 120f
 
@@ -573,6 +597,9 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     companion object {
         val ROW_A = (1..8).toList()
         val ROW_B = (11..18).toList()
+
+        /** The grid's cell of a place in a row. */
+        fun cell(row: Int, column: Int): Int = (if (row == 0) ROW_A else ROW_B)[column]
         const val EMPTY = 8L
         const val SPLIT = 10
         /**
