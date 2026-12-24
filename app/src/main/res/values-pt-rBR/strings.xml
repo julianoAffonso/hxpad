@@ -160,6 +160,7 @@
     <string name="preset_import">Abrir preset de arquivo…</string>
     <string name="export_done">✓ Preset %1$03d exportado</string>
     <string name="import_done">✓ Preset carregado do arquivo\n\n→ Salve para guardá-lo no aparelho.</string>
+    <string name="export_own_block">O HX Edit não tem o bloco %1$s. Não foi testado o que ele faz com este arquivo.</string>
     <string name="file_failed">! Não deu certo\n\n%1$s</string>
     <string name="control_cc_how">O valor muda com mensagens MIDI CC deste número.</string>
     <string name="import_left">Não foi importado:</string>
@@ -168,6 +169,7 @@
     <string name="left_block">o bloco %1$s (este aparelho não tem esse modelo)</string>
     <string name="left_block_refused">o bloco %1$s</string>
     <string name="left_cab">o cab %1$s (este aparelho não tem esse modelo)</string>
+    <string name="left_own_block">o bloco %1$s (precisa de um HXtra que o tenha, e o firmware deste aparelho não diz ter)</string>
     <string name="left_place">o bloco %1$s (o HX Stomp não tem essa posição)</string>
     <string name="left_knob">%1$s: o valor de %2$s (o modelo do aparelho não tem esse controle)</string>
     <string name="left_value">%1$s</string>
@@ -256,6 +258,12 @@
     <string name="menu">Menu</string>
     <string name="path_b_open">+ Caminho B</string>
     <string name="path_b_close">Esconder o caminho B</string>
+    <string name="chain_place">caminho %1$s, posição %2$d</string>
+    <string name="chain_free">Vazio, %1$s</string>
+    <string name="chain_block">%1$s, %2$s</string>
+    <string name="chain_block_off">%1$s, desligado, %2$s</string>
+    <string name="chain_overview">A cadeia inteira. Toque para ir a um trecho dela.</string>
+    <string name="chain_overview_split">O caminho B sai antes da posição %1$d e volta antes da posição %2$d.</string>
     <string name="ram_trial">Experimentar um firmware sem instalar</string>
     <string name="ram_trial_enter">Esta tela é para quem montou o próprio firmware com o projeto HXtra, para um HX Stomp na versão 3.80.\n\nO app carrega o firmware na memória temporária do aparelho e o inicia de lá. Nada é instalado: basta desligar e ligar o aparelho para voltar ao firmware anterior.\n\n! O aparelho reinicia e fica sem som por cerca de um minuto. Não faça isso durante um show.</string>
     <string name="ram_trial_continue">Continuar</string>
@@ -520,6 +528,7 @@
     <string name="why_switch_full">o FS%1$d não aceita mais atribuições</string>
     <string name="why_controllers_full">o preset já tem %1$d controladores, que é o limite</string>
     <string name="why_commands_full">o limite de comandos nos snapshots foi atingido</string>
+    <string name="why_lacking_block">o preset tem o bloco %1$s, que precisa de um HXtra que o tenha, e o firmware deste aparelho não diz ter. O preset não foi gravado. Não foi testado o que o aparelho faria com esse bloco; o firmware da Line 6 pode deixar o preset inteiro vazio</string>
     <string name="why_ir_not_shown">o aparelho recebeu o IR, mas ele ainda não aparece no slot %1$d</string>
     <string name="why_unexpected">erro inesperado (%1$s)</string>
     <string name="why_no_presets">este backup não tem presets</string>

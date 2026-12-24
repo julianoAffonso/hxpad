@@ -18,7 +18,9 @@ class Catalog(private val models: Map<Int, Model>,
                     /** the knob's own name in the firmware, the one a preset file of HX Edit calls it by */
                     val id: String = "",
                     /** a choice's values by name, as the firmware names them ("Fuzz 1", "Fuzz 2"; an on/off's two under 0 and 1): empty for a number */
-                    val labels: Map<Int, String> = emptyMap()) {
+                    val labels: Map<Int, String> = emptyMap(),
+                    /** not shown and not written by the app (core's `Firmware.hidden`): the unit sets it itself */
+                    val hidden: Boolean = false) {
         /** The name of that value, when it has one. */
         fun label(value: Long): String? = labels[value.toInt()]
         /** An on/off whose two states have names of their own ("Slow", "Fast"), not just off and on. */
@@ -37,7 +39,7 @@ class Catalog(private val models: Map<Int, Model>,
         val c = custom.models[id]
         id to when {
             c == null -> s!!
-            s == null -> if (firmware.kind == Firmware.Kind.HXTRA_UNTOLD) c else return@mapNotNull null
+            s == null -> if (firmware.offers(c.symbol)) c else return@mapNotNull null
             s.symbol != c.symbol -> if (Firmware.replaced(c.symbol, firmware)) c else s
             else -> s.copy(cost = Firmware.cost(s.cost, c.cost, firmware), knobs = Firmware.knobs(s.knobs, c.knobs, Knob::id, firmware))
         }
@@ -90,11 +92,12 @@ class Catalog(private val models: Map<Int, Model>,
             Catalog(root.keys().asSequence().associate { id ->
                 val m = root.getJSONObject(id)
                 val knobs = m.getJSONArray("knobs")
+                val hidden = Firmware.hidden(m.optString("symbol"))
                 id.toInt() to Model(m.getString("name"), m.getString("category"), m.optInt("cost"),
                     List(knobs.length()) { i ->
                         val k = knobs.getJSONObject(i)
                         Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"), k.optDouble("default", 0.0).toFloat(), k.optString("id"),
-                            k.optJSONObject("labels")?.let { l -> l.keys().asSequence().associate { it.toInt() to l.getString(it) } } ?: emptyMap())
+                            k.optJSONObject("labels")?.let { l -> l.keys().asSequence().associate { it.toInt() to l.getString(it) } } ?: emptyMap(), k.optString("id") in hidden)
                     }, m.optString("symbol"))
             })
         }.getOrElse { Catalog(emptyMap()) }

@@ -437,6 +437,111 @@ class HxViewModelTest {
         assertEquals(Mp.F32(m.knobs[0].default), unit.buffer.blocks.first { HxViewModel.cell(it) == 6 }.values[0])
     }
 
+    // --- a block of HXtra's own: Bassist
+
+    private val bass = 383
+    private val bassValues = listOf(Mp.Int(0), Mp.F32(5f), Mp.F32(5f), Mp.F32(10f), Mp.F32(0f), Mp.Bool(true))
+
+    private fun tells(vararg features: String) { unit.buildInfo = Mp.map(0L to Mp.Int(1), 1L to Mp.Arr(features.map { Mp.Str("$it\u0000") }), 2L to Mp.Int(0), 3L to Mp.map()) }
+
+    /** A preset holding a Bassist block, as a unit that has it makes one. */
+    private fun withBassist(): Preset {
+        val other = FakeUnit().also { it.models[bass] = bassValues }
+        val s = Session(other, 3000, 20)
+        s.setModel(1, bass)
+        return s.preset()
+    }
+
+    @Test fun `Bassist is offered to a build that lists it, and its On is never written by the app`() {
+        tells("bassist"); unit.models[bass] = bassValues
+        connect()
+        val m = vm.catalog[bass]!!
+        assertEquals("Bassist", m.name)
+        assertEquals(listOf("On"), m.knobs.filter { it.hidden }.map { it.name })
+        assertEquals("Moog", m.knobs.first().label(4))
+        assertTrue(vm.catalog.browser.first { it.first == "pitch" }.second.any { it.first == bass })
+        vm.setModel(1, bass); done()
+        vm.setOn(1, false); done()
+        assertFalse(unit.buffer.blocks.single().on)
+        // a default kept while the block is off holds nothing of On
+        vm.saveDefault(1, 0)
+        unit.calls.clear()
+        vm.setModel(2, bass); done()
+        assertEquals(0, count(0x1e))
+        vm.clearDefault(bass)
+        // a copy taken from a block that holds another On than the new one is pasted without writing it
+        vm.copyBlock(1); done()
+        unit.models[bass] = bassValues.dropLast(1) + Mp.Bool(false)
+        unit.calls.clear()
+        vm.pasteBlock(3); done()
+        assertEquals(0, count(0x1e))
+    }
+
+    @Test fun `a build that does not list Bassist is not offered it, nor is one that cannot say`() {
+        tells("more_blocks")
+        connect()
+        assertNull(vm.catalog[bass])
+        unit.buildInfo = null; unit.hxtra()
+        assertNull(HxViewModel(app).also { it.use(br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA_UNTOLD)) }.catalog[bass])
+    }
+
+    @Test fun `a preset file with Bassist is not sent to a unit that lacks it, and why is said`() {
+        connect()
+        val uri = Uri.parse("content://test/bass.hxp")
+        from(uri, withBassist().encode())
+        unit.calls.clear()
+        vm.importPreset(uri)
+        until("told") { st.notice.isNotEmpty() }
+        assertEquals(text(R.string.file_failed, text(R.string.why_lacking_block, "Bassist")), st.notice)
+        assertEquals(0, count(0x15) + count(0x47))
+    }
+
+    @Test fun `a restore leaves a preset with Bassist out of a unit that lacks it and goes on with the rest`() {
+        unit.store(3, "Bass", withBassist())
+        connect()
+        val zip = backedUp()
+        val was = sample.encode()
+        unit.store(3, "Three", sample); unit.stored[7] = null
+        unit.calls.clear()
+        openBackup(zip)
+        vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertTrue(st.notice, st.notice.contains("preset 003: " + text(R.string.why_lacking_block, "Bassist")))
+        assertArrayEquals("the slot is as it was", was, unit.stored[3])
+        assertEquals("the other one went back", listOf(7), unit.saves.map { it.first })
+    }
+
+    @Test fun `a preset with Bassist out as HX Edit's file says HX Edit lacks it, and comes back where the unit has it`() {
+        tells("bassist"); unit.models[bass] = bassValues
+        unit.store(3, "Bass", withBassist())
+        connect()
+        val uri = Uri.parse("content://test/bass.hlx")
+        val out = into(uri)
+        vm.exportPreset(3, hlx = true)
+        vm.exportTo(uri)
+        until("exported") { st.notice.startsWith(text(R.string.export_done, 3)) }
+        assertTrue(st.notice.endsWith(text(R.string.export_own_block, "Bassist")))
+        val file = out.toString("UTF-8")
+        assertTrue(file.contains("\"HD2_PitchBassist\"") || file.contains("\"HD2_PitchBassist\""))
+        assertFalse("its On is the block's own on/off", Regex("\"On\"\\s*:").containsMatchIn(file))
+        from(uri, out.toByteArray())
+        vm.importPreset(uri)
+        until("imported", 60000) { st.notice.startsWith(text(R.string.import_done)) }
+        done()
+        assertEquals(bass, unit.buffer.blocks.single().model)
+    }
+
+    @Test fun `HX Edit's file with Bassist says the block needs a build that has it`() {
+        connect()
+        val uri = Uri.parse("content://test/bass.hlx")
+        from(uri, """{"data":{"meta":{"name":"Bass"},"tone":{"dsp0":{"block0":{"@model":"HD2_PitchBassist","@path":0,"@position":0,"@enabled":true}}}}}""".toByteArray())
+        vm.importPreset(uri)
+        until("imported", 60000) { st.notice.startsWith(text(R.string.import_done)) }
+        done()
+        assertTrue(st.notice, st.notice.contains(text(R.string.left_own_block, "Bassist")))
+        assertTrue(unit.buffer.blocks.isEmpty())
+    }
+
     // --- presets: save, copy and paste, rename, leaving one with edits
 
     @Test fun `a save writes the slot, renews the list and clears the edited mark`() {

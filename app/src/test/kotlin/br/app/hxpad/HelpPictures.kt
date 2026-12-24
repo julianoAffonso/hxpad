@@ -54,6 +54,8 @@ class HelpPictures {
     private val app get() = RuntimeEnvironment.getApplication()
     private val stock by lazy { HxViewModel(app) }
     private val custom by lazy { HxViewModel(app).also { it.use(HXTRA) } }
+    /** HXtra with its Bassist block, which only a build that lists it is offered. */
+    private val bassist by lazy { HxViewModel(app).also { it.use(HXTRA.copy(kind = Firmware.Kind.HXTRA, features = setOf(Firmware.BASSIST))) } }
 
     private val songs = listOf("Clean Start", "Funk Rhythm", "Blues Edge", "Sunday Morning", "Indie Jangle", "Slap Echo", "Big Ballad", "Drop D Riff", "Country Snap", "Shoegaze Wall",
         "Acoustic Sim", "Rock Rhythm", "Rock Lead", "Ambient Swell", "Octave Fuzz", "Bass DI")
@@ -126,6 +128,7 @@ class HelpPictures {
             Shot("installing") { InstallOf(InstallState(file = hxf, busy = true, writing = true, step = 3, progress = 0.4f)) },
             Shot("hold") { CommandsOf(preset(custom, chain), custom, start = 6, held = true) },
             Shot("more_blocks") { EditorOf(preset(custom, chain + listOf("Simple Pitch", "Parametric"), listOf("Minotaur", "Glitz", "Ducked Delay", "Hall"), selected = 3, max = 16).copy(load = 58), custom) },
+            Shot("bassist") { EditorOf(preset(bassist, listOf("Bassist") + chain.take(3) + "Plate", selected = 1), bassist) },
         )
     }
 

@@ -41,6 +41,11 @@ computador. Já foi testado com um aparelho num Mac com Apple silicon; nos outro
 
 ## O que faz
 
+Para cuidar de um HX Stomp, a Line 6 oferece dois programas de computador: o HX Edit, para os presets, e o Line 6 Updater, para o
+firmware. O HXpad traz o trabalho dos dois para o Android. Não existe manual público de como o aparelho conversa com o computador,
+então cada comando foi estudado um a um, e o app foi testado num HX Stomp de verdade. A [comparação com o HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
+mostra item por item o que ele cobre e o que ainda falta, como desfazer cada passo, setlists e MIDI Learn (em inglês).
+
 - Presets: a lista do aparelho, selecionar, salvar em qualquer posição, copiar e colar em outra posição, renomear, exportar e
   abrir arquivos (o `.hxp` do próprio aparelho e o `.hlx` do HX Edit).
 - A cadeia de sinal nas duas fileiras, desenhada como o caminho do sinal: adicionar um bloco, trocar o modelo, arrastar,
@@ -66,10 +71,13 @@ O app pergunta ao aparelho o que ele roda ao conectar e oferece o que aquele fir
   controladores, split e merge, snapshots, comandos) entrou no buffer de edição e foi lida de volta. Depois o app
   Android foi usado nesse firmware, também rodado da RAM, num tablet e pela [ponte](docs/BRIDGE.pt-BR.md): adicionou um bloco,
   salvou e recarregou um preset, importou um IR, mudou uma configuração global, fez um backup e restaurou tudo, do backup dele e
-  de um feito pelo HX Edit. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem botões ou configurações a mais.
+  de um feito pelo HX Edit. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem blocos, botões ou configurações a mais.
 - **HXtra** (um firmware customizado feito do 3.80.0): instalado no aparelho com que o app é feito. Um preset salvo
   ali com os botões a mais do HXtra carrega vazio no firmware da Line 6; aberto de um arquivo ou backup, o app deixa esses botões
   de fora para que ele carregue.
+  Se o seu HXtra tiver o bloco Bassist (uma voz de baixo uma oitava abaixo da guitarra, ainda uma proposta para o HXtra),
+  o app o oferece, e não grava um preset com ele num aparelho cujo firmware não o tenha. A parte do app foi conferida com
+  testes automáticos, não num aparelho.
 - **Não testado**: um aparelho com o firmware da Line 6 instalado em vez de rodado da RAM, qualquer outra versão e qualquer outro aparelho (HX Stomp XL, HX Effects, Helix). Numa versão ou num aparelho que não conhece, o app avisa, mostra e
   seleciona os presets, e não grava o que teria de adivinhar.
 

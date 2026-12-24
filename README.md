@@ -41,6 +41,11 @@ on that computer. Tried with a unit on a Mac with Apple silicon; the other syste
 
 ## What it does
 
+Line 6 gives HX Stomp owners two computer programs: HX Edit for the presets and Line 6 Updater for the firmware. HXpad brings the
+work of both to Android. There is no public manual for how the unit talks to a computer, so each command was worked out one by one,
+and the app was tried on a real HX Stomp. The [comparison with HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
+shows, item by item, what it covers and what is still missing, such as step-by-step undo, setlists and MIDI Learn.
+
 - Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the
   unit's own `.hxp` and HX Edit's `.hlx`).
 - The signal chain on both rows, drawn as the signal's way: add a block, change its model, drag it, remove it, switch it on and
@@ -66,10 +71,13 @@ The app asks the unit what it runs as it connects, and offers what that firmware
   merge, snapshots, commands) went into the edit buffer and was read back. The Android app was then used on that firmware, also
   run from RAM, from a tablet and through the [bridge](docs/BRIDGE.md): it added a block, saved and reloaded a preset, imported an
   IR, changed a global setting, made a backup, and restored everything from its own backup and from one made by HX Edit. Nothing of
-  a customised firmware is offered: no NAM, no More Blocks, no added knobs or settings.
+  a customised firmware is offered: no NAM, no More Blocks, no added blocks, knobs or settings.
 - **HXtra** (a customised firmware made from 3.80.0): installed on the unit the app is made with. A preset saved there
   with HXtra's added knobs loads empty on Line 6's firmware; opened from a file or a backup, the app leaves those knobs out so
   that it loads.
+  If your HXtra build has the Bassist block (a bass voice an octave below the guitar, still a proposal for HXtra), the app
+  offers it, and does not write a preset that holds it to a unit whose firmware does not have it. The app's side of it was
+  checked with automated tests, not on a unit.
 - **Not tried**: a unit with Line 6's firmware installed instead of run from RAM, any other version, and any other device (HX Stomp XL, HX Effects, Helix). On a version or a device it does not know the app says so, shows and
   selects presets, and does not write what it would have to guess.
 

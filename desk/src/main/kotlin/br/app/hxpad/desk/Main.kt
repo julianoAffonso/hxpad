@@ -87,10 +87,11 @@ fun main(args: Array<String>) {
                 }
             }
             "irs" -> println(s.irs().joinToString("\n").ifEmpty { "no IRs" })
-            "irput" -> {            // irput SLOT: a known ramp, to read back
+            "irput" -> {            // irput SLOT [FILE.wav NAME]: a known ramp to read back, or the samples of a 2,048-sample mono float .wav (tools/nam2ir.py of HXtra writes one)
                 val b = java.nio.ByteBuffer.allocate(4 * 2048).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                for (i in 0 until 2048) b.putFloat(if (i == 0) 0.5f else (2048 - i) / 409600f)
-                s.sendIr(args[1].toInt(), "probe-ir", b.array())
+                if (args.size > 2) b.put(java.io.File(args[2]).readBytes().takeLast(4 * 2048).toByteArray())
+                else for (i in 0 until 2048) b.putFloat(if (i == 0) 0.5f else (2048 - i) / 409600f)
+                s.sendIr(args[1].toInt(), args.getOrNull(3) ?: "probe-ir", b.array())
                 println("sent, md5 ${md5(b.array())}; ${s.irs()}")
             }
             "irdel" -> { s.deleteIr(args[1].toInt()); println(s.irs().joinToString("\n").ifEmpty { "no IRs" }) }

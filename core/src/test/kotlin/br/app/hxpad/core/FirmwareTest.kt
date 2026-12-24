@@ -154,7 +154,14 @@ class FirmwareTest {
         assumeTrue(File(dir, "catalog-stock.json").exists() && File(dir, "catalog.json").exists())
         val s = ModelList.parse(File(dir, "catalog-stock.json").readText())
         val h = ModelList.parse(File(dir, "catalog.json").readText())
-        assertEquals("the same model numbers", s.models.keys, h.models.keys)
+        assertEquals("Line 6's model numbers, all in HXtra's", emptySet<Int>(), s.models.keys - h.models.keys)
+        // what only HXtra's has is a block the rule knows by its feature
+        for (id in h.models.keys - s.models.keys) {
+            val own = Firmware.OWN_BLOCKS.single { it.id == id }
+            assertEquals(own.symbol, h[id]!!.symbol); assertEquals(own.name, h[id]!!.name)
+            assertTrue("the hidden knobs are the model's", h[id]!!.knobs.map { it.id }.containsAll(own.hidden))
+        }
+        for (own in Firmware.OWN_BLOCKS) assertTrue(own.name, own.id in h.models.keys)
         var differ = 0
         for ((id, a) in s.models) {
             val b = h[id]!!
@@ -167,6 +174,21 @@ class FirmwareTest {
         assertTrue("the catalogs differ somewhere, or one was copied over the other", differ > 0)
         // and on Line 6's firmware nothing of HXtra's is left
         assertEquals(s.models, s.on(stockUnit, h).models)
-        assertEquals(h.models, s.on(untold, h).models)
+        val own = Firmware.OWN_BLOCKS.map { it.id }.toSet()
+        assertEquals("a build that cannot say is older than HXtra's own blocks", h.models - own, s.on(untold, h).models)
+        for (b in Firmware.OWN_BLOCKS) assertEquals(h[b.id], s.on(told(b.feature), h)[b.id])
+    }
+
+    private val withBass = ModelList(hxtra.models + (383 to model("HD2_PitchBassistMono", 590, knob("Voice", "int"), knob("On", "bool"), category = "pitch")))
+
+    @Test fun aBlockOfHxtrasOwnIsOfferedOnlyWhenTheBuildListsItsFeature() {
+        assertEquals("bassist", Firmware.BASSIST)
+        assertEquals("HD2_PitchBassistMono", stock.on(told(Firmware.BASSIST), withBass)[383]!!.symbol)
+        assertEquals(590, stock.on(told(Firmware.BASSIST), withBass)[383]!!.cost)
+        for (f in listOf(stockUnit, untold, told(), told(Firmware.MORE_BLOCKS))) assertNull(f.toString(), stock.on(f, withBass)[383])
+        // any other model only HXtra's catalog has goes to a build that cannot say, as before
+        val other = ModelList(hxtra.models + (999 to model("Other", 1)))
+        assertEquals("Other", stock.on(untold, other)[999]!!.symbol)
+        assertNull(stock.on(told(Firmware.BASSIST), other)[999])
     }
 }

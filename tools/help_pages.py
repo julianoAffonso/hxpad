@@ -53,6 +53,19 @@ SECTIONS = [
     ], [
         "You need an HX Stomp on firmware 3.80, a tablet or phone with Android 9 or newer and a USB port that supports accessories (USB host), and a USB data cable. Charge-only cables won't work.",
     ], subs=[
+        topic("whole", "O que dá para fazer aqui", "What you can do here", [
+            "O HXpad faz no Android o trabalho de dois programas de computador: o do HX Edit, que edita os presets, e o do Line 6 Updater, que instala o firmware.",
+            "- **Presets e cadeia:** todos os modelos e botões, os dois caminhos, footswitches, controladores, snapshots e Command Center.",
+            "- **O aparelho todo:** configurações globais, EQ global, IRs, [backup](#backup) e restauração.",
+            "- **Firmware:** [instalar um arquivo `.hxf`](#install-firmware) pelo cabo ou pela ponte.",
+            f"Ainda faltam desfazer cada passo, os setlists do HX Edit, o MIDI Learn e alguns atalhos. A [comparação completa]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad), em inglês, mostra item por item.",
+        ], [
+            "On Android, HXpad does the work of two computer programs: HX Edit, which edits the presets, and Line 6 Updater, which installs the firmware.",
+            "- **Presets and chain:** every model and knob, both paths, footswitches, controllers, snapshots and Command Center.",
+            "- **The whole unit:** Global Settings, Global EQ, IRs, [backup](#backup) and restore.",
+            "- **Firmware:** [install an `.hxf` file](#install-firmware) over the cable or through the bridge.",
+            f"Step-by-step undo, HX Edit setlists, MIDI Learn and a few shortcuts are still missing. The [full comparison]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) goes item by item.",
+        ]),
         topic("install-app", "Instalar o app", "Installing the app", [
             f"O HXpad é gratuito e fica no GitHub. No tablet ou celular, baixe o `hxpad.apk` da [versão mais nova]({REPO}/releases/latest) e abra o arquivo.",
             "Na primeira vez o Android pede para permitir instalar apps dessa fonte (o navegador ou o app de arquivos). Permita, volte e toque em Instalar.",
@@ -93,12 +106,14 @@ SECTIONS = [
             "- **Girar:** arraste o botão para cima ou para baixo.",
             "- **Digitar o valor:** segure o dedo no botão. A janela mostra também o valor padrão.",
             "- **Ligar e desligar o bloco:** a chave ao lado do cadeado.",
+            "No celular em pé, o desenho pequeno no alto mostra a cadeia inteira. Deslize a cadeia para os lados, ou toque no desenho para ir a outro ponto.",
             "No celular em pé, a seta antes do nome do bloco dá a tela inteira aos controles.",
         ], [
             "The controls start locked, so you don't change the sound by accident while scrolling. **Tap the padlock to unlock them.**",
             "- **Turn:** drag the knob up or down.",
             "- **Type the value:** hold your finger on the knob. The window also shows the default value.",
             "- **Turn the block on and off:** the switch next to the padlock.",
+            "On a phone held upright, the small drawing at the top shows the whole chain. Slide the chain sideways, or tap the drawing to go to another part of it.",
             "On a phone held upright, tap the arrow before the block's name to give the controls the whole screen.",
         ]),
         topic("add-block", "Adicionar, trocar e remover", "Adding, changing and removing", [
@@ -374,17 +389,19 @@ SECTIONS = [
             "O [HXtra](https://github.com/wisemandenny/hxtra) é um firmware customizado feito por outro projeto. Quando o app o encontra, mostra também:",
             "- até 16 blocos por preset, se a opção More Blocks estiver ligada;",
             "- capturas NAM;",
+            "- o bloco **Bassist** (em Pitch), que toca uma voz de baixo uma oitava abaixo da guitarra, se o seu HXtra o tiver. Ele ainda é uma proposta para o HXtra;",
             "- funções ao **segurar** um footswitch;",
             "- controles a mais em alguns blocos, o DSP medido e os níveis sem precisar do microfone.",
-            "Um preset salvo com os controles a mais do HXtra abre vazio no firmware original. Se você abrir esse preset no HXpad, de um arquivo ou backup, ele carrega sem esses controles.",
+            "Um preset salvo com os controles a mais do HXtra abre vazio no firmware original. Se você abrir esse preset no HXpad, de um arquivo ou backup, ele carrega sem esses controles. Um preset com o bloco Bassist não é gravado num aparelho cujo firmware não o tenha, e o app avisa.",
         ], [
             "[HXtra](https://github.com/wisemandenny/hxtra) is customised firmware made by another project. On a unit running it, the app also shows:",
             "- up to 16 blocks per preset, if the More Blocks option is on;",
             "- NAM captures;",
+            "- the **Bassist** block (under Pitch), which plays a bass voice an octave below the guitar, if your HXtra build has it. It is still a proposal for HXtra;",
             "- functions for when you **hold** a footswitch;",
             "- extra controls on some blocks, the measured DSP, and levels that don't need microphone access.",
-            "A preset saved with HXtra's extra controls comes up empty on the original firmware. If you open it in HXpad from a file or backup, it loads without those controls.",
-        ], fig("more_blocks", "Um preset com 12 blocos", "A preset with 12 blocks"), fig("hold", "O que acontece ao segurar o FS1", "What holding FS1 does")),
+            "A preset saved with HXtra's extra controls comes up empty on the original firmware. If you open it in HXpad from a file or backup, it loads without those controls. A preset with the Bassist block is not written to a unit whose firmware does not have it, and the app tells you.",
+        ], fig("more_blocks", "Um preset com 12 blocos", "A preset with 12 blocks"), fig("bassist", "O bloco Bassist e os cinco controles dele", "The Bassist block and its five controls"), fig("hold", "O que acontece ao segurar o FS1", "What holding FS1 does")),
         topic("ram-trial", "Experimentar sem instalar", "Trying one without installing", [
             "Sobre → Experimentar um firmware sem instalar é para quem monta o próprio firmware com o projeto HXtra. Ele roda na memória temporária, e o aparelho volta ao firmware instalado quando você desliga e liga. **Presets, IRs e configurações salvos durante o teste se perdem.**",
         ], [

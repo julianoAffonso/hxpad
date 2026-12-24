@@ -260,10 +260,9 @@ From the owner's list of requests against the code.
 
 **Asked for and not implemented**
 
-- IRs inside the backup, and their restore. Nothing has read an IR back from a unit yet.
-- Moving a preset to another position without overwriting, and deleting one.
+- Deleting a preset.
 - Setlist files (`.hls`); the Global Settings and the IRs of an HX Edit backup (`.hxb`), whose presets do go back whole.
-- Installing a firmware from the app itself, over Android's USB (from a computer it ran, 2026-12-23).
+- A firmware install over Android's own USB port seen on a unit (through the bridge it ran).
 - Controllers on values of the split, the merge, the input and the output.
 - The IN and OUT bars seen moving; More Blocks switched on and a ninth block placed (see the totals for what the walk did).
 
@@ -315,7 +314,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Create Backup (`.hxb`: presets, IRs, favourites, defaults, Global Settings) | Differently | presets, IRs and Global Settings in a zip; no favourites or user defaults of the unit |
 | Restore From Backup, with a choice of what | Differently | one preset, or everything that differs, from the app's zip or an `.hxb`; both whole restores ran from the app on stock 3.80.0 (23/12) |
 | Extract Files From Backup | Differently | the zip is a zip; of an `.hxb`, one preset or all of them, straight into the unit |
-| Firmware update | From a computer | `desk install` put a customised firmware on a unit (2026-12-23: two images, everything else kept); through the bridge the whole way ran reading only; a write from the app, by either way, has not run |
+| Firmware update | Yes | an `.hxf` from the app, by the cable or through the bridge; a whole install ran on a unit through the bridge, and from a computer (2026-12-23); by Android's own USB port, not yet |
 | Runs on Line 6's own firmware | Yes | its own catalog since 23/12; checked by `desk` and from the app on stock 3.80.0 (23/12: connect, add a block, save, backup, both restores, an IR, a Global Setting) |
 | Line 6 account, Marketplace, authorisation | No | not wanted |
 | Hardware Compatibility, Helix Native, Variax, Powercab, DT pages | – | do not apply to an HX Stomp |
@@ -324,16 +323,13 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 
 **What matters for "only HXpad"**, most first:
 
-1. No IRs in the backup: a unit restored from HXpad's backup alone loses its IRs and captures.
-2. Numbers without their unit (dB, Hz, ms). A new effect's selector shows its names, if the firmware's record carries them and
-   the catalog is made again from that firmware.
-3. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
-4. No reordering of presets or IRs, no setlist files.
-5. Firmware install stays with Line 6 Updater.
-6. On HXtra with More Blocks, a preset with two blocks in one column and one of them on the second row (always so above
+1. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
+2. No setlist files, and no reordering of IRs.
+3. No undo of one step, no Snapshot Bypass, no MIDI Learn, no copy and paste in the Command Center.
+4. A firmware installed over Android's own USB port has not been tried on a unit; through the bridge it has.
+5. On HXtra with More Blocks, a preset with two blocks in one column and one of them on the second row (always so above
    eight blocks), or with its rows in series, takes no whole preset: see "What a whole-preset write is needed for". The app
    says so; only the firmware can change it.
-7. No tuner, no tap tempo, no undo of one step, no Snapshot Bypass, no MIDI Learn.
 
 ## 4. A customised firmware's features (HXtra, the owner's build)
 
@@ -352,6 +348,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | I/O meters (`HX_IO_METER`) | the IN and OUT bars, fed by 0x36; settings 253, 254 | `SessionTest` (extras); app 21/12 (bars fed; not seen moving with a guitar) | Logic only |
 | Editor extras (`HX_EDITOR_EXTRAS`) | 0x36 asked ten times a second; writes of the firmware's own settings | `SessionTest`, `HxViewModelTest`; app 21/12; walk 23/12 | Covered |
 | Build info (v5) | About, error reports, `desk buildinfo` | `BuildInfoTest`, `SessionTest`; v4 refuses | Logic only |
+| Bassist (module `bassist`, a proposal; preset ID 383) | the model under Pitch, its five knobs and the names of Voice; its On not shown nor written; a preset holding it is not written to a unit whose build does not list it; left out, and said, when a `.hlx` with it is opened there | `FirmwareTest`, `HxViewModelTest`, a picture; its catalog entry is what `tools/catalog.py` makes of a trial image; no app on a unit has seen it, and footswitch and snapshot on/off of this block are untried | Logic only |
 | A model HX Edit does not know (the next effect) | the catalog made from the firmware names it, its knobs and the names of a list's values | `tools/catalog_test.py` (a name of several words, a list's names, only the values the knob takes); no test makes a catalog from an image | Logic only |
 
 ## 5. What the tests do not reach
