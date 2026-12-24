@@ -48,6 +48,25 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
     /** "3.80.0" for 0x03800000; empty when the unit named none. */
     val versionText get() = version?.let { "%x.%02x.%x".format(it ushr 24 and 0xff, it ushr 16 and 0xff, it ushr 8 and 0xff) }.orEmpty()
 
+    /**
+     * Whether a unit on this firmware is offered a model that only HXtra's catalog has. A block of HXtra's own ([OWN_BLOCKS])
+     * is there when the build lists its feature: one that cannot say is older than the block. Any other such model goes to
+     * a build that cannot say, with the rest of that catalog.
+     */
+    fun offers(symbol: String): Boolean {
+        val own = OWN_BLOCKS.firstOrNull { it.symbol == symbol } ?: return kind == Kind.HXTRA_UNTOLD
+        return kind == Kind.HXTRA && own.feature in features
+    }
+
+    /** HXtra's own blocks that the preset holds and this firmware does not list. */
+    fun lacking(preset: Preset): List<OwnBlock> = preset.blocks.mapNotNull { b -> OWN_BLOCKS.firstOrNull { it.id == b.model && !offers(it.symbol) } }.distinct()
+
+    /**
+     * Stops a preset with such a block before it is written to the unit. What a unit does with a model it lacks has not been
+     * tried; Line 6's loader leaves the whole preset empty over a block it cannot take.
+     */
+    fun require(preset: Preset) = lacking(preset).let { if (it.isNotEmpty()) throw LackingBlockException(it.map(OwnBlock::name)) }
+
     companion object {
         const val KNOWN_VERSION = 0x03800000
         const val KNOWN_DEVICE = "P33"
@@ -59,6 +78,13 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
         const val VOLUME_OFF = "volume_off"
         const val LONG_PRESS = "long_press"
         const val IO_METER = "io_meter"
+        const val BASSIST = "bassist"
+
+        /** The blocks HXtra adds of its own, which no catalog of Line 6's has. */
+        val OWN_BLOCKS = listOf(OwnBlock(383, "HD2_PitchBassistMono", "Bassist", BASSIST, hidden = setOf("On")))
+
+        /** The knobs of a model that the unit's screen does not show and the app does not either, nor writes. */
+        fun hidden(symbol: String): Set<String> = OWN_BLOCKS.firstOrNull { it.symbol == symbol }?.hidden.orEmpty()
 
         /**
          * One Global Setting of each feature of HXtra that has its own (the held footswitches, the VOLUME knob's Off, More
@@ -166,6 +192,15 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
 }
 
 /**
+ * A block of HXtra's own: its preset ID, its name in the firmware and on the screen, the feature of the build that has it,
+ * and its knobs that are not shown (an on/off the block's own on/off drives).
+ */
+data class OwnBlock(val id: Int, val symbol: String, val name: String, val feature: String, val hidden: Set<String> = emptySet())
+
+/** A preset was not written: it holds blocks of HXtra's that the unit's firmware does not list. */
+class LackingBlockException(val blocks: List<String>) : Exception("the firmware on the unit does not list: " + blocks.joinToString())
+
+/**
  * The model catalog as the tools write it (tools/catalog.py), as far as a check against a unit needs it: each model's
  * name in the firmware, the name shown, its DSP cost and its knobs' own names and types, in the order a preset keeps them.
  */
@@ -192,7 +227,7 @@ class ModelList(val models: Map<Int, Model>) {
         val c = custom.models[id]
         id to when {
             c == null -> s!!
-            s == null -> if (firmware.kind == Firmware.Kind.HXTRA_UNTOLD) c else return@mapNotNull null
+            s == null -> if (firmware.offers(c.symbol)) c else return@mapNotNull null
             s.symbol != c.symbol -> if (Firmware.replaced(c.symbol, firmware)) c.copy(cost = Firmware.cost(c.cost, c.cost, firmware)) else s
             else -> s.copy(cost = Firmware.cost(s.cost, c.cost, firmware), knobs = Firmware.knobs(s.knobs, c.knobs, Knob::id, firmware))
         }

@@ -244,6 +244,8 @@ object Hlx {
      * and one written here leaves them out. Read into a unit, they stay at what the model starts with.
      */
     private val NOT_IN_FILES: Map<String, Set<String>> = mapOf(
+        // HXtra's Bassist: HX Edit has no such model at all, and its on/off is the block's "@enabled"
+        "HD2_PitchBassist" to setOf("On"),
         "HD2_DelayTransistorTape" to setOf("DryThru"), "HD2_GateNoiseGate" to setOf("InputSidechain"), "HD2_ReverbNonLinear" to setOf("Width", "Manual", "RoomSize"),
         "Line6BronzeMaster" to setOf("Smart"), "KillerZ" to setOf("Smart"), "VIC_FeedbackSim" to setOf("Enable"), "VIC_LooperShuffling" to setOf("Transport", "DirectStop"),
         "HD2_Looper" to setOf("Slow", "Reverse", "OverdubEnable", "Once", "Undo", "PendingState"),

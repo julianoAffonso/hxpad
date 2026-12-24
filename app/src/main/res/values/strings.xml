@@ -161,6 +161,7 @@
     <string name="preset_import">Open a preset file…</string>
     <string name="export_done">✓ Preset %1$03d exported</string>
     <string name="import_done">✓ Preset loaded from the file\n\n→ Save it to keep it on the unit.</string>
+    <string name="export_own_block">HX Edit does not have the %1$s block. What it does with this file has not been tried.</string>
     <string name="file_failed">! It did not work\n\n%1$s</string>
     <string name="control_cc_how">MIDI CC messages with this number change the value.</string>
     <string name="import_left">Not carried over from the file:</string>
@@ -169,6 +170,7 @@
     <string name="left_block">the block %1$s (this unit has no such model)</string>
     <string name="left_block_refused">the block %1$s</string>
     <string name="left_cab">the cab %1$s (this unit has no such model)</string>
+    <string name="left_own_block">the block %1$s (it needs an HXtra build with it, and the firmware on this unit does not list it)</string>
     <string name="left_place">the block %1$s (the HX Stomp does not have that position)</string>
     <string name="left_knob">%1$s: the value of %2$s (the unit\'s model has no such knob)</string>
     <string name="left_value">%1$s</string>
@@ -527,6 +529,7 @@
     <string name="why_switch_full">FS%1$d holds no more assignments</string>
     <string name="why_controllers_full">the preset already has %1$d controllers, which is the limit</string>
     <string name="why_commands_full">the snapshots hold no more commands</string>
+    <string name="why_lacking_block">the preset has the %1$s block, which needs an HXtra build with it, and the firmware on this unit does not list it. It was not written. What the unit would do with that block has not been tried; Line 6\'s firmware may leave the whole preset empty</string>
     <string name="why_ir_not_shown">the unit received the IR, but it does not show in slot %1$d yet</string>
     <string name="why_unexpected">something the app did not expect (%1$s)</string>
     <string name="why_no_presets">there are no presets in this backup</string>

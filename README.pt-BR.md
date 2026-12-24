@@ -71,10 +71,13 @@ O app pergunta ao aparelho o que ele roda ao conectar e oferece o que aquele fir
   controladores, split e merge, snapshots, comandos) entrou no buffer de edição e foi lida de volta. Depois o app
   Android foi usado nesse firmware, também rodado da RAM, num tablet e pela [ponte](docs/BRIDGE.pt-BR.md): adicionou um bloco,
   salvou e recarregou um preset, importou um IR, mudou uma configuração global, fez um backup e restaurou tudo, do backup dele e
-  de um feito pelo HX Edit. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem botões ou configurações a mais.
+  de um feito pelo HX Edit. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem blocos, botões ou configurações a mais.
 - **HXtra** (um firmware customizado feito do 3.80.0): instalado no aparelho com que o app é feito. Um preset salvo
   ali com os botões a mais do HXtra carrega vazio no firmware da Line 6; aberto de um arquivo ou backup, o app deixa esses botões
   de fora para que ele carregue.
+  Se o seu HXtra tiver o bloco Bassist (uma voz de baixo uma oitava abaixo da guitarra, ainda uma proposta para o HXtra),
+  o app o oferece, e não grava um preset com ele num aparelho cujo firmware não o tenha. A parte do app foi conferida com
+  testes automáticos, não num aparelho.
 - **Não testado**: um aparelho com o firmware da Line 6 instalado em vez de rodado da RAM, qualquer outra versão e qualquer outro aparelho (HX Stomp XL, HX Effects, Helix). Numa versão ou num aparelho que não conhece, o app avisa, mostra e
   seleciona os presets, e não grava o que teria de adivinhar.
 

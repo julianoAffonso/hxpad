@@ -71,10 +71,13 @@ The app asks the unit what it runs as it connects, and offers what that firmware
   merge, snapshots, commands) went into the edit buffer and was read back. The Android app was then used on that firmware, also
   run from RAM, from a tablet and through the [bridge](docs/BRIDGE.md): it added a block, saved and reloaded a preset, imported an
   IR, changed a global setting, made a backup, and restored everything from its own backup and from one made by HX Edit. Nothing of
-  a customised firmware is offered: no NAM, no More Blocks, no added knobs or settings.
+  a customised firmware is offered: no NAM, no More Blocks, no added blocks, knobs or settings.
 - **HXtra** (a customised firmware made from 3.80.0): installed on the unit the app is made with. A preset saved there
   with HXtra's added knobs loads empty on Line 6's firmware; opened from a file or a backup, the app leaves those knobs out so
   that it loads.
+  If your HXtra build has the Bassist block (a bass voice an octave below the guitar, still a proposal for HXtra), the app
+  offers it, and does not write a preset that holds it to a unit whose firmware does not have it. The app's side of it was
+  checked with automated tests, not on a unit.
 - **Not tried**: a unit with Line 6's firmware installed instead of run from RAM, any other version, and any other device (HX Stomp XL, HX Effects, Helix). On a version or a device it does not know the app says so, shows and
   selects presets, and does not write what it would have to guess.
 

@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -108,7 +108,9 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
             // as many knobs a line as fit: four on a phone standing, the whole of most models on one screen of a tablet
             LazyVerticalGrid(GridCells.Adaptive(if (narrow) 84.dp else if (wide) 136.dp else 100.dp), Modifier.fillMaxSize(), state = list,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                itemsIndexed(values, span = { i, v -> GridItemSpan(when { slots[i] != null -> minOf(3, maxLineSpan); v is Mp.Bool || v is Mp.F32 || v is Mp.Int -> 1; else -> maxLineSpan }) }) { i, v ->
+                val drawn = values.indices.filter { knobs.getOrNull(it)?.hidden != true }
+                items(drawn, span = { i -> GridItemSpan(when { slots[i] != null -> minOf(3, maxLineSpan); values[i] is Mp.Bool || values[i] is Mp.F32 || values[i] is Mp.Int -> 1; else -> maxLineSpan }) }) { i ->
+                    val v = values[i]
                     val knob = knobs.getOrNull(i)
                     val name = valueName(knobs, i, v)
                     val kind = slots[i]
