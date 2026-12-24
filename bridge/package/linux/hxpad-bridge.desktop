@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HXpad Bridge
+Comment=The HX Stomp on this computer's USB, served to the HXpad app
+Comment[pt_BR]=O HX Stomp da USB deste computador, para o app HXpad
+Exec=/opt/hxpad-bridge/bin/hxpad-bridge
+Icon=hxpad-bridge
+Terminal=false
+Categories=Audio;AudioVideo;
+StartupWMClass=br-app-hxpad-bridge-MainKt
