@@ -9,6 +9,10 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
     private var seq = 0
     /** the requests whose last answer had not come when the wait for it was over: it can still come, before the next one's */
     private val unanswered = HashSet<Long>()
+    /** what those requests' last answers said, once they came: the newest few */
+    private val came = LinkedHashMap<Long, Mp.Map>()
+    /** the number of the last request sent */
+    val number get() = seq
 
     init {
         write(header(1, service, 1) + byteArrayOf(service.toByte()))
@@ -54,12 +58,37 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
             val rep = Mp.decode(readMessage(timeout).third).map ?: throw ProtocolException("the answer is not a map")
             val its = rep[SEQ]?.long
             val late = its != null && its != seq.toLong() && its in unanswered
-            if (rep[STATUS]?.long != 1L) unanswered -= if (late) its!! else seq.toLong()
+            if (rep[STATUS]?.long != 1L) unanswered -= if (late) its else seq.toLong()
             if (!late) return rep
+            keep(its, rep)
         }
     }
 
-    /** The result (key 0x68) of a command, or null when the unit accepted it and reports its end on the notify stream. */
+    private fun keep(number: Long, rep: Mp.Map) {
+        if (rep[STATUS]?.long == 1L) return
+        came[number] = rep
+        while (came.size > 8) came.remove(came.keys.first())
+    }
+
+    /**
+     * Whether the last answer of an earlier request, one [request] gave up on, has come since: false while it has not. Throws
+     * when it was a refusal.
+     */
+    fun ended(command: Int, number: Int): Boolean {
+        streams.poll(20)
+        while (stream.buffered >= 8) {
+            val rep = Mp.decode(readMessage(timeoutMs).third).map ?: continue
+            rep[SEQ]?.long?.let { if (rep[STATUS]?.long != 1L) unanswered -= it; keep(it, rep) }
+        }
+        return ok(command, came.remove(number.toLong()) ?: return false).let { true }
+    }
+
+    private fun ok(command: Int, rep: Mp.Map): Mp {
+        if (rep[STATUS]?.long != 0L) throw RefusedException(command, rep[STATUS]?.long, rep[RESULT]?.map?.get(ERROR)?.long)
+        return rep[RESULT] ?: Mp.Nil
+    }
+
+    /** The result (key 0x68) of a command, or null when the unit accepted it and its end had not come in [pendingWaitMs] (see [ended]). */
     fun request(command: Int, params: Mp = Mp.Nil, timeout: Long = timeoutMs, pendingWaitMs: Long = 1500): Mp? {
         seq = (seq + 1) and 0xffff
         val req = Mp.encode(Mp.map(SEQ to Mp.Int(seq.toLong()), CMD to Mp.Int(command.toLong()), PARAMS to params))
@@ -71,8 +100,7 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
             if (stream.buffered < 8) return null
             rep = answer(timeout)
         }
-        if (rep[STATUS]?.long != 0L) throw RefusedException(command, rep[STATUS]?.long, rep[RESULT]?.map?.get(ERROR)?.long)
-        return rep[RESULT] ?: Mp.Nil
+        return ok(command, rep)
     }
 
     /** A command's whole first answer, as it comes (for looking at a command not yet understood). */
@@ -147,7 +175,9 @@ class RefusedException(val command: Int, val status: Long?, val error: Long?) :
  */
 class Session(link: Link, private val timeoutMs: Long = 3000,
               /** how long the notify stream is read after a command that makes the unit talk; null: as long as each command asks, a second at least */
-              private val settleMs: Long? = null) {
+              private val settleMs: Long? = null,
+              /** how long a save or a rename that did not say its end is looked for in its slot, and how long a deleted IR may stay listed */
+              private val endMs: Long = 15000, private val goneMs: Long = 15000) {
     private val streams = Streams(link)
     private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
     private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
@@ -281,11 +311,36 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         settle(600)
     }
 
-    /** Saves the edit buffer to a slot under a name (HX Edit's saveToDevice). */
+    /**
+     * Saves the edit buffer to a slot under a name (HX Edit's saveToDevice). A unit may only acknowledge it and not say its end:
+     * the slot is then read, and the save is done once it holds the edit buffer under that name. One refused late, or that never
+     * shows, is an exception; the command is not sent again.
+     */
     fun save(preset: Int, name: String, setlist: Int = current().setlist) {
-        editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
+        val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 10000), 4000)
+        if (ended == null) {
+            val number = editor.number
+            val buffer = preset()
+            confirm(editor, 0x47, number, "the save") {
+                stored(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { !differs(buffer, it) } == true && named(preset, name, setlist)
+            }
+        }
         settle(1500)
+    }
+
+    private fun named(preset: Int, name: String, setlist: Int) = presetNames(setlist).getOrNull(preset)?.trim() == name.take(16).trim()
+
+    /** Waits for the end of a command the unit only acknowledged: its last answer, or [done], what it was to do seen on the unit. */
+    private fun confirm(channel: Channel, command: Int, number: Int, what: String, done: () -> Boolean) {
+        val end = System.nanoTime() / 1_000_000 + endMs
+        while (true) {
+            if (channel.ended(command, number) || done()) return
+            // looked at once more after the reading, which may have brought it
+            if (channel.ended(command, number)) return
+            if (System.nanoTime() / 1_000_000 > end) throw ProtocolException("the unit accepted $what, but did not say it ended, and the slot does not show it")
+            notify.drain(400)
+        }
     }
 
     fun recallSnapshot(index: Int) {
@@ -415,6 +470,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         librarianOpen = true
         librarian.request(0x06, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 8000), 3000)
+            ?: confirm(librarian, 0x06, librarian.number, "the new name") { named(preset, name, setlist) }
         settle(800)
     }
 
@@ -451,7 +507,22 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         librarian.request(0xff, Mp.map(), maxOf(timeoutMs, 5000))
     }
 
-    private fun irEnd() { librarian.request(0xfe, Mp.map(), maxOf(timeoutMs, 5000)) }
+    /**
+     * One IR operation between BEGIN and END. The END goes whatever happened in between, a refusal or an answer that never came;
+     * what went wrong first is what the caller gets, not what the END made of it.
+     */
+    private fun <T> irTransfer(operation: () -> T): T {
+        var first: Throwable? = null
+        try {
+            irBegin()
+            return operation()
+        } catch (e: Throwable) {
+            first = e
+            throw e
+        } finally {
+            try { librarian.request(0xfe, Mp.map(), maxOf(timeoutMs, 5000)) } catch (e: Exception) { if (first == null) throw e else first.addSuppressed(e) }
+        }
+    }
 
     private fun waitIrs(ms: Long, done: (List<Ir>) -> Boolean): Boolean {
         val end = System.nanoTime() / 1_000_000 + ms
@@ -467,15 +538,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (samples.size != 4 * 2048 && samples.size != 4 * 1024) throw ProtocolException("an IR is 1,024 or 2,048 samples")
         val clean = name.replace("\u0000", "").trim().take(31).ifEmpty { "IR ${slot + 1}" }
         if (irs().any { it.slot == slot && it.name.trim() == clean }) {       // the same name there would look finished before the write
-            irBegin(); librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000)); irEnd()
-            waitIrs(15000) { l -> l.none { it.slot == slot } }
+            deleteIr(slot)
         }
-        irBegin()
         val sum = irSumOf(samples)
-        librarian.request(0x09, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to Mp.Str(clean + "\u0000"), 0x72L to Mp.Int(1),
+        irTransfer { librarian.request(0x09, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to Mp.Str(clean + "\u0000"), 0x72L to Mp.Int(1),
             0x73L to Mp.Int(if (samples.size == 4 * 1024) 2 else 3), 123L to Mp.Bool(false), 124L to Mp.Bool(false), 125L to Mp.Int(0),
-            BLOB to Mp.Str(samples, 0xda)), maxOf(timeoutMs, 20000), 4000)
-        irEnd()
+            BLOB to Mp.Str(samples, 0xda)), maxOf(timeoutMs, 20000), 4000) }
         if (!waitIrs(30000) { l -> l.any { it.slot == slot && it.name.trim() == clean } })
             throw ProtocolException("the unit took the IR, but slot ${slot + 1} does not show it yet", ProtocolException.Limit.IR_NOT_SHOWN, slot + 1)
     }
@@ -493,10 +561,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         // 1, 2, 3: 512, 1,024 and 2,048 samples
         val size = when (info?.get(0x73)?.long) { 1L -> 512; 2L -> 1024; 3L -> 2048; else -> throw ProtocolException("IR ${slot + 1}: a length that is not known") }
         if (info[0x72]?.long != 1L) throw ProtocolException("IR ${slot + 1}: not a mono IR")
-        irBegin()
-        val data = try {
+        val data = irTransfer {
             (librarian.request(0x0b, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x65L to Mp.Int(2)), maxOf(timeoutMs, 20000)) as? Mp.Str)?.bytes
-        } finally { irEnd() }
+        }
         if (data == null || data.size < size * 4) throw ProtocolException("IR ${slot + 1}: ${data?.size ?: 0} bytes came of ${size * 4}")
         if (irSumOf(data) != info[0x71]?.long?.and(0xffffffffL)) throw ProtocolException("IR ${slot + 1}: what came is not what the unit holds")
         // a short one with silence after it, which is the same IR in a length that can be sent
@@ -512,17 +579,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     fun renameIr(slot: Int, name: String) {
-        irBegin()
-        librarian.request(0x0a, Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to Mp.Str(name.replace("\u0000", "").trim().take(31) + "\u0000")), maxOf(timeoutMs, 8000))
-        irEnd()
+        irTransfer { librarian.request(0x0a, Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to Mp.Str(name.replace("\u0000", "").trim().take(31) + "\u0000")), maxOf(timeoutMs, 8000)) }
         notify.drain(750)
     }
 
+    /** Takes an IR out of its slot, and says so when the unit still lists it a while after: what follows would be about the old one. */
     fun deleteIr(slot: Int) {
-        irBegin()
-        librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000))
-        irEnd()
-        waitIrs(15000) { l -> l.none { it.slot == slot } }
+        irTransfer { librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000)) }
+        if (!waitIrs(goneMs) { l -> l.none { it.slot == slot } }) throw ProtocolException("the unit accepted, but IR ${slot + 1} is still in its slot")
     }
 
     /** One Global Setting by its ID, or null when the unit has none there. */
@@ -540,8 +604,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (librarianOpen) runCatching { librarian.close() }
         runCatching { editor.close() }
         runCatching { notify.close() }
-        streams.poll(200)
-        streams.closeAll()
+        // the last thing a unit that is gone may refuse; its link is closed all the same, or the next session finds it taken
+        try { streams.poll(200) } catch (e: Exception) { /* nothing more to hear */ } finally { streams.closeAll() }
     }
 
     private companion object {
