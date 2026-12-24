@@ -3,13 +3,16 @@
 package br.app.hxpad
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -27,6 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val PHONE = "w360dp-h740dp-xhdpi"
 private const val NARROW = "w320dp-h640dp-xhdpi"
+private const val TABLET_STANDING = "w600dp-h960dp-hdpi"
 
 /** The chain on a phone standing, in the shapes a preset takes: one path, two that part and join in different places, none, full. */
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +81,27 @@ class ChainPictures {
     @Config(qualifiers = PHONE, fontScale = 1.6f) @Test fun bigFont() = shoot("chain-big-font", parted)
     @Config(qualifiers = NARROW, fontScale = 2f) @Test fun narrowBigFont() = shoot("chain-narrow-big-font", full)
     @Test fun moving() = shoot("chain-moving", parted.copy(moving = 2))
+
+    @Config(qualifiers = TABLET_STANDING) @Test fun tabletStandingNodes() = shoot("chain-tablet-standing-nodes", parted.copy(selected = 0))
+    @Config(qualifiers = TABLET_STANDING) @Test fun tabletStandingBlock() = shoot("chain-tablet-standing-block", parted)
+    @Config(qualifiers = TABLET_STANDING) @Test fun tabletStandingClose() = shoot("chain-tablet-standing-close", preset(listOf(1, 2), listOf(3), split = 3, merge = 3))
+    @Test fun phoneNodes() = shoot("chain-phone-nodes", parted.copy(selected = 0))
+    @Test fun phoneOnePathNodes() = shoot("chain-phone-one-path-nodes", one.copy(selected = 0))
+    @Config(qualifiers = NARROW, fontScale = 1.6f) @Test fun narrowNodes() = shoot("chain-narrow-nodes", parted.copy(selected = 0))
+
+    /** While another preset is on its way the one left is covered: no block of it can be read or touched, and the arrows can. */
+    private fun opening(name: String) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Themed { EditorOf(parted.copy(target = 13, selected = 0)) } }
+        compose.mainClock.advanceTimeBy(100)
+        compose.onAllNodesWithText("Opening 013 Preset 13…").assertCountEquals(0)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Opening 013 Preset 13…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Next preset").assertIsDisplayed().assertHasClickAction()
+        compose.onRoot().captureRoboImage("$dir/$name.png")
+    }
+    @Config(qualifiers = TABLET_STANDING) @Test fun openingOnTheTablet() = opening("opening-tablet-standing")
+    @Test fun openingOnThePhone() = opening("opening-phone")
 
     /** Each cell says where it is, the far end is reached by rolling to it, and the split opens from its node. */
     @Test fun everyPlaceIsSaidAndReached() {

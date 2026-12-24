@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -167,17 +168,18 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // a step back and forward again, and saving: the first two alive while there is a step, the last while the preset has edits
     @Composable
     fun Edits() {
-        val tint = if (st.modified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+        // they are of the preset that is here: with another on its way there is nothing of it to change or save
+        val here = st.target < 0
         val off = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
         val on = MaterialTheme.colorScheme.primary
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.canUndo) { model.undo() }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
-            ActionIcon("undo", if (st.canUndo) on else off, Modifier.size(24.dp))
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.canUndo) { model.undo() }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
+            ActionIcon("undo", if (here && st.canUndo) on else off, Modifier.size(24.dp))
         }
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.canRedo) { model.redo() }.semantics { contentDescription = redoText }, contentAlignment = Alignment.Center) {
-            ActionIcon("redo", if (st.canRedo) on else off, Modifier.size(24.dp))
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.canRedo) { model.redo() }.semantics { contentDescription = redoText }, contentAlignment = Alignment.Center) {
+            ActionIcon("redo", if (here && st.canRedo) on else off, Modifier.size(24.dp))
         }
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = st.modified) { saving = st.preset }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
-            ActionIcon("save", tint, Modifier.size(24.dp))
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.modified) { saving = st.preset }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
+            ActionIcon("save", if (here && st.modified) on else off, Modifier.size(24.dp))
         }
     }
     @Composable
@@ -247,6 +249,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         Edits()
         Menu()
     }
+    val block = st.blocks.firstOrNull { it.cell == st.selected }
+    // from here down is the preset itself: while another one is on its way, what is still here is the one that was left
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
     if (st.snapshots.isNotEmpty() && !alone && !snapshotsInBar) Snapshots(Modifier.fillMaxWidth())
     HorizontalDivider()
     if (!alone) Chain(st, model.catalog, window, onEnd = model::selectEnd, onDrop = model::drop,
@@ -254,13 +260,13 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         when {
             st.moving != 0 -> if (block == null) model.moveTo(cell) else model.startMove(st.moving)
             block != null -> model.select(cell)
+            clip != null -> pasteAt = cell      // a block waits to be pasted: that is asked first, and another one is a tap further
             st.blocks.size < st.maxBlocks -> onBrowse(cell)      // a full preset takes no more: its free cells are only places to move to
             else -> {}
         }
     }
     if (clipName != null && !alone) ClipBanner(clipName, model::forgetClip)
     HorizontalDivider()
-    val block = st.blocks.firstOrNull { it.cell == st.selected }
     val backText = stringResource(R.string.back_to_chain)
     val aloneText = stringResource(R.string.values_alone)
     // before the block's name: the way back to the chain while the values have its place, and on a phone standing the way there
@@ -294,7 +300,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
                     before = { Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) } })
             }
-            block == null -> Hint(stringResource(R.string.no_block))
+            block == null -> Ends(st.split != null && st.merge != null, model::selectEnd)
             else -> {
                 // the half that shows (an amp, or its cab): its values, and the model whose starting values are kept
                 val second = part == 1 && block.secondModel >= 0
@@ -315,11 +321,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     add(PanelAction((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""), keep = 3) { switching = st.selected; model.loadSettings() })
                     add(PanelAction(stringResource(R.string.model), keep = 5) { onBrowse(st.selected) })
                     add(PanelAction(stringResource(R.string.move), keep = 4) { model.startMove(st.selected) })
+                    add(PanelAction(stringResource(R.string.block_copy), keep = 3) { model.copyBlock(st.selected) })
                     add(PanelAction(stringResource(R.string.remove), keep = 2) { removing = st.selected })
                 }
-                // copy, paste over, and this model's starting values: always in the "⋯" menu
+                // paste over, and this model's starting values: always in the "⋯" menu
                 val more = buildList {
-                    add(PanelAction(stringResource(R.string.block_copy)) { model.copyBlock(st.selected) })
                     if (clipName != null) add(PanelAction(stringResource(R.string.block_paste, clipName)) { pasteAt = st.selected })
                     // Snapshot Bypass; a looper (kind 7) has no on and off of this sort
                     if (block.kind != 7) {
@@ -343,10 +349,13 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         }
     }
+    }
+    if (st.target >= 0 && st.backup == null) Opening(st.target, st.names.getOrNull(st.target).orEmpty(), Modifier.matchParentSize())
+    }
     if (pasteAt != 0 && clipName != null) {
         val target = st.blocks.firstOrNull { it.cell == pasteAt }
         PasteDialog(copied = clipName, replaced = target?.let { model.catalog[it.model]?.name ?: "#${it.model}" },
-            full = st.blocks.size >= st.maxBlocks, onPaste = { model.pasteBlock(pasteAt) }, onDismiss = { pasteAt = 0 })
+            full = st.blocks.size >= st.maxBlocks, onPaste = { model.pasteBlock(pasteAt) }, onOther = { onBrowse(pasteAt) }, onDismiss = { pasteAt = 0 })
     }
 
     if (timing) TempoDialog(st.tempo, st.tempoGlobal, model::setTempo) { timing = false }
@@ -625,6 +634,38 @@ private fun Measured(of: kotlinx.coroutines.flow.StateFlow<Int>) {
         color = if (load >= 95) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
 }
 
+/**
+ * Over the preset that was left, until the one asked for is read: the unit takes its time, over Wi-Fi more. A change that is over
+ * at once, as with the cable, shows nothing. What is under it takes no finger; the arrows above still do.
+ */
+@Composable
+private fun Opening(number: Int, name: String, modifier: Modifier) {
+    var shows by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); shows = true }
+    if (shows) Column(modifier.background(MaterialTheme.colorScheme.background).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.material3.CircularProgressIndicator(Modifier.size(44.dp))
+        Text(stringResource(R.string.preset_opening, "%03d".format(number), name), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** With nothing open: what to tap, and the parts of the chain that are no block, by name. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Ends(parted: Boolean, onEnd: (Int) -> Unit) = Column(Modifier.fillMaxSize().rolling().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(stringResource(R.string.no_block), textAlign = TextAlign.Center)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { onEnd(HxViewModel.IN) }) { Text(stringResource(R.string.input)) }
+        if (parted) {
+            OutlinedButton(onClick = { onEnd(HxViewModel.SPLIT) }) { Text("Split") }
+            OutlinedButton(onClick = { onEnd(HxViewModel.MERGE) }) { Text("Mixer") }
+        }
+        OutlinedButton(onClick = { onEnd(HxViewModel.OUT) }) { Text(stringResource(R.string.output)) }
+    }
+    if (!parted) Text(stringResource(R.string.no_split), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+}
+
 @Composable
 private fun Hint(text: String) = Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(text) }
 
@@ -718,7 +759,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
         val mergeCell = st.mergeAt.coerceIn(1, 9)
         val splitX = before(splitCell - 1)
         var mergeX = before(if (mergeCell == 1) 0 else mergeCell - 1)
-        if (mergeX < splitX + 40.dp) mergeX = splitX + 40.dp
+        if (mergeX < splitX + 52.dp) mergeX = splitX + 52.dp      // room for the two names side by side
 
         Column(Modifier.fillMaxWidth().padding(horizontal = padX, vertical = padY).drawBehind {
             val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
@@ -772,7 +813,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
         }
         // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
         if (usesB && st.split != null && st.merge != null) {
-            Junctions(st, rail, padX + splitX, padX + mergeX, padY + (yA + yB) / 2, touch = 44.dp, node = node, letter = 11.sp, onEnd = onEnd)
+            Junctions(st, rail, padX + splitX, padX + mergeX, padY + (yA + yB) / 2, touch = 44.dp, node = node, letter = 11.sp, named = true, onEnd = onEnd)
         }
     }
 }

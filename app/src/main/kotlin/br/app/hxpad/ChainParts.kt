@@ -60,15 +60,15 @@ internal fun GraphicsLayerScope.lifted(by: Offset) { translationX = by.x; transl
 
 /** The split and the merge themselves, each a node on its own junction between the rows: a tap opens its values. */
 @Composable
-internal fun Junctions(st: UiState, rail: Color, splitX: Dp, mergeX: Dp, y: Dp, /** what takes the finger */ touch: Dp, /** what is seen */ node: Dp, letter: TextUnit, line: TextUnit = TextUnit.Unspecified, over: Float = 0f, onEnd: (Int) -> Unit) {
+internal fun Junctions(st: UiState, rail: Color, splitX: Dp, mergeX: Dp, y: Dp, /** what takes the finger */ touch: Dp, /** what is seen */ node: Dp, letter: TextUnit, line: TextUnit = TextUnit.Unspecified, over: Float = 0f, /** where there is room, the whole word and not its first letter */ named: Boolean = false, onEnd: (Int) -> Unit) {
     for ((x, what) in listOf(splitX to HxViewModel.SPLIT, mergeX to HxViewModel.MERGE)) {
         val on = st.end == what
         val text = if (what == HxViewModel.SPLIT) "Split" else "Mixer"
         Box(Modifier.offset(x - touch / 2, y - touch / 2).zIndex(over).size(touch).clip(CircleShape).clickable { onEnd(what) }
             .semantics { contentDescription = text }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(node).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
+            Box((if (named) Modifier.size(44.dp, node - 6.dp) else Modifier.size(node)).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
                 .border(2.dp, if (on) MaterialTheme.colorScheme.primary else rail, CircleShape), contentAlignment = Alignment.Center) {
-                Text(text.take(1), fontSize = letter, lineHeight = line, fontWeight = FontWeight.Bold)
+                Text(if (named) text else text.take(1), fontSize = letter, maxLines = 1, softWrap = false, lineHeight = line, fontWeight = FontWeight.Bold)
             }
         }
     }

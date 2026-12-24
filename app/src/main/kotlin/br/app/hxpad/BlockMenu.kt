@@ -51,7 +51,7 @@ fun ActionMenu(title: String, items: List<PanelAction>, onDismiss: () -> Unit) {
  * is confirmed as it is, or refused with the reason when the preset already holds every block it may (`full`).
  */
 @Composable
-fun PasteDialog(copied: String, replaced: String?, full: Boolean, onPaste: () -> Unit, onDismiss: () -> Unit) {
+fun PasteDialog(copied: String, replaced: String?, full: Boolean, onPaste: () -> Unit, onDismiss: () -> Unit, onOther: () -> Unit = {}) {
     if (replaced == null && full) return AppDialog(onDismissRequest = onDismiss,
         text = { Text(stringResource(R.string.block_paste_full)) },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } })
@@ -59,5 +59,9 @@ fun PasteDialog(copied: String, replaced: String?, full: Boolean, onPaste: () ->
         title = { Text(if (replaced == null) stringResource(R.string.block_paste_here, copied) else stringResource(R.string.block_replace_title)) },
         text = if (replaced == null) null else ({ Text(stringResource(R.string.block_replace_text, replaced, copied)) }),
         confirmButton = { TextButton(onClick = { onPaste(); onDismiss() }) { Text(stringResource(if (replaced == null) R.string.block_paste_go else R.string.preset_paste_go)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
+        dismissButton = { Row {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            // at a free cell the copy may not be what is wanted there
+            if (replaced == null) TextButton(onClick = { onDismiss(); onOther() }) { Text(stringResource(R.string.block_paste_other)) }
+        } })
 }

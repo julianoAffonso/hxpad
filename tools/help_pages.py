@@ -165,14 +165,12 @@ SECTIONS = [
             "To go straight back to the saved version, use [Discard changes](#save).",
         ]),
         topic("copy-block", "Copiar um bloco e guardar um padrão", "Copying a block and keeping a default", [
-            "Escolha o bloco e toque em ⋯:",
-            "- **Copiar este bloco** leva o modelo, os valores e as atribuições. Para colar, segure o dedo em uma posição livre, ou abra ⋯ em outro bloco para substituí-lo. Funciona também em outro preset.",
-            "- **Usar estes valores como padrão** faz o modelo já entrar com eles na próxima vez que você o adicionar.",
+            "- **Copiar um bloco para outro lugar ou outro preset:** escolha o bloco e toque em **Copiar**. Abra o preset de destino, se for outro, e toque em uma posição livre. O modelo, os valores e as atribuições vão juntos. Para substituir um bloco, abra o ⋯ dele.",
+            "- **Usar estes valores como padrão**, no ⋯ do bloco, faz o modelo já entrar com eles na próxima vez que você o adicionar.",
             "Se o footswitch ou o pedal da cópia já estiver em uso no preset, o bloco é colado mesmo assim e o app diz o que ficou de fora.",
         ], [
-            "Select the block and tap ⋯:",
-            "- **Copy this block** copies the model, the values and the assignments. To paste, hold your finger on a free position, or open ⋯ on another block to replace it. You can paste into another preset too.",
-            "- **Save these values as my default** applies them whenever you add that model again.",
+            "- **Copy a block to another place or preset:** select the block and tap **Copy**. Open the other preset if that is where it goes, and tap a free position. The model, the values and the assignments go along. To replace a block, open its ⋯.",
+            "- **Save these values as my default**, in the block's ⋯, applies them whenever you add that model again.",
             "If the preset already uses the copied block's footswitch or pedal, the block is still pasted and the app tells you what was left out.",
         ], fig("block_menu", "O menu ⋯ de um bloco", "A block's ⋯ menu")),
         topic("amp-cab", "Amp com cab", "Amp with cab", [
@@ -181,10 +179,10 @@ SECTIONS = [
             "On an amp or cab, **+ Cab** adds a cab to the same block. Tap the button with the other half's name to switch between the amp's controls and the cab's. **Cab…** changes or removes the cab.",
         ]),
         topic("two-paths", "Dois caminhos, entrada e saída", "Two paths, input and output", [
-            "Ponha um bloco na linha de baixo para abrir o caminho B (no celular, toque antes em + Caminho B). O sinal se divide em **S** e volta a se juntar em **M**. Toque em um deles para ver os controles ou mudar a posição.",
+            "Ponha um bloco na linha de baixo para abrir o caminho B (no celular, toque antes em + Caminho B). O sinal se divide no **Split** e volta a se juntar no **Mixer** (no celular, **S** e **M**). Toque em um deles para ver os controles ou mudar a posição.",
             "Toque em **IN** para o gate da entrada e a origem do sinal, e em **OUT** para o nível e o pan da saída.",
         ], [
-            "Put a block on the lower line to open path B (on a phone, tap + Path B first). The signal splits at **S** and joins again at **M**. Tap either one to see its controls or move it.",
+            "Put a block on the lower line to open path B (on a phone, tap + Path B first). The signal parts at the **Split** and joins again at the **Mixer** (on a phone, **S** and **M**). Tap either one to see its controls or move it.",
             "Tap **IN** for the input gate and source, and **OUT** for the output level and pan.",
         ], fig("two_paths", "Um preset com dois caminhos", "A preset with two paths")),
         topic("dsp", "DSP e volume", "DSP and volume", [

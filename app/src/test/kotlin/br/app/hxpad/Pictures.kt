@@ -173,7 +173,7 @@ class Pictures {
         compose.setContent { Themed { EditorOf(preset(chain, selected = 3)) } }
         compose.onNodeWithContentDescription("More for this block").performClick()
         compose.waitForIdle()
-        for (action in listOf("FS2", "Model", "Move", "Remove", "Copy this block")) assertTrue("$action is on the line or in the menu", compose.onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty())
+        for (action in listOf("FS2", "Model", "Move", "Remove", "Copy")) assertTrue("$action is on the line or in the menu", compose.onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty())
         captureScreenRoboImage("$dir/$name.png")
     }
     @Config(qualifiers = PHONE) @Test fun blockMenuPhone() = blockMenu("block-menu-phone-standing")
