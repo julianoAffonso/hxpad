@@ -6,7 +6,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.CRC32
-import java.util.zip.DataFormatException
 import java.util.zip.InflaterInputStream
 import java.util.zip.ZipException
 
@@ -51,12 +50,10 @@ object Installer {
     /** The payload of an HX Stomp's updater app answers the product it was built for. */
     private val UPDATER_NAME = "P33Updater".toByteArray()
 
-    /** Where each image's partition starts in the unit's storage (a sector for the header, its payload after), and where the last ends. */
-    private val PART_START = intArrayOf(0x0, 0x8001, 0x8802, 0x8c03, 0x940c, 0x11005, 0x11406, 0x19407, 0x19c08,
-        0x11f753, 0x120956, 0x1209f7, 0x120a98, 0x1a14da, 0x222856)
+    /** The size of the last image's partition, header sector included; where each one starts is [RamImage.PART_START]. */
     private const val LAST_PARTITION_SECTORS = 0x113a00 + 1
 
-    private fun partitionSectors(i: Int) = if (i + 1 < PART_START.size) PART_START[i + 1] - PART_START[i] else LAST_PARTITION_SECTORS
+    private fun partitionSectors(i: Int) = if (i + 1 < RamImage.PART_START.size) RamImage.PART_START[i + 1] - RamImage.PART_START[i] else LAST_PARTITION_SECTORS
 
     // ---------------------------------------------------------------- what went wrong
 
@@ -142,8 +139,7 @@ object Installer {
         }
     }
 
-    private fun be32(b: ByteArray, at: Int): Long =
-        ((b[at].toLong() and 0xFF) shl 24) or ((b[at + 1].toLong() and 0xFF) shl 16) or ((b[at + 2].toLong() and 0xFF) shl 8) or (b[at + 3].toLong() and 0xFF)
+    private fun be32(b: ByteArray, at: Int): Long = HxfContainer.be32(b, at)
 
     private fun le32(v: Long) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
 
@@ -171,37 +167,19 @@ object Installer {
         return out
     }
 
-    private class Container(input: InputStream, val name: String, val step: Step = Step.FILE) {
-        val data: InputStream
-        val head: ByteArray
-        val dinf = ArrayList<LongArray>()
+    private class Errors(val name: String, val step: Step) : HxfErrors {
+        override fun notAnHxf(): Nothing = fail(Kind.BAD_FILE, step, "$name: not an .hxf firmware file")
+        override fun endsTooSoon(): Nothing = fail(Kind.DAMAGED_FILE, step, "$name: the file ends too soon")
+        override fun damaged(e: Exception): Nothing = fail(Kind.DAMAGED_FILE, step, "$name: damaged (${e.message})", cause = e)
+        override fun noProduct(): Nothing = fail(Kind.BAD_FILE, step, "$name: its header does not name a product")
+    }
 
-        init {
-            val raw = input.buffered(1 shl 16)
-            val form = need(raw, 12)
-            if (String(form, 0, 4, Charsets.ISO_8859_1) != "FORM" || String(form, 8, 4, Charsets.ISO_8859_1) != "L6FF") fail(Kind.BAD_FILE, step, "$name: not an .hxf firmware file")
-            var h: ByteArray? = null
-            var found: InputStream? = null
-            while (found == null) {
-                val c = need(raw, 8)
-                val id = String(c, 0, 4, Charsets.ISO_8859_1)
-                val size = be32(c, 4)
-                if (id == "data") {
-                    found = InflaterInputStream(Limited(raw, size))
-                    break
-                }
-                if (size > 1 shl 16) fail(Kind.BAD_FILE, step, "$name: not an .hxf firmware file")
-                val body = need(raw, size.toInt() + (size.toInt() and 1))
-                if (id == "HEAD") h = body.copyOf(size.toInt())
-                if (id == "dinf" && size >= 16) dinf += longArrayOf(be32(body, 0), be32(body, 4), be32(body, 8), be32(body, 12))
-            }
-            head = h?.takeIf { it.size >= 0x24 } ?: fail(Kind.BAD_FILE, step, "$name: its header does not name a product")
-            data = found!!
-        }
-
-        val product get() = ((head[0x0A].toInt() and 0xFF) shl 8) or (head[0x0B].toInt() and 0xFF)
-
-        private fun need(from: InputStream, n: Int): ByteArray = read(from, n, name, step)
+    private class Container(input: InputStream, name: String, step: Step = Step.FILE) {
+        private val outside = HxfContainer(input, Errors(name, step), chunkMax = 1 shl 16, headMin = 0x24)
+        val head get() = outside.head
+        val dinf get() = outside.dinf
+        val product get() = outside.product
+        val data: InputStream = InflaterInputStream(Limited(outside.raw, outside.dataSize))
 
         class Limited(private val from: InputStream, private var left: Long) : InputStream() {
             override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 0xFF }
@@ -214,25 +192,7 @@ object Installer {
         }
     }
 
-    private fun read(from: InputStream, n: Int, name: String, step: Step): ByteArray {
-        val b = ByteArray(n)
-        var at = 0
-        try {
-            while (at < n) {
-                val k = from.read(b, at, n - at)
-                if (k < 0) break
-                at += k
-            }
-        } catch (e: EOFException) {
-            // the compressed stream stops short
-        } catch (e: ZipException) {
-            fail(Kind.DAMAGED_FILE, step, "$name: damaged (${e.message})", cause = e)
-        } catch (e: DataFormatException) {
-            fail(Kind.DAMAGED_FILE, step, "$name: damaged (${e.message})", cause = e)
-        }
-        if (at != n) fail(Kind.DAMAGED_FILE, step, "$name: the file ends too soon")
-        return b
-    }
+    private fun read(from: InputStream, n: Int, name: String, step: Step): ByteArray = HxfContainer.exactly(from, n, Errors(name, step))
 
     private class Scanned(val product: Int, val md5: String, val headers: List<ImageHeader>, val updater: ByteArray)
 
