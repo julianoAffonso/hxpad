@@ -96,6 +96,15 @@ de flash nem o boot seguro: quem tem a placa na mão lê o código do NVS.
 
 ## A pergunta em aberto: o HX Stomp funciona a 12 Mb/s?
 
+**Atualização, 24/12/2026: quase certo que sim.** Lido no aparelho e no firmware 3.80, sem placa nenhuma:
+
+- o HX Stomp responde ao *device qualifier*, a pergunta do USB 2.0 a quem fala as duas velocidades (recusa a
+  *other-speed configuration*, que viria a seguir);
+- o firmware guarda, logo depois dessa resposta, uma segunda configuração, com pacotes de 64 bytes, os de full speed. Ela tem uma
+  interface só, a do editor (classe 0xFF, bulk 0x81 e 0x01), que é a que a ponte usa. **Não tem áudio nem MIDI.**
+
+Falta a prova: ligar o aparelho no ESP32-S3 e abrir uma sessão. O texto abaixo é de antes disso.
+
 O ESP32-S3 só fala USB **full speed (12 Mb/s)**; a documentação da Espressif diz que o host da S3 suporta full e low speed. O
 HX Stomp liga a **480 Mb/s (high speed)** no Mac, com pacotes bulk de 512 bytes (medido). Um aparelho USB 2.0 de high speed deve
 saber se apresentar também a 12 Mb/s (com pacotes de 64 bytes), mas **ninguém tentou isso com o HX Stomp**: o firmware dele
