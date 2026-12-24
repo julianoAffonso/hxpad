@@ -343,6 +343,11 @@
     <string name="install_bridge_lost">Contact with the bridge was lost, but the install goes on at the computer. Do not turn anything off: see the result in the bridge\'s window.</string>
     <string name="net_connect">Connect over the network</string>
     <string name="net_how">Plug the HX Stomp into a computer running the HXpad bridge, on the same Wi-Fi as this device. The bridge shows its address and code.</string>
+    <string name="qr_scan">Scan QR code</string>
+    <string name="qr_how">Point the camera at the QR code the bridge shows on the computer.</string>
+    <string name="qr_refused">HXpad may not use the camera. Allow it in the app\'s permissions, or type the code.</string>
+    <string name="qr_broken">The camera did not open. Type the address and the code.</string>
+    <string name="qr_other">This QR code is not an HXpad bridge\'s.</string>
     <string name="net_saved">Bridges you paired</string>
     <string name="net_found">Found on this network (tap one, then type its code)</string>
     <string name="net_searching">Looking for bridges on this network…</string>

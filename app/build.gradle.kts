@@ -92,6 +92,11 @@ dependencies {
     // the previews (Previews.kt): the annotation in every build, what draws them in Android Studio only in debug
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    // a bridge's QR code, read by the device's camera and on it (QrScan.kt)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing)
     testImplementation(libs.junit)
     testImplementation(testFixtures(project(":core")))      // the fake unit
     testImplementation(libs.robolectric)

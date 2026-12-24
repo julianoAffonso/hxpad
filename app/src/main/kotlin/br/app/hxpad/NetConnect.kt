@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,12 +65,17 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     val target = Bridges.address(address)
     val parsed = PairingCode.parse(code)
     fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
+    val camera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    // read, it is asked as a link is (BridgeOffer): the address is seen before anything connects
+    if (scanning) return QrScan(onFound = { onClose(); model.bridgeOffer.value = it }, onClose = { scanning = false })
 
     AppDialog(onDismissRequest = onClose,
         title = { Text(stringResource(R.string.net_connect)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.net_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (camera) Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 if (refused) Text(stringResource(R.string.net_no_permission), color = MaterialTheme.colorScheme.error)
                 if (saved.isNotEmpty()) {
                     Text(stringResource(R.string.net_saved), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -80,7 +87,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
                                 Text(b.name.ifEmpty { b.host })
                                 Text(now.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            TextButton(onClick = { model.bridges.forget(b) }) { Text(stringResource(R.string.net_forget)) }
+                            TextButton(onClick = { model.forgetBridge(b); if (address == b.address || address == now.address) { address = ""; code = ""; name = "" } }) { Text(stringResource(R.string.net_forget)) }
                         }
                     }
                 }

@@ -17,6 +17,10 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- a bridge's QR code, asked for when its button is tapped; the pictures stay on the device -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
     <!-- Samsung's Auto Blocker, which stops this app's updates: whether the device has its screen (AutoBlocker.kt) -->
     <queries>
         <intent>

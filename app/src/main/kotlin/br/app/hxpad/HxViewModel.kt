@@ -332,6 +332,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun installBridge(): Bridges.Bridge? = bridge?.takeIf { usb.deviceList.values.none { d ->
         listOf(RamRun.UNIT, RamRun.UNIT_XL, RamRun.DFU).any { it.vendor == d.vendorId && it.product == d.productId } } }
 
+    /** A paired bridge no longer known: with no session through it, "Try again" does not look for it either. */
+    fun forgetBridge(b: Bridges.Bridge) {
+        bridges.forget(b)
+        if (live == null && bridge?.code == b.code) bridge = null
+    }
+
     /** Leaves the bridge, which is then free for another device. */
     fun leaveBridge() {
         if (bridge == null) return
