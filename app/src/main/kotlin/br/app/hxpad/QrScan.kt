@@ -117,7 +117,7 @@ private fun Camera(read: (String) -> Boolean, onBroken: () -> Unit) {
             if (!over) try {
                 val p = coming.get().also { provider = it }
                 preview.surfaceProvider = view.surfaceProvider
-                val which = if (p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                val which = listOf(CameraSelector.DEFAULT_BACK_CAMERA, CameraSelector.DEFAULT_FRONT_CAMERA).firstOrNull(p::hasCamera) ?: p.availableCameraInfos.first().cameraSelector
                 p.bindToLifecycle(owner, which, preview, frames)
             } catch (e: Exception) {
                 android.util.Log.w("hxpad", "the camera did not open", e)

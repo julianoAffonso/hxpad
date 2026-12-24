@@ -65,7 +65,6 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     val target = Bridges.address(address)
     val parsed = PairingCode.parse(code)
     fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
-    val camera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     // read, it is asked as a link is (BridgeOffer): the address is seen before anything connects
     if (scanning) return QrScan(onFound = { onClose(); model.bridgeOffer.value = it }, onClose = { scanning = false })
@@ -75,7 +74,8 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.net_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (camera) Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
+                // always there: some tablets have a camera and do not declare it; with none, the next screen says so
+                Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 if (refused) Text(stringResource(R.string.net_no_permission), color = MaterialTheme.colorScheme.error)
                 if (saved.isNotEmpty()) {
                     Text(stringResource(R.string.net_saved), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
