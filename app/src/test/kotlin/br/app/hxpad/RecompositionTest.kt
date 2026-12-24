@@ -66,18 +66,29 @@ class RecompositionTest {
 
     @Test fun `a block carried by the finger does not make the chain again at every step`() {
         val st = preset()
-        compose.setContent { MaterialTheme(darkColorScheme()) { ChainStrip(st, model.catalog, {}, { _, _ -> }, {}) { _, _ -> } } }
+        val drops = mutableListOf<Pair<Int, Int>>()
+        compose.setContent { MaterialTheme(darkColorScheme()) { ChainStrip(st, model.catalog, {}, { from, to -> drops += from to to }, {}) { _, _ -> } } }
         compose.waitForIdle()
         val strip = StripLayout(360f, 1f, false)
-        compose.onRoot().performTouchInput { down(Offset((strip.left(1) + strip.cellWidth / 2).dp.toPx(), 48.dp.toPx() + (strip.cellHeight / 2).dp.toPx())); advanceEventTime(1000) }
-        compose.waitForIdle()
+        // a carried block asks for every frame (the strip rolls at the window's edges): the clock goes by hand
+        compose.mainClock.autoAdvance = false
+        fun step() = compose.mainClock.advanceTimeBy(100)
+        made.clear()
+        compose.onRoot().performTouchInput { down(Offset((strip.left(1) + strip.cellWidth / 2).dp.toPx(), 48.dp.toPx() + (strip.cellHeight / 2).dp.toPx())) }
+        compose.mainClock.advanceTimeBy(1000)
         compose.onRoot().performTouchInput { moveBy(Offset(20f, 0f)) }
-        compose.waitForIdle()
+        step()
         assertTrue("it was picked up", made.isNotEmpty())
         made.clear()
-        repeat(10) { compose.onRoot().performTouchInput { moveBy(Offset(1f, 0f)) }; compose.waitForIdle() }
+        repeat(10) { compose.onRoot().performTouchInput { moveBy(Offset(1f, 0f)) }; step() }
         assertEquals("over the same cell nothing is made again", emptyList<String>(), made.toList())
+        // the finger was really carrying it, and what is counted does show: over the next cell the chain is made again
+        compose.onRoot().performTouchInput { moveBy(Offset(strip.pitch.dp.toPx() - 30f, 0f)) }
+        step()
+        assertTrue("the next cell lights up", made.isNotEmpty())
         compose.onRoot().performTouchInput { up() }
+        step()
+        assertEquals(listOf(1 to 2), drops)
     }
 
     @Test fun `the screen that is open is open again when Android makes the activity anew`() {
