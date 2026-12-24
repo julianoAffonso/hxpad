@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -144,10 +145,13 @@ private fun ToneSide(st: UiState, model: HxViewModel, kind: String, online: Bool
         st.tone != null && st.tone.models.size > 1 -> Models(st, st.tone, model, height)
         else -> {
             var query by rememberSaveable { mutableStateOf("") }
+            val focus = LocalFocusManager.current
+            // the keyboard goes as the search starts: it would cover what is found
+            fun look() { focus.clearFocus(); model.toneSearch(query, kind) }
             OutlinedTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true, shape = RoundedCornerShape(28.dp),
                 placeholder = { Text(stringResource(if (kind == "nam") R.string.tone_search_nam else R.string.tone_search_ir)) },
-                trailingIcon = { TextButton(enabled = !st.toneSearching, onClick = { model.toneSearch(query, kind) }) { Text(stringResource(R.string.tone_search_go)) } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { model.toneSearch(query, kind) }))
+                trailingIcon = { TextButton(enabled = !st.toneSearching, onClick = { look() }) { Text(stringResource(R.string.tone_search_go)) } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { look() }))
             if (st.toneSearching) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             Text(when (val f = st.toneFound) { null -> stringResource(R.string.tone_yours); "" -> stringResource(R.string.tone_trending); else -> stringResource(R.string.tone_found, f) },
                 Modifier.padding(top = 14.dp, bottom = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
