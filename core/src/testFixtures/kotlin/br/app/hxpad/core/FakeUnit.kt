@@ -460,6 +460,7 @@ class FakeUnit(slots: Int = 126) : Link {
         snapshot = buffer.snapshot
         liveBank = 0
         secondOn.clear(); secondValues.clear(); fresh.clear(); before.clear()
+        secondBank = false
         storedSecond[slot]?.let { (has, on, values) -> secondBank = has; secondOn.putAll(on); secondValues.putAll(values) }
         modified = false
         // a preset the firmware does not take loads as an empty one: saved, it would be a slot emptied

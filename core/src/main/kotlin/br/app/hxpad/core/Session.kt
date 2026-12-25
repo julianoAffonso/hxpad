@@ -359,9 +359,11 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * Before the edit buffer is replaced for good, as a restore does: when the loaded preset is one that takes no whole preset
      * ([Preset.keepsOthersOut]), another stored one is selected first, which is what the firmware's own notes say to do. Without
      * it one such preset in a backup would keep out every one after it. The edits in the buffer are lost, as they would be.
+     * The same for a loaded preset with HXtra's snapshots 4 to 6: a whole write keeps them, and the save would put them
+     * into the restored preset (seen on a unit).
      */
     fun makeWay() {
-        if (!preset().keepsOthersOut) return
+        if (!preset().keepsOthersOut && snapBanks()?.second != true) return
         val here = current().preset
         val free = (0 until 126).firstOrNull { it != here && stored(it)?.let(Preset::decode)?.keepsOthersOut != true } ?: return
         select(free)

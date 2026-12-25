@@ -184,9 +184,21 @@ class SessionTest {
         assertEquals(87.5f, saved.tempo)
         assertEquals(slow().blocks, saved.blocks)
         assertEquals("Back again", unit.names[40])
-        // the order: the buffer looked at, read again, written and read back, the tempo given, the save, the tempo put back
-        assertEquals(listOf(0x18, 0x16, 0x16, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
+        // the order: the buffer looked at, the snapshot banks asked, read again, written and read back, the tempo given, the
+        // save, the tempo put back
+        assertEquals(listOf(0x18, 0x16, 0x65, 0x16, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
         assertTrue(unit.commands(FakeUnit.LIBRARIAN).isEmpty())
+    }
+
+    @Test fun `a restore over a loaded preset with snapshots 4 to 6 does not leave them in the restored one`() {
+        unit.moreSnapshots = true; unit.secondBank = true
+        val s = open()
+        s.snapBanks(); s.selectSnapshot(4)
+        val here = s.current().preset
+        s.restore(here, "Plain", FakeUnit.sample().encode())
+        assertEquals(here, s.current().preset); assertEquals(false, s.snapBanks()!!.second)
+        s.select(here + 1); s.select(here)
+        assertEquals("nor in what was stored", false, s.snapBanks()!!.second)
     }
 
     @Test fun `a preset that takes no other over it does not keep the rest of a restore out`() {
