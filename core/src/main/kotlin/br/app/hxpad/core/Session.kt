@@ -257,7 +257,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      */
     data class SnapBanks(val second: Boolean, val live: Int, val current: Int, val names: List<String>) {
         /** a snapshot of the second bank plays: the edit buffer an editor is given is not what is heard */
-        val other get() = live == 1
+        val other get() = live != 0
     }
 
     /** What the unit last said of its banks; null on a firmware without them, and before it was asked. */
