@@ -179,11 +179,11 @@ SECTIONS = [
             "On an amp or cab, **+ Cab** adds a cab to the same block. Tap the button with the other half's name to switch between the amp's controls and the cab's. **Cab…** changes or removes the cab.",
         ]),
         topic("two-paths", "Dois caminhos, entrada e saída", "Two paths, input and output", [
-            "Ponha um bloco na linha de baixo para abrir o caminho B (no celular, toque antes em + Caminho B). O sinal se divide no **Split** e volta a se juntar no **Mixer** (no celular, **S** e **M**). Toque em um deles para ver os controles ou mudar a posição.",
+            "Ponha um bloco na linha de baixo para abrir o caminho B (no celular, toque antes em + Caminho B). O sinal se divide no **Split** e volta a se juntar no **Mixer** (no celular, **S** e **M**). Toque em um deles para ver os controles. Para mudar a posição, arraste-o pela cadeia, ou toque em **Mover** e depois em um dos pontos que acendem. Os blocos do caminho B que estiverem na frente são empurrados junto.",
             "- **Levar para outro preset:** abra a entrada, o split, o mixer ou a saída e toque em **Copiar**. Dá para copiar os quatro. Depois abra o outro preset e toque no botão **Colar** que aparece abaixo da cadeia. A posição do split e do mixer continua a do outro preset, que precisa ter um bloco no caminho B para recebê-los.",
             "Toque em **IN** para o gate da entrada e a origem do sinal, e em **OUT** para o nível e o pan da saída.",
         ], [
-            "Put a block on the lower line to open path B (on a phone, tap + Path B first). The signal parts at the **Split** and joins again at the **Mixer** (on a phone, **S** and **M**). Tap either one to see its controls or move it.",
+            "Put a block on the lower line to open path B (on a phone, tap + Path B first). The signal parts at the **Split** and joins again at the **Mixer** (on a phone, **S** and **M**). Tap either one to see its controls. To move it, drag it along the chain, or tap **Move** and then one of the points that light up. Blocks of path B in its way are pushed along.",
             "- **Take them to another preset:** open the input, the split, the mixer or the output and tap **Copy**. You can copy all four. Then open the other preset and tap the **Paste** button that shows under the chain. The split and the mixer keep their place in that preset, which needs a block on path B to take them.",
             "Tap **IN** for the input gate and source, and **OUT** for the output level and pan.",
         ], fig("two_paths", "Um preset com dois caminhos", "A preset with two paths")),
@@ -199,22 +199,24 @@ SECTIONS = [
     ]),
     section("play", "Tocar: footswitches, pedais e snapshots", "Playing: footswitches, pedals and snapshots", [], [], subs=[
         topic("footswitch", "Ligar um bloco com o pé", "Turning a block on with your foot", [
-            "Escolha o bloco e toque em **FS –**. Escolha de FS1 a FS5; o FS4 e o FS5 são externos. **Momentâneo** deixa o bloco ligado só enquanto você pisa.",
-            "O lápis ao lado do footswitch muda o nome e a cor que aparecem no aparelho.",
+            "Escolha o bloco e toque em **FS –**. Escolha de FS1 a FS5 e confirme com OK; o FS4 e o FS5 são externos. **Momentâneo** deixa o bloco ligado só enquanto você pisa.",
+            "Na mesma janela você define o nome do footswitch no aparelho e a cor do LED. Eles valem para tudo o que esse footswitch controla no preset. Em **Automática**, a cor é a da categoria do bloco.",
         ], [
-            "Select the block and tap **FS –**. Pick FS1 to FS5; FS4 and FS5 are external. **Momentary** keeps the block on only while you hold the switch down.",
-            "The pencil next to the footswitch changes the name and colour shown on the unit.",
+            "Select the block and tap **FS –**. Pick FS1 to FS5 and tap OK; FS4 and FS5 are external. **Momentary** keeps the block on only while you hold the switch down.",
+            "The same window sets the footswitch's name on the unit and the colour of its LED. They apply to everything that footswitch controls in the preset. With **Automatic**, the colour is the block's category's.",
         ], fig("footswitch", "Escolhendo o footswitch de um bloco", "Choosing a block's footswitch")),
         topic("controllers", "Mudar um valor com o pedal", "Controlling a value with a pedal", [
-            "Toque no **nome** de um controle para escolher o que mexe nele:",
+            "Toque no valor de um controle e depois em **Controlar com footswitch ou pedal**. Tocar no **nome** do controle abre a mesma janela. Funciona nos blocos, na entrada, no split, no mixer e na saída. Escolha o que mexe no valor:",
             "- **EXP 1 ou EXP 2:** o pedal de expressão varia o valor entre o mínimo e o máximo que você escolher.",
-            "- **FS1 a FS5:** o footswitch alterna entre dois valores.",
+            "- **FS1 a FS5:** o footswitch alterna entre dois valores. O nome e a cor do LED ficam na mesma janela.",
+            "- **Ao segurar um footswitch:** com firmware customizado, o valor passa de um limite ao outro cada vez que você segura o footswitch escolhido.",
             "- **Snapshots:** cada snapshot guarda o próprio valor.",
             "- **MIDI CC:** o valor segue o número de CC que você digitar. Para não ter que descobrir o número, ligue o pedal MIDI no tablet ou celular, por USB (direto ou por uma interface MIDI) ou Bluetooth, toque em **Aprender** e mexa o pedal. O app só descobre o número: para controlar o som, o pedal precisa estar ligado ao MIDI do HX Stomp.",
         ], [
-            "Tap a control's **name** to choose what controls it:",
+            "Tap a control's value and then **Control with a footswitch or pedal**. Tapping the control's **name** opens the same window. It works on blocks, the input, the split, the mixer and the output. Choose what moves the value:",
             "- **EXP 1 or EXP 2:** the expression pedal moves the value between the minimum and the maximum you choose.",
-            "- **FS1 to FS5:** the footswitch switches between two values.",
+            "- **FS1 to FS5:** the footswitch switches between two values. Its name and LED colour are in the same window.",
+            "- **When a footswitch is held:** with customised firmware, the value goes from one end to the other each time you hold the footswitch you pick.",
             "- **Snapshots:** each snapshot keeps its own value.",
             "- **MIDI CC:** the value follows the CC number you type. To save finding the number out, connect the MIDI pedal to the tablet or phone, by USB (directly or through a MIDI interface) or Bluetooth, tap **Learn** and move the pedal. The app only finds the number out: to control the sound, the pedal has to be connected to the HX Stomp's MIDI.",
         ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal")),

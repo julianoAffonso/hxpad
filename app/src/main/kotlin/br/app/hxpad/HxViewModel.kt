@@ -157,6 +157,9 @@ data class UiState(
 )
 
 /** What a session was in the middle of, let go: its windows close and its questions are withdrawn when it ends, however it ends. */
+/** a block is waiting for the free cell it goes to; the split and the merge (cells 10 and 19) wait for a gap instead */
+internal val UiState.movesBlock get() = moving % 10 in 1..8
+
 internal fun UiState.idle() = copy(backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1, target = -1, busy = false)
 
 /**
@@ -635,7 +638,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** A value of the input (grid cell 0) or of the output (cell 9), live. */
     fun setEndValue(end: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
         if (elsewhere(of)) return
-        val cell = when (end) { IN -> 0; OUT -> 9; SPLIT -> Preset.SPLIT; else -> Preset.MERGE }
+        val cell = endCell(end)
         val now = _state.value.let { when (end) { IN -> it.input; OUT -> it.output; SPLIT -> it.split?.values; else -> it.merge?.values } }
         if (index !in now.orEmpty().indices) return
         _state.update { st ->
@@ -735,10 +738,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The block's on and off given to a footswitch (0..4), or to none (-1). The whole preset is written back. */
-    fun setBypassSwitch(cell: Int, switch: Int, momentary: Boolean = false) {
+    fun setBypassSwitch(cell: Int, switch: Int, momentary: Boolean = false, /** the footswitch's own name and colour; null leaves them to the unit */ look: Pair<String, Int>? = null) {
         val b = _state.value.blocks.firstOrNull { it.cell == cell } ?: return
         val m = catalog[b.model]
-        rewrite { it.withBypass(cell, switch, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), momentary) }
+        rewrite { p ->
+            val q = p.withBypass(cell, switch, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), momentary)
+            if (switch >= 0 && look != null) q.withSwitchLook(switch, look.first, look.second) else q
+        }
     }
 
     /** Another kind of split (Y, A/B, crossover, dynamic), with that kind's own starting values. The whole preset is written back. */
@@ -753,11 +759,29 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * What moves the block's value `index`: nothing (0), EXP 1 or 2, a footswitch (3..7) or the snapshots (9), between the two
      * ends given. The whole preset is written back; every snapshot starts with the value the block has now.
      */
-    fun setController(cell: Int, index: Int, source: Int, min: Mp, max: Mp) {
-        val b = _state.value.blocks.firstOrNull { it.cell == cell } ?: return
-        val current = b.values.getOrNull(index) ?: return
-        val label = catalog.knobs(b.model, b.kind, b.values).getOrNull(index)?.name ?: "Value"
-        rewrite { it.withController(cell, index, source, min, max, current, label) }
+    fun setController(cell: Int, index: Int, source: Int, min: Mp, max: Mp, /** a footswitch's own name and colour, when they change too */ look: Pair<String, Int>? = null) {
+        val (knobs, values) = valuesAt(_state.value, cell) ?: return
+        val current = values.getOrNull(index) ?: return
+        val label = knobs.getOrNull(index)?.name ?: "Value"
+        rewrite { p ->
+            // the same pedal or footswitch with other ends keeps the rest: its name, its colour, what each snapshot holds
+            val now = p.controllers.firstOrNull { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }
+            val q = if (now != null && now.source == source && source in 1..7) p.withControllerRange(cell, index, 0, min, max)
+                else p.withController(cell, index, source, min, max, current, label)
+            if (look != null && source in 3..7) q.withSwitchLook(source - 3, look.first, look.second) else q
+        }
+    }
+
+    /** The knobs and the values of what is at a cell: a block, or the input, the output, the split or the mixer. */
+    fun valuesAt(st: UiState, cell: Int): Pair<List<Catalog.Knob>, List<Mp>>? {
+        fun of(model: Int, values: List<Mp>) = (catalog[model]?.knobs ?: emptyList()) to values
+        return when (cell) {
+            endCell(IN) -> of(INPUT_MODEL, st.input.take(3))
+            endCell(OUT) -> of(OUTPUT_MODEL, st.output.take(2))
+            Preset.SPLIT -> st.split?.let { of(it.model, it.values) }
+            Preset.MERGE -> st.merge?.let { of(it.model, it.values) }
+            else -> st.blocks.firstOrNull { it.cell == cell }?.let { catalog.knobs(it.model, it.kind, it.values) to it.values }
+        }
     }
 
     /** A preset from a file or a backup as this unit takes it; one with a block its firmware does not list is not written. */
@@ -775,6 +799,17 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A Command Center slot's command, by the unit's own command for it: the unit checks it and makes a footswitch's node itself. */
+    /** A value a held footswitch steps between two ends (null: an on/off, which has only its two): the MIDI CC a customised firmware presses that footswitch through moves it. */
+    fun setHeldController(cell: Int, index: Int, cc: Int, ends: Pair<Mp, Mp>?) {
+        edit { s ->
+            saying {
+                s.assignController(cell, index, 8, cc); touched = true
+                if (ends != null) s.write(s.preset().withControllerRange(cell, index, 0, ends.first, ends.second))
+            }
+            refresh(s)
+        }
+    }
+
     /** A value moved by a MIDI CC, by the unit's own command for it. */
     fun setMidiController(cell: Int, index: Int, cc: Int) { edit { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); touched = true; refresh(s) } }
 
@@ -832,9 +867,31 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
     fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollowing(cell, follows) }
 
-    fun setSwitchLook(switch: Int, label: String, colour: Int) = rewrite { it.withSwitchLook(switch, label, colour) }
     fun setSnapshotColour(index: Int, colour: Int) = rewrite { it.withSnapshotColour(index, colour) }
-    fun setRoutingPosition(end: Int, position: Int) = rewrite { it.withRoutingPosition(if (end == SPLIT) Preset.SPLIT else Preset.MERGE, position) }
+    /**
+     * The split or the merge put in another gap of the chain; the one it is in already only ends the move. What is in the way on
+     * path B gives way. The screen shows it at once; the unit is brought to it after, and what it then holds is what stays.
+     */
+    fun setRoutingPosition(end: Int, position: Int) {
+        val st = _state.value
+        _state.update { it.copy(moving = 0) }
+        if (changing || position == (if (end == SPLIT) st.splitAt.coerceIn(1, 8) else st.mergeAt.coerceIn(1, 9))) return
+        val r = routed(st, end, position)
+        val to = r.moves.toMap()
+        _state.update { u -> u.copy(splitAt = r.split, mergeAt = r.merge, selected = to[u.selected] ?: u.selected, blocks = u.blocks.map { b -> to[b.cell]?.let { b.copy(column = b.column + it - b.cell) } ?: b }) }
+        edit { s ->
+            val done = mutableListOf<Pair<Int, Int>>()
+            try {
+                for (m in r.moves) { s.move(m.first, m.second); done += m }
+                s.write(s.preset().withRoutingPosition(Preset.SPLIT, r.split).withRoutingPosition(Preset.MERGE, r.merge))
+            } catch (e: ProtocolException) {
+                // the junction stayed: so do the blocks
+                for ((from, now) in done.reversed()) runCatching { s.move(now, from) }
+                _state.update { u -> u.copy(message = why(e), selected = to.entries.firstOrNull { it.value == u.selected }?.key ?: u.selected) }
+            }
+            refresh(s)
+        }
+    }
 
     // ---- what the app keeps of blocks on its own: one copied, the favourites, the user's starting values of a model
 
@@ -2045,6 +2102,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         const val OUT = 2
         const val SPLIT = 3
         const val MERGE = 4
+
+        /** the preset's cell of [IN], [OUT], [SPLIT] or [MERGE] */
+        fun endCell(end: Int) = when (end) { IN -> 0; OUT -> 9; SPLIT -> Preset.SPLIT; else -> Preset.MERGE }
         /** what [exporting] holds when the whole setlist was asked for */
         private const val SETLIST = -2
         /** and when it is one IR */

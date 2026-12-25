@@ -110,7 +110,7 @@ class HelpPictures {
             Shot("models") { Browser(stock.catalog, stock.labels, 6140, null, {}, {}, favourites = starred) },
             Shot("block_menu", { said(R.string.block_more).performClick() }) { EditorOf(edit) },
             Shot("control", { compose.onNodeWithText("Drive").performScrollTo().performClick(); compose.onNodeWithText("EXP 1").performScrollTo().performClick() }) { EditorOf(edit) },
-            Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, blockRefs(st, stock.catalog), { _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },
+            Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, st.blocks.first { it.cell == 1 }.let { stock.catalog[it.model]?.name }.orEmpty(), blockRefs(st, stock.catalog), { _, _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },
             Shot("snapshot", { compose.onNodeWithText("Lead").performScrollTo().performClick() }) { EditorOf(preset(stock, chain)) },
             Shot("irs", { compose.onNode(hasText("4x12 SM57", substring = true)).performScrollTo().performClick() }) { EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1)) },
             Shot("tones") {

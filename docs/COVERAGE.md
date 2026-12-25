@@ -80,7 +80,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | On and off | `setOn` | 0x29 | `SessionTest`, `HxViewModelTest` | editor | app 21/12; walk 23/12 | sound | Covered |
 | Amp with cab, dual cab, take the cab away | `setCab`, `setSecondValue` | 0x28 (cab), 0x1e (part 1) | `SessionTest` "an amp takes a cab…"; `PresetTest` | panel | app 22/12; walk 23/12 | sound | Covered |
 | Split and merge: values, the split's kind | `setEndValue`, `setSplitModel`, `Preset.withSplit` | 0x1e (cells 10, 19), 0x15 | `PresetTest` "the split and the merge of a two-row preset…" | editor two paths | app 22/12 (Crossover, 1200 Hz typed); walk 23/12: the values; the kind and the positions were refused by More Blocks, since the walk had two blocks in one column (corrected since, not walked again) | sound | Covered |
-| Split and merge positions along the path | `setRoutingPosition`, `Preset.withRoutingPosition` | 0x15 | `PresetTest` | editor two paths | app 22/12 (split at 2, mix at 8); walk 23/12: the values; the kind and the positions were refused by More Blocks, since the walk had two blocks in one column (corrected since, not walked again) | sound | Covered |
+| Split and merge positions along the path: dragged, or by Move | `setRoutingPosition`, `Junctions`, `Preset.withRoutingPosition` | 0x15 | `PresetTest`; `JunctionTest` | editor two paths | app 22/12 (split at 2, mix at 8); 25/12 (the mixer dragged and moved; the split dragged, a block of path B pushed); walk 23/12: the values; the kind and the positions were refused by More Blocks, since the walk had two blocks in one column (corrected since, not walked again) | sound | Covered |
 | Path B: blocks on the second row; "+ Path B" folded on a phone | `Editor` | 0x28 | `SessionTest` (row B cells) | editor phone two paths | app 21/12 (tablet); the phone's fold: never | cosmetic | Covered (fold: Pictures only) |
 | More Blocks: 8 or 16, "+" offered or not | `maxBlocks` from setting 245 | 0x18 | `SessionTest` "a ninth block is refused by a unit that takes eight"; `HxViewModelTest` "a customised unit tells…" | editor sixteen | app 21/12 (off: no "+" at 8); on, a ninth block: never (More Blocks was off) | cosmetic | Logic only |
 | Input: source (Main, Return, USB 5/6) | `setInputSource`, `Preset.withInputSource` | 0x15 | `PresetTest` | IN panel | app 22/12 with other numbers; the numbers of now: walk 23/12; never by ear | sound | Covered |
@@ -121,7 +121,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
 |---|---|---|---|---|---|---|---|
 | A block's on/off on FS1..FS5, momentary, none | `setBypassSwitch`, `Preset.withBypass` | 0x15 | `PresetTest`; `HxViewModelTest` "a block's on and off goes to a footswitch and leaves it" | footswitch dialog | app 22/12, read back; never stepped on; walk 23/12 | sound | Covered |
-| A footswitch's own name and colour | `setSwitchLook`, `Preset.withSwitchLook` | 0x15 | `PresetTest`; the same `HxViewModelTest` | switch dialog | app 22/12 (name read back; the LED not looked at); walk 23/12 | cosmetic | Covered |
+| A footswitch's own name and colour | `setBypassSwitch`, `setController`, `Preset.withSwitchLook` | 0x15 | `PresetTest`; the same `HxViewModelTest` | switch dialog | app 22/12 (name read back; the LED not looked at); walk 23/12 | cosmetic | Covered |
 | What a hold does, chosen by its result | `Holds.kt`, `FootswitchPanel` | 0x19 (settings 210–214, 218–222), 0x3f, 0x31 | `HoldsTest` (6: the exact writes of each choice) | footswitch panel | never in this form | storage | Logic only |
 | A held footswitch turns a block on and off (FS6..FS10 through CC 20..24) | `setBypassCc`, `Session.setBypassCc` | 0x3f | `SessionTest` "a block's on and off goes to a MIDI CC…"; `HxViewModelTest` "a held footswitch's block…" | – | smoke 22/12; walk 23/12; never held by a foot | sound | Covered |
 | Hold functions and hold time in Global Settings | `setSetting` | 0x19 | `HxViewModelTest` "a setting is written in the type given…" | settings footswitches | app 21/12 (FS1 hold to Tuner and back), 22/12 (hold FS1/FS3 = preset down/up) | storage | Covered |
@@ -133,7 +133,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | A value on EXP 1/2, a footswitch, the snapshots; minimum and maximum; none | `setController`, `Preset.withController` | 0x15 | `PresetTest` (13 on controllers); `HxViewModelTest` "a value goes to a pedal with its two ends…" | controller dialog | app 22/12, read back; never with a pedal moved; walk 23/12 | sound | Covered |
 | A value on a MIDI CC | `setMidiController`, `Session.assignController` | 0x25 | `SessionTest` "a value goes to a MIDI CC…"; the same `HxViewModelTest` | controller dialog | app 22/12; walk 23/12 | sound | Covered |
 | A MIDI CC's two ends | `Preset.withControllerRange`, `Blocks.ranged` | 0x15 | `BlocksTest` | – | walk 23/12 | sound | Covered |
-| Controllers on a value of the split, the merge, the input, the output | – | – | – | – | – | – | **Not implemented** |
+| A held footswitch steps a value, of a block or of an end (FS6..FS10 through CC 20..24) | `setHeldController`, `Holds.heldBy` | 0x25, 0x15 | `HxViewModelTest` "the split pushes path B's block ahead of it, and a held footswitch steps a value of it" | – | app 25/12: hold of FS2 on the Mixer's B Level, with its two ends, read back; never held by a foot | sound | Covered |
+| Controllers on a value of the split, the merge, the input, the output | `setController`, `valuesAt`, `endCell` | 0x15 | `HxViewModelTest` "a footswitch on the mixer shows, changes its ends and goes, as one on a block" | – | app 25/12: FS1 on the Mixer's B Level, with a name and a colour, read back; FS3 on the split, FS1 on the output, EXP 1 on the input's threshold, read back; never stepped on | sound | Covered |
 | MIDI learn: the CC of a pedal on the Android device, by USB, a MIDI interface or Bluetooth | `MidiEars`, `LearnPanel` | – | `MidiLearnTest`; `DialogPictures` learnCc | controller dialog | **never** with a real pedal | – | Logic only |
 
 ### Snapshots
@@ -228,18 +229,18 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 
 | Status | Capabilities |
 |---|---|
-| Covered | 62 |
+| Covered | 64 |
 | Logic only | 36 |
 | Not implemented | 1 |
 | Pictures only | 4 |
-| **Not implemented** | 2 |
+| **Not implemented** | 1 |
 | Untested | 2 |
 | Not offered: an HX Stomp has no choice there | 1 |
 | Shown as the stored number | 1 |
 | An HX Stomp has three (four with a customised firmware that says so); the app shows what the preset holds | 1 |
 | **Not implemented** (a hold function can be the unit's own tuner) | 1 |
 | Not done: nothing known empties a slot safely | 1 |
-| **All** | 112 |
+| **All** | 113 |
 
 The walk of 23/12 (`tools/unit-check.sh`, build v4): 75 of 77 steps by the cable, 33 of 33 through a bridge on the same
 computer. The two that failed are the split's kind and the split's and the merge's positions, which More Blocks refused
@@ -271,7 +272,6 @@ From the owner's list of requests against the code.
 
 - The IRs, the Global EQ, the favourites and the user defaults of an HX Edit backup (`.hxb`), whose presets and other Global Settings do go back.
 - A firmware install over Android's own USB port seen on a unit (through the bridge it ran).
-- Controllers on values of the split, the merge, the input and the output.
 - The IN and OUT bars seen moving; More Blocks switched on and a ninth block placed (see the totals for what the walk did).
 
 **Implemented and not on the list**
@@ -300,7 +300,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | User Default / Factory Default of a model (kept on the unit) | Differently | the user's starting values, kept on the Android device and applied by the app; the unit's own user defaults are not read or written |
 | Bypass Assign to a footswitch; footswitch label and colour | Yes | |
 | MIDI Bypass (a block's on/off by CC) | Yes | through the hold choice; any CC number by the block's own window is not offered |
-| Controller Assign (EXP, footswitch, snapshot, MIDI CC), min and max | Yes | not for the split, the merge, the input, the output |
+| Controller Assign (EXP, footswitch, snapshot, MIDI CC), min and max | Yes | |
 | MIDI Learn | Differently | learned from a pedal connected to the Android device by USB or Bluetooth, or typed; not yet tried with a controller; see below |
 | Clear Assignment / Clear All Assignments | Differently | one at a time ("Nothing") |
 | Snapshots: select, rename, colour, copy, paste | Yes | |

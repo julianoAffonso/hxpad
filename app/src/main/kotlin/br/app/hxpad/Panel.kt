@@ -126,10 +126,10 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                             }
                         }
                         // an on/off whose states have names of their own shows both, as a choice of two
-                        v is Mp.Bool && knob?.named == true -> Tile(name, controls[i], onName, ring, wide) {
+                        v is Mp.Bool && knob?.named == true -> Tile(name, controls[i], onName, ring, wide, offer = true) {
                             TwoKeys(if (v.value) 1 else 0, 0, 1, name, !locked, colour, knob.labels) { onValue(i, Mp.Bool(it == 1L)) }
                         }
-                        v is Mp.Bool -> Tile(name, controls[i], onName, ring, wide) {
+                        v is Mp.Bool -> Tile(name, controls[i], onName, ring, wide, offer = true) {
                             Switch(checked = v.value, enabled = !locked, onCheckedChange = { onValue(i, Mp.Bool(it)) }, modifier = Modifier.semantics { contentDescription = name })
                         }
                         v is Mp.F32 -> {
@@ -162,9 +162,15 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
     // precision: the value typed in, in the units it shows; a choice is picked from the list of its names
     values.getOrNull(typing)?.let { v ->
         val knob = knobs.getOrNull(typing)
+        // what moves this value, and the way to choose it
+        val controlled: (@Composable () -> Unit)? = onControl?.let { go -> val i = typing; {
+            OutlinedButton(onClick = { typing = -1; go(i) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text(controls[i]?.let { stringResource(R.string.control_by, it) } ?: stringResource(R.string.control_add), textAlign = TextAlign.Center)
+            }
+        } }
         if (v is Mp.Int && knob != null && knob.labels.isNotEmpty()) {
             val options = (knob.min.toLong()..knob.max.toLong()).map { it to (knob.label(it) ?: it.toString()) }
-            ChoiceDialog(valueName(knobs, typing, v), options, v.value, { onValue(typing, Mp.Int(it, v.format)); typing = -1 }) { typing = -1 }
+            ChoiceDialog(valueName(knobs, typing, v), options, v.value, { onValue(typing, Mp.Int(it, v.format)); typing = -1 }, controlled) { typing = -1 }
             return@let
         }
         val lo = knob?.min ?: 0f
@@ -181,8 +187,12 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         val default = knob?.default?.takeIf { it in lo..hi }
         AppDialog(onDismissRequest = { typing = -1 },
             title = { Text(valueName(knobs, typing, v)) },
-            text = { SelectedField(text, { text = it.take(12) }, supportingText = { Text(range) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)) },
+            text = {
+                Column {
+                    SelectedField(text, { text = it.take(12) }, supportingText = { Text(range) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    controlled?.invoke()
+                }
+            },
             confirmButton = { TextButton(enabled = typed != null, onClick = { put(if (v is Mp.F32 && knob != null) Units.fromTyped(knob, typed!!) else (if (tenths) typed!! / 10f else typed!!).coerceIn(lo, hi)) }) { Text(stringResource(R.string.ok)) } },
             dismissButton = {
                 Row {
@@ -260,7 +270,7 @@ private val CENTRED = setOf("pan", "abpan", "blend")
  * the value (a pedal, a footswitch, the snapshots) under the name; a tap on the name opens that choice.
  */
 @Composable
-private fun Tile(name: String, moves: String?, onName: (() -> Unit)?, height: Dp, large: Boolean, control: @Composable () -> Unit) =
+private fun Tile(name: String, moves: String?, onName: (() -> Unit)?, height: Dp, large: Boolean, /** a key, whose tap turns it: a faint mark under the name says it can be controlled */ offer: Boolean = false, control: @Composable () -> Unit) =
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) { control() }
         Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp).clip(RoundedCornerShape(6.dp)).then(if (onName != null) Modifier.clickable(onClick = onName) else Modifier).padding(vertical = 2.dp),
@@ -268,12 +278,13 @@ private fun Tile(name: String, moves: String?, onName: (() -> Unit)?, height: Dp
             Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium)
             if (moves != null) Text(moves, Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+            else if (offer && onName != null) Text(stringResource(R.string.fs_none_short), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 
 /** A choice's values by name, the one it has marked: a tap on another takes it. */
 @Composable
-private fun ChoiceDialog(title: String, options: List<Pair<Long, String>>, now: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) =
+private fun ChoiceDialog(title: String, options: List<Pair<Long, String>>, now: Long, onPick: (Long) -> Unit, more: (@Composable () -> Unit)? = null, onDismiss: () -> Unit) =
     AppDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = {
             Column(Modifier.rolling().selectableGroup()) {
@@ -281,6 +292,7 @@ private fun ChoiceDialog(title: String, options: List<Pair<Long, String>>, now: 
                     .background(if (value == now) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(text, fontWeight = if (value == now) FontWeight.Bold else FontWeight.Normal)
                 }
+                more?.invoke()
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })

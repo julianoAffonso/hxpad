@@ -726,6 +726,32 @@ class HxViewModelTest {
         until("and let go") { !st.busy }
     }
 
+    @Test fun `a footswitch on the mixer shows, changes its ends and goes, as one on a block`() {
+        val named = sample.withController(Preset.MERGE, 2, 3, Mp.F32(-60f), Mp.F32(-10f), Mp.F32(-8f), "B Level").withSwitchLook(0, "Bass", 5)
+        unit.store(3, "Three", named)
+        connect()
+        vm.selectPreset(3); done()
+        fun its(cell: Int) = st.controllers.filter { it.cell == cell && !it.bypass }
+        assertEquals(listOf(3 to 2), its(Preset.MERGE).map { it.source to it.param })
+        assertEquals("B Level", vm.valuesAt(st, Preset.MERGE)!!.first[2].name)
+        vm.setController(Preset.MERGE, 2, 3, Mp.F32(-60f), Mp.F32(-8f)); done()
+        assertEquals(Mp.F32(-8f), its(Preset.MERGE).single().max)
+        assertEquals("other ends leave its name alone", "Bass", unit.buffer.switches.single { it.cell == Preset.MERGE }.custom)
+        assertEquals(5, unit.buffer.switches.single { it.cell == Preset.MERGE }.colour)
+        vm.setController(Preset.MERGE, 0, 4, Mp.F32(-60f), Mp.F32(0f), "Guitar" to 6); done()
+        assertEquals(listOf("Guitar" to 6), unit.buffer.switches.filter { it.switch == 1 && it.cell == Preset.MERGE }.map { it.custom to it.colour })
+        assertEquals("the other footswitch keeps its own", "Bass", unit.buffer.switches.single { it.switch == 0 && it.cell == Preset.MERGE }.custom)
+        vm.setController(Preset.MERGE, 0, 0, Mp.F32(0f), Mp.F32(1f)); done()
+        for ((cell, index) in listOf(Preset.SPLIT to 0, 0 to 1, 9 to 1)) {
+            vm.setController(cell, index, 1, Mp.F32(0f), Mp.F32(1f)); done()
+            assertEquals("cell $cell", listOf(1 to index), its(cell).map { it.source to it.param })
+        }
+        vm.setController(Preset.MERGE, 2, 0, Mp.F32(0f), Mp.F32(1f)); done()
+        assertTrue(its(Preset.MERGE).isEmpty()); assertTrue(unit.buffer.switches.none { it.cell == Preset.MERGE })
+        assertEquals("the others stay", 3, st.controllers.count { it.source == 1 && it.cell in listOf(0, 9, Preset.SPLIT) })
+        assertEquals(sample.blocks, unit.buffer.blocks); assertEquals(0, count(0x47))
+    }
+
     @Test fun `the input, the output, the split and the mixer copied in one preset go into another, and nothing is saved`() {
         val from = sample.withInputSource(3).withEndValues(0, listOf(Mp.Bool(true), Mp.F32(-31f), Mp.F32(0.25f))).withEndValues(9, listOf(Mp.F32(0.25f), Mp.F32(-7f)))
             .withSplit(257, listOf(Mp.F32(0.2f), Mp.F32(0.8f), Mp.Bool(false)))
@@ -842,10 +868,25 @@ class HxViewModelTest {
         vm.setBypassSwitch(1, 2, momentary = true)
         until("FS3") { st.switches.any { it.switch == 2 && it.kind == 1 && it.cell == 1 && it.momentary } }
         assertEquals(vm.catalog[id]!!.name.take(16), st.switches.single().label)
-        vm.setSwitchLook(2, "Dirty", 2)
+        vm.setBypassSwitch(1, 2, look = "Dirty" to 2)
         until("its own name and colour") { st.switches.single().let { it.custom == "Dirty" && it.colour == 2 } }
         vm.setBypassSwitch(1, -1)
         until("none") { st.switches.isEmpty() }
+    }
+
+    @Test fun `the split pushes path B's block ahead of it, and a held footswitch steps a value of it`() {
+        connect()
+        val id = vm.catalog.browser.first { it.first == "distortion" }.second.first().first
+        vm.setModel(13, id); done()
+        assertEquals(3 to 9, st.splitAt to st.mergeAt)
+        vm.setRoutingPosition(HxViewModel.SPLIT, 5)
+        assertEquals("on the screen at once", 5 to 15, st.splitAt to st.blocks.single().cell); done()
+        assertEquals(5 to listOf(15), unit.buffer.routingPosition(Preset.SPLIT) to unit.buffer.blocks.map { it.cell })
+        // the simulated unit takes this command of blocks alone; a real one took it of the mixer too (25/12/2026)
+        val drive = vm.catalog[id]!!.knobs.indexOfFirst { it.type == "float" }
+        vm.setHeldController(15, drive, 20, Mp.F32(0.2f) to Mp.F32(0.7f)); done()
+        val c = unit.buffer.controllers.single { it.cell == 15 }
+        assertEquals(listOf(8, 20, drive), listOf(c.source, c.number, c.param)); assertEquals(Mp.F32(0.2f) to Mp.F32(0.7f), c.min to c.max)
     }
 
     @Test fun `a value goes to a pedal with its two ends, to a MIDI CC by the unit's command, and to nothing`() {

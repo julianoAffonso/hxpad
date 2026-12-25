@@ -167,7 +167,7 @@ class ChainPictures {
     /** Held and carried past the right of the window, a block rolls the strip along and is put down on a cell that was out of it. */
     @Test fun aBlockIsCarriedPastTheWindow() {
         val drops = mutableListOf<Pair<Int, Int>>()
-        compose.setContent { Themed { ChainStrip(preset(listOf(1)), model.catalog, {}, { from, to -> drops += from to to }, {}) { _, _ -> } } }
+        compose.setContent { Themed { ChainStrip(preset(listOf(1)), model.catalog, {}, { _, _ -> }, { from, to -> drops += from to to }, {}) { _, _ -> } } }
         val block = compose.onNodeWithContentDescription("Scream 808, path A, position 1")
         compose.mainClock.autoAdvance = false
         block.performTouchInput { down(center) }

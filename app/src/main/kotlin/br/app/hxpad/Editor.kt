@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.setValue
@@ -113,11 +114,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember(st.preset) { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
-    var controlling by remember(st.preset, st.selected) { mutableStateOf(-1) }      // the value whose controller is being chosen
+    var controlling by remember(st.preset, st.selected, st.end) { mutableStateOf(-1) }      // the value whose controller is being chosen
     var part by remember(st.preset, st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
     var cabMenu by remember(st.preset) { mutableStateOf(false) }
     var inputPick by remember(st.preset) { mutableStateOf(false) }
-    var fsLook by remember(st.preset) { mutableStateOf(-1) }         // the footswitch whose name and colour are being set
     var snapMenu by remember(st.preset) { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember(st.preset) { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var fsPanel by remember(st.preset) { mutableStateOf(0) }         // the footswitch whose press and hold are open, from that window
@@ -131,7 +131,21 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val copyText = stringResource(R.string.block_copy)
     val pasteText = stringResource(R.string.block_paste_go)
     val app = androidx.compose.ui.platform.LocalResources.current
-    fun endActions(end: Int, name: String) = listOfNotNull(PanelAction(copyText, keep = 2) { model.copyEnd(end); model.tell(app.getString(R.string.end_copied, name)) },
+    var choosing by remember(st.preset, st.selected, st.end) { mutableStateOf(false) }       // the list of values one is picked from to be controlled
+    var splitPick by remember(st.preset) { mutableStateOf(false) }
+    val modelText = stringResource(R.string.model)
+    val moveText = stringResource(R.string.move)
+    val fsNone = stringResource(R.string.fs_none_short)
+    val holds = remember(st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(model.settingDefs, st) }
+    var heldAsk by remember { mutableStateOf<Asked?>(null) }
+    // what moves a block's values, or those of the input, the output, the split and the mixer: a tag under each
+    fun tags(cell: Int) = st.controllers.filter { it.cell == cell && !it.bypass && it.part == 0 }.associate { it.param to ((if (it.source == 8) holds.heldBy(it.number)?.let { n -> app.getString(R.string.held_tag, n) } else null) ?: sourceTag(it.source)) }
+    // the same buttons as a block's, in the same order, each doing what it does there
+    fun endActions(end: Int, name: String, model1: PanelAction? = null) = listOfNotNull(
+        PanelAction(tags(HxViewModel.endCell(end)).values.distinct().joinToString(" · ").ifEmpty { fsNone }, keep = 4) { choosing = true },
+        model1,
+        if (end == HxViewModel.SPLIT || end == HxViewModel.MERGE) PanelAction(moveText, keep = 5) { model.startMove(HxViewModel.endCell(end)) } else null,
+        PanelAction(copyText, keep = 2) { model.copyEnd(end); model.tell(app.getString(R.string.end_copied, name)) },
         if (end in endNews) PanelAction(pasteText, keep = 3) { model.pasteEnds(setOf(end)) } else null)
     val defaults by model.blockPrefs.defaults.collectAsStateWithLifecycle()
     var pasteAt by remember(st.preset) { mutableStateOf(0) }
@@ -263,10 +277,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     Column(Modifier.fillMaxSize()) {
     if (st.snapshots.isNotEmpty() && !alone && !snapshotsInBar) Snapshots(Modifier.fillMaxWidth())
     HorizontalDivider()
-    if (!alone) Chain(st, model.catalog, window, onEnd = model::selectEnd, onDrop = model::drop,
+    if (!alone) Chain(st, model.catalog, window, onEnd = model::selectEnd, onPlace = model::setRoutingPosition, onDrop = model::drop,
         onHold = { cell -> if (clip != null && st.moving == 0) pasteAt = cell }) { cell, block ->
         when {
-            st.moving != 0 -> if (block == null) model.moveTo(cell) else model.startMove(st.moving)
+            st.moving != 0 -> if (block == null && st.movesBlock) model.moveTo(cell) else model.startMove(st.moving)
             block != null -> model.select(cell)
             clip != null -> pasteAt = cell      // a block waits to be pasted: that is asked first, and another one is a tap further
             st.blocks.size < st.maxBlocks -> onBrowse(cell)      // a full preset takes no more: its free cells are only places to move to
@@ -287,25 +301,23 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // a finger still on a knob is let go when another preset, another block or another model takes the place of what it was turning
     key(st.preset, st.selected, st.end, part, block?.let { if (part == 1) it.secondModel else it.model }) {
         when {
-            st.moving != 0 -> Hint(stringResource(R.string.move_hint))
+            st.moving != 0 -> Hint(if (st.movesBlock) stringResource(R.string.move_hint) else stringResource(R.string.move_end_hint, if (st.moving == Preset.SPLIT) "Split" else "Mixer"))
             st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, locked = locked, onLock = { locked = it }, lead = lead,
-                actions = listOf(PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }) + endActions(HxViewModel.IN, stringResource(R.string.input)))
+                { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.IN)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead,
+                actions = endActions(HxViewModel.IN, stringResource(R.string.input), PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }))
             st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output)))
+                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.OUT)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output)))
             st.end == HxViewModel.SPLIT && st.split != null -> {
                 val m = model.catalog[st.split.model]
                 // the last value is the split's own off switch, which the unit's screen does not show either
                 Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
-                    { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
-                    actions = SPLITS.filter { it != st.split.model }.map { id -> PanelAction(model.catalog[id]?.name ?: "#$id") { model.setSplitModel(id) } } + endActions(HxViewModel.SPLIT, "Split"),
-                    before = { Place(st.splitAt, 0..minOf(8, st.mergeAt)) { model.setRoutingPosition(HxViewModel.SPLIT, it) } })
+                    { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.SPLIT)), onControl = { controlling = it }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
+                    actions = endActions(HxViewModel.SPLIT, "Split", PanelAction(modelText, keep = 3) { splitPick = true }))
             }
             st.end == HxViewModel.MERGE && st.merge != null -> {
                 val m = model.catalog[st.merge.model]
                 Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.MERGE, "Mixer"),
-                    before = { Place(st.mergeAt, maxOf(1, st.splitAt)..9) { model.setRoutingPosition(HxViewModel.MERGE, it) } })
+                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.MERGE, "Mixer"))
             }
             block == null -> Ends(st.split != null && st.merge != null, model::selectEnd,
                 paste = listOf(HxViewModel.IN, HxViewModel.SPLIT, HxViewModel.MERGE, HxViewModel.OUT).filter { it in endNews }.map { endName(it) }) { model.pasteEnds(endNews) }
@@ -351,7 +363,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
                     slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
                     onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
-                    controls = if (part == 1) emptyMap() else st.controllers.filter { it.cell == st.selected && !it.bypass }.associate { it.param to sourceTag(it.source) },
+                    controls = if (part == 1) emptyMap() else tags(st.selected),
                     onControl = if (part == 1) null else ({ controlling = it }),
                     tint = colour(model.catalog[block.model]?.category ?: ""), lead = lead, actions = actions, more = more)
             }
@@ -399,29 +411,70 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         TonePicker(st, model, kind, now, onPick = { model.pickIr(cell, index, it.slot); picking = null; model.clearTone() }, onMore = { irNaming = it }, onFile = onPickFile, onSite = { onTone(kind) },
             onClose = { picking = null; model.clearMessage(); model.clearTone() })
     }
-    if (controlling >= 0 && block != null) {
+    val controlled = if (st.end != 0) HxViewModel.endCell(st.end) else st.selected
+    val there = if (controlling >= 0 && (st.end != 0 || block != null)) model.valuesAt(st, controlled) else null
+    if (choosing) model.valuesAt(st, controlled)?.let { (knobs, values) ->
+        val now = tags(controlled)
+        // a split's last value is its own off switch, which the unit's screen does not show either
+        val shown = if (st.end == HxViewModel.SPLIT) values.size - 1 else if (st.end != 0) values.size else block?.shown ?: 0
+        AppDialog(onDismissRequest = { choosing = false }, title = { Text(stringResource(R.string.control_which)) },
+            text = {
+                Column(Modifier.rolling()) {
+                    for (i in 0 until minOf(shown, values.size)) if (knobs.getOrNull(i)?.hidden != true) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp))
+                        .clickable { choosing = false; controlling = i }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(knobs.getOrNull(i)?.name ?: stringResource(R.string.extra_value, i + 1), Modifier.weight(1f))
+                        Text(now[i] ?: "–", color = if (i in now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = if (i in now) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+    if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split") },
+        text = {
+            Column(Modifier.rolling()) {
+                for (id in SPLITS) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { splitPick = false; if (id != st.split?.model) model.setSplitModel(id) }, verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected = st.split?.model == id, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
+                    Text(model.catalog[id]?.name ?: "#$id")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { splitPick = false }) { Text(stringResource(R.string.cancel)) } })
+    if (there != null) {
         val i = controlling
-        val knob = model.catalog.knobs(block.model, block.kind, block.values).getOrNull(i)
-        val v = block.values.getOrNull(i)
-        val now = st.controllers.firstOrNull { it.cell == st.selected && it.param == i && !it.bypass }
+        val knob = there.first.getOrNull(i)
+        val v = there.second.getOrNull(i)
+        val now = st.controllers.firstOrNull { it.cell == controlled && it.param == i && !it.bypass }
         val lo = knob?.min ?: 0f
         val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
         fun num(m: Mp?, or: Float) = (m as? Mp.F32)?.value ?: (m as? Mp.Int)?.value?.toFloat() ?: or
-        var source by remember(i) { mutableStateOf(now?.source ?: 0) }
+        // a held footswitch is offered as a source of its own (HELD + 1..5); the CC it goes by is worked out
+        var source by remember(i) { mutableStateOf(now?.takeIf { it.source == 8 }?.let { holds.heldBy(it.number) }?.let { HELD + it } ?: now?.source ?: 0) }
         var min by remember(i) { mutableStateOf(num(now?.min, lo)) }
         var max by remember(i) { mutableStateOf(num(now?.max, hi)) }
         var cc by remember(i) { mutableStateOf((now?.number?.takeIf { now.source == 8 } ?: 30).toString()) }
+        // a footswitch's name and colour on the unit: its own, whatever it moves
+        val switchNow = st.switches.firstOrNull { it.switch == source - 3 }
+        var fsName by remember(i, source) { mutableStateOf(switchNow?.custom.orEmpty()) }
+        var fsColour by remember(i, source) { mutableStateOf(switchNow?.colour ?: 0) }
+        val look = (fsName.trim() to fsColour).takeIf { source in 3..7 && it != (switchNow?.custom.orEmpty() to (switchNow?.colour ?: 0)) }
         fun end(x: Float): Mp = when (v) { is Mp.Bool -> Mp.Bool(x > (lo + hi) / 2); is Mp.Int -> Mp.Int(Math.round(x).toLong(), v.format); else -> Mp.F32(x) }
         fun said(x: Float) = if (v is Mp.Int) Math.round(x).let { knob?.label(it.toLong()) ?: it.toString() } else reading(knob, x, lo, hi).toString()
         AppDialog(onDismissRequest = { controlling = -1 },
             title = { Text(stringResource(R.string.control_title, knob?.name ?: stringResource(R.string.extra_value, i + 1))) },
             text = {
                 Column(Modifier.rolling()) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (src in listOf(0) + Preset.SOURCES + 8) FilterChip(selected = source == src, onClick = { source = src },
                             label = { Text(if (src == 0) stringResource(R.string.control_none) else sourceTag(src)) })
                     }
-                    Text(stringResource(when (source) { 0 -> R.string.control_none_how; 1, 2 -> R.string.control_exp_how; 9 -> R.string.control_snap_how; 8 -> R.string.control_cc_how; else -> R.string.control_fs_how }),
+                    if (holds.writable) {
+                        Text(stringResource(R.string.fs_held_go), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (n in 1..5) FilterChip(selected = source == HELD + n, onClick = { source = HELD + n }, label = { Text("FS$n") },
+                                modifier = Modifier.semantics { contentDescription = app.getString(R.string.held_tag, n) })
+                        }
+                    }
+                    Text(stringResource(when (source) { 0 -> R.string.control_none_how; in HELD + 1..HELD + 5 -> R.string.control_held_how; 1, 2 -> R.string.control_exp_how; 9 -> R.string.control_snap_how; 8 -> R.string.control_cc_how; else -> R.string.control_fs_how }),
                         Modifier.padding(top = 8.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)
                     if (source == 8) {
                         var learning by remember(i) { mutableStateOf(false) }
@@ -441,17 +494,28 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                         Row { Text(stringResource(R.string.control_max), Modifier.weight(1f)); Text(said(max)) }
                         Slider(value = max.coerceIn(lo, hi), onValueChange = { max = it }, valueRange = lo..hi)
                     }
+                    if (source in 3..7) {
+                        SwitchLook(fsName, { fsName = it }, fsColour, { fsColour = it }, switchNow?.label ?: knob?.name.orEmpty(), model.labels, stringResource(R.string.fs_label_of, source - 2))
+                    }
                 }
             },
             confirmButton = { TextButton(enabled = v != null, onClick = {
-                if (source == 8) model.setMidiController(st.selected, i, (cc.toIntOrNull() ?: 0).coerceIn(1, 127))
-                else if (v is Mp.Bool) model.setController(st.selected, i, source, Mp.Bool(false), Mp.Bool(true))
-                else if (source == 9) model.setController(st.selected, i, source, end(lo), end(hi))
-                else model.setController(st.selected, i, source, end(min), end(max))
+                if (source > HELD) {
+                    val n = source - HELD
+                    val cell = controlled
+                    val ends = if (v is Mp.Bool) null else end(min) to end(max)
+                    fun go(p: Holds.Plan) = model.setHeldController(cell, i, Holds.cc(p.via!!), ends)
+                    holds.perPreset(n, 6..10)?.let { plan -> if (plan.changes.isEmpty()) go(plan) else heldAsk = Asked(plan, { holds.perPreset(n, 6..10, it) }, ::go) }
+                }
+                else if (source == 8) model.setMidiController(controlled, i, (cc.toIntOrNull() ?: 0).coerceIn(1, 127))
+                else if (v is Mp.Bool) model.setController(controlled, i, source, Mp.Bool(false), Mp.Bool(true), look)
+                else if (source == 9) model.setController(controlled, i, source, end(lo), end(hi))
+                else model.setController(controlled, i, source, end(min), end(max), look)
                 controlling = -1
             }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { TextButton(onClick = { controlling = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
+    heldAsk?.let { a -> HoldConfirm(a, model.labels, blockRefs(st, model.catalog), { heldAsk = it }) { heldAsk = null; for (c in a.plan.changes) holds.value(c)?.let { model.setSetting(c.id, it) }; a.then(a.plan) } }
     if (cabMenu) AppDialog(onDismissRequest = { cabMenu = false },
         title = { Text("Cab") },
         text = {
@@ -472,23 +536,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { inputPick = false }) { Text(stringResource(R.string.cancel)) } })
-    if (fsLook >= 0) {
-        val fs = fsLook
-        val first = st.switches.firstOrNull { it.switch == fs }
-        var label by remember(fs) { mutableStateOf(first?.custom.orEmpty()) }
-        var colour by remember(fs) { mutableStateOf(first?.colour ?: 0) }
-        AppDialog(onDismissRequest = { fsLook = -1 },
-            title = { Text(stringResource(R.string.fs_look_title, fs + 1)) },
-            text = {
-                Column(Modifier.rolling()) {
-                    SelectedField(label, { label = it.take(16) }, label = { Text(stringResource(R.string.fs_label)) },
-                        supportingText = { Text(stringResource(R.string.fs_label_how, first?.label.orEmpty())) })
-                    Colours(colour, model.labels) { colour = it }
-                }
-            },
-            confirmButton = { TextButton(onClick = { model.setSwitchLook(fs, label.trim(), colour); fsLook = -1 }) { Text(stringResource(R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { fsLook = -1 }) { Text(stringResource(R.string.cancel)) } })
-    }
     if (snapMenu) {
         val i = st.snapshot
         AppDialog(onDismissRequest = { snapMenu = false },
@@ -507,8 +554,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     if (switching != 0) {
         val cell = switching
-        SwitchDialog(st, model.settingDefs, model.labels, cell, blockRefs(st, model.catalog), onSwitch = { i, momentary -> model.setBypassSwitch(cell, i, momentary) },
-            onHeldAs = { model.setBypassCc(cell, it) }, onSetting = model::setSetting, onLook = { fsLook = it }, onPanel = { fsPanel = it }, onDismiss = { switching = 0 })
+        SwitchDialog(st, model.settingDefs, model.labels, cell, st.blocks.firstOrNull { it.cell == cell }?.let { model.catalog[it.model]?.name }.orEmpty(), blockRefs(st, model.catalog), onSwitch = { i, momentary, look -> model.setBypassSwitch(cell, i, momentary, look) },
+            onHeldAs = { model.setBypassCc(cell, it) }, onSetting = model::setSetting, onPanel = { fsPanel = it }, onValues = { choosing = true }, onDismiss = { switching = 0 })
     }
     if (fsPanel > 0) FootswitchDialog(fsPanel, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), startHeld = true) { fsPanel = 0 }
     irNaming?.let { ir ->
@@ -666,8 +713,8 @@ fun colour(category: String) = when (category) {
  * output as its way would go, that opens it; it is whole while a block is being moved, so every free position shows.
  */
 @Composable
-private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
-    if (window.compactWidth) return ChainStrip(st, catalog, onEnd, onDrop, onHold, onCell)
+private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (Int) -> Unit, onPlace: (Int, Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
+    if (window.compactWidth) return ChainStrip(st, catalog, onEnd, onPlace, onDrop, onHold, onCell)
     val rail = MaterialTheme.colorScheme.outline
     val usesB = st.blocks.any { it.row == 1 }
     val full = st.blocks.size >= st.maxBlocks
@@ -738,7 +785,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                         val block = st.blocks.firstOrNull { it.row == row && it.cell == cell }
                         val carried = carry.cell == cell
                         Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
-                            target = (st.moving != 0 || carry.cell != 0) && block == null, aim = over == cell && block == null,
+                            target = (st.movesBlock || carry.cell != 0) && block == null, aim = over == cell && block == null,
                             full = full, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
                                 .onGloballyPositioned { bounds[cell] = it.boundsInRoot() }
                                 .graphicsLayer { if (carried) lifted(carry.by) }
@@ -756,7 +803,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
         }
         // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
         if (usesB && st.split != null && st.merge != null) {
-            Junctions(st, rail, padX + splitX, padX + mergeX, padY + (yA + yB) / 2, touch = 44.dp, node = node, letter = 11.sp, named = true, onEnd = onEnd)
+            Junctions(st, rail, padX + splitX, padX + mergeX, padY + (yA + yB) / 2, touch = 44.dp, node = node, letter = 11.sp, named = true, gap = { padX + before(it - 1) }, onPlace = onPlace, onEnd = onEnd)
         }
     }
 }
@@ -845,28 +892,45 @@ private val TOP_TOOLS_UP = 480.dp
 private val TOP_ONE_LINE = 720.dp
 private const val NAM_MODEL = 555
 /** The twelve colours a footswitch or a snapshot takes, the first the unit's own choice. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Colours(now: Int, labels: Labels, onPick: (Int) -> Unit) = FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    for ((i, name) in Preset.COLOURS.withIndex()) FilterChip(selected = now == i, onClick = { onPick(i) }, label = { Text(labels(name)) },
-        leadingIcon = if (i in 1..10) ({ Box(Modifier.size(12.dp).clip(CircleShape).background(LED[i])) }) else null)
+private fun Colours(now: Int, labels: Labels, /** what the unit's own choice comes to here, where that is known */ auto: Color? = null, how: String? = null, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val autoName = if (auto == null) labels(Preset.COLOURS[0]) else stringResource(R.string.led_auto)
+    val name = if (now == 0) autoName else labels(Preset.COLOURS.getOrElse(now) { Preset.COLOURS[0] })
+    // a square of the colour; "off", and the unit's own choice where it is not known, have only the outline
+    @Composable
+    fun Square(i: Int) = Box(Modifier.size(20.dp).clip(RoundedCornerShape(4.dp)).background(if (i == 0) auto ?: Color.Transparent else LED.getOrElse(i) { Color.Transparent }).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)))
+    Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        val what = stringResource(R.string.led_colour)
+        // the same frame and label as the name's field over it; what is tapped is the sheet laid over the field
+        OutlinedTextField(name, {}, Modifier.fillMaxWidth().clearAndSetSemantics {}, readOnly = true, singleLine = true, label = { Text(what) },
+            leadingIcon = { Square(now) }, trailingIcon = { Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant) }, supportingText = how?.let { { Text(it) } })
+        Box(Modifier.matchParentSize().clip(RoundedCornerShape(4.dp)).clickable { open = true }.semantics { contentDescription = "$what: $name" })
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (i in Preset.COLOURS.indices) DropdownMenuItem(text = { Text(if (i == 0) autoName else labels(Preset.COLOURS[i])) }, leadingIcon = { Square(i) }, onClick = { open = false; onPick(i) },
+                modifier = if (i == now) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
+        }
+    }
 }
+
+/** A footswitch's name and colour on the unit, the same wherever they are set: from a block, the split, the mixer or an end. */
+@Composable
+internal fun SwitchLook(name: String, onName: (String) -> Unit, colour: Int, onColour: (Int) -> Unit, /** what the unit writes when it is left empty */ own: String, labels: Labels, title: String,
+                        /** the LED's colour when none is chosen: the block's category's, or that of a value */ auto: Color = VALUE_LED) = Column {
+    OutlinedTextField(name, { onName(it.take(16)) }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(title) }, singleLine = true, supportingText = { Text(stringResource(R.string.fs_label_how, own)) })
+    Colours(colour, labels, auto, stringResource(R.string.led_how), onColour)
+}
+private val VALUE_LED = Color(0xFF26C6DA)
 private val LED = listOf(Color.Transparent, Color.White, Color(0xFFE53935), Color(0xFFEF6C00), Color(0xFFFFA726), Color(0xFFFDD835), Color(0xFF43A047),
     Color(0xFF26C6DA), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFFEC407A), Color.Transparent)
 
-/** Where along the first row the split leaves or the merge comes back: one step to either side. */
-@Composable
-private fun Place(at: Int, range: IntRange, onMove: (Int) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    TextButton(enabled = at > range.first, onClick = { onMove(at - 1) }) { Text("◀") }
-    Text(stringResource(R.string.place_at, at), style = MaterialTheme.typography.labelLarge)
-    TextButton(enabled = at < range.last, onClick = { onMove(at + 1) }) { Text("▶") }
-}
-
 /** A controller source as the screen names it. */
 private fun sourceTag(source: Int) = when (source) { 1 -> "EXP 1"; 2 -> "EXP 2"; in 3..7 -> "FS${source - 2}"; 9 -> "SNAP"; 8 -> "MIDI CC"; else -> "#$source" }
+/** added to a footswitch's number: that footswitch held, among the sources of the control window */
+private const val HELD = 100
 private val SPLITS = listOf(257, 256, 258, 563)        // Y, A/B, crossover, dynamic
-private const val INPUT_MODEL = 516
-private const val OUTPUT_MODEL = 517
+internal const val INPUT_MODEL = 516
+internal const val OUTPUT_MODEL = 517
 
 /** Which of a model's values pick a User IR slot, and the kind of file each takes: NAM A2 Lite's Model, an IR block's IR Select. */
 private fun slotValues(model: Int, m: Catalog.Model?): Map<Int, String> = when {

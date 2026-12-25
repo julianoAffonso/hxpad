@@ -67,7 +67,7 @@ Tudo em V, sem salvar. No fim, Desfazer.
 ## 3. Footswitches, controladores, snapshots (15 min)
 
 33. Bloco → FS1 → o LED do FS1 acende na cor da categoria; pisar liga e desliga o bloco. Momentâneo → só enquanto pisado.
-34. Lápis do FS: nome e cor próprios → o visor e o LED mostram.
+34. Nome e cor do LED do FS, na mesma janela → o visor e o LED mostram.
 35. Botão → "O que controla" → EXP 1 com mínimo e máximo → o pedal varre só essa faixa.
 36. Botão → FS2 → pisar alterna entre as duas pontas. Botão → Snapshots → cada snapshot guarda o seu valor.
 37. Botão → MIDI CC (se houver de onde mandar CC) → o valor obedece ao CC.

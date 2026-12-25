@@ -96,9 +96,10 @@ internal fun holdSentence(res: Resources, labels: Labels, holds: Holds, n: Int, 
     is Holds.Function -> res.getString(R.string.hold_now_function, "FS$n", labels(now.text))
     is Holds.Through -> when {
         !now.stomp -> res.getString(R.string.hold_now_function, "FS$n", labels(now.function ?: "…"))
-        now.command == null && now.cells.isEmpty() -> res.getString(R.string.hold_now_idle, "FS$n")
+        now.command == null && now.cells.isEmpty() && now.values.isEmpty() -> res.getString(R.string.hold_now_idle, "FS$n")
         else -> listOfNotNull(now.command?.let { res.getString(R.string.hold_now_command, "FS$n", Commands.short(res, labels, it)) },
-            now.cells.takeIf { it.isNotEmpty() }?.let { res.getString(R.string.hold_now_blocks, "FS$n", names(it, blocks)) }).joinToString(" ")
+            now.cells.takeIf { it.isNotEmpty() }?.let { res.getString(R.string.hold_now_blocks, "FS$n", names(it, blocks)) },
+            if (now.values.isNotEmpty()) res.getString(R.string.hold_now_values, "FS$n") else null).joinToString(" ")
     }
 }
 

@@ -67,7 +67,7 @@ class RecompositionTest {
     @Test fun `a block carried by the finger does not make the chain again at every step`() {
         val st = preset()
         val drops = mutableListOf<Pair<Int, Int>>()
-        compose.setContent { MaterialTheme(darkColorScheme()) { ChainStrip(st, model.catalog, {}, { from, to -> drops += from to to }, {}) { _, _ -> } } }
+        compose.setContent { MaterialTheme(darkColorScheme()) { ChainStrip(st, model.catalog, {}, { _, _ -> }, { from, to -> drops += from to to }, {}) { _, _ -> } } }
         compose.waitForIdle()
         val strip = StripLayout(360f, 1f, false)
         // a carried block asks for every frame (the strip rolls at the window's edges): the clock goes by hand
