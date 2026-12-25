@@ -376,6 +376,7 @@ class FakeUnit(slots: Int = 126) : Link {
         if (cell !in Preset.ROW_A + Preset.ROW_B) no()
         val first = models[model] ?: no(-22)
         val second = if (cab >= 0) models[cab] ?: no(-22) else null
+        val fresh = !taken(cell)
         if (!taken(cell) && buffer.blocks.size >= maxBlocks) no(-28)
         val template = TEMPLATE
         val e = buffer.grid[cell].map!!
@@ -384,6 +385,8 @@ class FakeUnit(slots: Int = 126) : Link {
             .with(11, values(old[11]?.map, first))
         made = if (second != null) made.with(12, values(old[12]?.map ?: old[11]?.map, second)) else made.with(12, Mp.Nil)
         grid { it[cell] = e.with(19, template[19]!!).with(20, made) }
+        // seen on a unit (24/12/2026): a Pan it makes comes on EXP 2, its on/off on the fifth footswitch
+        if (fresh && model == PAN) buffer = buffer.withController(cell, 0, 2, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Pan").withBypass(cell, 4, "Pan", 0 to 0)
     }
 
     /** A footswitch's own node for its command (kind 3), which the unit makes and takes away itself. */
@@ -517,6 +520,7 @@ class FakeUnit(slots: Int = 126) : Link {
     fun store(slot: Int, name: String, preset: Preset) { stored[slot] = preset.encode(); names[slot] = name }
 
     companion object {
+        const val PAN = 263
         const val EDITOR = 6
         const val LIBRARIAN = 2
         const val NOTIFY = 4

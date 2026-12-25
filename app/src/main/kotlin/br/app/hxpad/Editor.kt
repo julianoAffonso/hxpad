@@ -395,74 +395,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         })
     picking?.let { (cell, index, kind) ->
         val now = st.blocks.firstOrNull { it.cell == cell }?.values?.getOrNull(index).let { (it as? Mp.F32)?.value?.toInt() ?: (it as? Mp.Int)?.value?.toInt() ?: 0 }
-        AppDialog(onDismissRequest = { picking = null },
-            title = { Text(stringResource(if (kind == "nam") R.string.captures else R.string.irs)) },
-            text = {
-                Column(Modifier.rolling()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(enabled = st.importing.isEmpty(), onClick = onPickFile) { Text(stringResource(if (kind == "nam") R.string.import_nam else R.string.import_wav)) }
-                    }
-                    // TONE3000 without a browser here: a code to type at their address on any device, then the user's own tones
-                    if (model.tone3000.available) {
-                        if (st.toneCode.isNotEmpty()) {
-                            Text(stringResource(R.string.tone_pair_how), Modifier.padding(top = 10.dp))
-                            Text(st.toneCode, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        } else if (!st.toneSigned) TextButton(onClick = { model.tonePair(kind) }) { Text(stringResource(R.string.tone_pair)) }
-                        else {
-                            var query by remember { mutableStateOf("") }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(query, { query = it.take(60) }, Modifier.weight(1f), singleLine = true, label = { Text(stringResource(R.string.tone_search)) },
-                                    keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { model.toneSearch(query, kind) }))
-                                TextButton(enabled = !st.toneSearching, onClick = { model.toneSearch(query, kind) }) { Text(stringResource(R.string.tone_search_go)) }
-                                TextButton(onClick = { model.toneSignOut() }) { Text(stringResource(R.string.tone_sign_out)) }
-                            }
-                            Text(stringResource(if (kind == "nam") R.string.tone_kind_nam else R.string.tone_kind_ir) + "  ·  Powered by TONE3000", style = MaterialTheme.typography.labelSmall, modifier = Modifier.alpha(0.7f))
-                            if (st.toneSearching) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
-                        }
-                        if (st.toneSigned && st.tone == null && st.toneMine.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().height(190.dp)) {
-                            itemsIndexed(st.toneMine) { _, t ->
-                                Row(Modifier.fillMaxWidth().clickable(enabled = st.importing.isEmpty()) { model.tonePick(t) }.padding(horizontal = 8.dp, vertical = 9.dp)) {
-                                    // what it is, before its name: an IR or a NAM capture, and of what gear
-                                    Text((if (t.format == "nam") "NAM" else t.format.uppercase()) + (if (t.gear.isNotEmpty()) " · ${t.gear}" else ""), Modifier.width(110.dp),
-                                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
-                                    Text(t.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(t.creator, Modifier.alpha(0.7f), maxLines = 1)
-                                }
-                            }
-                        }
-                        if (st.toneSigned && st.toneMine.isEmpty() && st.tone == null) Text(stringResource(R.string.tone_mine_none), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
-                    }
-                    // the tone picked at TONE3000, with its maker and licence, and its models when there is more than one to choose from
-                    st.tone?.let { tone ->
-                        Text(tone.title + (if (tone.creator.isNotEmpty()) "  ·  ${tone.creator}" else "") + (if (tone.license.isNotEmpty()) "  ·  ${tone.license}" else ""),
-                            Modifier.padding(top = 10.dp), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("Powered by TONE3000", style = MaterialTheme.typography.labelSmall, modifier = Modifier.alpha(0.7f))
-                        if (tone.models.size > 1) LazyColumn(Modifier.fillMaxWidth().height(150.dp)) {
-                            itemsIndexed(tone.models) { _, m ->
-                                Row(Modifier.fillMaxWidth().clickable(enabled = st.importing.isEmpty()) { model.toneModel(m) }.padding(horizontal = 8.dp, vertical = 9.dp)) {
-                                    Text(m.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (m.size.isNotEmpty() && m.size != "null") Text(m.size, Modifier.alpha(0.7f))
-                                }
-                            }
-                        }
-                        HorizontalDivider(Modifier.padding(top = 6.dp))
-                    }
-                    if (st.importing.isNotEmpty()) { Text(stringResource(R.string.importing, st.importing), Modifier.padding(top = 8.dp)); androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp)) }
-                    if (st.message.isNotEmpty()) AlertCard(st.message, model::clearMessage, Modifier.padding(top = 8.dp))
-                    if (st.irs.isEmpty() && st.importing.isEmpty()) Text(stringResource(R.string.no_irs), Modifier.padding(top = 12.dp).alpha(0.7f))
-                    LazyColumn(Modifier.fillMaxWidth().padding(top = 8.dp).height(if (st.tone == null && st.toneMine.isEmpty()) 200.dp else 100.dp)) {
-                        itemsIndexed(st.irs) { _, ir ->
-                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { model.pickIr(cell, index, ir.slot); picking = null }, onLongClick = { irNaming = ir })
-                                .background(if (ir.slot + 1 == now) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).padding(horizontal = 8.dp, vertical = 10.dp)) {
-                                Text("%3d".format(ir.slot + 1), Modifier.width(44.dp), fontWeight = FontWeight.Bold)
-                                Text(ir.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { picking = null; model.clearMessage(); model.clearTone() }) { Text(stringResource(R.string.ok)) } })
+        TonePicker(st, model, kind, now, onPick = { model.pickIr(cell, index, it.slot); picking = null; model.clearTone() }, onMore = { irNaming = it }, onFile = onPickFile,
+            onClose = { picking = null; model.clearMessage(); model.clearTone() })
     }
     if (controlling >= 0 && block != null) {
         val i = controlling
@@ -488,8 +422,17 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     }
                     Text(stringResource(when (source) { 0 -> R.string.control_none_how; 1, 2 -> R.string.control_exp_how; 9 -> R.string.control_snap_how; 8 -> R.string.control_cc_how; else -> R.string.control_fs_how }),
                         Modifier.padding(top = 8.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)
-                    if (source == 8) OutlinedTextField(cc, { cc = it.filter(Char::isDigit).take(3) }, Modifier.padding(top = 8.dp), label = { Text("CC #") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    if (source == 8) {
+                        var learning by remember(i) { mutableStateOf(false) }
+                        val ears = rememberMidiEars(learning)
+                        LaunchedEffect(ears.heard) { ears.heard?.let { cc = it.cc.toString() } }
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(cc, { cc = it.filter(Char::isDigit).take(3) }, Modifier.width(110.dp), label = { Text("CC #") }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            OutlinedButton(onClick = { learning = !learning }) { Text(stringResource(if (learning) R.string.learn_stop else R.string.learn)) }
+                        }
+                        if (learning) LearnPanel(ears)
+                    }
                     // the two ends the value moves between; an on/off has only its two states
                     if (source != 0 && source != 9 && source != 8 && v !is Mp.Bool) {
                         Row(Modifier.padding(top = 10.dp)) { Text(stringResource(R.string.control_min), Modifier.weight(1f)); Text(said(min)) }

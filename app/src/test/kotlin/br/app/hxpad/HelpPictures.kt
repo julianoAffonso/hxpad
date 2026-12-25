@@ -113,6 +113,13 @@ class HelpPictures {
             Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, blockRefs(st, stock.catalog), { _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },
             Shot("snapshot", { compose.onNodeWithText("Lead").performScrollTo().performClick() }) { EditorOf(preset(stock, chain)) },
             Shot("irs", { compose.onNode(hasText("4x12 SM57", substring = true)).performScrollTo().performClick() }) { EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1)) },
+            Shot("tones") {
+                EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1))
+                TonePicker(preset(stock, listOf("IR"), selected = 1).copy(toneSigned = true, toneMine = listOf(
+                    Tone3000.Tone("1", "4x12 V30, SM57", "Ana", "t3k", emptyList(), "ir", "cab", downloads = 1824),
+                    Tone3000.Tone("2", "2x12 ribbon and room", "Leo", "cc-by", emptyList(), "ir", "cab", downloads = 942),
+                    Tone3000.Tone("3", "1x12 open back", "Bia", "cco", emptyList(), "ir", "cab", downloads = 312))), stock, "ir", 1, {}, {}, {}, {}, tones = true, online = true, first = 1)
+            },
             Shot("tempo") { EditorOf(preset(stock, chain)); TempoDialog(120f, false, {}, {}) },
             Shot("presets") { PresetList(preset(stock, chain), {}, {}) },
             Shot("preset_menu", { compose.onNodeWithText("Rock Lead").performTouchInput { longClick() } }) { PresetList(preset(stock, chain), {}, {}) },

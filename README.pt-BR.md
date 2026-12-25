@@ -22,7 +22,7 @@
 
 > [!WARNING]
 > O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6, Helix, HX Stomp
-> e HX Edit são marcas registradas da Yamaha Guitar Group, Inc.
+> e HX Edit são marcas registradas da Yamaha Guitar Group, Inc. O nome e o logo do TONE3000 pertencem ao TONE3000 e não entram na licença deste repositório.
 >
 > Instalar firmware sempre traz risco. Mesmo testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de
 > funcionar. Faça um backup antes e não desligue nada durante a gravação. **O uso é por sua conta e risco. A responsabilidade por
@@ -46,8 +46,7 @@ sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge).
 Para cuidar de um HX Stomp, a Line 6 oferece dois programas de computador: o HX Edit, para os presets, e o Line 6 Updater, para o
 firmware. O HXpad traz o trabalho dos dois para o Android. Não existe manual público de como o aparelho conversa com o computador,
 então cada comando foi estudado um a um, e o app foi testado num HX Stomp de verdade. A [comparação com o HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
-mostra item por item o que ele cobre e o que ainda falta, como apagar um preset e exportar bundles (em inglês). O MIDI Learn
-é feito no próprio aparelho.
+mostra item por item o que ele cobre e o que ainda falta, como apagar um preset e exportar bundles (em inglês).
 
 - Presets: a lista do aparelho, selecionar, salvar em qualquer posição, copiar e colar em outra posição, renomear, exportar e
   abrir arquivos (o `.hxp` do próprio aparelho e o `.hlx` do HX Edit).
@@ -55,7 +54,7 @@ mostra item por item o que ele cobre e o que ainda falta, como apagar um preset 
   remover, ligar e desligar; split e mixer com seus tipos e posições; amp com cab e cab duplo.
 - Todos os botões de um bloco, ao vivo, inclusive os que um firmware customizado (HXtra) acrescenta e o HX Edit não mostra.
 - Footswitches e controladores por preset: o liga/desliga de um bloco ou um botão no FS1 a FS5, EXP 1 e 2, MIDI CC ou
-  snapshots; nome e cor próprios do footswitch; o Command Center.
+  snapshots; o número do CC pode ser aprendido de um pedal ligado no tablet ou celular; nome e cor próprios do footswitch; o Command Center.
 - Snapshots: chamar, renomear, copiar, colar, cor.
 - IRs e capturas NAM: importar um `.wav` ou um `.nam` do aparelho ou do TONE3000 (com a sua própria conta de lá), renomear,
   remover.
@@ -64,7 +63,7 @@ mostra item por item o que ele cobre e o que ainda falta, como apagar um preset 
 - Instalar um arquivo de firmware (`.hxf`), pelo cabo ou pela ponte. Leia antes o aviso acima.
 - Desfazer e refazer uma mudança de cada vez, limpar todos os blocos e deixar um bloco fora do liga e desliga dos snapshots.
 - Setlists e bundles do HX Edit: abrir, pegar um preset ou restaurar todos, e exportar o setlist. Os IRs saem em `.wav` e podem
-  ser copiados ou movidos para outro slot. Isso por enquanto só foi testado com um aparelho simulado.
+  ser copiados ou movidos para outro slot. Falta testar a restauração de um setlist inteiro e a troca de arquivos com o HX Edit.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
 
 ## Qual firmware

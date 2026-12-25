@@ -137,6 +137,14 @@ object HxbRestore {
     }
     private fun rounded(l: List<Mp>) = l.map { if (it is Mp.F32) "%.4f".format(java.util.Locale.ROOT, it.value) else it.toString() }
 
+    /** A preset with no value moved by a pedal, a footswitch or a snapshot, and no block on a footswitch; itself when it has none. */
+    fun unassigned(p: Preset): Preset {
+        var q = p
+        for (c in p.controllers.filter { !it.bypass }) q = q.withController(c.cell, c.param, 0, c.min, c.max, c.min, "", c.part)
+        for (f in p.switches.filter { it.kind == 1 }) q = q.withBypass(f.cell, -1, "", 0 to 0)
+        return q
+    }
+
     /**
      * A unit's preset with all that [Hlx.dress] and [Hlx.asked] give taken away, its blocks left as the unit would have just
      * made them: no controller, no footswitch on a block, no command, the tempo, the input and the ends at what a new preset
@@ -144,9 +152,7 @@ object HxbRestore {
      * and what a stored preset is dressed from again, to see whether it comes out the same ([same]).
      */
     fun stripped(p: Preset, models: Hlx.Models): Preset {
-        var q = p
-        for (c in p.controllers.filter { !it.bypass }) q = q.withController(c.cell, c.param, 0, c.min, c.max, c.min, "", c.part)
-        for (f in p.switches.filter { it.kind == 1 }) q = q.withBypass(f.cell, -1, "", 0 to 0)
+        var q = unassigned(p)
         for (c in p.commands.filter { it.type != 0 }) q = q.withCommand(c.slot, 0, emptyList())
         for (b in p.blocks) {
             val hidden = b.values.getOrNull(b.shown).takeIf { b.shown == b.values.size - 1 }

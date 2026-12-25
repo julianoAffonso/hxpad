@@ -179,10 +179,10 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | List the IR slots in use | `Session.irs` | librarian 0x00, 0x01, 0x70, 0x0d | `SessionTest` | IR list | app 22/12; walk 23/12 | cosmetic | Covered |
 | Import a `.wav` (any rate, 16/24/32 bit, float) | `Wav.ir`, `importPicked`, `Session.sendIr` | librarian 0xfe, 0xff, 0x09 | `WavTest` (6); `SessionTest` (3 on IRs); `HxViewModelTest` "a wav goes to the first free IR slot…" | – | app 22/12 (a 44.1 kHz file, slot 1, removed after) | storage | Covered |
 | Import a `.nam` capture (converted for NAM A2 Lite) | `Nam`, the same | the same | `NamTest` (2, word for word against the reference) | – | app 22/12 (a synthetic capture) | storage | Covered |
-| TONE3000: pair, search, favourites, download | `Tone3000.kt` | the same | NONE (2 % of the file) | – | app 22/12 (an IR and a capture, end to end) | storage | Untested |
+| TONE3000: pair, search, favourites, download | `Tone3000.kt` | the same | NONE (2 % of the file) | – | app 22/12 (an IR and a capture, end to end), 24/12 (an IR) | storage | Untested |
 | Rename, delete | `renameIr`, `deleteIr` | librarian 0x0a, 0x0f | `SessionTest` "an IR is renamed and deleted inside a transfer" | IR menu | app 22/12 (a 31-character name) | storage | Covered |
-| Export an IR as a float `.wav` | `exportIr`, `Session.readIr`, `Wav.file` | librarian 0x0c, 0x0b | `HxViewModelTest` "an IR is exported as a wav…" | `HxEditPictures` ir-actions | never (reading one back ran, for the backup) | cosmetic | Logic only |
-| Copy or move an IR to another slot (what was there is replaced, said first); the source is emptied only after the unit's sum of the copy agrees | `copyIr` | librarian 0x0c, 0x0b, 0x0f, 0x09 | `HxViewModelTest` (2: copied and moved; a copy that fails keeps the source) | `HxEditPictures` ir-place | never | storage | Logic only |
+| Export an IR as a float `.wav` | `exportIr`, `Session.readIr`, `Wav.file` | librarian 0x0c, 0x0b | `HxViewModelTest` "an IR is exported as a wav…" | `HxEditPictures` ir-actions | app 24/12, through the bridge | cosmetic | Covered |
+| Copy or move an IR to another slot (what was there is replaced, said first); the source is emptied only after the unit's sum of the copy agrees | `copyIr` | librarian 0x0c, 0x0b, 0x0f, 0x09 | `HxViewModelTest` (2: copied and moved; a copy that fails keeps the source) | `HxEditPictures` ir-place | app 24/12, through the bridge; the unit kept them after a power cycle | storage | Covered |
 | Import several files at once, into the free slots | `importPicked(list)` | librarian 0x09 | `HxViewModelTest` "several files at once…" | – | never | storage | Logic only |
 
 ### Files
@@ -194,8 +194,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Export as HX Edit's `.hlx` | `Hlx.write` | librarian 0x04 | `HlxTest` (16), `HlxCommandsTest` (6), `HlxRealFilesTest` (against real files, outside the repository) | – | app 22/12 with the writer of before; no HX Edit has opened one | cosmetic | Logic only |
 | Open an `.hlx`: the unit builds it block by block | `build`, `Hlx.read`, `Hlx.plan`, `Hlx.dress`, `Hlx.asked`, `Hlx.finish` | 0x15, 0x28, 0x1e, 0x29, 0x25, 0x31, 0x58, 0x59 | the same; `HxViewModelTest` "a preset out as HX Edit's file comes back block for block" | – | app 22/12 with a file written for the test and the reader of before; a real file with the reader of now: never | sound | Logic only |
 | Open HX Edit's whole backup (`.hxb`) and take one preset | `Hxb`, `pickRestore` | as `.hlx` | `HxbTest` (5) | – | the list: app 23/12; one preset alone: never | sound | Partly |
-| Open a setlist or a bundle of HX Edit: one preset, or all of one setlist by the `.hxb` restore | `Hls.open`, `importPreset` | as the `.hxb` | `HlsTest` (5); `HxViewModelTest` "the setlist goes to a file…" | `HxEditPictures` setlist | never; no file written by HX Edit was at hand | storage | Logic only |
-| Export the setlist as `.hls`, only when every preset reads back the same from it (no `.hlb` export) | `exportSetlist`, `Hls.write` | librarian 0x04 | the same; all 125 presets of the owner's backup read back the same (run once, not kept as a test) | `HxEditPictures` setlist-refused | never; no HX Edit has opened one | cosmetic | Logic only |
+| Open a setlist or a bundle of HX Edit: one preset, or all of one setlist by the `.hxb` restore | `Hls.open`, `importPreset` | as the `.hxb` | `HlsTest` (5); `HxViewModelTest` "the setlist goes to a file…" | `HxEditPictures` setlist | app 24/12, one preset of the unit's own setlist into the edit buffer (a pan came with a pedal the unit gives it by itself: corrected the same day); a whole setlist's restore: never; no file written by HX Edit was at hand | storage | Logic only |
+| Export the setlist as `.hls`, only when every preset reads back the same from it (no `.hlb` export) | `exportSetlist`, `Hls.write` | librarian 0x04 | the same; all 125 presets of the owner's backup read back the same (run once, not kept as a test) | `HxEditPictures` setlist-refused | app 24/12, the 125 presets of a unit; no HX Edit has opened one | cosmetic | Logic only |
 
 ### Backup
 
@@ -302,7 +302,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Bypass Assign to a footswitch; footswitch label and colour | Yes | |
 | MIDI Bypass (a block's on/off by CC) | Yes | through the hold choice; any CC number by the block's own window is not offered |
 | Controller Assign (EXP, footswitch, snapshot, MIDI CC), min and max | Yes | not for the split, the merge, the input, the output |
-| MIDI Learn | No | the CC number is typed; see below |
+| MIDI Learn | Differently | learned from a pedal connected to the Android device by USB or Bluetooth, or typed; not yet tried with a controller; see below |
 | Clear Assignment / Clear All Assignments | Differently | one at a time ("Nothing") |
 | Snapshots: select, rename, colour, copy, paste | Yes | |
 | Snapshot Bypass (which blocks follow the snapshots) | Yes | a processing block's, in its "⋯" menu; not the split's or the merge's on the screen (files keep them) |
@@ -334,10 +334,11 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 
 1. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
 2. No setlist file has crossed between HXpad and a real HX Edit; an IR is moved by its slot number, and presets do not follow it.
-3. No MIDI Learn. HX Edit's asks for it by writing Global Setting 1003; the unit's own 3.80.0 refuses any setting number
-   from 382 up (its write parser at 0x28e17c98, check at 0x28e20274), and no other command for it is known, so nothing is sent
-   and nothing is offered. It would be settled by a read-only 0x18 of setting 1003 on a unit, and by a USB capture of HX Edit
-   choosing "MIDI Learn..." with an HX Stomp, if HX Edit offers it there at all. The unit's own screen has a Learn.
+3. MIDI Learn listens on the Android device, not on the unit. HX Edit's asks for it by writing Global Setting 1003; the unit's own 3.80.0 refuses any setting number
+   from 382 up (its write parser at 0x28e17c98, check at 0x28e20274), and no other command for it is known, so nothing is sent. A unit asked to read setting 1003 (0x18, 2026-12-24) refused it with the same error (-3) as a
+   setting it does not have. The unit's own screen has a Learn. The app's
+   (`MidiLearn.kt`) reads the CC from a MIDI pedal connected to the Android device; `MidiLearnTest` checks the reading, and no
+   real controller has been tried.
 4. A firmware installed over Android's own USB port has not been tried on a unit; through the bridge it has.
 5. On HXtra with More Blocks, a preset with two blocks in one column and one of them on the second row (always so above
    eight blocks), or with its rows in series, takes no whole preset: see "What a whole-preset write is needed for". The app

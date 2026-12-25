@@ -9,6 +9,9 @@ import br.app.hxpad.core.RefusedException
 
 /** Why something asked of the unit did not happen, in the user's language. What has no words of its own keeps the technical ones. */
 object Why {
+    /** True when what failed is the way to the internet, not what was asked of it. */
+    fun noInternet(e: Exception) = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException || e is java.net.SocketTimeoutException
+
     /** [brief]: to stand inside a sentence, where the whole advice would not fit. */
     fun of(context: Context, e: Exception, brief: Boolean = false): String = when (e) {
         is NotAppliedException -> context.getString(if (brief) R.string.why_not_applied else R.string.not_applied)

@@ -22,7 +22,7 @@
 
 > [!WARNING]
 > HXpad is an independent project, not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Line 6, Helix,
-> HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, Inc.
+> HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, Inc. The TONE3000 name and logo belong to TONE3000 and are not covered by this repository's licence.
 >
 > Installing firmware always carries a risk. It has been tested on a real HX Stomp, but something can still go wrong and the unit
 > may stop working. Make a backup first, and don't turn anything off during the install. **You use HXpad at your own risk, and you
@@ -48,15 +48,15 @@ Line 6 gives HX Stomp owners two computer programs: HX Edit for the presets and 
 work of both to Android. There is no public manual for how the unit talks to a computer, so each command was worked out one by one,
 and the app was tried on a real HX Stomp. The [comparison with HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
 shows, item by item, what it covers and what is still missing, such as deleting a preset and exporting
-bundles. MIDI Learn is done on the unit itself.
+bundles.
 
 - Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the
   unit's own `.hxp` and HX Edit's `.hlx`).
 - The signal chain on both rows, drawn as the signal's way: add a block, change its model, drag it, remove it, switch it on and
   off; split and mixer with their types and positions; amp with cab and dual cab.
 - Every knob of a block, live, including the ones a customised firmware (HXtra) adds and HX Edit does not show.
-- Footswitches and controllers by preset: a block's on/off or a knob on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots; a
-  footswitch's own name and colour; the Command Center.
+- Footswitches and controllers by preset: a block's on/off or a knob on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots; the
+  CC's number can be learned from a pedal connected to the Android device; a footswitch's own name and colour; the Command Center.
 - Snapshots: recall, rename, copy, paste, colour.
 - IRs and NAM captures: import a `.wav` or a `.nam` from the device or from TONE3000 (with your own account there), rename,
   remove.
@@ -65,7 +65,7 @@ bundles. MIDI Learn is done on the unit itself.
 - Installing a firmware file (`.hxf`), over the cable or through the bridge. Read the warning above first.
 - Undo and redo one change at a time, clear all blocks, and leave a block out of the snapshots' on and off.
 - HX Edit's setlists and bundles: open one, take a preset or restore them all, and export the setlist. User IRs go out as `.wav`
-  and can be copied or moved to another slot. These have so far only been tried with a simulated unit.
+  and can be copied or moved to another slot. Restoring a whole setlist and exchanging files with HX Edit have not been tried yet.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
 
 ## Which firmware
