@@ -71,7 +71,7 @@ import java.net.URL
  */
 @Composable
 internal fun TonePicker(st: UiState, model: HxViewModel, kind: String, now: Int, onPick: (Session.Ir) -> Unit, onMore: (Session.Ir) -> Unit, onFile: () -> Unit,
-                        onClose: () -> Unit, tones: Boolean = model.tone3000.available, online: Boolean = rememberOnline().value, first: Int = 0) {
+                        onClose: () -> Unit, onSite: () -> Unit = {}, tones: Boolean = model.tone3000.available, online: Boolean = rememberOnline().value, first: Int = 0) {
     var tab by rememberSaveable { mutableStateOf(first) }
     val low = windowClass().compactHeight
     AppDialog(onDismissRequest = onClose,
@@ -89,7 +89,7 @@ internal fun TonePicker(st: UiState, model: HxViewModel, kind: String, now: Int,
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
                 }
                 if (st.message.isNotEmpty()) AlertCard(st.message, model::clearMessage, Modifier.padding(top = 10.dp))
-                if (tab == 1 && tones) ToneSide(st, model, kind, online, if (low) 190.dp else 340.dp)
+                if (tab == 1 && tones) ToneSide(st, model, kind, online, onSite, if (low) 190.dp else 340.dp)
                 else UnitSide(st, kind, now, onPick, onMore, onFile, if (low) 170.dp else 360.dp)
             }
         },
@@ -115,7 +115,7 @@ private fun UnitSide(st: UiState, kind: String, now: Int, onPick: (Session.Ir) -
 }
 
 @Composable
-private fun ToneSide(st: UiState, model: HxViewModel, kind: String, online: Boolean, height: Dp) {
+private fun ToneSide(st: UiState, model: HxViewModel, kind: String, online: Boolean, onSite: () -> Unit, height: Dp) {
     var anyway by remember { mutableStateOf(false) }
     val links = LocalUriHandler.current
     Row(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -140,7 +140,9 @@ private fun ToneSide(st: UiState, model: HxViewModel, kind: String, online: Bool
         st.toneCode.isNotEmpty() -> Pairing(st.toneCode)
         !st.toneSigned -> {
             Text(stringResource(if (kind == "nam") R.string.tone_welcome_nam else R.string.tone_welcome_ir), Modifier.padding(top = 12.dp))
-            Button(onClick = { model.tonePair(kind) }, modifier = Modifier.padding(top = 14.dp)) { Text(stringResource(R.string.tone_pair)) }
+            SiteButton(st, onSite)
+            // for a device with no browser at hand, or an account that is open on another
+            TextButton(onClick = { model.tonePair(kind) }) { Text(stringResource(R.string.tone_pair)) }
         }
         st.tone != null && st.tone.models.size > 1 -> Models(st, st.tone, model, height)
         else -> {
@@ -148,6 +150,7 @@ private fun ToneSide(st: UiState, model: HxViewModel, kind: String, online: Bool
             val focus = LocalFocusManager.current
             // the keyboard goes as the search starts: it would cover what is found
             fun look() { focus.clearFocus(); model.toneSearch(query, kind) }
+            SiteButton(st, onSite)
             OutlinedTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true, shape = RoundedCornerShape(28.dp),
                 placeholder = { Text(stringResource(if (kind == "nam") R.string.tone_search_nam else R.string.tone_search_ir)) },
                 trailingIcon = { TextButton(enabled = !st.toneSearching, onClick = { look() }) { Text(stringResource(R.string.tone_search_go)) } },
@@ -161,8 +164,15 @@ private fun ToneSide(st: UiState, model: HxViewModel, kind: String, online: Bool
             }
         }
     }
-    TextButton(contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), onClick = { runCatching { links.openUri(st.tone?.url?.ifEmpty { null } ?: "https://www.tone3000.com") } }) { Text(stringResource(R.string.tone_site)) }
+    // a tone that is open has its own page there
+    val page = st.tone?.url.orEmpty()
+    if (page.isNotEmpty()) TextButton(contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), onClick = { runCatching { links.openUri(page) } }) { Text(stringResource(R.string.tone_page)) }
 }
+
+/** TONE3000's own page, over the app: it signs in, lets the user listen and choose, and hands the tone back ([Tone3000.selectUri]). */
+@Composable
+private fun SiteButton(st: UiState, onSite: () -> Unit) =
+    Button(enabled = st.importing.isEmpty(), onClick = onSite, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(stringResource(R.string.tone_site)) }
 
 /** The sign-in, step by step: the site asks for its own sign-in first, and only then for the code shown here. */
 @Composable

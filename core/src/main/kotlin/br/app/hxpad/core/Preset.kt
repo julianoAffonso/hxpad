@@ -493,6 +493,24 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
                 (r.map?.get(5) as? Mp.F32)?.value ?: 120f, (r.map?.get(14) as? Mp.Bool)?.value ?: false)
         } ?: emptyList()
 
+    /**
+     * This preset with its snapshots as a new preset's are: the names the unit gives them, no colour, none visited but the first,
+     * which is the loaded one. What they keep for blocks and controllers is of use only while there are any.
+     */
+    fun withNewSnapshots(): Preset {
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
+        val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
+        val fresh = snaps.items.mapIndexed { i, r ->
+            var m = r.map ?: throw ProtocolException("the preset has a snapshot without a record")
+            m = m.with(0, Mp.Bool(i == 0)).with(4, Mp.Str("SNAPSHOT ${i + 1}\u0000"))
+            if (m[14] is Mp.Bool) m = m.with(14, Mp.Bool(false))
+            m
+        }
+        val now = (s10[6] as? Mp.Int) ?: throw ProtocolException("the preset names no snapshot")
+        val out = Preset(magic, sections.with(10, s10.with(6, Mp.Int(0, now.format)).with(10, snaps.copy(items = fresh))))
+        return snaps.items.indices.fold(out) { p, i -> p.withSnapshotColour(i, 0) }
+    }
+
     /** Whether each grid cell's block is on in a snapshot (the record's key 3: one pair a cell, its second the state). */
     fun snapshotStates(index: Int): List<Boolean> =
         sections[10]?.map?.get(10)?.list?.getOrNull(index)?.map?.get(3)?.list.orEmpty().map { (it.list?.getOrNull(1) as? Mp.Bool)?.value ?: false }

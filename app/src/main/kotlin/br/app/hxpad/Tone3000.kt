@@ -20,10 +20,18 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
     data class Model(val id: String, val name: String, val size: String, val url: String)
     data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>, val format: String = "", val gear: String = "",
                     /** the addresses of its picture, of its maker's, and of its page there; how many downloaded it */
-                    val image: String = "", val avatar: String = "", val url: String = "", val downloads: Int = 0)
+                    val image: String = "", val avatar: String = "", val url: String = "", val downloads: Int = 0) {
+        /**
+         * With the models a block of this kind plays: for captures the ones of the Lite size (TONE3000's own page offers all of
+         * architecture A2), or of no size told, which the converter judges.
+         */
+        fun playable(kind: String) = if (kind != "nam") this else copy(models = models.filter { it.size == "lite" }.ifEmpty { models.filter { it.size.isEmpty() } })
+    }
     /** What the device flow shows the user: the code to type at the address, on any device they have at hand. */
     data class Pairing(val deviceCode: String, val userCode: String, val address: String, val expiresIn: Int, val interval: Int)
     class Failed(why: String) : Exception(why)
+    /** The user closed TONE3000's page without picking anything. */
+    class Canceled : Exception()
 
     private val prefs = context.getSharedPreferences("tone3000", Context.MODE_PRIVATE)
     val available get() = BuildConfig.TONE3000_CLIENT_ID.isNotEmpty()
@@ -113,14 +121,14 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
         prefs.edit().putString("verifier", verifier).putString("state", state).putString("format", format).apply()
         val challenge = b64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
         return Uri.parse("$base/oauth/authorize?client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}&redirect_uri=${enc(REDIRECT)}&response_type=code" +
-            "&code_challenge=$challenge&code_challenge_method=S256&state=${enc(state)}&prompt=select_tone&format=$format" +
+            "&code_challenge=$challenge&code_challenge_method=S256&state=${enc(state)}&prompt=select_tone&preview=true&format=$format" +
             (if (format == "nam") "&architecture=2" else ""))
     }
 
     /** What came back from the browser: the tone the user picked, with its models. Network: never on the main thread. */
     fun finish(callback: Uri): Tone {
         callback.getQueryParameter("error")?.let { throw Failed(it) }
-        if (callback.getQueryParameter("canceled") == "true") throw Failed("canceled")
+        if (callback.getQueryParameter("canceled") == "true") throw Canceled()
         if (callback.getQueryParameter("state") != prefs.getString("state", null)) throw Failed("the answer is not to this app's request")
         val code = callback.getQueryParameter("code") ?: throw Failed("no code in the answer")
         val toneId = callback.getQueryParameter("tone_id") ?: throw Failed("no tone was picked")

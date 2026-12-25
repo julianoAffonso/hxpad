@@ -203,6 +203,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text(stringResource(R.string.clear_blocks)) }, enabled = st.blocks.isNotEmpty(), onClick = { menu = false; clearing = true })
             DropdownMenuItem(text = { Text(stringResource(R.string.discard_menu)) }, enabled = st.modified, onClick = { menu = false; undoing = true })
             DropdownMenuItem(text = { Text(stringResource(R.string.setlist_export)) }, onClick = { menu = false; model.exportSetlist() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.bundle_export)) }, onClick = { menu = false; model.exportSetlist(bundle = true) })
             DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
@@ -395,7 +396,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         })
     picking?.let { (cell, index, kind) ->
         val now = st.blocks.firstOrNull { it.cell == cell }?.values?.getOrNull(index).let { (it as? Mp.F32)?.value?.toInt() ?: (it as? Mp.Int)?.value?.toInt() ?: 0 }
-        TonePicker(st, model, kind, now, onPick = { model.pickIr(cell, index, it.slot); picking = null; model.clearTone() }, onMore = { irNaming = it }, onFile = onPickFile,
+        TonePicker(st, model, kind, now, onPick = { model.pickIr(cell, index, it.slot); picking = null; model.clearTone() }, onMore = { irNaming = it }, onFile = onPickFile, onSite = { onTone(kind) },
             onClose = { picking = null; model.clearMessage(); model.clearTone() })
     }
     if (controlling >= 0 && block != null) {
@@ -889,7 +890,8 @@ private fun ProgressDialog(st: UiState) {
 
 @Composable
 fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }, onExport: (Int) -> Unit = {}, onExportHlx: (Int) -> Unit = {},
-               onCarry: (Int) -> Unit = {}, onMove: (to: Int, swap: Boolean) -> Unit = { _, _ -> }) {
+               onCarry: (Int) -> Unit = {}, onMove: (to: Int, swap: Boolean) -> Unit = { _, _ -> }, onErase: (Int) -> Unit = {}) {
+    var erasing by remember { mutableStateOf(-1) }
     ProgressDialog(st)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
     var held by remember { mutableStateOf(-1) }           // the row whose small menu is open
@@ -925,6 +927,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
             add(PanelAction(stringResource(R.string.preset_export)) { onExport(i) })
             add(PanelAction(stringResource(R.string.preset_export_hlx)) { onExportHlx(i) })
             if (st.copied >= 0 && st.copied != i) add(PanelAction(stringResource(R.string.preset_paste, st.copied, st.names.getOrNull(st.copied).orEmpty())) { pasting = i })
+            add(PanelAction(stringResource(R.string.preset_erase)) { erasing = i })
         }) { held = -1 }
     }
     if (renaming >= 0) {
@@ -949,6 +952,14 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
                     TextButton(onClick = { go(true) }) { Text(stringResource(R.string.move_swap)) }
                 }
             })
+    }
+    if (erasing >= 0) {
+        val i = erasing
+        AppDialog(onDismissRequest = { erasing = -1 },
+            title = { Text(stringResource(R.string.preset_erase_title, i, st.names.getOrNull(i).orEmpty())) },
+            text = { Text(stringResource(R.string.preset_erase_text) + if (st.modified && st.preset != i) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "") },
+            confirmButton = { TextButton(onClick = { onErase(i); erasing = -1; onClose() }) { Text(stringResource(R.string.preset_erase_go), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { erasing = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
     if (pasting >= 0) {
         val i = pasting

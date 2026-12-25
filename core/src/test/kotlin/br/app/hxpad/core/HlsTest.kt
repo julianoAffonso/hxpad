@@ -39,6 +39,15 @@ class HlsTest {
         assertEquals(listOf(0 to "In A", 1 to "In B"), got.backup.presets.map { it.slot to it.name })
     }
 
+    @Test fun `a bundle written holds the one setlist, each preset at its position`() {
+        val text = Hls.write("My list", listOf(data("One"), null, data("Three")), bundle = true)
+        assertTrue("\"L6PresetBundle\"" in text && Regex("\"version\":\\s*1\\b").containsMatchIn(text))
+        val got = Hls.open(text)!!
+        assertEquals(1, got.setlists)
+        assertEquals("My list", got.backup.setlist)
+        assertEquals(listOf(0 to "One", 2 to "Three"), got.backup.presets.map { it.slot to it.name })
+    }
+
     @Test fun `a preset file is not a setlist`() {
         assertNull(Hls.open(Hlx.write(sample, "P", models)))
         assertNull(Hls.open("not JSON"))

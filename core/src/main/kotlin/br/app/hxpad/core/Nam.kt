@@ -18,7 +18,10 @@ object Nam {
     private val KERNEL = List(14) { 6 } + listOf(15, 15) + List(7) { 6 }
     private val DILATION = listOf(1, 3, 7, 17, 41, 101, 239).let { it + it + listOf(1, 13) + it }
 
-    class Refused(why: String) : Exception(why)
+    open class Refused(why: String) : Exception(why)
+
+    /** A capture, but of another size or architecture than the one the block plays. */
+    class NotLite(why: String) : Refused(why)
 
     /** What a .nam file gives beside its weights. */
     data class Capture(val weights: List<Double>, val name: String, val inputLevelDbu: Double?, val loudness: Double?)
@@ -33,9 +36,9 @@ object Nam {
         val subs = if (d["architecture"] == "SlimmableContainer")
             (d["config"].map()?.get("submodels") as? List<*>)?.mapNotNull { it.map()?.get("model").map() } ?: emptyList() else listOf(d)
         val m = subs.firstOrNull { it["architecture"] == "WaveNet" && layer(it)?.get("channels") == C.toDouble() }
-            ?: throw Refused("no 3-channel A2 Lite model in this capture (NAM A2 Lite plays the Lite size of architecture A2 only)")
+            ?: throw NotLite("no 3-channel A2 Lite model in this capture (NAM A2 Lite plays the Lite size of architecture A2 only)")
         for (x in listOf(d, m)) x["sample_rate"].num()?.let { if (it != 48000.0) throw Refused("a ${it.toInt()} Hz capture: the unit runs at 48 kHz and does not resample") }
-        mismatch(m["config"].map() ?: emptyMap())?.let { throw Refused("not an A2 model ($it)") }
+        mismatch(m["config"].map() ?: emptyMap())?.let { throw NotLite("not an A2 model ($it)") }
         val w = (m["weights"] as? List<*>)?.map { it.num() ?: throw Refused("a weight that is not a number") } ?: throw Refused("no weights")
         if (w.size != WEIGHTS) throw Refused("${w.size} weights; A2 Lite has $WEIGHTS")
         val meta = d["metadata"].map()

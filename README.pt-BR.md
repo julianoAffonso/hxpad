@@ -46,7 +46,7 @@ sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge).
 Para cuidar de um HX Stomp, a Line 6 oferece dois programas de computador: o HX Edit, para os presets, e o Line 6 Updater, para o
 firmware. O HXpad traz o trabalho dos dois para o Android. Não existe manual público de como o aparelho conversa com o computador,
 então cada comando foi estudado um a um, e o app foi testado num HX Stomp de verdade. A [comparação com o HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
-mostra item por item o que ele cobre e o que ainda falta, como apagar um preset e exportar bundles (em inglês).
+mostra item por item o que ele cobre e o que ainda falta, como os favoritos que o HX Edit guarda no aparelho (em inglês).
 
 - Presets: a lista do aparelho, selecionar, salvar em qualquer posição, copiar e colar em outra posição, renomear, exportar e
   abrir arquivos (o `.hxp` do próprio aparelho e o `.hlx` do HX Edit).

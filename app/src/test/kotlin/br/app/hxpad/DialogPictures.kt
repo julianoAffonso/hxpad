@@ -170,13 +170,14 @@ class DialogPictures {
         Tone3000.Tone("1", "Mesa Oversized V30 SM57", "Ana Prado", "t3k", emptyList(), "ir", "cab", downloads = 18234),
         Tone3000.Tone("2", "Greenback 4x12, ribbon and room", "northroom", "cc-by", emptyList(), "ir", "cab", downloads = 942),
         Tone3000.Tone("3", "Jazz 2x12 clean", "Leo", "cco", emptyList(), "ir", "cab", downloads = 3120))
-    private fun picker(name: String, st: UiState, tab: Int = 1, online: Boolean = true, fields: Int = 0) {
-        compose.setContent { Themed { TonePicker(st, model, "ir", 1, {}, {}, {}, {}, tones = true, online = online, first = tab) } }
+    private fun picker(name: String, st: UiState, tab: Int = 1, online: Boolean = true, fields: Int = 0, kind: String = "ir") {
+        compose.setContent { Themed { TonePicker(st, model, kind, 1, {}, {}, {}, {}, tones = true, online = online, first = tab) } }
         shoot("tones-$name", fields)
     }
     @Test fun tonesUnit() = picker("unit", preset(ir = true), tab = 0)
     @Test fun tonesList() = picker("list", preset(ir = true).copy(toneSigned = true, toneMine = tones, toneFound = "v30"), fields = 1)
     @Config(qualifiers = LYING) @Test fun tonesListLying() = picker("list", preset(ir = true).copy(toneSigned = true, toneMine = tones, toneFound = "v30"), fields = 1)
+    @Config(qualifiers = "pt-rBR-$STANDING") @Test fun tonesCaptures() = picker("captures-pt", preset(ir = true).copy(toneSigned = true, toneMine = tones.map { it.copy(gear = "amp") }, toneFound = "v30"), fields = 1, kind = "nam")
     @Test fun tonesModels() = picker("models", preset(ir = true).copy(toneSigned = true, toneMine = tones,
         tone = tones[0].copy(models = listOf(Tone3000.Model("a", "SM57 centre", "", ""), Tone3000.Model("b", "SM57 edge", "", "")))))
     @Test fun tonesWelcome() = picker("welcome", preset(ir = true))

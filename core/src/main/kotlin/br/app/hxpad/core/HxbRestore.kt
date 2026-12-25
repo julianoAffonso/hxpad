@@ -167,6 +167,18 @@ object HxbRestore {
         return q
     }
 
+    /** The name an empty position has on the unit. */
+    const val NEW = "New Preset"
+
+    /** An empty preset made out of any: no block, nothing assigned, no command, the snapshots new, the input the unit's usual one. */
+    fun blank(p: Preset, models: Hlx.Models): Preset {
+        var q = p
+        for (b in p.blocks) if (!p.snapshotFollows(b.cell)) q = q.withSnapshotFollows(b.cell, true)
+        q = stripped(q, models)
+        for (b in p.blocks) q = q.withoutBlock(b.cell)
+        return q.withInputSource(1).withNewSnapshots()
+    }
+
     // the label is what the unit writes by itself on any load; the name its owner gave is `custom`
     private fun looks(p: Preset) = p.switches.map { it.copy(place = 0, label = "") }.sortedBy { it.toString() }
     private fun moves(p: Preset, midi: Boolean) = p.controllers.filter { (it.source == Preset.MIDI_CC) == midi }
