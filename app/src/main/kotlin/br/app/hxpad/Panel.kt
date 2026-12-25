@@ -121,7 +121,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                             val n = (v as? Mp.F32)?.value?.toInt() ?: (v as? Mp.Int)?.value?.toInt() ?: 0
                             Tile(name, controls[i], onName, ring, wide) {
                                 OutlinedButton(onClick = { onSlot(i, kind) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                                    Text("$n  ·  " + (irs.firstOrNull { it.slot + 1 == n }?.name ?: "…"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("$n  ·  " + (irs.firstOrNull { it.slot + 1 == n }?.name ?: stringResource(R.string.ir_slot_empty)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

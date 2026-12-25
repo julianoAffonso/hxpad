@@ -210,6 +210,7 @@
     <string name="left_tempo">the tempo</string>
     <string name="left_input">the input\'s and the output\'s settings</string>
     <string name="left_routing">where the split and the merge sit</string>
+    <string name="bundle_export">Export as a bundle (.hlb)…</string>
     <string name="setlist_export">Export the setlist (.hls)…</string>
     <string name="setlist_running">Exporting the setlist</string>
     <string name="setlist_done">✓ Setlist exported: %1$d presets</string>
@@ -225,7 +226,9 @@
     <string name="restore_done">✓ Backup restored\n\nPresets: %1$d written, %2$d already the same\nIRs: %5$d written, %6$d already the same\nGlobal Settings: %3$d changed, %4$d already the same</string>
     <string name="restore_refused">Not restored:</string>
     <string name="restore_hxb_how">This HX Edit backup has %1$d presets. Those that differ on the unit will be written.\n\n• The current presets in those positions will be replaced.\n• The Global Settings in the backup are NOT restored.\n• It can take a while: each preset is built block by block.\n• If a preset fails, the restore stops and tells you.\n\n! Do not unplug the cable until it finishes.</string>
+    <string name="restore_hxb_how_settings">This HX Edit backup has %1$d presets. Those that differ on the unit will be written.\n\n• The current presets in those positions will be replaced.\n• The Global Settings in the backup are restored too, except the Global EQ and the VOLUME level.\n• It can take a while: each preset is built block by block.\n• If a preset fails, the restore stops and tells you.\n\n! Do not unplug the cable until it finishes.</string>
     <string name="restore_hxb_done">✓ HX Edit backup restored\n\nPresets: %1$d written, %2$d already the same\nGlobal Settings: not changed</string>
+    <string name="restore_hxb_done_settings">✓ HX Edit backup restored\n\nPresets: %1$d written, %2$d already the same\nGlobal Settings: %3$d changed, %4$d already the same</string>
     <string name="restore_hxb_stopped">! The restore stopped at preset %1$s\n\n%2$s\n\n→ Check that preset on the unit. HXpad could not confirm that it was written.\n\nBefore it: %3$d written, %4$d already the same\nAfter it: %5$d not restored\nGlobal Settings: not changed</string>
     <string name="restore_hxb_partly">Restored without some details:</string>
     <string name="update_offer_title">New HXpad version</string>
@@ -617,7 +620,8 @@
     <string name="tone_found_none">Nothing found. Try another name.</string>
     <string name="tone_back">Back to the list</string>
     <string name="tone_which">Choose one to download</string>
-    <string name="tone_site">See everything at tone3000.com</string>
+    <string name="tone_site">Choose on TONE3000\'s site</string>
+    <string name="tone_page">See this tone\'s page</string>
     <string name="learn">Learn</string>
     <string name="learn_stop">Stop</string>
     <string name="learn_none">Plug your MIDI pedal or MIDI interface into this device by USB, or look for a Bluetooth pedal.</string>
@@ -627,4 +631,12 @@
     <string name="learn_bt">Look for a Bluetooth pedal</string>
     <string name="learn_bt_looking">Looking…</string>
     <string name="learn_bt_off">Bluetooth is off. Turn it on and look again.</string>
+    <string name="preset_erase">Delete…</string>
+    <string name="preset_erase_title">Delete %1$03d “%2$s”?</string>
+    <string name="preset_erase_text">The position becomes an empty “New Preset”. This can\'t be undone. To keep a copy, export it to a file first.</string>
+    <string name="preset_erase_go">Delete</string>
+    <string name="preset_erased">✓ Preset %1$03d deleted</string>
+    <string name="preset_erase_failed">! Preset %1$03d was not deleted\n\nThe unit still has blocks stored there.</string>
+    <string name="why_not_lite">! This capture does not play on the NAM A2 Lite block\n\nIt is of another size or architecture. The block plays only the Lite size of architecture A2.\n\n→ Search in the TONE3000 tab: it shows only the captures that work.</string>
+    <string name="ir_slot_empty">empty</string>
 </resources>

@@ -57,7 +57,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) },
-                    onTone = { kind -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, model.tone3000.selectUri(if (kind == "nam") "nam" else "ir"))) } }) { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) } }
+                    onTone = { kind -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, model.tone3000.selectUri(if (kind == "nam") "nam" else "ir"))
+                        // a tab over the app, in the browsers that have them (Custom Tabs): the tone picked closes it
+                        .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) } }) { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) } }
             }
         }
     }
@@ -109,7 +111,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(R.string.move_unfinished)) },
         confirmButton = { TextButton(onClick = model::finishMove) { Text(stringResource(R.string.move_finish)) } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
-    if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false }, list = st.restoreList)
+    if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false }, list = st.restoreList, settings = st.restoreSettings)
     else if (st.restore.isNotEmpty()) AppDialog(onDismissRequest = { model.restorePreset(null) },
         title = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(if (st.restoreList) R.string.restore_pick_list else R.string.restore_pick)) },
         text = {
@@ -141,7 +143,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {
             Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
-                onCarry = model::carryPreset, onMove = model::movePreset)
+                onCarry = model::carryPreset, onMove = model::movePreset, onErase = model::erasePreset)
             // a negative cell asks for a cab for the block at that cell
             Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, current = st.blocks.firstOrNull { it.cell == -browserCell }?.secondModel?.takeIf { it >= 0 },
                 onPick = { screen = Screen.Editor; model.setCab(-browserCell, it) }, onClose = { screen = Screen.Editor },
@@ -187,8 +189,8 @@ internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout:
 
 /** Asked before a whole backup goes over the unit. `whole`: the app's own, Global Settings and all; HX Edit's gives its [count] presets alone, and says so. */
 @Composable
-internal fun RestoreAllDialog(count: Int, whole: Boolean, onGo: () -> Unit, onClose: () -> Unit, list: Boolean = false) = AppDialog(onDismissRequest = onClose,
+internal fun RestoreAllDialog(count: Int, whole: Boolean, onGo: () -> Unit, onClose: () -> Unit, list: Boolean = false, settings: Boolean = false) = AppDialog(onDismissRequest = onClose,
     title = { androidx.compose.material3.Text(stringResource(R.string.restore_all)) },
-    text = { SaidBody(Said.of(stringResource(if (whole) R.string.restore_all_how else if (list) R.string.restore_list_how else R.string.restore_hxb_how, count)), Modifier.rolling()) },
+    text = { SaidBody(Said.of(stringResource(if (whole) R.string.restore_all_how else if (list) R.string.restore_list_how else if (settings) R.string.restore_hxb_how_settings else R.string.restore_hxb_how, count)), Modifier.rolling()) },
     confirmButton = { androidx.compose.material3.TextButton(onClick = onGo) { androidx.compose.material3.Text(stringResource(R.string.restore_all_go)) } },
     dismissButton = { androidx.compose.material3.TextButton(onClick = onClose) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })

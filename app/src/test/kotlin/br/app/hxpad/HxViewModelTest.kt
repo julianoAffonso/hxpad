@@ -230,6 +230,15 @@ class HxViewModelTest {
         assertEquals(0, count(0x47)); assertEquals(0, count(0x15))
 
         vm.clearNotice()
+        vm.exportSetlist(bundle = true)
+        assertEquals("HXpad.hlb", asked)
+        val bundle = java.io.File.createTempFile("list", ".hlb")
+        vm.exportTo(android.net.Uri.fromFile(bundle))
+        until("the bundle is written") { st.notice.startsWith("✓") && !st.listing }
+        assertTrue("L6PresetBundle" in bundle.readText())
+        assertEquals(got.backup.presets.map { it.slot to it.name }, br.app.hxpad.core.Hls.open(bundle.readText())!!.backup.presets.map { it.slot to it.name })
+
+        vm.clearNotice()
         vm.importPreset(android.net.Uri.fromFile(file))
         until("listed") { st.restore.size == 126 }
         assertTrue(st.restoreList); assertFalse(st.restoreOne)
@@ -1082,6 +1091,24 @@ class HxViewModelTest {
         assertTrue(unit.commands(FakeUnit.LIBRARIAN).none { it == 0x05 })
     }
 
+    @Test fun `a deleted preset is an empty one under the unit's own name, saved the way a restore is, and no other is touched`() {
+        connect()
+        val others = unit.stored.withIndex().filter { it.index != 7 }.map { it.index to it.value?.copyOf() }
+        vm.copyPreset(7)
+        vm.erasePreset(7)
+        until("deleted") { st.notice == text(R.string.preset_erased, 7) }
+        done()
+        val got = Preset.decode(unit.stored[7]!!)
+        assertEquals("New Preset", st.names[7])
+        assertEquals(emptyList<Any>(), got.blocks)
+        assertEquals(0, got.switches.size + got.controllers.size + got.commands.count { it.type != 0 })
+        assertEquals(listOf("SNAPSHOT 1", "SNAPSHOT 2", "SNAPSHOT 3"), got.snapshots.map { it.name })
+        assertEquals(listOf(true, false, false), got.snapshots.map { it.valid })
+        assertEquals("what is copied is gone with it", -1, st.copied)
+        for ((slot, doc) in others) assertArrayEquals("position $slot", doc, unit.stored[slot])
+        assertTrue(unit.commands(FakeUnit.LIBRARIAN).none { it == 0x05 })
+    }
+
     @Test fun `a preset is renamed in the list without being loaded, and the loaded one where it is`() {
         connect()
         vm.renamePresetAt(7, "Other name")
@@ -1500,10 +1527,10 @@ class HxViewModelTest {
     // --- HX Edit's whole backup
 
     /** A backup of HX Edit put together here, as HxbTest lays one out: one setlist, whose positions are its places in the list. */
-    private fun hxb(presets: Map<Int, String>): ByteArray {
+    private fun hxb(presets: Map<Int, String>, glob: String? = null): ByteArray {
         val list = """{"data": {"meta": {"name": "HX Stomp"}, "presets": [${(0..presets.keys.max()).joinToString { presets[it] ?: "{}" }}]}, "meta": {"name": "HX Stomp"}, "schema": "L6Setlist", "version": 2}"""
         fun little(size: Int, fill: java.nio.ByteBuffer.() -> Unit) = java.nio.ByteBuffer.allocate(size).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply(fill).array()
-        val sections = listOf("HXDI" to little(24) { putInt(2162694).putInt(0x03800000).putLong(0).putInt(1700000000) }, "SLNM" to "PRESETS\u0000".toByteArray(), "SL00" to list.toByteArray())
+        val sections = listOf("HXDI" to little(24) { putInt(2162694).putInt(0x03800000).putLong(0).putInt(1700000000) }, "SLNM" to "PRESETS\u0000".toByteArray(), "SL00" to list.toByteArray()) + listOfNotNull(glob?.let { "GLOB" to it.toByteArray() })
         var at = 24L
         val rows = little(36 * sections.size) { for ((tag, b) in sections) { put(tag.reversed().toByteArray()).putLong(at).putLong(b.size.toLong()).putInt(0).putLong(b.size.toLong()).putInt(0); at += b.size } }
         val head = little(24) { put("AF6L".toByteArray()).putInt(1).putLong(at).putLong(sections.size.toLong()) }
@@ -1554,6 +1581,18 @@ class HxViewModelTest {
         assertEquals(text(R.string.restore_hxb_done, 0, 3), restoreWhole(backup))
         assertEquals(0, count(0x47) + count(0x15) + count(0x28) + unit.globalWrites.size)
         assertEquals(20, unit.current)
+    }
+
+    @Test fun `HX Edit's whole backup brings its Global Settings, only those that differ and that the unit's menu offers`() {
+        unit.globals[10] = Mp.Bool(false); unit.globals[14] = Mp.Int(2); unit.globals[153] = Mp.F32(0f); unit.globals[157] = Mp.F32(0.4f)
+        connect()
+        openBackup(hxb(mapOf(1 to drive("One", 0.25)), """{"System": {"MIDIThru": true, "TempoSelect": 2, "MIDIBaseChannel": 99}, "DSP": {"UsbIn12Trim": -6, "MasterVolState": 1}}"""))
+        assertTrue(st.restoreSettings)
+        vm.clearNotice(); vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertEquals(text(R.string.restore_hxb_done_settings, 1, 0, 2, 1) + "\n\n" + text(R.string.restore_refused) + "\n• setting 9", st.notice)
+        assertEquals(listOf(10 to Mp.Bool(true), 153 to Mp.F32(-6f)), unit.globalWrites.filter { it.first != 16 })
+        assertEquals("the VOLUME knob's level stays", Mp.F32(0.4f), unit.globals[157])
     }
 
     @Test fun `HX Edit's whole backup stops at the first preset the unit refuses, and the later ones are untouched`() {

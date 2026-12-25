@@ -209,6 +209,7 @@
     <string name="left_tempo">o andamento</string>
     <string name="left_input">os ajustes da entrada e da saída</string>
     <string name="left_routing">a posição do split e da junção</string>
+    <string name="bundle_export">Exportar como bundle (.hlb)…</string>
     <string name="setlist_export">Exportar a setlist (.hls)…</string>
     <string name="setlist_running">Exportando a setlist</string>
     <string name="setlist_done">✓ Setlist exportada: %1$d presets</string>
@@ -224,7 +225,9 @@
     <string name="restore_done">✓ Backup restaurado\n\nPresets: %1$d gravados, %2$d já estavam iguais\nIRs: %5$d gravados, %6$d já estavam iguais\nConfigurações globais: %3$d alteradas, %4$d já estavam iguais</string>
     <string name="restore_refused">Não restaurado:</string>
     <string name="restore_hxb_how">Este backup do HX Edit tem %1$d presets. Os que estiverem diferentes no aparelho serão gravados.\n\n• Os presets atuais dessas posições serão substituídos.\n• As configurações globais do backup NÃO são restauradas.\n• Pode demorar: cada preset é montado bloco a bloco.\n• Se um preset falhar, a restauração para e avisa.\n\n! Não desconecte o cabo até terminar.</string>
+    <string name="restore_hxb_how_settings">Este backup do HX Edit tem %1$d presets. Os que estiverem diferentes no aparelho serão gravados.\n\n• Os presets atuais dessas posições serão substituídos.\n• As configurações globais do backup também são restauradas, menos o Global EQ e o nível do VOLUME.\n• Pode demorar: cada preset é montado bloco a bloco.\n• Se um preset falhar, a restauração para e avisa.\n\n! Não desconecte o cabo até terminar.</string>
     <string name="restore_hxb_done">✓ Backup do HX Edit restaurado\n\nPresets: %1$d gravados, %2$d já estavam iguais\nConfigurações globais: não mudaram</string>
+    <string name="restore_hxb_done_settings">✓ Backup do HX Edit restaurado\n\nPresets: %1$d gravados, %2$d já estavam iguais\nConfigurações globais: %3$d mudaram, %4$d já estavam iguais</string>
     <string name="restore_hxb_stopped">! A restauração parou no preset %1$s\n\n%2$s\n\n→ Confira esse preset no aparelho. Não deu para confirmar se ele foi gravado.\n\nAntes dele: %3$d gravados, %4$d já estavam iguais\nDepois dele: %5$d não restaurados\nConfigurações globais: não mudaram</string>
     <string name="restore_hxb_partly">Restaurados com diferenças:</string>
     <string name="update_offer_title">Nova versão do HXpad</string>
@@ -616,7 +619,8 @@
     <string name="tone_found_none">Nada encontrado. Tente outro nome.</string>
     <string name="tone_back">Voltar à lista</string>
     <string name="tone_which">Escolha qual baixar</string>
-    <string name="tone_site">Ver tudo em tone3000.com</string>
+    <string name="tone_site">Escolher no site do TONE3000</string>
+    <string name="tone_page">Ver a página deste tone</string>
     <string name="learn">Aprender</string>
     <string name="learn_stop">Parar</string>
     <string name="learn_none">Ligue seu pedal ou interface MIDI neste dispositivo por USB, ou procure um pedal Bluetooth.</string>
@@ -626,4 +630,12 @@
     <string name="learn_bt">Procurar pedal Bluetooth</string>
     <string name="learn_bt_looking">Procurando…</string>
     <string name="learn_bt_off">O Bluetooth está desligado. Ligue e procure de novo.</string>
+    <string name="preset_erase">Apagar…</string>
+    <string name="preset_erase_title">Apagar %1$03d “%2$s”?</string>
+    <string name="preset_erase_text">A posição vira um “New Preset” vazio. Não dá para desfazer. Para guardar uma cópia, exporte antes para um arquivo.</string>
+    <string name="preset_erase_go">Apagar</string>
+    <string name="preset_erased">✓ Preset %1$03d apagado</string>
+    <string name="preset_erase_failed">! O preset %1$03d não foi apagado\n\nO aparelho ainda tem blocos guardados nessa posição.</string>
+    <string name="why_not_lite">! Esta captura não toca no bloco NAM A2 Lite\n\nEla é de outro tamanho ou arquitetura. O bloco só toca o tamanho Lite da arquitetura A2.\n\n→ Busque na aba TONE3000: ela só mostra as capturas que funcionam.</string>
+    <string name="ir_slot_empty">vazio</string>
 </resources>

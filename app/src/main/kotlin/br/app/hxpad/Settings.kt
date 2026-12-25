@@ -13,7 +13,16 @@ object Settings {
                    /** value (a bool as 0 or 1) and the text the unit shows for it */
                    val options: List<Pair<Int, String>>, val readonly: Boolean,
                    /** the value the unit starts a number at, where the catalog tells it */
-                   val default: Float? = null)
+                   val default: Float? = null) {
+        /** Whether the unit's own menu offers this value for the setting. */
+        fun takes(v: br.app.hxpad.core.Mp): Boolean = !readonly && when (v) {
+            is br.app.hxpad.core.Mp.Bool -> type == "bool"
+            is br.app.hxpad.core.Mp.F32 -> type == "float" && v.value >= (min ?: v.value) && v.value <= (max ?: v.value)
+            is br.app.hxpad.core.Mp.Int -> if (options.isNotEmpty()) type == "enum" && options.any { it.first.toLong() == v.value }
+                else type != "bool" && type != "float" && v.value >= (min ?: 0f) && v.value <= (max ?: v.value.toFloat())
+            else -> false
+        }
+    }
 
     /** Line 6's Global Settings, read from its firmware as it is. */
     const val STOCK = "settings-stock.json"

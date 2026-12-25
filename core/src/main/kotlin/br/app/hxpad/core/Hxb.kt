@@ -25,7 +25,9 @@ import java.util.zip.Inflater
  * - "SL00": the setlist as JSON of the schema "L6Setlist": `data.presets` holds one entry a position, each what a preset
  *   file (.hlx) holds under "data"; an empty position is an empty object.
  *
- * The Global Settings are not read here: HX Edit names them its own way, and no table says which of the unit's they are.
+ * The Global Settings have HX Edit's own names there. HX Edit 3.82 carries the table of which of the unit's each one is, and
+ * the ones an HX Stomp's own menu shows are read by it ([SWITCHES], [NUMBERS], [CHOICES]). What the unit keeps for itself (the
+ * last preset, the VOLUME knob's level, a pedal's travel), the Global EQ and the tuner are left.
  */
 object Hxb {
     class Refused(why: String) : Exception(why)
@@ -36,7 +38,23 @@ object Hxb {
     /** A preset of the backup: its position, its name, and what a preset file holds under "data" (for `Hlx.of`). */
     class Entry(val slot: Int, val name: String, val data: Map<String, Any?>)
 
-    class Opened(val device: Long, val firmware: Long, val made: Long, val sections: List<Section>, val setlist: String, val presets: List<Entry>)
+    class Opened(val device: Long, val firmware: Long, val made: Long, val sections: List<Section>, val setlist: String, val presets: List<Entry>,
+                 /** the Global Settings by the unit's own IDs; none for a backup of another device */
+                 val settings: Map<Int, Mp> = emptyMap())
+
+    private const val STOMP = 2162694L
+    private val SWITCHES = mapOf(
+        "FX1InstLine" to 2, "FX2InstLine" to 3, "MIDIThru" to 10, "MIDIOverUSB" to 11, "LEDRingBrightness" to 25,
+        "TapTempoLEDMode" to 26, "PresetNumbering" to 27, "GuitarPad" to 31, "TempoTapPitch" to 65, "BypassType" to 81,
+        "P33OutputLevel" to 94, "P33ExpFsTip" to 95, "P33ExpFsRing" to 96)
+    private val NUMBERS = mapOf("TempoGlobal" to 15, "UsbIn12Trim" to 153)
+    private val CHOICES = mapOf(
+        "MIDIBaseChannel" to 9, "MIDIPCSendReceive" to 12, "MIDIClockRXSource" to 13, "TempoSelect" to 14,
+        "FSTouchSelect" to 17, "FSPedal1Position" to 66, "Pedal1Polarity" to 68, "Pedal2Polarity" to 69,
+        "FSPedal2Position" to 71, "SnapshotEdits" to 73, "MIDIClockTxDest" to 76, "MIDIPCSend" to 77,
+        "P33FS3Function" to 97, "P33FS4Function" to 98, "P33FS5Function" to 99, "SnapshotReselect" to 103,
+        "AutoImpedence" to 127, "SnapshotCCSend" to 135, "LinkDualCabs" to 136, "P33ReturnType" to 154,
+        "MasterVolSelect" to 156, "HeadphoneMonitor" to 158)
 
     private const val HEAD = 24
     private const val ROW = 36
@@ -96,6 +114,20 @@ object Hxb {
             }
         }
         if (sections.none { it.tag.matches(Regex("SL\\d\\d")) }) throw Refused("the backup holds no presets")
-        return Opened(info?.getInt(0)?.toLong() ?: 0, info?.getInt(4)?.toLong()?.and(0xffffffffL) ?: 0, info?.getInt(16)?.toLong()?.and(0xffffffffL) ?: 0, sections, name, presets)
+        val device = info?.getInt(0)?.toLong() ?: 0
+        val settings = sections.firstOrNull { it.tag == "GLOB" && device == STOMP }?.let { settings(bytes(file, it)) }.orEmpty()
+        return Opened(device, info?.getInt(4)?.toLong()?.and(0xffffffffL) ?: 0, info?.getInt(16)?.toLong()?.and(0xffffffffL) ?: 0, sections, name, presets, settings)
+    }
+
+    /** What of the Global Settings has a place on the unit, each in the unit's own type; one written another way is left out. */
+    private fun settings(json: ByteArray): Map<Int, Mp> {
+        val root = try { Json.parse(String(json, Charsets.UTF_8)).obj() } catch (e: IllegalArgumentException) { throw Refused("the backup's Global Settings are damaged: ${e.message}") }
+        val out = java.util.TreeMap<Int, Mp>()
+        for ((k, v) in root?.get("System").obj().orEmpty() + root?.get("DSP").obj().orEmpty()) {
+            SWITCHES[k]?.let { id -> (v as? Boolean)?.let { out[id] = Mp.Bool(it) } }
+            NUMBERS[k]?.let { id -> (v as? Double)?.let { out[id] = Mp.F32(it.toFloat()) } }
+            CHOICES[k]?.let { id -> (v as? Double)?.let { if (it == Math.rint(it)) out[id] = Mp.Int(it.toLong()) } }
+        }
+        return out
     }
 }

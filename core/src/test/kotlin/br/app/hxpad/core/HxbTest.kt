@@ -51,6 +51,14 @@ class HxbTest {
         Triple("UMDS", """{"version": 1, "data": {"umds": []}, "schema": "L6UMDArchive"}""".toByteArray(), true), Triple("SLNM", "PRESETS\u0000".toByteArray(), false),
         Triple("SL00", list.toByteArray(Charsets.UTF_8), true)))
 
+    @Test fun `the Global Settings of an HX Stomp's backup are the unit's own by number and type, and nothing else is taken`() {
+        fun of(device: ByteArray, glob: String) = Hxb.open(hxb(listOf(Triple("HXDI", device, false), Triple("GLOB", glob.toByteArray(), true), Triple("SL00", setlist.toByteArray(Charsets.UTF_8), true)))).settings
+        val glob = """{"EQ": {"LowGain": 3}, "Tuner": {"RefFreq": 442}, "DSP": {"MasterVolState": 0.66, "UsbIn12Trim": -6, "HeadphoneMonitor": 1},
+            "System": {"TempoSelect": 2, "TempoGlobal": 98.5, "MIDIThru": true, "LastActivePreset": 121, "GuitarPad": 1, "MIDIBaseChannel": 4.5}}"""
+        assertEquals(mapOf<Int, Mp>(10 to Mp.Bool(true), 14 to Mp.Int(2), 15 to Mp.F32(98.5f), 153 to Mp.F32(-6f), 158 to Mp.Int(1)), of(info, glob))
+        assertEquals("another device's are not this one's", emptyMap<Int, Mp>(), of(info.copyOf().also { it[0] = 7 }, glob))
+    }
+
     @Test fun `the index names the sections, where each is and whether it is deflated`() {
         val file = whole()
         assertTrue(Hxb.isOne(file))

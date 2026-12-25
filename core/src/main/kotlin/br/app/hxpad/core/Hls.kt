@@ -7,7 +7,7 @@ import java.util.zip.Deflater
 import java.util.zip.Inflater
 
 /**
- * HX Edit's setlist (.hls, read and written) and bundle of setlists (.hlb, read). Laid out as HX Edit 3.82's own code writes
+ * HX Edit's setlist (.hls) and bundle of setlists (.hlb), read and written. Laid out as HX Edit 3.82's own code writes
  * them (read in the program; no file made by it was at hand): JSON with a "schema" ("L6Setlist", version 2; "L6PresetBundle",
  * version 1) and the content either under "data" or, packed, under "encoded_data": Base64 of the zlib stream of its JSON,
  * with "compression" giving the unpacked size and its CRC-32. A setlist's content is {"meta": {"name"}, "presets": [one a
@@ -67,9 +67,13 @@ object Hls {
         return try { Json.parse(String(out, Charsets.UTF_8)).obj() } catch (e: IllegalArgumentException) { null } ?: throw Refused("the file is damaged")
     }
 
-    /** A setlist file of these presets, one a position: each what `Hlx.write` puts under "data", or null for none. */
-    fun write(name: String, presets: List<Map<String, Any?>?>): String {
-        val bytes = Json.write(linkedMapOf("meta" to linkedMapOf("name" to name), "presets" to presets.map { it ?: emptyMap<String, Any?>() })).toByteArray(Charsets.UTF_8)
+    /**
+     * A setlist file of these presets, one a position: each what `Hlx.write` puts under "data", or null for none. As a
+     * [bundle], a file of setlists with this one in it, which is all an HX Stomp has.
+     */
+    fun write(name: String, presets: List<Map<String, Any?>?>, bundle: Boolean = false): String {
+        val list = linkedMapOf("meta" to linkedMapOf("name" to name), "presets" to presets.map { it ?: emptyMap<String, Any?>() })
+        val bytes = Json.write(if (bundle) linkedMapOf("meta" to linkedMapOf("name" to name), "setlists" to listOf(list)) else list).toByteArray(Charsets.UTF_8)
         val deflater = Deflater(9)
         val packed = java.io.ByteArrayOutputStream()
         try {
@@ -77,7 +81,7 @@ object Hls {
             val buffer = ByteArray(65536)
             while (!deflater.finished()) packed.write(buffer, 0, deflater.deflate(buffer))
         } finally { deflater.end() }
-        return Json.write(linkedMapOf("version" to 2, "schema" to SETLIST, "meta" to linkedMapOf("name" to name),
+        return Json.write(linkedMapOf("version" to (if (bundle) 1 else 2), "schema" to (if (bundle) BUNDLE else SETLIST), "meta" to linkedMapOf("name" to name),
             "compression" to linkedMapOf("type" to "zlib", "crc32" to CRC32().apply { update(bytes) }.value, "decompressed_size" to bytes.size),
             "encoding" to "Base64", "encoded_data" to Base64.getEncoder().encodeToString(packed.toByteArray())))
     }

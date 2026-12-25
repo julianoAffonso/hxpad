@@ -53,6 +53,22 @@ class Tone3000Test {
         assertEquals(1, refreshed.get())
     }
 
+    @Test fun `TONE3000's own page is asked for the tones a block plays, and a pick given up is told from a fault`() {
+        val u = tones.selectUri("nam")
+        assertEquals(listOf("select_tone", "nam", "2", Tone3000.REDIRECT, "S256"), listOf("prompt", "format", "architecture", "redirect_uri", "code_challenge_method").map { u.getQueryParameter(it) })
+        assertEquals(null, tones.selectUri("ir").getQueryParameter("architecture"))
+        assertThrows(Tone3000.Canceled::class.java) { tones.finish(android.net.Uri.parse("${Tone3000.REDIRECT}?canceled=true")) }
+        assertThrows(Tone3000.Failed::class.java) { tones.finish(android.net.Uri.parse("${Tone3000.REDIRECT}?code=a&tone_id=1&state=other")) }
+    }
+
+    @Test fun `of a capture only the Lite models are offered, or the ones whose size is not told`() {
+        fun tone(vararg sizes: String) = Tone3000.Tone("1", "T", "", "", sizes.map { Tone3000.Model(it, it, it, "") })
+        assertEquals(listOf("lite"), tone("standard", "lite").playable("nam").models.map { it.size })
+        assertEquals(listOf(""), tone("standard", "").playable("nam").models.map { it.size })
+        assertEquals(emptyList<Tone3000.Model>(), tone("standard").playable("nam").models)
+        assertEquals(2, tone("standard", "lite").playable("ir").models.size)
+    }
+
     @Test fun `the server's no to the sign-in ends it`() {
         status = 400
         assertThrows(Tone3000.Failed::class.java) { tones.trending("ir") }

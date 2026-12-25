@@ -23,6 +23,6 @@ class NamTest {
         assertThrows(Nam.Refused::class.java) { Nam.read("not json") }
         assertThrows(Nam.Refused::class.java) { Nam.read(text.replace("\"sample_rate\": 48000}", "\"sample_rate\": 44100}")) }
         assertThrows(Nam.Refused::class.java) { Nam.read(text.replace("LeakyReLU", "Tanh")) }
-        assertThrows(Nam.Refused::class.java) { Nam.read("""{"architecture": "WaveNet", "config": {"layers": [{"channels": 16}]}, "weights": []}""") }
+        assertThrows(Nam.NotLite::class.java) { Nam.read("""{"architecture": "WaveNet", "config": {"layers": [{"channels": 16}]}, "weights": []}""") }
     }
 }

@@ -111,6 +111,8 @@ data class UiState(
     val restoreWhole: Boolean = false,
     /** the list is of a setlist or bundle file of HX Edit, not of a backup */
     val restoreList: Boolean = false,
+    /** the backup of HX Edit that is open has Global Settings for this unit */
+    val restoreSettings: Boolean = false,
     /** only one preset of the list may be taken: its file holds more than one setlist, which would be written one over the other */
     val restoreOne: Boolean = false,
     /** the progress on the screen is of a setlist being exported */
@@ -1116,11 +1118,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         askSave("%03d %s.%s".format(slot, name, if (hlx) "hlx" else "hxp"))
     }
 
-    /** Every preset the unit stores as one setlist file of HX Edit. */
-    fun exportSetlist() {
+    private var asBundle = false
+
+    /** Every preset the unit stores as one setlist file of HX Edit, or as a bundle with that setlist in it. */
+    fun exportSetlist(bundle: Boolean = false) {
         if (unknownFirmware()) return
-        exporting = SETLIST
-        askSave("HXpad.hls")
+        exporting = SETLIST; asBundle = bundle
+        askSave(if (bundle) "HXpad.hlb" else "HXpad.hls")
     }
 
     /**
@@ -1130,6 +1134,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private fun setlistTo(uri: android.net.Uri) {
         val app = getApplication<Application>()
         val names = _state.value.names
+        val bundle = asBundle
         long({ it.copy(backup = 0 to names.size, listing = true) }, { it.copy(backup = null, listing = false) }) { s ->
             var written = false
             val said = try {
@@ -1141,7 +1146,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     try { (br.app.hxpad.core.Json.parse(Hlx.write(it, names[i], hlxModels, System.currentTimeMillis() / 1000)) as Map<String, Any?>)["data"] as Map<String, Any?> }
                     catch (e: Hlx.Refused) { wrong += i; null }
                 } }
-                val text = Hls.write("HXpad", data)
+                val text = Hls.write("HXpad", data, bundle)
                 val back = if (data.all { it == null }) emptyList() else Hls.open(text)!!.backup.presets.associateBy { it.slot }.let { read ->
                     presets.indices.filter { i -> data[i] != null && (read[i]?.let { e -> HxbRestore.item(e, { docs[i] }, names, hlxModels) }?.let { it.file == null || it.need == HxbRestore.Need.WRITE } != false) }
                 }
@@ -1323,7 +1328,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     val got = Hxb.open(doc)
                     if (got.presets.isEmpty()) throw java.io.IOException(app.getString(R.string.why_no_presets))
                     openedHxb = got; opened = null
-                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to NO_DOC }, restoreWhole = false, restoreList = false, restoreOne = false) }
+                    _state.update { it.copy(restore = got.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to NO_DOC }, restoreSettings = got.settings.isNotEmpty(), restoreWhole = false, restoreList = false, restoreOne = false) }
                     ""
                 } else
                 // HX Edit's files are text (JSON); the unit's own are its document
@@ -1400,8 +1405,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Every preset of HX Edit's backup that differs into its slot: built in the edit buffer as one picked from the list is,
-     * then saved the way the app's own backup is ([Session.restore]). The backup's Global Settings are not applied (no table
-     * says which of the unit's they are). The first failure ends it, and the screen says where, what was restored and what was
+     * then saved the way the app's own backup is ([Session.restore]). Then the Global Settings that differ, as the app's own
+     * backup writes them; one with a value the unit's menu does not offer is left out and told. The first failure ends it, and the screen says where, what was restored and what was
      * not. The preset that was loaded is loaded again at the end, however it ended.
      */
     private fun restoreHxb(backup: Hxb.Opened) {
@@ -1418,7 +1423,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 }, s.presetNames(), hlxModels, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
                 fun where(i: HxbRestore.Item) = "%03d %s".format(i.slot, i.name)
                 val stop = r.stopped
-                (if (stop == null) app.getString(R.string.restore_hxb_done, r.written, r.same)
+                val (fits, odd) = backup.settings.entries.partition { (id, v) -> stockSettings.firstOrNull { it.id == id }?.takes(v) == true }
+                val set = if (stop != null || fits.isEmpty()) null else Backup.restore(s, Backup.Opened(emptyList(), fits.associate { it.key to it.value }), emptyList(), setOf(VOLUME), why = ::why) { _, _ -> }
+                val notSet = set?.refused.orEmpty() + (if (set == null) emptyList() else odd.map { "setting ${it.key}" }) + listOfNotNull(set?.stopped?.let { "${it.first}: ${it.second}" })
+                (if (stop == null) (if (set == null) app.getString(R.string.restore_hxb_done, r.written, r.same) else app.getString(R.string.restore_hxb_done_settings, r.written, r.same, set.settings, set.settingsSame)) +
+                    (if (notSet.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + notSet.joinToString("\n• "))
                  else app.getString(R.string.restore_hxb_stopped, where(stop.first), stop.second, r.written, r.same, r.untouched.size)) +
                     (if (r.skipped.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.skipped.joinToString("\n• ") { (i, why) -> "${where(i)}: $why" }) +
                     if (r.partly.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_hxb_partly) + "\n• " + r.partly.joinToString("\n• ") { (i, left) -> where(i) + ": " + left.map { said(it) }.distinct().joinToString("; ") }
@@ -1627,6 +1636,32 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * A position emptied: the unit loads it, all in it is taken away, and what is left is saved there as "New Preset", which is
+     * what an empty position is. It goes the way a restore goes; no command of the unit's to delete is known to be safe
+     * ([Session.restore]). What is stored is then read back, and a position that still holds a block is said.
+     */
+    fun erasePreset(slot: Int) {
+        val run = live ?: return
+        if (changing || unknownFirmware()) return
+        val app = getApplication<Application>()
+        _state.update { it.copy(copied = if (it.copied == slot) -1 else it.copied, selected = 0, end = 0, target = slot) }
+        run.jobs += { s ->
+            try {
+                s.load(slot, catalog::fit); touched = false
+                saying {
+                    s.restore(slot, HxbRestore.NEW, HxbRestore.blank(s.preset(), hlxModels).encode())
+                    val left = s.stored(slot)?.let { Preset.decode(it).blocks.isNotEmpty() } ?: false
+                    _state.update { it.copy(notice = app.getString(if (left) R.string.preset_erase_failed else R.string.preset_erased, slot)) }
+                }
+                val names = s.presetNames()
+                _state.update { it.copy(names = names) }
+                live?.history?.clear()
+                refresh(s)
+            } finally { arrived(run) }
+        }
+    }
+
     /** Another name for the preset that is loaded, in the unit's list at once. */
     fun renamePreset(name: String) {
         if (changing) return
@@ -1734,23 +1769,24 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The browser came back from TONE3000 with the tone the user picked: its models are asked for, off the USB thread. */
-    fun toneCallback(uri: android.net.Uri) = toneAsked("TONE3000") { tone3000.finish(uri).also { if (it.models.isEmpty()) throw Tone3000.Failed("this tone has no model of the kind asked for") } }
+    fun toneCallback(uri: android.net.Uri) = toneAsked("TONE3000") { tone3000.finish(uri) }
 
     /** One of the user's own tones: its models are asked for; one model alone, or one Lite for a capture, is imported at once. */
-    fun tonePick(t: Tone3000.Tone) = toneAsked(t.title.take(24)) { tone3000.tone(t.id).also { if (it.models.isEmpty()) throw Tone3000.Failed("this tone has no model the unit can take (architecture A2)") } }
+    fun tonePick(t: Tone3000.Tone) = toneAsked(t.title.take(24)) { tone3000.tone(t.id) }
 
-    private fun toneFailed(e: Exception) = _state.update { it.copy(importing = "", toneSearching = false, message = if (Why.noInternet(e)) getApplication<Application>().getString(R.string.tone_failed_offline) else "TONE3000: " + why(e)) }
+    private fun toneFailed(e: Exception) = if (e is Tone3000.Canceled) _state.update { it.copy(importing = "") } else _state.update { it.copy(importing = "", toneSearching = false, message = if (Why.noInternet(e)) getApplication<Application>().getString(R.string.tone_failed_offline) else "TONE3000: " + why(e)) }
 
     private fun toneAsked(shown: String, ask: () -> Tone3000.Tone) {
         val target = importTarget
         _state.update { it.copy(importing = shown, message = "", tone = null) }
         thread(name = "tone3000") {
             try {
-                val tone = ask()
+                val tone = ask().playable(target?.kind ?: "")
+                _state.update { it.copy(toneSigned = tone3000.signedIn) }        // the page signs in too
+                if (tone.models.isEmpty()) throw if (target?.kind == "nam") br.app.hxpad.core.Nam.NotLite("no Lite model") else Tone3000.Failed("this tone has no model of the kind asked for")
                 _state.update { it.copy(tone = tone, importing = "") }
-                // one model, or one of the Lite size (the size NAM A2 Lite plays): no need to ask which
-                val lite = tone.models.filter { it.size == "lite" }
-                (tone.models.singleOrNull() ?: lite.singleOrNull()?.takeIf { target?.kind == "nam" })?.let { toneModel(it, target) }
+                // one model: no need to ask which
+                tone.models.singleOrNull()?.let { toneModel(it, target) }
             } catch (e: Exception) { toneFailed(e) }
         }
     }
