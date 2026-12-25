@@ -96,6 +96,11 @@ fun main(args: Array<String>) {
                 if (doc != null && args.size > 2) java.io.File(args[2]).writeBytes(doc)
             }
             "keep" -> { val b = s.preset().encode(); java.io.File(args[1]).writeBytes(b); println("${b.size} bytes of the edit buffer kept") }        // keep FILE: the edit buffer, unsaved edits and all
+            "rows" -> {             // rows 0|1|2: HXtra's More Blocks runs the rows of the edit buffer in parallel, in series or with a tail; not saved
+                val p = s.preset().withRows(args[1].toInt()); s.write(p)
+                val back = s.preset()
+                println("rows asked ${args[1]}, the unit now gives ${back.rows}; blocks as kept: ${back.blocks == p.blocks}")
+            }
             "putback" -> {          // putback FILE: into the edit buffer of the preset that is loaded; not saved
                 val p = br.app.hxpad.core.Preset.decode(java.io.File(args[1]).readBytes()); s.write(p)
                 println("blocks as kept: ${s.preset().blocks == p.blocks}")

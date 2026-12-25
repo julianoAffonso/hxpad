@@ -307,8 +307,8 @@
     <string name="value_less">%1$s: less</string>
     <string name="value_more">%1$s: more</string>
     <string name="value_no_range">No range is known for this value: the unit takes what it accepts</string>
-    <string name="snapshot_other_bank">Snapshot %1$d is playing. The unit gives an editor snapshots 1 to 3 only: the blocks shown are theirs, and nothing is changed until you pick 1, 2 or 3.</string>
-    <string name="snapshot_other_bank_edit">Snapshot %1$d is playing: nothing was changed. Pick snapshot 1, 2 or 3 to edit.</string>
+    <string name="snapshot_other_bank">Snapshot %1$d is playing. Only snapshots 1, 2 and 3 can be edited here: pick one of them to change the blocks.</string>
+    <string name="snapshot_other_bank_edit">Snapshot %1$d is playing: nothing changed. To edit, pick snapshot 1, 2 or 3.</string>
     <string name="learn_menu">Names from firmware file</string>
     <string name="learn_offer">Name these from my firmware</string>
     <string name="learn_title">Names from your firmware file</string>
