@@ -22,7 +22,7 @@ JSON: [{id, page, name, type, min, max, default, options, readonly}], where
 A setting is read with editor command 0x18 {0x76 id} and written with 0x19 {0x76 id, 0x77 value}, the value in the setting's type.
 
 unicorn is taken from the Python running this, else the script runs itself again under HXTRA_CHECKOUT/.venv/bin/python.
-The output is made from Line 6's firmware: it stays on the developer's machine (app/src/main/assets is not in git)."""
+The app ships the output (the owner decided on 2026-12-21 to embed it; NOTICE says what it holds)."""
 import json
 import os
 import struct
