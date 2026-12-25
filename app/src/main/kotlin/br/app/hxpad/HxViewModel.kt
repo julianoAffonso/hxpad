@@ -150,6 +150,10 @@ data class UiState(
      */
     val secondBank: List<String>? = null,
     val otherBank: Boolean = false,
+    /** the names read from the user's own firmware file (see [Learned]), the reading under way, and why one failed */
+    val learned: Learned.What? = null,
+    val learning: Boolean = false,
+    val learnError: String = "",
     /** what the footswitches do in this preset */
     val switches: List<Preset.Switch> = emptyList(),
     val toneCode: String = "",
@@ -197,8 +201,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * unit is on the screen; the settings read for another firmware are dropped with it.
      */
     internal fun use(firmware: Firmware) {
-        itsCatalog = stockCatalog.on(firmware, customCatalog)
-        itsSettings = Settings.on(firmware, stockSettings, customSettings)
+        // a customised firmware whose own file was read (Learned): its models and settings are that build's own
+        val own = if (firmware.customised) learned.catalog() else null
+        itsCatalog = own?.learnedFor(firmware, listOf(stockCatalog, customCatalog)) ?: stockCatalog.on(firmware, customCatalog)
+        itsSettings = Settings.on(firmware, stockSettings, (if (own != null) learned.settings() else null) ?: customSettings)
         // the copied block as the new catalog reads it: one of a model this unit lacks stays stored and is not offered
         _clip.value = blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) }
         _state.update { it.copy(runs = firmware, settings = if (it.runs == firmware) it.settings else emptyMap()) }
@@ -589,7 +595,34 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The screen with no session: nothing of the unit's, only how what was under way ended, for the user to read. */
-    private fun ended(to: Link) = _state.value.let { UiState(link = to, notice = it.notice, backupResult = it.backupResult) }
+    private fun ended(to: Link) = _state.value.let { UiState(link = to, notice = it.notice, backupResult = it.backupResult, learned = it.learned) }
+
+    private val learned = Learned(app)
+
+    /**
+     * The names of the unit's build read from its firmware file, which the user picks: off the main thread (the file is some
+     * 45 MB), and in use at once. A file that cannot be read is said, and what was in use stays.
+     */
+    fun learn(uri: android.net.Uri) {
+        if (_state.value.learning) return
+        val app = getApplication<Application>()
+        _state.update { it.copy(learning = true, learnError = "") }
+        thread(name = "learn") {
+            try {
+                val what = learned.learn(app.nameOf(uri)) { app.contentResolver.openInputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file)) }
+                use(_state.value.runs)
+                _state.update { it.copy(learning = false, learned = what) }
+            } catch (e: Exception) {
+                _state.update { it.copy(learning = false, learnError = (e as? br.app.hxpad.core.CatalogException)?.message ?: why(e)) }
+            }
+        }
+    }
+
+    /** Back to the names the app ships. */
+    fun forgetLearned() { learned.forget(); use(_state.value.runs); _state.update { it.copy(learned = null, learnError = "") } }
+
+    /** The firmware file a unit was just given (an install from this app): its names are read without asking. */
+    fun learnQuietly(uri: android.net.Uri) { if (!_state.value.learning) learn(uri) }
 
     /** the edit buffer as last read, and whether that reading was the same document as the one before; how many readings */
     private var lastDoc: ByteArray? = null
@@ -2143,7 +2176,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val filter = IntentFilter().apply { addAction(PERMISSION); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED) }
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(receiver, filter)
         // read ahead of the screens that will ask for them
-        thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser }
+        thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser; learned.what?.let { w -> _state.update { it.copy(learned = w) } } }
         connect()
         // a screen made while an install ran in another's name has waited for its end
         viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }

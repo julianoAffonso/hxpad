@@ -136,7 +136,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     val demoFirst = stringResource(R.string.demo_leave_first)
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         // shown whatever the link is: during the run the unit is other USB devices, and it may start from update mode
-        if (screen == Screen.Install) { InstallScreen(bridge = remember { model.installBridge() }, lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
+        if (screen == Screen.Install) { InstallScreen(bridge = remember { model.installBridge() }, lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }, onInstalled = model::learnQuietly); return@Column }
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { if (st.demo) model.tell(demoFirst) else trialAsked = true }, onInstall = { if (st.demo) model.tell(demoFirst) else screen = Screen.Install }, onClose = { screen = Screen.Editor },
             bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }); return@Column }

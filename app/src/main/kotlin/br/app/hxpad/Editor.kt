@@ -111,6 +111,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if ((saving >= 0 && saving != st.preset) || (naming >= 0 && naming != st.preset)) LaunchedEffect(Unit) { saving = -1; naming = -1; model.presetChanged() }
     var undoing by remember(st.preset) { mutableStateOf(false) }
     var timing by remember { mutableStateOf(false) }      // the tempo's window
+    var teaching by remember { mutableStateOf(false) }    // the names read from the user's firmware file
+    if (teaching) LearnDialog(st, model) { teaching = false }
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember(st.preset) { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
@@ -219,6 +221,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text(stringResource(R.string.setlist_export)) }, onClick = { menu = false; model.exportSetlist() })
             DropdownMenuItem(text = { Text(stringResource(R.string.bundle_export)) }, onClick = { menu = false; model.exportSetlist(bundle = true) })
             DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.learn_menu)) }, onClick = { menu = false; teaching = true })
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
     }
@@ -360,6 +363,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                         val apart = st.selected in st.apart
                         add(PanelAction(stringResource(if (apart) R.string.snapshot_follow else R.string.snapshot_apart)) { model.setSnapshotFollows(st.selected, apart) })
                     }
+                    // a block or a value the app has no name for: the unit's firmware file has it
+                    if (half == null || (if (second) block.second else block.values).let { v -> model.catalog.knobs(shownModel, block.kind, v, second).let { k -> k.isEmpty() && v.isNotEmpty() || k.any { it.unknown } } })
+                        add(PanelAction(stringResource(R.string.learn_offer), keep = 4) { teaching = true })
                     if (!half?.symbol.isNullOrEmpty()) add(PanelAction(stringResource(R.string.default_save, half?.name ?: "#$shownModel")) { model.saveDefault(st.selected, part) })
                     if (half != null && half.symbol in defaults) add(PanelAction(stringResource(R.string.default_clear, half.name)) { model.clearDefault(shownModel) })
                 }

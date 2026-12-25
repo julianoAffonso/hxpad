@@ -565,6 +565,23 @@ SECTIONS = [
             "- extra controls on some blocks, the measured DSP, and levels that don't need microphone access.",
             "A preset saved with HXtra's extra controls comes up empty on the original firmware. If you open it in HXpad from a file or backup, it loads without those controls. A preset with the Bassist block is not written to a unit whose firmware does not have it, and the app tells you.",
         ], fig("more_blocks", "Um preset com 12 blocos", "A preset with 12 blocks"), fig("bassist", "O bloco Bassist e os cinco controles dele", "The Bassist block and its five controls"), fig("hold", "O que acontece ao segurar o FS1", "What holding FS1 does")),
+        topic("firmware-names", "Nomes de outro firmware", "Names from another firmware", [
+            "O HXpad conhece os blocos, os knobs e os ajustes do firmware da Line 6 e das funções do HXtra. Se o seu aparelho roda uma versão com algo só dela, esse algo aparece como número: **Valor 5** no lugar do nome, com os botões **−** e **+** para mexer a partir de onde está.",
+            "Os nomes estão no arquivo de firmware que você instalou. Para o app passar a usá-los:",
+            "- Abra o menu ⋮ e toque em **Nomes do arquivo de firmware**. Num bloco com valores sem nome, o mesmo atalho está nas ações do bloco.",
+            "- Toque em **Escolher o arquivo de firmware** e aponte o arquivo `.hxf`, o mesmo que você deu ao atualizador.",
+            "- Em poucos segundos a tela diz quantos modelos e ajustes leu, e os nomes já valem.",
+            "O arquivo fica no seu aparelho: nada é enviado e nada muda no HX Stomp. Se você [instalou o firmware pelo HXpad](#install-firmware), o app já leu os nomes sozinho. Para voltar ao que era, abra a mesma tela e toque em **Usar os nomes do próprio HXpad**.",
+            "Serve para o HX Stomp com firmware 3.80 e versões feitas a partir dele. Um arquivo de outro aparelho é recusado com um aviso, e nada muda.",
+        ], [
+            "HXpad knows the blocks, knobs and settings of Line 6's firmware and of HXtra's features. If your unit runs a build with something of its own, that shows as a number: **Value 5** where the name would be, with **−** and **+** to move it from where it is.",
+            "The names are in the firmware file you installed. For the app to use them:",
+            "- Open the ⋮ menu and tap **Names from firmware file**. On a block with unnamed values, the same shortcut is among the block's actions.",
+            "- Tap **Choose the firmware file** and pick the `.hxf` file, the same one you gave the updater.",
+            "- In a few seconds the screen says how many models and settings it read, and the names are in use.",
+            "The file stays on your device: nothing is sent and nothing changes on the HX Stomp. If you [installed the firmware with HXpad](#install-firmware), the app has read the names by itself. To go back, open the same screen and tap **Use HXpad's own names**.",
+            "It works for the HX Stomp on firmware 3.80 and builds made from it. A file for another unit is refused with a message, and nothing changes.",
+        ]),
         topic("ram-trial", "Experimentar sem instalar", "Trying one without installing", [
             "Sobre → Experimentar um firmware sem instalar é para quem monta o próprio firmware com o projeto HXtra. Ele roda na memória temporária, e o aparelho volta ao firmware instalado quando você desliga e liga. **Presets, IRs e configurações salvos durante o teste se perdem.**",
         ], [

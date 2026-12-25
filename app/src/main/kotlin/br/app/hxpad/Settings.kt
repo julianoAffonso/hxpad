@@ -67,9 +67,12 @@ object Settings {
         }
     }
 
-    fun load(context: Context, file: String = STOCK): List<Def> = runCatching {
-        val root = JSONArray(context.assets.open(file).bufferedReader().use { it.readText() })
-        List(root.length()) { i ->
+    fun load(context: Context, file: String = STOCK): List<Def> = runCatching { parse(context.assets.open(file).bufferedReader().use { it.readText() }) }.getOrElse { emptyList() } + GLOBAL_EQ
+
+    /** The settings of a firmware from their JSON, as tools/settings.py and core's `FirmwareSettings` write it; without the Global EQ. */
+    fun parse(json: String): List<Def> {
+        val root = JSONArray(json)
+        return List(root.length()) { i ->
             val d = root.getJSONObject(i)
             val o = d.optJSONArray("options")
             Def(d.getInt("id"), d.optString("page"), d.optString("name"), d.optString("type"),
@@ -80,7 +83,10 @@ object Settings {
                     (if (v is Boolean) (if (v) 1 else 0) else (v as Number).toInt()) to e.getString("label")
                 }, d.optBoolean("readonly"), (d.opt("default") as? Number)?.toFloat())
         }
-    }.getOrElse { emptyList() } + GLOBAL_EQ
+    }
+
+    /** [parse] with the Global EQ, which every firmware has. */
+    fun learned(json: String): List<Def> = parse(json) + GLOBAL_EQ
 
     /**
      * The Global EQ, which the unit keeps in settings of its own (190..203) and shows on a screen apart from Global Settings.

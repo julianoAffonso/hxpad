@@ -78,6 +78,17 @@ class Catalog(private val models: Map<Int, Model>,
             Firmware.extra(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, f.knobs.map { it.id }, f.knobs.map { it.type }, kind, sent, second) } }
     }
 
+    /**
+     * This catalog, read from the firmware file of the unit's own build (core's `FirmwareCatalog`), as that unit has it: all
+     * of it, since it is that build's, less a block of HXtra's that the build says it has not (a file of another build than
+     * the unit's). The catalogs the app ships stay behind it for a block whose values are not this catalog's.
+     */
+    fun learnedFor(firmware: Firmware, shipped: List<Catalog>): Catalog =
+        Catalog(models.filter { (_, m) -> Firmware.OWN_BLOCKS.none { it.symbol == m.symbol } || firmware.kind != Firmware.Kind.HXTRA || firmware.offers(m.symbol) },
+            shipped.map { it.models })
+
+    val size get() = models.size
+
     private val bySymbol: Map<String, Int> by lazy { models.entries.associate { it.value.symbol to it.key } }
 
     /** The model of that symbol. (Which model a preset file of HX Edit names is core's to say: `Hlx.model`.) */
@@ -101,9 +112,12 @@ class Catalog(private val models: Map<Int, Model>,
         /** The catalog of a customised firmware (HXtra) with every feature that changes a model. */
         const val CUSTOM = "catalog.json"
 
-        fun load(context: Context, file: String = STOCK): Catalog = runCatching {
-            val root = JSONObject(context.assets.open(file).bufferedReader().use { it.readText() })
-            Catalog(root.keys().asSequence().associate { id ->
+        fun load(context: Context, file: String = STOCK): Catalog = runCatching { parse(context.assets.open(file).bufferedReader().use { it.readText() }) }.getOrElse { Catalog(emptyMap()) }
+
+        /** A catalog from its JSON, as tools/catalog.py and core's `FirmwareCatalog` write it. */
+        fun parse(json: String): Catalog {
+            val root = JSONObject(json)
+            return Catalog(root.keys().asSequence().associate { id ->
                 val m = root.getJSONObject(id)
                 val knobs = m.getJSONArray("knobs")
                 val hidden = Firmware.hidden(m.optString("symbol"))
@@ -114,6 +128,6 @@ class Catalog(private val models: Map<Int, Model>,
                             k.optJSONObject("labels")?.let { l -> l.keys().asSequence().associate { it.toInt() to l.getString(it) } } ?: emptyMap(), k.optString("id") in hidden)
                     }, m.optString("symbol"))
             })
-        }.getOrElse { Catalog(emptyMap()) }
+        }
     }
 }
