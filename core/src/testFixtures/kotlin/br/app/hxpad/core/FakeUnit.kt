@@ -62,6 +62,9 @@ class FakeUnit(slots: Int = 126) : Link {
     var secondBank = false
     var liveBank = 0
     val secondNames = MutableList(3) { "" }
+    /** a build whose banks command gives and takes the six LED colours */
+    var bankColours = false
+    val secondColours = MutableList(3) { 0 }
     /** (snapshot 0..2 of the second bank, cell) to on */
     val secondOn = HashMap<Pair<Int, Int>, Boolean>()
     /** (snapshot 0..2 of the second bank, cell, index) to the value */
@@ -417,11 +420,17 @@ class FakeUnit(slots: Int = 126) : Link {
             if (!moreSnapshots) no(-45)
             params.map?.get(0x5c)?.long?.toInt()?.let { n ->
                 if (n !in 0..5) no()
-                choose(n)
+                val colour = if (bankColours) params.map?.get(0x5d)?.long?.toInt() else null
+                if (colour != null) {
+                    if (n >= 3 && !secondBank) no()
+                    if (n < 3) buffer = buffer.withSnapshotColour(n, colour) else secondColours[n - 3] = colour
+                    modified = true
+                } else if (params.map?.get(NAME) == null) choose(n)
                 params.map?.get(NAME)?.let { sent -> val named = name(sent); if (n < 3) snap(n) { it.with(4, text(named)) } else secondNames[n - 3] = named }
             }
             Mp.map(0L to Mp.Bool(secondBank), 1L to Mp.Int(liveBank.toLong()), 2L to Mp.Int((liveBank * 3 + snapshot).toLong()),
-                3L to Mp.Arr(buffer.snapshots.take(3).map { text(if (it.named) it.name else "") } + secondNames.map { text(if (secondBank) it else "") }))
+                3L to Mp.Arr(buffer.snapshots.take(3).map { text(if (it.named) it.name else "") } + secondNames.map { text(if (secondBank) it else "") }),
+                *(if (bankColours) arrayOf(4L to Mp.Arr(buffer.snapshots.take(3).map { Mp.Int(it.colour.toLong()) } + secondColours.map { Mp.Int((if (secondBank) it else 0).toLong()) })) else emptyArray()))
         }
         0x59 -> { snap(int(params, 0x5c)) { it.with(4, text(name(params.map?.get(NAME)))) }; modified = true; Mp.Nil }
         0x5a -> { keepStates(); copied = snapRecord(snapshot); Mp.Nil }

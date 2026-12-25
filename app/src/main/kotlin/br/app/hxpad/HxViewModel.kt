@@ -151,6 +151,8 @@ data class UiState(
      * the snapshots' own records ([snapshots]) are still the first three's (core's `Session.preset`).
      */
     val secondBank: List<String>? = null,
+    /** the LED colours of the six snapshots as the unit's banks command gives them; null on a build that does not */
+    val bankColours: List<Int>? = null,
     val otherBank: Boolean = false,
     /** the names read from the user's own firmware file (see [Learned]), the reading under way, and why one failed */
     val learned: Learned.What? = null,
@@ -171,6 +173,8 @@ data class UiState(
     val backupResult: String = "",
 ) {
     /** The name of snapshot 1..6 by its number less one, as the unit has it; null where there is none. */
+    /** The LED colour of snapshot 1..6 by its number less one, or null where the unit gives none. */
+    fun snapshotColour(index: Int): Int? = bankColours?.getOrNull(index) ?: snapshots.getOrNull(index)?.colour?.takeIf { index < 3 }
     fun snapshotName(index: Int): String? = if (index < 3) snapshots.getOrNull(index)?.name else secondBank?.getOrNull(index - 3)
 }
 
@@ -804,6 +808,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 output = onItsWay(ENDS + 9, preset.endValues(9)),
                 snapshot = banks?.current ?: raw[92]?.long?.toInt() ?: preset.snapshot,
                 secondBank = banks?.takeIf { it.second }?.names?.drop(3),
+                bankColours = banks?.colours?.takeIf { it.size == 6 },
                 otherBank = banks?.other == true,
                 selected = st.selected.takeIf { c -> blocks.any { it.cell == c } } ?: 0,
                 canUndo = history?.canUndo == true,
@@ -991,7 +996,11 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
     fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollowing(cell, follows) }
 
-    fun setSnapshotColour(index: Int, colour: Int) = rewrite { it.withSnapshotColour(index, colour) }
+    fun setSnapshotColour(index: Int, colour: Int) {
+        // of snapshots 4 to 6, and of any while one of them plays, by the firmware's own command for the six; else in the document
+        if (_state.value.bankColours != null && (index >= 3 || _state.value.otherBank)) edit { s -> saying { s.setSnapshotColour(index, colour) }; refresh(s, light = true) }
+        else if (index < 3) rewrite { it.withSnapshotColour(index, colour) }
+    }
     /**
      * The split or the merge put in another gap of the chain; the one it is in already only ends the move. What is in the way on
      * path B gives way. The screen shows it at once; the unit is brought to it after, and what it then holds is what stays.
@@ -2242,8 +2251,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         // where the values waiting to go are kept: a cell's own under its number, and these added to it for the rest
         private const val ENDS = 100
         private const val SECOND = 2000
-        /** what the unit says that a screen can follow without reading the edit buffer: a block on or off, a value, the preset's line, the snapshot */
-        private val FOLLOWED = setOf(0x31, 0x1e, 0x17, 0x2e)
+        /** what the unit says that a screen can follow without reading the edit buffer: a block on or off, a value, the preset's line, the snapshot, a snapshot's colour (read with the banks) */
+        private val FOLLOWED = setOf(0x31, 0x1e, 0x17, 0x2e, 0x30)
         private const val ON = 3000
         private const val VOLUME = 157
         /** where the unit takes the tempo from: 0 the snapshot, 1 the preset, 2 one for all */

@@ -416,6 +416,28 @@ class HxViewModelTest {
         assertEquals("Intro", unit.buffer.snapshots[0].name); assertEquals("Intro", st.snapshotName(0))
     }
 
+    @Test fun `a colour goes to any of the six snapshots on a build that gives them`() {
+        unit.bankColours = true
+        banked()
+        assertEquals(6, st.bankColours!!.size)
+        vm.setSnapshotColour(5, 4); done()
+        assertEquals(4, unit.secondColours[2]); assertEquals(4, st.snapshotColour(5)); assertEquals("not selected", 0, st.snapshot)
+        // while a snapshot of the second bank plays, a colour of the first three goes the same way
+        vm.recallSnapshot(4); done()
+        unit.calls.clear()
+        vm.setSnapshotColour(0, 2); done()
+        assertEquals(2, unit.buffer.snapshots[0].colour); assertEquals(2, st.snapshotColour(0)); assertEquals(4, st.snapshot)
+        assertEquals(0, count(0x15))
+    }
+
+    @Test fun `a build that gives no colours is never asked to set one of snapshots 4 to 6`() {
+        banked()
+        assertNull(st.bankColours); assertNull(st.snapshotColour(4)); assertEquals(sample.snapshots[0].colour, st.snapshotColour(0))
+        unit.calls.clear()
+        vm.setSnapshotColour(4, 3); done()
+        assertEquals(0, count(0x65)); assertEquals(0, st.snapshot); assertEquals(0, unit.liveBank)
+    }
+
     @Test fun `connecting while the second bank plays reads the preset once`() {
         unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.liveBank = 1; unit.snapshot = 1
         val cell = sample.blocks.first().cell; val on = sample.blocks.first().on

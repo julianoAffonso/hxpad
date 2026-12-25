@@ -314,7 +314,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * whether the preset has a second bank, which one plays, the snapshot that plays (0..5: the bank times three and its
      * place in it) and the six names, empty for one never named.
      */
-    data class SnapBanks(val second: Boolean, val live: Int, val current: Int, val names: List<String>) {
+    data class SnapBanks(val second: Boolean, val live: Int, val current: Int, val names: List<String>,
+                         /** the six LED colours, 0 the unit's own choice; empty on a build that does not give them */
+                         val colours: List<Int> = emptyList()) {
         /** a snapshot of the second bank plays: the edit buffer an editor is given is not what is heard */
         val other get() = live != 0
     }
@@ -325,7 +327,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     private fun banks(answer: Mp?): SnapBanks? = answer?.map?.let { r ->
         SnapBanks((r[0] as? Mp.Bool)?.value ?: false, r[1]?.long?.toInt() ?: 0, r[2]?.long?.toInt() ?: 0,
-            r[3]?.list.orEmpty().map { (it as? Mp.Str)?.text?.substringBefore('\u0000') ?: "" })
+            r[3]?.list.orEmpty().map { (it as? Mp.Str)?.text?.substringBefore('\u0000') ?: "" }, r[4]?.list.orEmpty().map { it.long?.toInt() ?: 0 })
     }.also { banks = it }
 
     /** The banks as they are now; null, and never asked again by [select], on a firmware that refuses the command. */
@@ -341,6 +343,16 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val r = banks(editor.request(0x65, Mp.map(0x5cL to Mp.Int(index.toLong())), maxOf(timeoutMs, 5000)))
         done()
         return r
+    }
+
+    /**
+     * The LED colour of snapshot 1..6 by its number less one, on a build whose banks command gives the colours
+     * ([SnapBanks.colours]): one that does not would take the same request for "play this snapshot". Nothing is selected.
+     */
+    fun setSnapshotColour(index: Int, colour: Int) {
+        if (banks?.colours.isNullOrEmpty()) throw ProtocolException("this firmware gives an editor no way to a snapshot's colour")
+        banks(editor.request(0x65, Mp.map(0x5cL to Mp.Int(index.toLong()), SNAP_COLOUR to Mp.Int(colour.toLong())), maxOf(timeoutMs, 5000)))
+        done()
     }
 
     /**
@@ -762,6 +774,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private companion object {
         /** how long what a command says on the notify stream is taken in after its answer */
         const val HEARD_MS = 60L
+        /** the banks command's key for a snapshot's LED colour */
+        const val SNAP_COLOUR = 0x5dL
         /** the Global Setting Snapshot Edits: 0 Recall, 1 Discard */
         const val SNAPSHOT_EDITS = 73
         /** how long after the edit buffer came, with the second bank playing, the unit's way back is waited for */

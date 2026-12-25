@@ -247,10 +247,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
                 label = { Text(snapshotLabel(snap.name, i, six)) })
         }
-        // HXtra's second bank, when the preset has one: chosen from here too, but not renamed or coloured (the unit gives an
-        // editor nothing of it but its names)
+        // HXtra's second bank, when the preset has one: chosen from here too, and the one that plays opens the same menu
         st.secondBank?.forEachIndexed { i, name ->
-            FilterChip(selected = i + 3 == st.snapshot, onClick = { if (i + 3 != st.snapshot) model.recallSnapshot(i + 3) },
+            FilterChip(selected = i + 3 == st.snapshot, onClick = { if (i + 3 == st.snapshot) snapMenu = true else model.recallSnapshot(i + 3) },
                 label = { Text(snapshotLabel(name, i + 3, six)) })
         }
     } }
@@ -571,8 +570,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Column(Modifier.rolling()) {
                     TextButton(onClick = { renaming = i; snapMenu = false }) { Text(stringResource(R.string.preset_rename)) }
                     TextButton(onClick = { model.copySnapshot(); snapMenu = false }) { Text(stringResource(R.string.preset_copy)) }
-                    // a snapshot's LED colour is in the document an editor is given, which holds only the first three
-                    if (i < 3) Colours(st.snapshots.getOrNull(i)?.colour ?: 0, model.labels) { model.setSnapshotColour(i, it); snapMenu = false }
+                    // a snapshot's LED colour is in the document an editor is given, which holds only the first three: the
+                    // others' are there on a build whose banks command gives them
+                    st.snapshotColour(i)?.let { now -> Colours(now, model.labels) { model.setSnapshotColour(i, it); snapMenu = false } }
                     // the unit pastes within the bank that plays
                     if (st.snapCopied >= 0 && st.snapCopied != i && st.snapCopied / 3 == i / 3) TextButton(onClick = { model.pasteSnapshot(); snapMenu = false }) {
                         Text(stringResource(R.string.snapshot_paste, st.snapshotName(st.snapCopied)?.ifBlank { null } ?: stringResource(R.string.snapshot_n, st.snapCopied + 1)))
