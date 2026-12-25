@@ -346,34 +346,58 @@ class HxViewModelTest {
         loaded()
     }
 
-    @Test fun `the second bank's snapshots are in the bar, and one of them playing is not read over`() {
+    @Test fun `a snapshot of the second bank is shown as it plays and edited there`() {
         banked()
         assertEquals(listOf("", "Solo", ""), st.secondBank); assertFalse(st.otherBank)
         vm.recallSnapshot(4); done()
         assertEquals(4, st.snapshot); assertTrue(st.otherBank); assertEquals(1, unit.liveBank)
-        assertEquals("the blocks stay as read in the first bank", sample.blocks, st.blocks)
-        // the unit says something changed, again and again: the screen follows the snapshot, and the edit buffer is never read
+        assertEquals("a snapshot with nothing of its own plays as the first bank's", sample.blocks, st.blocks)
         unit.calls.clear()
-        repeat(5) { unit.tell(); Thread.sleep(250) }
-        unit.snapshot = 2; unit.tell()
-        until("snapshot 6 on the screen") { st.snapshot == 5 }
-        assertEquals(0, unit.flips); assertEquals(0, count(0x16))
-        // an edit is not sent, and the screen says why
         val cell = knobCell(); val was = first(cell)
-        vm.setValue(cell, 0, Mp.F32(0.123f)); vm.remove(cell); done()
-        assertEquals(was, first(cell), 0f); assertTrue(cell in cells())
-        assertEquals(text(R.string.snapshot_other_bank_edit, 6), st.message)
-        assertEquals(0, unit.flips)
-        // back to snapshot 2: the edit buffer is read again, and edits go
+        fun shown() = st.blocks.first { it.cell == cell }
+        val on = shown().on
+        // a knob and an on and off go to the unit, are that snapshot's own, and the first bank's document is not touched
+        vm.setValue(cell, 0, Mp.F32(0.123f)); vm.setOn(cell, !on); done()
+        assertEquals(Mp.F32(0.123f), unit.secondValues[Triple(1, cell, 0)]); assertEquals(!on, unit.secondOn[1 to cell])
+        assertEquals(was, first(cell), 0f)
+        assertEquals(Mp.F32(0.123f), shown().values[0]); assertEquals(!on, shown().on)
+        // snapshot 6 chosen on the unit: the screen follows what the unit says, back to what the first bank has
+        unit.chosen(5)
+        until("snapshot 6 on the screen") { st.snapshot == 5 && shown().on == on && shown().values[0] == Mp.F32(was) }
+        // and snapshot 5 again, from the app: its own values are back
+        vm.recallSnapshot(4); done()
+        until("snapshot 5 as it plays") { st.snapshot == 4 && shown().on == !on && shown().values[0] == Mp.F32(0.123f) }
+        assertEquals("none of it read the edit buffer", 0, count(0x16)); assertEquals(0, unit.flips)
+        assertFalse("nothing to undo in a snapshot of the second bank", st.canUndo)
+        // a block taken out is a whole write: by way of the first bank, and back to the snapshot that played
+        val other = cells().first { it != cell }
+        vm.remove(other); done()
+        assertFalse(other in cells()); assertEquals(4, st.snapshot); assertEquals(1, unit.liveBank)
+        assertEquals(Mp.F32(0.123f), shown().values[0]); assertEquals(!on, shown().on)
+        assertEquals("", st.message)
+        // back to snapshot 2: the first bank's values, and edits go as ever
         vm.recallSnapshot(1); done()
-        assertEquals(1, st.snapshot); assertFalse(st.otherBank); assertEquals(0, unit.flips)
+        assertEquals(1, st.snapshot); assertFalse(st.otherBank)
+        assertEquals(Mp.F32(was), shown().values[0])
         turn(cell, 0.33f)
+    }
+
+    @Test fun `a name goes to any of the six snapshots`() {
+        banked()
+        vm.renameSnapshot(5, "Final"); done()
+        assertEquals("Final", unit.secondNames[2]); assertEquals("Final", st.snapshotName(5))
+        vm.recallSnapshot(4); done()
+        vm.renameSnapshot(0, "Intro"); done()
+        assertEquals("Intro", unit.buffer.snapshots[0].name); assertEquals("Intro", st.snapshotName(0))
     }
 
     @Test fun `connecting while the second bank plays reads the preset once`() {
         unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.liveBank = 1; unit.snapshot = 1
+        val cell = sample.blocks.first().cell; val on = sample.blocks.first().on
+        unit.secondOn[1 to cell] = !on
         loaded()
-        assertEquals(4, st.snapshot); assertTrue(st.otherBank); assertEquals(sample.blocks, st.blocks)
+        assertEquals(4, st.snapshot); assertTrue(st.otherBank)
+        assertEquals("the blocks as snapshot 5 plays them", sample.blocks.map { if (it.cell == cell) it.copy(on = !on) else it }, st.blocks)
         val heard = unit.flips
         assertTrue("the firmware's version and the screen's first preset cost a read each, no more: $heard", heard in 1..2)
         Thread.sleep(1500)

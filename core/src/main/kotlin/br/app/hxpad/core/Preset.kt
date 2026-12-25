@@ -100,6 +100,32 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      */
     val rows: Int get() = (((sections[0]?.map?.get(21)?.long ?: 0L) shr 4) and 0xfL).toInt().takeIf { it == SERIAL || it == TAIL } ?: PARALLEL
 
+    /** This preset with the block at `cell` on or off. */
+    fun withOn(cell: Int, on: Boolean): Preset {
+        val e = grid.getOrNull(cell)?.map ?: return this
+        val body = e[20]?.map ?: return this
+        if (body[10] !is Mp.Bool) return this
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = e.with(20, body.with(10, Mp.Bool(on))) }))))
+    }
+
+    /**
+     * This preset after what the unit said on its notify stream, in that order: a value of a block (0x1e) and a block on or
+     * off (0x31), each under the cell it names. Anything else it says, and a value this document has no place for, is let be.
+     */
+    fun following(notices: List<Mp>): Preset = notices.fold(this) { p, n ->
+        val m = n.map ?: return@fold p
+        val inner = m[0x6a]?.map?.get(0x6a)?.map ?: return@fold p
+        val cell = inner[0x62]?.long?.toInt() ?: return@fold p
+        val b = p.blocks.firstOrNull { it.cell == cell } ?: return@fold p
+        when (m[0x69]?.long?.toInt()) {
+            0x31 -> (inner[0x3b] as? Mp.Bool)?.let { p.withOn(cell, it.value) } ?: p
+            0x1e -> runCatching { p.withValue(b.row, b.column, inner[0x1c]!!.long!!.toInt(), inner[0x77]!!, inner[0x1a]?.long?.toInt() ?: 0) }.getOrDefault(p)
+            else -> p
+        }
+    }
+
     /** This preset with its rows run that way ([rows]); the low half of the routing byte, Line 6's own, is kept. */
     fun withRows(rows: Int): Preset {
         val s0 = sections[0]!!.map!!

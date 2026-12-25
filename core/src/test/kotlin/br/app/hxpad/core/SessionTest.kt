@@ -466,7 +466,7 @@ class SessionTest {
 
     // --- HXtra's More Snapshots
 
-    @Test fun `while a snapshot of the second bank plays the edit buffer is not read`() {
+    @Test fun `a snapshot of the second bank is read as it plays, edited there, and written by way of the first`() {
         unit.buffer = FakeUnit.sample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.secondNames[1] = "Solo"
         val s = open()
         val runs = s.running()
@@ -475,19 +475,27 @@ class SessionTest {
         s.preset(); assertEquals("in the first bank a read is a read", 0, unit.flips)
         // snapshot 5: the second bank
         assertEquals(4, s.selectSnapshot(4)!!.current); assertTrue(s.banks!!.other)
-        unit.calls.clear()
-        val refused = runCatching { s.preset() }.exceptionOrNull() as OtherBankException
-        assertEquals(4, refused.snapshot); assertEquals(0x16, refused.command)
-        assertTrue(runCatching { s.setValue(1, 0, Mp.F32(0f)) }.exceptionOrNull() is OtherBankException)
-        assertTrue(runCatching { s.write(FakeUnit.sample()) }.exceptionOrNull() is OtherBankException)
-        assertEquals("nothing of it went to the unit", emptyList<Int>(), unit.commands()); assertEquals(0, unit.flips)
-        // what does not touch the edit buffer still goes
-        s.currentRaw(); s.global(16); assertEquals(4, s.snapBanks()!!.current)
-        // asked for by name, the read goes, and is heard once
-        s.preset(evenSo = true); assertEquals(1, unit.flips)
-        // back in the first bank everything goes again
+        val b = unit.buffer.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        fun held() = unit.buffer.blocks.first { it.cell == b.cell }
+        // a block turned off and a knob moved are that snapshot's own: the first bank's document stays as it was
+        s.setOn(b.cell, !b.on); s.setValue(b.cell, 0, Mp.F32(0.25f))
+        assertEquals(b.on, held().on); assertEquals(b.values[0], held().values[0])
+        assertEquals(!b.on, unit.secondOn[1 to b.cell]); assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, b.cell, 0)])
+        // the plain read is the first bank's, heard once; asked as it plays, it comes with what the unit says on its way back
+        assertEquals(b.on, s.preset().blocks.first { it.cell == b.cell }.on); assertEquals(1, unit.flips)
+        val played = s.preset(asPlayed = true).blocks.first { it.cell == b.cell }
+        assertEquals(!b.on, played.on); assertEquals(Mp.F32(0.25f), played.values[0])
+        // a whole write goes with the first bank's document, keeps the second bank, and comes back to the snapshot that played
+        val other = unit.buffer.blocks.first { it.cell != b.cell }.cell
+        s.write(s.preset().withoutBlock(other))
+        assertTrue(unit.buffer.blocks.none { it.cell == other })
+        assertEquals(4, s.banks!!.current); assertEquals(1, unit.liveBank)
+        assertEquals(!b.on, s.preset(asPlayed = true).blocks.first { it.cell == b.cell }.on)
+        // a name of the six goes by the firmware's own command
+        s.renameSnapshot(5, "Outro"); assertEquals("Outro", unit.secondNames[2]); assertEquals("Outro", s.banks!!.names[5])
+        // back in the first bank the block is as that bank has it
         assertEquals(1, s.selectSnapshot(1)!!.current)
-        s.preset(); s.setValue(unit.buffer.blocks.first().cell, 0, unit.buffer.blocks.first().values[0]); assertEquals(1, unit.flips)
+        assertEquals(held().on, s.preset(asPlayed = true).blocks.first { it.cell == b.cell }.on)
     }
 
     @Test fun `another preset starts in its first bank`() {

@@ -22,7 +22,8 @@ fun main(args: Array<String>) {
             "status" -> {
                 val c = s.current()
                 println("setlist ${c.setlist} preset ${c.preset} \"${c.name}\"")
-                for (b in s.preset().blocks) println("  row ${"AB"[b.row]} column ${b.column}: model ${b.model} kind ${b.kind} ${if (b.on) "on" else "off"}, ${b.values.size} values, ${b.shown} shown")
+                s.snapBanks()?.let { println("snapshot ${it.current + 1}${if (it.other) ", of the second bank: the blocks as they play" else ""}") }
+                for (b in s.preset(asPlayed = true).blocks) println("  row ${"AB"[b.row]} column ${b.column}: model ${b.model} kind ${b.kind} ${if (b.on) "on" else "off"} first ${b.values.firstOrNull()?.let(::show)}, ${b.values.size} values, ${b.shown} shown")
             }
             "banks" -> {            // banks: HXtra's More Snapshots as the app uses it, on the edit buffer alone (nothing is saved); the unit ends on snapshot 1
                 fun say(what: String, b: Session.SnapBanks?) = println("$what: " + (b?.let { "second bank ${it.second}, live ${it.live}, current ${it.current}, names ${it.names}" } ?: "no answer (refused)"))

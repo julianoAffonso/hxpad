@@ -300,8 +300,6 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
     if (st.snapshots.isNotEmpty() && !alone && !snapshotsInBar && snapsShown) Snapshots(Modifier.fillMaxWidth())
-    if (st.otherBank) Text(stringResource(R.string.snapshot_other_bank, st.snapshot + 1), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
     HorizontalDivider()
     if (!alone) Chain(st, model.catalog, window, onEnd = model::selectEnd, onPlace = model::setRoutingPosition, onDrop = model::drop,
         onHold = { cell -> if (clip != null && st.moving == 0) pasteAt = cell }) { cell, block ->
@@ -568,14 +566,16 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (snapMenu) {
         val i = st.snapshot
         AppDialog(onDismissRequest = { snapMenu = false },
-            title = { Text(st.snapshots.getOrNull(i)?.name?.ifBlank { null } ?: stringResource(R.string.snapshot_n, i + 1)) },
+            title = { Text(st.snapshotName(i)?.ifBlank { null } ?: stringResource(R.string.snapshot_n, i + 1)) },
             text = {
                 Column(Modifier.rolling()) {
                     TextButton(onClick = { renaming = i; snapMenu = false }) { Text(stringResource(R.string.preset_rename)) }
                     TextButton(onClick = { model.copySnapshot(); snapMenu = false }) { Text(stringResource(R.string.preset_copy)) }
-                    Colours(st.snapshots.getOrNull(i)?.colour ?: 0, model.labels) { model.setSnapshotColour(i, it); snapMenu = false }
-                    if (st.snapCopied >= 0 && st.snapCopied != i) TextButton(onClick = { model.pasteSnapshot(); snapMenu = false }) {
-                        Text(stringResource(R.string.snapshot_paste, st.snapshots.getOrNull(st.snapCopied)?.name?.ifBlank { null } ?: stringResource(R.string.snapshot_n, st.snapCopied + 1)))
+                    // a snapshot's LED colour is in the document an editor is given, which holds only the first three
+                    if (i < 3) Colours(st.snapshots.getOrNull(i)?.colour ?: 0, model.labels) { model.setSnapshotColour(i, it); snapMenu = false }
+                    // the unit pastes within the bank that plays
+                    if (st.snapCopied >= 0 && st.snapCopied != i && st.snapCopied / 3 == i / 3) TextButton(onClick = { model.pasteSnapshot(); snapMenu = false }) {
+                        Text(stringResource(R.string.snapshot_paste, st.snapshotName(st.snapCopied)?.ifBlank { null } ?: stringResource(R.string.snapshot_n, st.snapCopied + 1)))
                     }
                 }
             },
@@ -624,7 +624,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         confirmButton = { TextButton(onClick = { model.remove(removing); removing = 0 }) { Text(stringResource(R.string.remove)) } },
         dismissButton = { TextButton(onClick = { removing = 0 }) { Text(stringResource(R.string.cancel)) } })
     if (renaming >= 0) {
-        var name by remember(renaming) { mutableStateOf(st.snapshots.getOrNull(renaming)?.name ?: "") }
+        var name by remember(renaming) { mutableStateOf(st.snapshotName(renaming) ?: "") }
         AppDialog(onDismissRequest = { renaming = -1 },
             title = { Text(stringResource(R.string.rename_snapshot)) },
             text = { SelectedField(name, { name = it.take(10) }, supportingText = { Text("${name.length}/10") }) },

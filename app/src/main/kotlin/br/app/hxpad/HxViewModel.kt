@@ -147,8 +147,8 @@ data class UiState(
     val snapCopied: Int = -1,
     /**
      * HXtra's More Snapshots: the names of snapshots 4 to 6 when the preset has them (null: it has not, or the firmware has no
-     * such thing), and whether one of them plays. While one does, the blocks shown are the first bank's as last read: the
-     * unit gives an editor no other, and a read then is heard (core's `Session.snapBanks`).
+     * such thing), and whether one of them plays. While one does, the blocks shown are as that snapshot plays them, and
+     * the snapshots' own records ([snapshots]) are still the first three's (core's `Session.preset`).
      */
     val secondBank: List<String>? = null,
     val otherBank: Boolean = false,
@@ -169,7 +169,10 @@ data class UiState(
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
     val backupResult: String = "",
-)
+) {
+    /** The name of snapshot 1..6 by its number less one, as the unit has it; null where there is none. */
+    fun snapshotName(index: Int): String? = if (index < 3) snapshots.getOrNull(index)?.name else secondBank?.getOrNull(index - 3)
+}
 
 /** What a session was in the middle of, let go: its windows close and its questions are withdrawn when it ends, however it ends. */
 /** a block is waiting for the free cell it goes to; the split and the merge (cells 10 and 19) wait for a gap instead */
@@ -513,7 +516,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
                 else if ((s.notifications(150).isNotEmpty() || calm.owed) && run.jobs.isEmpty()) {     // something changed on the unit
                     if (calm.waits()) calm.owed = true
-                    else { val before = reads; refresh(s); calm.read(changed = reads != before && !sameAsLast); read(run) }
+                    else { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
                 }
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
                 else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
@@ -750,18 +753,20 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * the unit's answer is from before. On another preset ([renumbered]: the same one under another number, after a save) what
      * was waiting belongs to the one that is gone, and is let go.
      */
-    private fun refresh(s: Session, renumbered: Boolean = false) {
+    private fun refresh(s: Session, renumbered: Boolean = false, /** after a value, an on and off or another snapshot: nothing else can have changed */ light: Boolean = false) {
         val raw = s.currentRaw()
         val number = raw[108]?.long?.toInt() ?: 0
         // HXtra's second snapshot bank: while one of its snapshots plays, a read of the edit buffer is heard (the unit recalls
-        // the first bank and comes back) and brings the first bank's values. So the preset already on the screen is not read
-        // again: only which snapshot plays is. A preset the screen has nothing of yet is read, that once.
+        // the first bank and comes back) and takes its time. The unit says every value and every on and off that changes, a
+        // snapshot's own included, so after those the preset on the screen follows what it said and is not read again. What
+        // may have changed more (a block put, moved or taken out, here or on the unit) is read, as the snapshot plays it.
         val banks = if (s.banks != null) s.snapBanks() else null
-        if (banks?.other == true && number == _state.value.preset && _state.value.link == Link.Connected && !renumbered) {
-            _state.update { it.copy(snapshot = banks.current, otherBank = true, secondBank = banks.names.drop(3)) }
-            return
-        }
-        val preset = s.preset(evenSo = true)
+        val said = if (s.banks != null) s.said() else emptyList()
+        val held = shown
+        val follows = light && held != null && banks?.other == true && number == _state.value.preset && _state.value.link == Link.Connected && !renumbered &&
+            said.all { it.map?.get(0x69)?.long?.toInt() in FOLLOWED }
+        val preset = if (follows) held!!.following(said) else s.preset(asPlayed = true)
+        shown = preset
         val doc = preset.encode()
         sameAsLast = lastDoc?.contentEquals(doc) == true; lastDoc = doc; reads++
         val waiting = live?.latest
@@ -773,7 +778,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
         val history = live?.history
         if (renumbered) history?.moved(number)
-        history?.on(number, raw[92]?.long?.toInt() ?: preset.snapshot, preset)
+        // the document of a snapshot of the second bank is no step: undo writes whole documents, and that one is half of each bank
+        if (banks?.other != true) history?.on(number, raw[92]?.long?.toInt() ?: preset.snapshot, preset)
         _state.update { st ->
             fun onItsWay(base: Int, values: List<Mp>) = waiting?.entries?.fold(values) { l, (key, v) -> if (key.first == base) l.with(key.second, v) else l } ?: values
             val blocks = preset.blocks.map { b -> b.cell.let { c ->
@@ -803,11 +809,15 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 secondBank = banks?.takeIf { it.second }?.names?.drop(3),
                 otherBank = banks?.other == true,
                 selected = st.selected.takeIf { c -> blocks.any { it.cell == c } } ?: 0,
-                canUndo = history?.canUndo == true,
-                canRedo = history?.canRedo == true,
+                canUndo = history?.canUndo == true && banks?.other != true,
+                canRedo = history?.canRedo == true && banks?.other != true,
             )
         }
     }
+
+    /** The preset as the screen last had it from the unit, for [refresh] to follow; what the user changes since is put in it too. */
+    private var shown: Preset? = null
+    private fun played(change: (Preset) -> Preset) { shown = shown?.let { p -> runCatching { change(p) }.getOrDefault(p) } }
 
     fun select(cell: Int) = _state.update { it.copy(selected = if (it.selected == cell) 0 else cell, moving = 0, end = 0) }
 
@@ -2076,7 +2086,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         jobs += { s ->
             // a snapshot of HXtra's second bank, or the way back from one, is asked by the firmware's own command for the six;
             // within the first bank it is Line 6's recall, as on any firmware
-            if (s.banks != null && (index >= 3 || s.snapBanks()?.other == true)) { s.selectSnapshot(index); refresh(s) }
+            if (s.banks != null && (index >= 3 || s.snapBanks()?.other == true)) { s.selectSnapshot(index); refresh(s, light = true) }
             else { flush(s); s.recallSnapshot(index); refresh(s) }
             // another snapshot is no edit: undo does not go back to the one left (in the second bank nothing is read, nor undone)
             if (s.banks?.other != true) live?.history?.let { h -> val raw = s.currentRaw(); val held = s.preset(); h.rebase(raw[92]?.long?.toInt() ?: held.snapshot, held) }
@@ -2165,14 +2175,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setOn(cell: Int, on: Boolean) {
         if (changing) return
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { if (it.cell == cell) it.copy(on = on) else it }) }
-        send(ON + cell to 0, Mp.Bool(on)) { s, last -> s.setOn(cell, (last as Mp.Bool).value) }
+        send(ON + cell to 0, Mp.Bool(on)) { s, last -> s.setOn(cell, (last as Mp.Bool).value); played { it.withOn(cell, last.value) } }
     }
 
     /** A knob moved: the screen follows at once; of the values waiting to go for the same knob only the last is sent. */
     fun setValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
         if (elsewhere(of) || _state.value.blocks.none { it.cell == cell && index in it.values.indices }) return
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (b.cell == cell) b.copy(values = b.values.with(index, value)) else b }) }
-        send(cell to index, value) { s, last -> s.setValue(cell, index, last) }
+        send(cell to index, value) { s, last -> s.setValue(cell, index, last); played { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last) } } }
     }
 
     // last in the class, so everything a session or that thread touches is there
@@ -2214,6 +2224,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         // where the values waiting to go are kept: a cell's own under its number, and these added to it for the rest
         private const val ENDS = 100
         private const val SECOND = 2000
+        /** what the unit says that a screen can follow without reading the edit buffer: a block on or off, a value, the preset's line, the snapshot */
+        private val FOLLOWED = setOf(0x31, 0x1e, 0x17, 0x2e)
         private const val ON = 3000
         private const val VOLUME = 157
         /** where the unit takes the tempo from: 0 the snapshot, 1 the preset, 2 one for all */
