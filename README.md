@@ -56,7 +56,7 @@ bundles.
   off; split and mixer with their types and positions; amp with cab and dual cab.
 - Every knob of a block, live, including the ones a customised firmware (HXtra) adds and HX Edit does not show.
 - Footswitches and controllers by preset: a block's on/off or a knob on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots; the
-  CC's number can be learned from a controller plugged into the Android device; a footswitch's own name and colour; the Command Center.
+  CC's number can be learned from a pedal connected to the Android device; a footswitch's own name and colour; the Command Center.
 - Snapshots: recall, rename, copy, paste, colour.
 - IRs and NAM captures: import a `.wav` or a `.nam` from the device or from TONE3000 (with your own account there), rename,
   remove.

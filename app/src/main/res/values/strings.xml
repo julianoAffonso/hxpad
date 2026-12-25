@@ -620,7 +620,11 @@
     <string name="tone_site">See everything at tone3000.com</string>
     <string name="learn">Learn</string>
     <string name="learn_stop">Stop</string>
-    <string name="learn_none">No MIDI controller found. Plug it into this device by USB.</string>
+    <string name="learn_none">Plug your MIDI pedal or MIDI interface into this device by USB, or look for a Bluetooth pedal.</string>
     <string name="learn_move">Listening to %1$s. Move the pedal or press the switch.</string>
     <string name="learn_heard">✓ CC %1$d, channel %2$d, from %3$s</string>
+    <string name="learn_other">The pedal sent a note or a program, not a CC. Set that button to send a CC and press it again.</string>
+    <string name="learn_bt">Look for a Bluetooth pedal</string>
+    <string name="learn_bt_looking">Looking…</string>
+    <string name="learn_bt_off">Bluetooth is off. Turn it on and look again.</string>
 </resources>

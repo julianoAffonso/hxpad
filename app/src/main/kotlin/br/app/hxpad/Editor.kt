@@ -431,7 +431,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                             OutlinedButton(onClick = { learning = !learning }) { Text(stringResource(if (learning) R.string.learn_stop else R.string.learn)) }
                         }
-                        if (learning) Text(learnSaid(ears.names, ears.heard), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                        if (learning) LearnPanel(ears)
                     }
                     // the two ends the value moves between; an on/off has only its two states
                     if (source != 0 && source != 9 && source != 8 && v !is Mp.Bool) {

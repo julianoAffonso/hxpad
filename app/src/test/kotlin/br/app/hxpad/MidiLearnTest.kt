@@ -5,8 +5,9 @@ import org.junit.Test
 
 /** The CC number a controller sends, read out of MIDI however it comes cut. */
 class MidiLearnTest {
+    private var others = 0
     private val got = ArrayList<Triple<Int, Int, Int>>()
-    private val reader = CcReader { channel, cc, value -> got += Triple(channel, cc, value) }
+    private val reader = CcReader({ others++ }) { channel, cc, value -> got += Triple(channel, cc, value) }
     private fun send(vararg b: Int) = reader.read(ByteArray(b.size) { b[it].toByte() })
 
     @Test fun `a control change says its channel, its number and its value`() {
@@ -23,6 +24,16 @@ class MidiLearnTest {
     @Test fun `notes, programs and system messages are not control changes`() {
         send(0x90, 60, 100, 0xc0, 5, 0xf0, 1, 2, 3, 0xf7, 20, 30, 0xe0, 0, 64)
         assertEquals(emptyList<Any>(), got)
+        assertEquals("the note and the program are told of", 2, others)
+    }
+
+    @Test fun `two buttons on one CC, one sending 0 and the other 127, are both heard`() {
+        send(0xb0, 27, 0); send(0xb0, 27, 127)
+        assertEquals(listOf(Triple(1, 27, 0), Triple(1, 27, 127)), got)
+    }
+
+    @Test fun `the unit itself is no pedal, a MIDI interface is`() {
+        assertEquals(listOf(true, false), listOf(0x0e41, 0x1235).map(MidiEars::isUnit))
     }
 
     @Test fun `only the part of the buffer given is read`() {

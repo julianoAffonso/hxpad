@@ -210,13 +210,13 @@ SECTIONS = [
             "- **EXP 1 ou EXP 2:** o pedal de expressão varia o valor entre o mínimo e o máximo que você escolher.",
             "- **FS1 a FS5:** o footswitch alterna entre dois valores.",
             "- **Snapshots:** cada snapshot guarda o próprio valor.",
-            "- **MIDI CC:** o valor segue o número de CC que você digitar. Para não ter que descobrir o número, ligue o controlador MIDI por USB no tablet ou celular, toque em **Aprender** e mexa o pedal. Depois ligue o controlador de volta no HX Stomp.",
+            "- **MIDI CC:** o valor segue o número de CC que você digitar. Para não ter que descobrir o número, ligue o pedal MIDI no tablet ou celular, por USB (direto ou por uma interface MIDI) ou Bluetooth, toque em **Aprender** e mexa o pedal. O app só descobre o número: para controlar o som, o pedal precisa estar ligado ao MIDI do HX Stomp.",
         ], [
             "Tap a control's **name** to choose what controls it:",
             "- **EXP 1 or EXP 2:** the expression pedal moves the value between the minimum and the maximum you choose.",
             "- **FS1 to FS5:** the footswitch switches between two values.",
             "- **Snapshots:** each snapshot keeps its own value.",
-            "- **MIDI CC:** the value follows the CC number you type. To save finding the number out, plug the MIDI controller into the tablet or phone by USB, tap **Learn** and move the pedal. Then plug the controller back into the HX Stomp.",
+            "- **MIDI CC:** the value follows the CC number you type. To save finding the number out, connect the MIDI pedal to the tablet or phone, by USB (directly or through a MIDI interface) or Bluetooth, tap **Learn** and move the pedal. The app only finds the number out: to control the sound, the pedal has to be connected to the HX Stomp's MIDI.",
         ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal")),
         topic("snapshots", "Snapshots", "Snapshots", [
             "Toque em um snapshot para ir a ele. Toque de novo no que já está escolhido para renomear, copiar ou mudar a cor. Para colar, vá a outro snapshot, toque nele de novo e escolha Substituir.",

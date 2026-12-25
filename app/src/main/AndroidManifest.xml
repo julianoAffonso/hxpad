@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.hardware.usb.host" android:required="true" />
     <!-- only for the level meters: the unit's own USB audio, read and thrown away -->
@@ -8,7 +9,14 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- to say that TONE3000 needs the internet when there is none -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- a MIDI controller plugged into the device tells the app its CC number -->
+    <!-- a MIDI pedal, by USB or Bluetooth, tells the app its CC number; Bluetooth is asked for when its search is tapped.
+         Android 9 to 11 want the location to search it, later ones the permissions of its own -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.software.midi" android:required="false" />
     <!-- Android 17: finding and reaching a bridge on the local network; asked when "Connect over the network" is opened -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />

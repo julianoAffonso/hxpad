@@ -619,7 +619,11 @@
     <string name="tone_site">Ver tudo em tone3000.com</string>
     <string name="learn">Aprender</string>
     <string name="learn_stop">Parar</string>
-    <string name="learn_none">Nenhum controlador MIDI encontrado. Ligue ele neste dispositivo por USB.</string>
+    <string name="learn_none">Ligue seu pedal ou interface MIDI neste dispositivo por USB, ou procure um pedal Bluetooth.</string>
     <string name="learn_move">Ouvindo %1$s. Mexa o pedal ou aperte a chave.</string>
     <string name="learn_heard">✓ CC %1$d, canal %2$d, de %3$s</string>
+    <string name="learn_other">O pedal mandou uma nota ou um programa, não um CC. Configure esse botão para mandar CC e aperte de novo.</string>
+    <string name="learn_bt">Procurar pedal Bluetooth</string>
+    <string name="learn_bt_looking">Procurando…</string>
+    <string name="learn_bt_off">O Bluetooth está desligado. Ligue e procure de novo.</string>
 </resources>

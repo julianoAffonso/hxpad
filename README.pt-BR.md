@@ -54,7 +54,7 @@ mostra item por item o que ele cobre e o que ainda falta, como apagar um preset 
   remover, ligar e desligar; split e mixer com seus tipos e posições; amp com cab e cab duplo.
 - Todos os botões de um bloco, ao vivo, inclusive os que um firmware customizado (HXtra) acrescenta e o HX Edit não mostra.
 - Footswitches e controladores por preset: o liga/desliga de um bloco ou um botão no FS1 a FS5, EXP 1 e 2, MIDI CC ou
-  snapshots; o número do CC pode ser aprendido de um controlador ligado no tablet ou celular; nome e cor próprios do footswitch; o Command Center.
+  snapshots; o número do CC pode ser aprendido de um pedal ligado no tablet ou celular; nome e cor próprios do footswitch; o Command Center.
 - Snapshots: chamar, renomear, copiar, colar, cor.
 - IRs e capturas NAM: importar um `.wav` ou um `.nam` do aparelho ou do TONE3000 (com a sua própria conta de lá), renomear,
   remover.

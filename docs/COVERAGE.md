@@ -302,7 +302,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Bypass Assign to a footswitch; footswitch label and colour | Yes | |
 | MIDI Bypass (a block's on/off by CC) | Yes | through the hold choice; any CC number by the block's own window is not offered |
 | Controller Assign (EXP, footswitch, snapshot, MIDI CC), min and max | Yes | not for the split, the merge, the input, the output |
-| MIDI Learn | Differently | learned from a controller plugged into the Android device by USB, or typed; not yet tried with a controller; see below |
+| MIDI Learn | Differently | learned from a pedal connected to the Android device by USB or Bluetooth, or typed; not yet tried with a controller; see below |
 | Clear Assignment / Clear All Assignments | Differently | one at a time ("Nothing") |
 | Snapshots: select, rename, colour, copy, paste | Yes | |
 | Snapshot Bypass (which blocks follow the snapshots) | Yes | a processing block's, in its "⋯" menu; not the split's or the merge's on the screen (files keep them) |
@@ -337,7 +337,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 3. MIDI Learn listens on the Android device, not on the unit. HX Edit's asks for it by writing Global Setting 1003; the unit's own 3.80.0 refuses any setting number
    from 382 up (its write parser at 0x28e17c98, check at 0x28e20274), and no other command for it is known, so nothing is sent. A unit asked to read setting 1003 (0x18, 2026-12-24) refused it with the same error (-3) as a
    setting it does not have. The unit's own screen has a Learn. The app's
-   (`MidiLearn.kt`) reads the CC from a MIDI controller plugged into the Android device; `MidiLearnTest` checks the reading, and no
+   (`MidiLearn.kt`) reads the CC from a MIDI pedal connected to the Android device; `MidiLearnTest` checks the reading, and no
    real controller has been tried.
 4. A firmware installed over Android's own USB port has not been tried on a unit; through the bridge it has.
 5. On HXtra with More Blocks, a preset with two blocks in one column and one of them on the second row (always so above
