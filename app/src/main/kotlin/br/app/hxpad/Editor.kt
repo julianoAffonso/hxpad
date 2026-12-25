@@ -155,6 +155,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the values are locked until asked for: a finger that scrolls them must not turn them
     var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
+    // the snapshots' line, shown or put away by the camera in the top bar: kept as last chosen
+    val screenPrefs = androidx.compose.ui.platform.LocalContext.current.let { c -> remember { c.getSharedPreferences("screen", android.content.Context.MODE_PRIVATE) } }
+    var snapsShown by remember { mutableStateOf(screenPrefs.getBoolean("snapshots", true)) }
+    val snapsText = stringResource(if (snapsShown) R.string.snapshots_hide else R.string.snapshots_show)
+    val cameraInBar = window.width >= TOP_TOOLS_UP
     val redoText = stringResource(R.string.redo)
     val prevText = stringResource(R.string.previous_preset)
     val nextText = stringResource(R.string.next_preset)
@@ -195,6 +200,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         val here = st.target < 0
         val off = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
         val on = MaterialTheme.colorScheme.primary
+        // on a phone standing the line has no room for a fourth button: there the menu has it
+        if (st.snapshots.isNotEmpty() && cameraInBar) Box(Modifier.size(44.dp).clip(CircleShape).clickable { snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() }
+            .semantics { contentDescription = snapsText }, contentAlignment = Alignment.Center) {
+            ActionIcon("snaps", if (snapsShown) on else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), Modifier.size(24.dp))
+        }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.canUndo) { model.undo() }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
             ActionIcon("undo", if (here && st.canUndo) on else off, Modifier.size(24.dp))
         }
@@ -211,6 +221,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (st.snapshots.isNotEmpty() && !cameraInBar) DropdownMenuItem(text = { Text(snapsText) }, onClick = { menu = false; snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() })
             DropdownMenuItem(text = { Text(stringResource(R.string.tempo_menu)) }, onClick = { menu = false; timing = true })
             DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
             DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
@@ -225,21 +236,25 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
     }
+    // in the middle of the width while they fit it, rolling from the left when they do not
     @Composable
-    fun Snapshots(modifier: Modifier) = Row(modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    fun Snapshots(modifier: Modifier) = Box(modifier, contentAlignment = Alignment.Center) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // one way of writing for all of them: a snapshot never named reads the same in both banks, and shorter when there
+        // are six, so that they fit a tablet's width
+        val six = st.secondBank != null
         st.snapshots.forEachIndexed { i, snap ->
             FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
-                label = { Text(snap.name.ifBlank { stringResource(R.string.snapshot_n, i + 1) }) })
+                label = { Text(snapshotLabel(snap.name, i, six)) })
         }
         // HXtra's second bank, when the preset has one: chosen from here too, but not renamed or coloured (the unit gives an
         // editor nothing of it but its names)
         st.secondBank?.forEachIndexed { i, name ->
             FilterChip(selected = i + 3 == st.snapshot, onClick = { if (i + 3 != st.snapshot) model.recallSnapshot(i + 3) },
-                label = { Text(name.ifBlank { stringResource(R.string.snapshot_n, i + 4) }) })
+                label = { Text(snapshotLabel(name, i + 3, six)) })
         }
-    }
-    val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty()
+    } }
+    val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty() && snapsShown
     val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
     // a window too narrow for all of it on one line: the preset on the first, the levels and the DSP on a second, which
     // gives its place to the values while they have the screen
@@ -284,7 +299,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // from here down is the preset itself: while another one is on its way, what is still here is the one that was left
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-    if (st.snapshots.isNotEmpty() && !alone && !snapshotsInBar) Snapshots(Modifier.fillMaxWidth())
+    if (st.snapshots.isNotEmpty() && !alone && !snapshotsInBar && snapsShown) Snapshots(Modifier.fillMaxWidth())
     if (st.otherBank) Text(stringResource(R.string.snapshot_other_bank, st.snapshot + 1), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
         color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
     HorizontalDivider()
@@ -330,7 +345,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
                     { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.MERGE, "Mixer"))
             }
-            block == null -> Ends(st.split != null && st.merge != null, model::selectEnd,
+            block == null -> Ends(st.split != null && st.merge != null, model::selectEnd, series = st.rows == Preset.SERIAL,
                 paste = listOf(HxViewModel.IN, HxViewModel.SPLIT, HxViewModel.MERGE, HxViewModel.OUT).filter { it in endNews }.map { endName(it) }) { model.pasteEnds(endNews) }
             else -> {
                 // the half that shows (an amp, or its cab): its values, and the model whose starting values are kept
@@ -655,19 +670,20 @@ private fun endName(end: Int) = when (end) { HxViewModel.IN -> stringResource(R.
 /** With nothing open: what to tap, and the parts of the chain that are no block, by name. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Ends(parted: Boolean, onEnd: (Int) -> Unit, /** the names of what was copied elsewhere and goes in here */ paste: List<String> = emptyList(), onPaste: () -> Unit = {}) = Column(Modifier.fillMaxSize().rolling().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+private fun Ends(parted: Boolean, onEnd: (Int) -> Unit, /** HXtra's rows one after the other: no split nor mixer plays */ series: Boolean = false, /** the names of what was copied elsewhere and goes in here */ paste: List<String> = emptyList(), onPaste: () -> Unit = {}) = Column(Modifier.fillMaxSize().rolling().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally) {
     Text(stringResource(R.string.no_block), textAlign = TextAlign.Center)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick = { onEnd(HxViewModel.IN) }) { Text(stringResource(R.string.input)) }
-        if (parted) {
+        if (parted && !series) {
             OutlinedButton(onClick = { onEnd(HxViewModel.SPLIT) }) { Text("Split") }
             OutlinedButton(onClick = { onEnd(HxViewModel.MERGE) }) { Text("Mixer") }
         }
         OutlinedButton(onClick = { onEnd(HxViewModel.OUT) }) { Text(stringResource(R.string.output)) }
     }
     if (paste.isNotEmpty()) androidx.compose.material3.Button(onClick = onPaste) { Text(stringResource(R.string.ends_paste, paste.joinToString(", ")), textAlign = TextAlign.Center) }
-    if (!parted) Text(stringResource(R.string.no_split), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+    if (series) Text(stringResource(R.string.rows_series), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+    else if (!parted) Text(stringResource(R.string.no_split), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -771,7 +787,22 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
             val turn = (if (window.expandedWidth) 14.dp else 8.dp).toPx()
             fun at(x: Dp, y: Dp) = Offset(x.toPx(), y.toPx())
             val faint = rail.copy(alpha = 0.3f)
-            drawPath(route(listOf(at(end / 2, yA), Offset(size.width - (end / 2).toPx(), yA.toPx())), turn), rail, style = stroke)
+            val outX = size.width - (end / 2).toPx()
+            val yM = ((yA + yB) / 2).toPx()
+            // HXtra's rows in series: one line, as the unit draws it. Along the first row, down at its end, back between the
+            // rows, down into the second and along it to the output, which then stands at the second row's height
+            if (st.rows == Preset.SERIAL && showB) {
+                val inX = (end / 2).toPx()
+                drawPath(route(listOf(Offset(inX, yA.toPx()), Offset(outX, yA.toPx()), Offset(outX, yM), Offset(inX, yM), Offset(inX, yB.toPx()), Offset(outX, yB.toPx())), turn), rail, style = stroke)
+                return@drawBehind
+            }
+            val tail = st.rows == Preset.TAIL && usesB && showB
+            if (!tail) drawPath(route(listOf(at(end / 2, yA), Offset(outX, yA.toPx())), turn), rail, style = stroke)
+            // a tail: past the merge the first row's cells play, then the second row's: down at the first row's end, back
+            // between the rows to just past the merge, down into the second row and on to the output
+            else (mergeX + node).toPx().let { back ->
+                drawPath(route(listOf(at(end / 2, yA), Offset(outX, yA.toPx()), Offset(outX, yM), Offset(back, yM), Offset(back, yB.toPx()), Offset(outX, yB.toPx())), turn), rail, style = stroke)
+            }
             when {
                 // folded to its one line under the chain: from the input, along that line, to the output
                 !showB -> {
@@ -786,11 +817,15 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                     drawPath(route(listOf(at(splitX, yA), at(splitX, yB), at(mergeX, yB), at(mergeX, yA)), turn), rail, style = stroke)
                     // the second row's cells outside that stretch stay on a faint rail: nothing flows there
                     val dim = rail.copy(alpha = 0.25f)
-                    if (splitX > end + gap) drawLine(dim, at(end, yB), at(splitX, yB), 3.dp.toPx(), StrokeCap.Round)
-                    if (mergeX < width - end - gap) drawLine(dim, at(mergeX, yB), at(width - end, yB), 3.dp.toPx(), StrokeCap.Round)
+                    val placing = st.moving != 0 || carry.cell != 0
+                    if (placing && splitX > end + gap) drawLine(dim, at(end, yB), at(splitX, yB), 3.dp.toPx(), StrokeCap.Round)
+                    if (placing && !tail && mergeX < width - end - gap) drawLine(dim, at(mergeX, yB), at(width - end, yB), 3.dp.toPx(), StrokeCap.Round)
                 }
             }
         }) {
+            val outLow = showB && (st.rows == Preset.SERIAL || st.rows == Preset.TAIL && usesB)
+            fun idleOutside(position: Int) = usesB && st.rows != Preset.SERIAL && st.moving == 0 && carry.cell == 0 &&
+                (position < splitCell || position >= mergeCell && st.rows != Preset.TAIL)
             @Composable
             fun Line(row: Int, cells: List<Int>) = Row(Modifier.fillMaxWidth().height(lineHeight), verticalAlignment = Alignment.CenterVertically) {
                 End(if (row == 0) "IN" else "", rail, st.end == HxViewModel.IN) { onEnd(HxViewModel.IN) }
@@ -798,6 +833,9 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                     for (cell in cells) {
                         val block = st.blocks.firstOrNull { it.row == row && it.cell == cell }
                         val carried = carry.cell == cell
+                        // a free place of the second row where nothing flows (before the split, past the merge) is not drawn:
+                        // it comes up while a block is on its way, which may be put there
+                        if (block == null && row == 1 && idleOutside(cell % 10)) { Spacer(Modifier.weight(1f)); continue }
                         Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
                             target = (st.movesBlock || carry.cell != 0) && block == null, aim = over == cell && block == null,
                             full = full, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
@@ -806,7 +844,8 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                                 .then(if (block == null) Modifier else Modifier.carries(cell, carry, ::under, onDrop)), onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                 }
-                End(if (row == 0) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
+                // the output stands where the signal ends: on the second row when the rows run one after the other
+                End(if (row == (if (outLow) 1 else 0)) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
             }
             Line(0, Preset.ROW_A)
             if (showB) { Spacer(Modifier.height(inner)); Line(1, Preset.ROW_B) }
@@ -816,7 +855,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
             else if (folds && !usesB && openB && st.moving == 0) PathB(true, foldHeight) { openB = false }
         }
         // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
-        if (usesB && st.split != null && st.merge != null) {
+        if (usesB && st.split != null && st.merge != null && st.rows != Preset.SERIAL) {
             Junctions(st, rail, padX + splitX, padX + mergeX, padY + (yA + yB) / 2, touch = 44.dp, node = node, letter = 11.sp, named = true, gap = { padX + before(it - 1) }, onPlace = onPlace, onEnd = onEnd)
         }
     }
@@ -1049,3 +1088,17 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
             dismissButton = { TextButton(onClick = { pasting = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
 }
+
+/**
+ * What a snapshot's button says: its name, or for one never named (the unit calls it "SNAPSHOT 1", or gives no name) the same
+ * words for every one of them, shorter when the bar holds six.
+ */
+@Composable
+internal fun snapshotLabel(name: String, index: Int, six: Boolean): String =
+    when {
+        six && (name.isBlank() || UNNAMED_SNAPSHOT.matches(name.trim())) -> stringResource(R.string.snapshot_short, index + 1)
+        name.isBlank() -> stringResource(R.string.snapshot_n, index + 1)
+        else -> name          // with the unit's three, as the unit writes them
+    }
+
+private val UNNAMED_SNAPSHOT = Regex("(?i)snapshot ?[1-9]")

@@ -249,6 +249,31 @@ class HxViewModelTest {
 
     // --- connecting
 
+    @Test fun `rows in series are shown so only on a firmware with More Blocks`() {
+        unit.hxtra(moreBlocks = true); unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1)
+        unit.current = 7; unit.buffer = sample.withRows(Preset.SERIAL); unit.bufferName = "Sample"
+        connect()
+        until("the preset is on the screen") { st.blocks.isNotEmpty() }
+        assertEquals(Preset.SERIAL, st.rows)
+        until("the unit said it takes sixteen blocks") { st.maxBlocks == 16 }
+    }
+
+    @Test fun `a tail is told apart from rows in series`() {
+        unit.hxtra(moreBlocks = true)
+        unit.current = 7; unit.buffer = sample.withRows(Preset.TAIL); unit.bufferName = "Sample"
+        connect()
+        until("the preset is on the screen") { st.blocks.isNotEmpty() }
+        assertEquals(Preset.TAIL, st.rows)
+    }
+
+    @Test fun `Line 6's firmware shows the rows as it plays them whatever the preset holds`() {
+        unit.current = 7; unit.buffer = sample.withRows(Preset.SERIAL); unit.bufferName = "Sample"
+        connect()
+        until("the preset is on the screen") { st.blocks.isNotEmpty() }
+        assertEquals(Preset.PARALLEL, st.rows)
+        assertEquals(8, st.maxBlocks)
+    }
+
     @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {
         unit.store(0, "First", sample)
         unit.current = 0; unit.buffer = sample; unit.bufferName = "First"

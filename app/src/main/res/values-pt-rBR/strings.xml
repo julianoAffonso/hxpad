@@ -319,6 +319,11 @@
     <string name="learn_done">Em uso: %1$s · %2$d modelos, %3$d ajustes</string>
     <string name="learn_no_settings">Os Ajustes Globais deste arquivo não puderam ser lidos: o HXpad mantém a lista dele para eles.</string>
     <string name="learn_left_out">%1$d ajustes deste arquivo não puderam ser lidos e ficaram de fora.</string>
+    <string name="snapshots_hide">Ocultar os snapshots</string>
+    <string name="snapshots_show">Mostrar os snapshots</string>
+    <string name="rows_series">As duas linhas tocam uma depois da outra: uma cadeia só, de até 16 blocos.</string>
+    <string name="snapshot_short">SNAP %1$d</string>
+    <string name="learn_not_firmware">Este não é um arquivo de firmware do HX Stomp (.hxf, firmware 3.80 ou uma versão feita dele).</string>
     <string name="learn_failed">Esse arquivo não serviu: %1$s</string>
     <string name="learn_forget">Usar os nomes do próprio HXpad</string>
     <string name="value_default">Padrão: %1$s</string>
@@ -666,7 +671,7 @@
     <string name="preset_erase_failed">! O preset %1$03d não foi apagado\n\nO aparelho ainda tem blocos guardados nessa posição.</string>
     <string name="why_not_lite">! Esta captura não toca no bloco NAM A2 Lite\n\nEla é de outro tamanho ou arquitetura. O bloco só toca o tamanho Lite da arquitetura A2.\n\n→ Busque na aba TONE3000: ela só mostra as capturas que funcionam.</string>
     <string name="ir_slot_empty">vazio</string>
-    <string name="demo_try">Experimentar sem aparelho</string>
+    <string name="demo_try">Experimentar sem HX Stomp conectado</string>
     <string name="demo_bar">Demonstração: nenhum aparelho está conectado, nada é enviado e não há som.</string>
     <string name="demo_leave">Sair</string>
     <string name="demo_leave_first">Saia da demonstração primeiro: isto precisa de um HX Stomp de verdade.</string>

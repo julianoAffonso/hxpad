@@ -93,6 +93,20 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      * Whether HXtra's More Blocks takes no whole preset while the unit holds this one: a block on the second row, and either two
      * blocks in one column or the rows in series (bit 0x10 of the routing byte, field 21).
      */
+    /**
+     * How HXtra's More Blocks runs the two rows (the high half of the routing byte, field 21; Line 6's firmware writes 0):
+     * [PARALLEL] as stock, the second row between the split and the merge; [SERIAL] the second row after the first, one chain
+     * of up to sixteen; [TAIL] parallel up to the merge, then the first row's cells past it and the second row's after them.
+     */
+    val rows: Int get() = (((sections[0]?.map?.get(21)?.long ?: 0L) shr 4) and 0xfL).toInt().takeIf { it == SERIAL || it == TAIL } ?: PARALLEL
+
+    /** This preset with its rows run that way ([rows]); the low half of the routing byte, Line 6's own, is kept. */
+    fun withRows(rows: Int): Preset {
+        val s0 = sections[0]!!.map!!
+        val low = (s0[21]?.long ?: 0L) and 0xfL
+        return Preset(magic, sections.with(0, s0.with(21, Mp.Int(low or (rows.toLong() shl 4)))))
+    }
+
     val keepsOthersOut: Boolean get() = blocks.any { it.row == 1 } &&
         (blocks.groupBy { it.column }.any { it.value.size > 1 } || (sections[0]?.map?.get(21)?.long ?: 0L) and 0x10L != 0L)
 
@@ -613,6 +627,9 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     }
 
     companion object {
+        const val PARALLEL = 0
+        const val SERIAL = 1
+        const val TAIL = 2
         val ROW_A = (1..8).toList()
         val ROW_B = (11..18).toList()
 

@@ -108,15 +108,15 @@ SECTIONS = [
             "The current preset appears on the screen. If nothing happens, tap Try again or see [When something does not work](#problems).",
             "If the USB port is taken or the HX Stomp is across the room, you can [connect over the network](#bridge) through a computer.",
         ], fig("connect", "A primeira tela, sem o HX Stomp ligado", "The first screen, with no HX Stomp connected")),
-        topic("demo", "Experimentar sem aparelho", "Trying it without a unit", [
-            "Na primeira tela, toque em **Experimentar sem aparelho**. O app abre com um HX Stomp de mentira, que existe só dentro dele: nada sai pelo cabo nem pela rede, e nenhum aparelho corre risco.",
+        topic("demo", "Experimentar sem HX Stomp conectado", "Trying it without an HX Stomp connected", [
+            "Na primeira tela, toque em **Experimentar sem HX Stomp conectado**. O app abre com um HX Stomp de mentira, que existe só dentro dele: nada sai pelo cabo nem pela rede, e nenhum aparelho corre risco.",
             "- Um preset de exemplo vem aberto. Os outros estão vazios, para você montar o seu.",
             "- Trocar blocos, mexer nos valores, footswitches, snapshots, copiar, colar e salvar funcionam como no aparelho.",
             "- Não há som. O DSP mostrado é a soma do custo dos blocos, e pode diferir um pouco do que um HX Stomp conta.",
             "- Instalar firmware fica desligado, e o que você mudar se perde ao sair.",
             "Uma faixa no alto lembra que é uma demonstração. Toque em **Sair** nela para voltar à primeira tela e conectar um HX Stomp de verdade.",
         ], [
-            "On the first screen, tap **Try without a unit**. The app opens with a made-up HX Stomp that exists only inside it: nothing goes out by cable or network, and no unit is at risk.",
+            "On the first screen, tap **Try without an HX Stomp connected**. The app opens with a made-up HX Stomp that exists only inside it: nothing goes out by cable or network, and no unit is at risk.",
             "- A sample preset comes open. The others are empty, for you to build your own.",
             "- Changing blocks, turning values, footswitches, snapshots, copy, paste and save work as they do with a unit.",
             "- There is no sound. The DSP shown is the sum of the blocks' costs, and may differ a little from what an HX Stomp counts.",
@@ -237,11 +237,15 @@ SECTIONS = [
         ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal")),
         topic("snapshots", "Snapshots", "Snapshots", [
             "Toque em um snapshot para ir a ele. Toque de novo no que já está escolhido para renomear, copiar ou mudar a cor. Para colar, vá a outro snapshot, toque nele de novo e escolha Substituir.",
+            "A câmera na barra de cima esconde e mostra a linha dos snapshots. O app lembra como você deixou.",
+            "Num HXtra com More Snapshots, os snapshots 4 a 6 aparecem na mesma linha. Enquanto um deles toca, o aparelho só entrega ao editor os de 1 a 3: escolha um desses para editar.",
             "### Deixar um bloco de fora",
             "Cada snapshot lembra quais blocos estão ligados. Para um bloco não entrar nisso, escolha-o, toque em ⋯ e em **Snapshots: não ligar/desligar**. Trocar de snapshot deixa de ligar e desligar esse bloco.",
             "Na hora da escolha, todos os snapshots passam a guardar o bloco ligado ou desligado como ele está agora. Para voltar atrás, toque em **Snapshots: voltar a ligar/desligar**. Salve o preset para guardar.",
         ], [
             "Tap a snapshot to switch to it. Tap it again to rename it, copy it or change its colour. To paste, go to another snapshot, tap it again and choose Paste.",
+            "The camera in the top bar hides and shows the snapshots' line. The app remembers how you left it.",
+            "On an HXtra with More Snapshots, snapshots 4 to 6 are on the same line. While one of them plays, the unit gives an editor only 1 to 3: pick one of those to edit.",
             "### Leaving a block out",
             "Each snapshot remembers which blocks are on. To keep a block out of this, select it, tap ⋯ and then **Snapshots: leave its on/off alone**. Switching snapshots no longer turns that block on or off.",
             "When you choose this, every snapshot takes the block's on or off as it is at that moment. To go back, tap **Snapshots: turn it on/off again**. Save the preset to keep it.",

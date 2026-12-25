@@ -19,6 +19,21 @@ class PresetTest {
         }
     }
 
+    @Test fun `the rows run in parallel unless HXtra marked them in series or with a tail`() {
+        val p = FakeUnit.sample()
+        assertEquals(Preset.PARALLEL, p.rows)
+        assertEquals(Preset.SERIAL, p.withRows(Preset.SERIAL).rows)
+        assertEquals(Preset.TAIL, p.withRows(Preset.TAIL).rows)
+        // a value no firmware writes opens as stock does: in parallel
+        assertEquals(Preset.PARALLEL, p.withRows(3).rows)
+        // the mark is all that changes, and it comes off again
+        val back = p.withRows(Preset.SERIAL).withRows(Preset.PARALLEL)
+        assertEquals(p.blocks, back.blocks)
+        assertEquals(Preset.PARALLEL, back.rows)
+        assertEquals(Preset.SERIAL, Preset.decode(p.withRows(Preset.SERIAL).encode()).rows)
+        assertTrue(p.withRows(Preset.SERIAL).let { it.blocks.none { b -> b.row == 1 } || it.keepsOthersOut })
+    }
+
     @Test fun `a preset's blocks are read with their values`() {
         assumeTrue(presets.isNotEmpty())
         val p = Preset.decode(presets.first { it.name.startsWith("121 ") }.readBytes())

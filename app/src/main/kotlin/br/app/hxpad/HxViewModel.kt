@@ -102,6 +102,8 @@ data class UiState(
     /** where the split leaves the first row and the merge comes back (before the cell of that number; 9 after the last) */
     val splitAt: Int = 0,
     val mergeAt: Int = 9,
+    /** how the two rows run (core's `Preset.rows`): HXtra's More Blocks may put the second after the first */
+    val rows: Int = Preset.PARALLEL,
     /** something done that the user should be told, once */
     val notice: String = "",
     /** the presets of a backup that was opened, for one to be picked: its name in the zip and its bytes */
@@ -613,7 +615,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 use(_state.value.runs)
                 _state.update { it.copy(learning = false, learned = what) }
             } catch (e: Exception) {
-                _state.update { it.copy(learning = false, learnError = (e as? br.app.hxpad.core.CatalogException)?.message ?: why(e)) }
+                _state.update { it.copy(learning = false, learnError = if (e is br.app.hxpad.core.CatalogException) app.getString(R.string.learn_not_firmware) else why(e)) }
             }
         }
     }
@@ -791,6 +793,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 commands = preset.commands,
                 splitAt = preset.routingPosition(Preset.SPLIT),
                 mergeAt = preset.routingPosition(Preset.MERGE),
+                // Line 6's firmware, and a build without More Blocks, play the rows as they always did whatever the preset holds
+                rows = if (_state.value.runs.has(Firmware.MORE_BLOCKS)) preset.rows else Preset.PARALLEL,
                 split = preset.routing(Preset.SPLIT)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.SPLIT, it.values)) },
                 merge = preset.routing(Preset.MERGE)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.MERGE, it.values)) },
                 input = onItsWay(ENDS, preset.endValues(0)),

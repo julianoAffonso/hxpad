@@ -24,6 +24,22 @@ fun main(args: Array<String>) {
                 println("setlist ${c.setlist} preset ${c.preset} \"${c.name}\"")
                 for (b in s.preset().blocks) println("  row ${"AB"[b.row]} column ${b.column}: model ${b.model} kind ${b.kind} ${if (b.on) "on" else "off"}, ${b.values.size} values, ${b.shown} shown")
             }
+            "banks" -> {            // banks: HXtra's More Snapshots as the app uses it, on the edit buffer alone (nothing is saved); the unit ends on snapshot 1
+                fun say(what: String, b: Session.SnapBanks?) = println("$what: " + (b?.let { "second bank ${it.second}, live ${it.live}, current ${it.current}, names ${it.names}" } ?: "no answer (refused)"))
+                val run = s.running()
+                println("firmware ${run.firmware.kind}, features ${run.build?.features}")
+                say("as the session starts", run.banks)
+                if (run.banks == null) return
+                println("edit buffer read in the first bank: ${s.preset().blocks.size} blocks, snapshot ${s.preset().snapshot + 1}")
+                for (n in listOf(3, 4, 5)) {
+                    say("select ${n + 1}", s.selectSnapshot(n))
+                    println("  read of the edit buffer: " + try { s.preset(); "SENT (the guard did not hold)" } catch (e: br.app.hxpad.core.OtherBankException) { "not sent: ${e.message}" })
+                    say("  asked again", s.snapBanks())
+                }
+                say("select 2 (back to the first bank)", s.selectSnapshot(1))
+                println("  edit buffer read: snapshot ${s.preset().snapshot + 1}")
+                say("select 1", s.selectSnapshot(0))
+            }
             "presets" -> s.presetNames().forEachIndexed { i, n -> println("%03d  %s".format(i, n)) }
             "select" -> println(s.select(args[1].toInt()))
             "roundtrip" -> {        // the edit buffer read, written back as it came, and read again
