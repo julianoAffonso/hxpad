@@ -54,10 +54,12 @@ favourites HX Edit keeps on the unit.
   unit's own `.hxp` and HX Edit's `.hlx`).
 - The signal chain on both rows, drawn as the signal's way: add a block, change its model, drag it, remove it, switch it on and
   off; split and mixer with their types and positions; amp with cab and dual cab.
-- Every knob of a block, live, including the ones a customised firmware (HXtra) adds and HX Edit does not show.
+- Every knob of a block, live, including the ones a customised firmware (HXtra) adds and HX Edit does not show. For a build the
+  app does not know, a guided screen reads the names and ranges of models, knobs and settings from your own firmware file.
 - Footswitches and controllers by preset: a block's on/off or a knob on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots; the
   CC's number can be learned from a pedal connected to the Android device; a footswitch's own name and colour; the Command Center.
-- Snapshots: recall, rename, copy, paste, colour.
+- Snapshots: recall, rename, copy, paste, colour. With HXtra's More Snapshots, all six: followed when changed on the unit, and
+  edited, saved and undone in 4 to 6 as in the first three (their LED colour on a firmware that reports it).
 - IRs and NAM captures: import a `.wav` or a `.nam` from the device or from TONE3000 (with your own account there), rename,
   remove.
 - Global Settings, page by page as the unit's own menu has them, and the Global EQ.
@@ -67,6 +69,7 @@ favourites HX Edit keeps on the unit.
 - HX Edit's setlists and bundles: open one, take a preset or restore them all, and export the setlist. User IRs go out as `.wav`
   and can be copied or moved to another slot. Restoring a whole setlist and exchanging files with HX Edit have not been tried yet.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
+- Try it without a unit: the app opens on a made-up HX Stomp, so anyone can look around with nothing at risk.
 
 ## Which firmware
 
