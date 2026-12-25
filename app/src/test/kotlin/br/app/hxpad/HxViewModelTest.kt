@@ -1105,6 +1105,7 @@ class HxViewModelTest {
         assertEquals(listOf("SNAPSHOT 1", "SNAPSHOT 2", "SNAPSHOT 3"), got.snapshots.map { it.name })
         assertEquals(listOf(true, false, false), got.snapshots.map { it.valid })
         assertEquals("what is copied is gone with it", -1, st.copied)
+        assertFalse("nothing is left to save", st.modified)
         for ((slot, doc) in others) assertArrayEquals("position $slot", doc, unit.stored[slot])
         assertTrue(unit.commands(FakeUnit.LIBRARIAN).none { it == 0x05 })
     }

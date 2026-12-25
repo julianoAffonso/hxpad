@@ -66,7 +66,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Copy a preset, paste over another position | `copyPreset`, `pastePreset` | 0x14, 0x47 | `HxViewModelTest` "a copied preset is pasted over another position…" | list menu | app 22/12 (121 onto 124; the tempo of the copy was not compared; walk 23/12: a preset takes a tempo and the unit runs at it, in the edit buffer) | storage | Covered |
 | Edited mark after a change the unit does not mark | `touched` | – | `HxViewModelTest` "a command set by the unit's own command marks…", "a held footswitch's block…" | – | app 22/12 (the defect it fixes was found on the unit); walk 23/12: the unit marks a hold's CC, and does not mark a command | edits | Covered |
 | Move a preset to another position (the ones between step along), or exchange two. All are read and kept on the device before anything is written; a move cut short is finished from there | `Reorder`, `movePreset`, `finishMove` | librarian 0x04, 0x06; 0x15, 0x16, 0x19 (16), 0x47 | `HxViewModelTest` (5: down, up and exchanged, stopped half way, cut by the cable and never on another unit, kept beside another unit's) | `DialogPictures` | app 23/12, stock from RAM: 121 (loaded) exchanged with 122 (empty); the other 124 unchanged. A move over several positions, and a cut one: never on a unit | storage | Covered (exchange) |
-| Delete a preset: an empty “New Preset” saved over it, as a restore saves; the stored one is read back | `erasePreset`, `HxbRestore.blank` | 0x16, 0x15, 0x47, librarian 0x04 | `HxViewModelTest` "a deleted preset is an empty one…" | list menu | **never** | storage | Logic only |
+| Delete a preset: an empty “New Preset” saved over it, as a restore saves; the stored one is read back | `erasePreset`, `HxbRestore.blank` | 0x16, 0x15, 0x47, librarian 0x04 | `HxViewModelTest` "a deleted preset is an empty one…" | list menu | app 24/12 (121 copied onto 124, then 124 deleted; the other slots unchanged) | storage | Covered |
 
 ### The chain
 
@@ -204,7 +204,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Make a backup: every stored preset and setting in a zip | `Backup.write` | librarian 0x04, 0x18 | `HxViewModelTest` "a backup holds every stored preset and setting, and reading it changes nothing…" | progress | app 22/12 (126 presets, 172 settings) | cosmetic | Covered |
 | Open one; one preset into the edit buffer | `Backup.open`, `restorePreset` | 0x15 | `HxViewModelTest` "one preset of a backup comes into the edit buffer and is not saved" | restore list | app 22/12 | edits | Covered |
 | Restore all: only what differs, each preset by load and save with its own tempo, then the settings, never the VOLUME level; it goes on after a refusal and stops at a silence, saying what was not reached | `restoreAll`, `Backup.restore`, `Session.restore`, `Backup.sameForAPlayer` | librarian 0x04; 0x18, 0x15, 0x16, 0x19 (16), 0x47; librarian 0x06; 0x19 | `SessionTest` (5 on restore); `HxViewModelTest` "a whole restore writes only what differs…", "a restore over a unit that is as its backup writes nothing", "a whole restore whose preset the unit drops…", "a restore whose unit goes silent stops there…" | restore dialog | the routine: desk 22/12, 98 slots put back after the incident, before the write guard; the app's button: 23/12 on stock from RAM: 1 preset and 125 the same; a changed Global Setting came back; run again it wrote nothing | **storage** | Covered |
-| Restore all of HX Edit's backup (`.hxb`): each preset that differs is built block by block, checked and saved; the first failure ends it; the loaded preset comes back; then its Global Settings that differ (37 of the unit's menu, by HX Edit's own table; never on a unit) | `restoreHxb`, `HxbRestore.run`, `build(bare)`, `Session.restore` | librarian 0x04; as opening an `.hlx`; then as Restore all | `HxbRestoreTest` (13); `HxViewModelTest` (4: "HX Edit's whole backup…", "a preset of two rows…"), end to end on the fake unit | restore dialog | app 23/12 on stock from RAM, a real `.hxb`: 3 presets written, 122 the same, 80 s | **storage** | Covered |
+| Restore all of HX Edit's backup (`.hxb`): each preset that differs is built block by block, checked and saved; the first failure ends it; the loaded preset comes back; then its Global Settings that differ (37 of the unit's menu, by HX Edit's own table; read from a unit on 24/12, all 37 equal to its HX Edit backup; never written by this restore) | `restoreHxb`, `HxbRestore.run`, `build(bare)`, `Session.restore` | librarian 0x04; as opening an `.hlx`; then as Restore all | `HxbRestoreTest` (13); `HxViewModelTest` (4: "HX Edit's whole backup…", "a preset of two rows…"), end to end on the fake unit | restore dialog | app 23/12 on stock from RAM, a real `.hxb`: 3 presets written, 122 the same, 80 s | **storage** | Covered |
 | IRs in the backup, and back from it: only those that differ; IRs in other positions stay | `Backup`, `Session.readIr`, `irSum` | librarian 0x0c, 0x0b; 0x0f, 0x09, 0x0a | `HxViewModelTest` (2: taken and put back; one that is not given back is named) | – | app 23/12, stock from RAM: an IR backed up byte for byte, deleted, restored with the same sum | storage | Covered |
 | A slot that was empty when the backup was made is emptied again | – | – | – | – | – | – | Not done: nothing known empties a slot safely |
 
@@ -228,8 +228,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 
 | Status | Capabilities |
 |---|---|
-| Covered | 60 |
-| Logic only | 38 |
+| Covered | 61 |
+| Logic only | 37 |
 | Not implemented | 1 |
 | Pictures only | 4 |
 | **Not implemented** | 2 |

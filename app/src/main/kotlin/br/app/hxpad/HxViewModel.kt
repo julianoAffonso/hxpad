@@ -1652,6 +1652,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 saying {
                     s.restore(slot, HxbRestore.NEW, HxbRestore.blank(s.preset(), hlxModels).encode())
                     val left = s.stored(slot)?.let { Preset.decode(it).blocks.isNotEmpty() } ?: false
+                    // the save leaves the unit saying there are edits (it was given the tempo again): what is stored is loaded
+                    s.select(slot); touched = false
                     _state.update { it.copy(notice = app.getString(if (left) R.string.preset_erase_failed else R.string.preset_erased, slot)) }
                 }
                 val names = s.presetNames()
