@@ -123,6 +123,16 @@ fun main(args: Array<String>) {
                 step("EXP 1 moves block 3's first value", { p -> p.withController(3, 0, 1, br.app.hxpad.core.Mp.F32(0f), br.app.hxpad.core.Mp.F32(1f), p.blocks.first { it.cell == 3 }.values[0], "Gain") }) { p -> p.controllers.any { it.cell == 3 && it.param == 0 && it.source == 1 } }
                 step("rows in series again", { it.withRows(1) }) { it.rows == 1 }
             }
+            "discardcheck" -> {     // discardcheck: in snapshot 5, block 1 turned the other way, then a read and a whole write, in one session; the edit buffer alone
+                println("Snapshot Edits (0 Recall, 1 Discard): ${s.global(73)}")
+                s.snapBanks(); s.selectSnapshot(4)
+                fun one() = s.preset(asPlayed = true).blocks.first { it.cell == 1 }.on
+                val was = one()
+                s.setOn(1, !was)
+                println("block 1 was ${if (was) "on" else "off"}; after the change and a read: ${if (one()) "on" else "off"}")
+                s.write(s.preset())
+                println("after a whole write: snapshot ${s.snapBanks()!!.current + 1}, block 1 ${if (one()) "on" else "off"}")
+            }
             "rows" -> {             // rows 0|1|2: HXtra's More Blocks runs the rows of the edit buffer in parallel, in series or with a tail; not saved
                 val p = s.preset().withRows(args[1].toInt()); s.write(p)
                 val back = s.preset()
