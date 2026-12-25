@@ -191,7 +191,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 |---|---|---|---|---|---|---|---|
 | Export a stored preset as the unit keeps it (`.hxp`) | `exportTo`, `Session.stored` | librarian 0x04 | `HxViewModelTest` "a preset goes out as the unit stores it and comes back…" | list menu | app 22/12 (121, the same MD5 as the backup's) | cosmetic | Covered |
 | Open an `.hxp` into the edit buffer | `importPreset` | 0x15 | the same; "a file that is no preset is refused before anything is sent" | – | app 22/12 (opened in 123); walk 23/12 (15 writes of 9 stored presets, all kept; 4 dropped the first time and kept the second) | edits | Covered |
-| Export as HX Edit's `.hlx` | `Hlx.write` | librarian 0x04 | `HlxTest` (16), `HlxCommandsTest` (6), `HlxRealFilesTest` (against real files, outside the repository) | – | app 22/12 with the writer of before; no HX Edit has opened one | cosmetic | Logic only |
+| Export as HX Edit's `.hlx` | `Hlx.write` | librarian 0x04 | `HlxTest` (16), `HlxCommandsTest` (6), `HlxRealFilesTest` (against real files, outside the repository) | – | app 24/12: preset 121 of a unit, imported by HX Edit 3.82 into 124, the same as 121 in everything a player set | cosmetic | Covered |
 | Open an `.hlx`: the unit builds it block by block | `build`, `Hlx.read`, `Hlx.plan`, `Hlx.dress`, `Hlx.asked`, `Hlx.finish` | 0x15, 0x28, 0x1e, 0x29, 0x25, 0x31, 0x58, 0x59 | the same; `HxViewModelTest` "a preset out as HX Edit's file comes back block for block" | – | app 22/12 with a file written for the test and the reader of before; a real file with the reader of now: never | sound | Logic only |
 | Open HX Edit's whole backup (`.hxb`) and take one preset | `Hxb`, `pickRestore` | as `.hlx` | `HxbTest` (5) | – | the list: app 23/12; one preset alone: never | sound | Partly |
 | Open a setlist or a bundle of HX Edit: one preset, or all of one setlist by the `.hxb` restore | `Hls.open`, `importPreset` | as the `.hxb` | `HlsTest` (5); `HxViewModelTest` "the setlist goes to a file…" | `HxEditPictures` setlist | app 24/12, one preset of the unit's own setlist into the edit buffer (a pan came with a pedal the unit gives it by itself: corrected the same day); a bundle holding one preset, restored whole into 124: app 24/12, saved; a full setlist's restore: never; no file written by HX Edit was at hand | storage | Logic only |
@@ -228,8 +228,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 
 | Status | Capabilities |
 |---|---|
-| Covered | 61 |
-| Logic only | 37 |
+| Covered | 62 |
+| Logic only | 36 |
 | Not implemented | 1 |
 | Pictures only | 4 |
 | **Not implemented** | 2 |
@@ -314,7 +314,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Preset list: select, rename, copy, paste | Yes | |
 | Preset list: drag to reorder, multi-select | Differently | one at a time: held, Move, and a tap on the new position (moved or exchanged) |
 | Save, Save As to a position | Yes | |
-| Import / Export a preset (`.hlx`) | Yes | no HX Edit has opened an exported one; also the unit's own `.hxp` |
+| Import / Export a preset (`.hlx`) | Yes | HX Edit 3.82 imported an exported one (24/12); also the unit's own `.hxp` |
 | Import / Export a setlist (`.hls`), a bundle (`.hlb`) | Differently | both are opened and exported, a bundle with the unit's one setlist; no file has crossed to or from a real HX Edit |
 | Save To Library / Open From Disk | Differently | Android's file picker |
 | IR list: import, rename, clear | Yes | `.wav` and `.nam`; also TONE3000 |
