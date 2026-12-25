@@ -50,6 +50,8 @@ class FakeUnit(slots: Int = 126) : Link {
     var snapshot = 0
     /** the DSP count the unit gives for the edit buffer, hundredths of a per cent */
     var dsp = 1800
+    /** when given, the DSP count is this of the edit buffer in place of [dsp]: a demonstration counts its blocks */
+    var cost: ((Preset) -> Int)? = null
     val globals = TreeMap<Int, Mp>().apply { put(TEMPO, Mp.F32(120f)) }
     /** Global Settings in the order they were written, with what was written */
     val globalWrites = CopyOnWriteArrayList<Pair<Int, Mp>>()
@@ -244,7 +246,7 @@ class FakeUnit(slots: Int = 126) : Link {
         }
         0x16 -> doc(buffer.encode())
         0x17 -> Mp.map(SETLIST to Mp.Int(0), PRESET to Mp.Int(current.toLong()), NAME to text(bufferName), 117L to Mp.Bool(modified),
-            83L to Mp.Arr(listOf(Mp.Int(dsp.toLong()))), 92L to Mp.Int(snapshot.toLong()))
+            83L to Mp.Arr(listOf(Mp.Int((cost?.invoke(buffer) ?: dsp).toLong()))), 92L to Mp.Int(snapshot.toLong()))
         0x18 -> Mp.map(0x77L to (globals[int(params, 0x76)] ?: no()))
         0x19 -> {
             val id = int(params, 0x76)
@@ -418,8 +420,13 @@ class FakeUnit(slots: Int = 126) : Link {
 
     /** What moves a value (0x25): a MIDI CC is made here, as the unit makes it; the others as the app itself writes them. */
     private fun assign(cell: Int, param: Int, source: Int, number: Int) {
-        val block = buffer.blocks.firstOrNull { it.cell == cell } ?: no()
-        val now = block.values.getOrNull(param) ?: no()
+        // a block's value, or one of the split's, the mixer's or an end's of the path (a unit took a held footswitch on the mixer's B Level, 25/12/2026)
+        val values = buffer.blocks.firstOrNull { it.cell == cell }?.values ?: when (cell) {
+            0, 9 -> buffer.endValues(cell)
+            Preset.SPLIT, Preset.MERGE -> buffer.routing(cell)?.values
+            else -> null
+        } ?: no()
+        val now = values.getOrNull(param) ?: no()
         if (buffer.controllers.any { it.cell == cell && it.param == param && !it.bypass }) buffer = buffer.withController(cell, param, 0, now, now, now, "")
         when (source) {
             0 -> {}

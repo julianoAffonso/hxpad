@@ -14,6 +14,9 @@ customised firmware's (HXtra's) features against what the app shows of them.
 test that passes there says the app sends what it means to send, in the order it means to, and copes with the answers a
 unit has been seen to give. It does not say a unit does what the fake does.
 
+The same fake unit is what **Try without a unit** on the app's first screen connects to (`Demo.kt`, `DemoTest`): a demonstration,
+with every model of the catalog and the Global Settings at the catalog's values. What works there says nothing about a unit either.
+
 **Pictures** are the screens drawn with no device (`Pictures.kt`, `BridgePictures.kt`, `RamTrialPictures.kt`, into
 `app/build/outputs/pictures`). A picture says a screen lays out; it says nothing of what a tap sends.
 

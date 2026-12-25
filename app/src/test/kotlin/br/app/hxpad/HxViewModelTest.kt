@@ -882,11 +882,15 @@ class HxViewModelTest {
         vm.setRoutingPosition(HxViewModel.SPLIT, 5)
         assertEquals("on the screen at once", 5 to 15, st.splitAt to st.blocks.single().cell); done()
         assertEquals(5 to listOf(15), unit.buffer.routingPosition(Preset.SPLIT) to unit.buffer.blocks.map { it.cell })
-        // the simulated unit takes this command of blocks alone; a real one took it of the mixer too (25/12/2026)
         val drive = vm.catalog[id]!!.knobs.indexOfFirst { it.type == "float" }
         vm.setHeldController(15, drive, 20, Mp.F32(0.2f) to Mp.F32(0.7f)); done()
         val c = unit.buffer.controllers.single { it.cell == 15 }
         assertEquals(listOf(8, 20, drive), listOf(c.source, c.number, c.param)); assertEquals(Mp.F32(0.2f) to Mp.F32(0.7f), c.min to c.max)
+        // and a value of the mixer, as a unit took it (25/12/2026)
+        val level = unit.buffer.routing(Preset.MERGE)!!.values.indexOfFirst { it is Mp.F32 }
+        vm.setHeldController(Preset.MERGE, level, 21, Mp.F32(-60f) to Mp.F32(12f)); done()
+        val m = unit.buffer.controllers.single { it.cell == Preset.MERGE }
+        assertEquals(listOf(8, 21, level), listOf(m.source, m.number, m.param)); assertEquals(Mp.F32(-60f) to Mp.F32(12f), m.min to m.max)
     }
 
     @Test fun `a value goes to a pedal with its two ends, to a MIDI CC by the unit's command, and to nothing`() {

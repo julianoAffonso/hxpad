@@ -39,6 +39,8 @@ enum class Link { NoUnit, NeedsPermission, Connecting, Connected, Failed }
 
 data class UiState(
     val link: Link = Link.NoUnit,
+    /** the session is with the app's own made-up unit (Demo.kt): nothing leaves this device */
+    val demo: Boolean = false,
     val error: String = "",
     val preset: Int = 0,
     val name: String = "",
@@ -300,8 +302,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 // refused: the screen goes on saying so, and Try again asks again. Asking at once would never let the user go
                 PERMISSION -> if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) connect()
                 // a session through a bridge has no cable to lose: something else left this device's USB
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> if (bridge == null) disconnect(Link.NoUnit)
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> connect()
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> if (bridge == null && !demo) disconnect(Link.NoUnit)
+                // a demonstration is left by the user, not by a cable: the unit plugged in meanwhile waits for that
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> if (!demo) connect()
             }
         }
     }
@@ -339,6 +342,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** "Try again" on the screen: with no firmware on its way the unit is nobody else's, whatever became of who had it. */
     fun retry() {
         if (UnitWork.firmware.value == 0) lent = false
+        demo = false
         connect()
     }
 
@@ -364,6 +368,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** The unit on a computer's USB, through the bridge running there (core's Bridge.kt). Remembered once its code was proved. */
     fun connectBridge(b: Bridges.Bridge) {
         if (busy) return
+        demo = false
         bridge = b
         start { bridges.open(b, Build.MODEL) }
     }
@@ -383,6 +388,29 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (bridge == null) return
         bridge = null
         disconnect(Link.NoUnit)
+    }
+
+    /** true from "Try without a unit" until the demonstration is left */
+    @Volatile private var demo = false
+
+    /**
+     * A session with a unit that is none (Demo.kt): the app as it is with an HX Stomp, for whoever wants to see it first.
+     * What is changed there lasts until the demonstration is left.
+     */
+    fun connectDemo() {
+        if (busy) return
+        bridge = null
+        demo = true
+        val unit = Demo.unit(catalog, settingDefs)
+        start { unit.also { it.again() } }
+    }
+
+    /** Out of the demonstration, to the screen that waits for a unit; a unit on the cable is then looked for. */
+    fun leaveDemo() {
+        if (!demo) return
+        demo = false
+        disconnect(Link.NoUnit)
+        if (AndroidLink.find(usb) != null) connect()
     }
 
     /** How a session is made over a link; a test gives one that does not wait on a unit that is none. */
@@ -442,7 +470,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             refresh(s)
             _state.update { it.copy(firmware = built) }
             val names = s.presetNames()
-            _state.update { it.copy(link = Link.Connected, names = names) }
+            _state.update { it.copy(link = Link.Connected, names = names, demo = demo) }
             since = System.currentTimeMillis()
             runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
             lookForUnfinishedMove(s)

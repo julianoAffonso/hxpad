@@ -133,13 +133,15 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     val offer by model.bridgeOffer.collectAsStateWithLifecycle()
     offer?.let { b -> BridgeOffer(b, onAccept = { model.bridgeOffer.value = null; model.connectBridge(b) }, onClose = { model.bridgeOffer.value = null }) }
     if (net && st.link != Link.Connected && st.link != Link.Connecting) NetConnect(model, onClose = { net = false })
+    val demoFirst = stringResource(R.string.demo_leave_first)
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         // shown whatever the link is: during the run the unit is other USB devices, and it may start from update mode
         if (screen == Screen.Install) { InstallScreen(bridge = remember { model.installBridge() }, lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
-        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { trialAsked = true }, onInstall = { screen = Screen.Install }, onClose = { screen = Screen.Editor },
+        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { if (st.demo) model.tell(demoFirst) else trialAsked = true }, onInstall = { if (st.demo) model.tell(demoFirst) else screen = Screen.Install }, onClose = { screen = Screen.Editor },
             bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }); return@Column }
-        if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onAbout = { screen = Screen.About }, installing = installing); return@Column }
+        if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onAbout = { screen = Screen.About }, installing = installing, onDemo = model::connectDemo); return@Column }
+        if (st.demo) DemoBar(model::leaveDemo)
         if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
         when (screen) {
             Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
@@ -168,7 +170,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
 }
 
 @Composable
-internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: () -> Unit, /** a firmware is on its way in, begun by a screen that is gone */ installing: Boolean = false) {
+internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: () -> Unit, /** a firmware is on its way in, begun by a screen that is gone */ installing: Boolean = false,
+                     /** "Try without a unit"; null: not offered */ onDemo: (() -> Unit)? = null) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (installing) stringResource(R.string.firmware_running) else when (st.link) {
             Link.NoUnit -> st.error.ifEmpty { stringResource(R.string.no_unit) }      // a bridge's session that ended says why
@@ -181,9 +184,22 @@ internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout:
             Button(onClick = retry) { Text(stringResource(R.string.retry)) }
             Spacer(Modifier.height(8.dp))
             androidx.compose.material3.OutlinedButton(onClick = onNet) { Text(stringResource(R.string.net_connect)) }
+            if (onDemo != null) {
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.TextButton(onClick = onDemo) { Text(stringResource(R.string.demo_try)) }
+            }
         }
         Spacer(Modifier.height(24.dp))
         androidx.compose.material3.TextButton(onClick = onAbout) { Text(stringResource(R.string.about)) }
+    }
+}
+
+/** Over every screen of a demonstration: what it is, and the way out of it. */
+@Composable
+internal fun DemoBar(onLeave: () -> Unit) = androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer) {
+    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.demo_bar), Modifier.weight(1f).padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
+        androidx.compose.material3.TextButton(onClick = onLeave) { Text(stringResource(R.string.demo_leave)) }
     }
 }
 

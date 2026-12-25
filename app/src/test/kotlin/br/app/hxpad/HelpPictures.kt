@@ -103,7 +103,7 @@ class HelpPictures {
         stock.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
         val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
         return listOf(
-            Shot("connect") { Waiting(UiState(link = Link.NoUnit), {}, {}, {}) },
+            Shot("connect") { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onDemo = {}) },
             Shot("network") { NetConnect(stock) {} },
             Shot("editor") { EditorOf(edit) },
             Shot("two_paths") { EditorOf(preset(stock, listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus"), listOf("Minotaur", "Glitz"), selected = 3)) },

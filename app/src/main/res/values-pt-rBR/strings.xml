@@ -648,4 +648,8 @@
     <string name="preset_erase_failed">! O preset %1$03d não foi apagado\n\nO aparelho ainda tem blocos guardados nessa posição.</string>
     <string name="why_not_lite">! Esta captura não toca no bloco NAM A2 Lite\n\nEla é de outro tamanho ou arquitetura. O bloco só toca o tamanho Lite da arquitetura A2.\n\n→ Busque na aba TONE3000: ela só mostra as capturas que funcionam.</string>
     <string name="ir_slot_empty">vazio</string>
+    <string name="demo_try">Experimentar sem aparelho</string>
+    <string name="demo_bar">Demonstração: nenhum aparelho está conectado, nada é enviado e não há som.</string>
+    <string name="demo_leave">Sair</string>
+    <string name="demo_leave_first">Saia da demonstração primeiro: isto precisa de um HX Stomp de verdade.</string>
 </resources>

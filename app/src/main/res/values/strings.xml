@@ -649,4 +649,8 @@
     <string name="preset_erase_failed">! Preset %1$03d was not deleted\n\nThe unit still has blocks stored there.</string>
     <string name="why_not_lite">! This capture does not play on the NAM A2 Lite block\n\nIt is of another size or architecture. The block plays only the Lite size of architecture A2.\n\n→ Search in the TONE3000 tab: it shows only the captures that work.</string>
     <string name="ir_slot_empty">empty</string>
+    <string name="demo_try">Try without a unit</string>
+    <string name="demo_bar">Demonstration: no unit is connected, nothing is sent and there is no sound.</string>
+    <string name="demo_leave">Leave</string>
+    <string name="demo_leave_first">Leave the demonstration first: this needs a real HX Stomp.</string>
 </resources>

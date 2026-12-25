@@ -108,6 +108,21 @@ SECTIONS = [
             "The current preset appears on the screen. If nothing happens, tap Try again or see [When something does not work](#problems).",
             "If the USB port is taken or the HX Stomp is across the room, you can [connect over the network](#bridge) through a computer.",
         ], fig("connect", "A primeira tela, sem o HX Stomp ligado", "The first screen, with no HX Stomp connected")),
+        topic("demo", "Experimentar sem aparelho", "Trying it without a unit", [
+            "Na primeira tela, toque em **Experimentar sem aparelho**. O app abre com um HX Stomp de mentira, que existe só dentro dele: nada sai pelo cabo nem pela rede, e nenhum aparelho corre risco.",
+            "- Um preset de exemplo vem aberto. Os outros estão vazios, para você montar o seu.",
+            "- Trocar blocos, mexer nos valores, footswitches, snapshots, copiar, colar e salvar funcionam como no aparelho.",
+            "- Não há som. O DSP mostrado é a soma do custo dos blocos, e pode diferir um pouco do que um HX Stomp conta.",
+            "- Instalar firmware fica desligado, e o que você mudar se perde ao sair.",
+            "Uma faixa no alto lembra que é uma demonstração. Toque em **Sair** nela para voltar à primeira tela e conectar um HX Stomp de verdade.",
+        ], [
+            "On the first screen, tap **Try without a unit**. The app opens with a made-up HX Stomp that exists only inside it: nothing goes out by cable or network, and no unit is at risk.",
+            "- A sample preset comes open. The others are empty, for you to build your own.",
+            "- Changing blocks, turning values, footswitches, snapshots, copy, paste and save work as they do with a unit.",
+            "- There is no sound. The DSP shown is the sum of the blocks' costs, and may differ a little from what an HX Stomp counts.",
+            "- Installing firmware is off, and what you change is lost when you leave.",
+            "A bar at the top says it is a demonstration. Tap **Leave** on it to go back to the first screen and connect a real HX Stomp.",
+        ]),
         topic("screen", "A tela principal", "The main screen", [
             "A barra de cima mostra o preset, com setas para o anterior e o próximo, o volume, os níveis de entrada e saída e o DSP previsto. Nela também ficam [Desfazer e Refazer](#undo), Salvar e o menu ⋮. Os snapshots vêm logo abaixo.",
             "No meio está a cadeia de sinal, de IN a OUT. Toque em um bloco e os controles dele aparecem na parte de baixo.",
