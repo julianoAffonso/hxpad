@@ -307,7 +307,6 @@
     <string name="value_less">%1$s: less</string>
     <string name="value_more">%1$s: more</string>
     <string name="value_no_range">No range is known for this value: the unit takes what it accepts</string>
-    <string name="snapshot_other_bank_edit">The app does not save yet while snapshot %1$d plays. Pick snapshot 1, 2 or 3 and save: all six are saved together.</string>
     <string name="learn_menu">Names from firmware file</string>
     <string name="learn_offer">Name these from my firmware</string>
     <string name="learn_title">Names from your firmware file</string>

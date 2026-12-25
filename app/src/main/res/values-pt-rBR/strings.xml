@@ -306,7 +306,6 @@
     <string name="value_less">%1$s: menos</string>
     <string name="value_more">%1$s: mais</string>
     <string name="value_no_range">Sem faixa conhecida para este valor: o aparelho aceita o que ele aceitar</string>
-    <string name="snapshot_other_bank_edit">Com o snapshot %1$d tocando o app ainda não salva. Escolha o snapshot 1, 2 ou 3 e salve: os seis são gravados juntos.</string>
     <string name="learn_menu">Nomes do arquivo de firmware</string>
     <string name="learn_offer">Dar nome a estes pelo meu firmware</string>
     <string name="learn_title">Nomes do seu arquivo de firmware</string>

@@ -170,11 +170,6 @@ private fun differs(a: Preset, b: Preset): Boolean {
         b.blocks.any { a.snapshotFollows(it.cell) != b.snapshotFollows(it.cell) }
 }
 
-/**
- * A command was not sent: the unit plays a snapshot of its second bank (HXtra's More Snapshots, 4 to 6), and what the command
- * reads or writes is the first bank's. See [Session.snapBanks].
- */
-class OtherBankException(val command: Int, val snapshot: Int) : Exception("command 0x%02x not sent: snapshot %d of the second bank is playing".format(command, snapshot + 1))
 
 class RefusedException(val command: Int, val status: Long?, val error: Long?) :
     Exception("command 0x%02x refused: status %s, error %s".format(command, status, error))
@@ -189,7 +184,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
               /** how long a save or a rename that did not say its end is looked for in its slot, and how long a deleted IR may stay listed */
               private val endMs: Long = 15000, private val goneMs: Long = 15000) {
     private val streams = Streams(link)
-    private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs) { c -> banks?.let { b -> if (b.other && c in BANK_HELD) throw OtherBankException(c, b.current) } }
+    private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
     private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
     private val librarian by lazy { Channel(streams, 0x1001, 0x03EF, 2, timeoutMs) }
     private var librarianOpen = false
@@ -203,7 +198,47 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * screen cannot read the edit buffer again at every change (see [preset]), and follows the unit by these instead.
      */
     private val said = ArrayList<Mp>()
-    private fun hear(ms: Long): List<Mp> = notify.drain(ms).also { if (banks != null) { said += it; if (said.size > 2000) said.subList(0, said.size - 2000).clear() } }
+    private fun hear(ms: Long): List<Mp> = notify.drain(ms).also { if (banks != null) { said += it; if (said.size > 2000) said.subList(0, said.size - 2000).clear(); if (!keeping) it.forEach(::mine) } }
+
+    /**
+     * What was changed in the snapshot of the second bank that plays, since it began to: (cell, part, index) to a value, the
+     * part -1 for on and off. With Global Settings > Snapshot Edits on Discard the unit drops a snapshot's unsaved changes
+     * when it leaves it, and a read or a write of the edit buffer leaves it (the recall of the first bank and back). So
+     * around those ([kept]) the changes are sent again. With Recall, as seen on a unit, they stay and nothing is sent.
+     */
+    private val own = LinkedHashMap<Triple<Int, Int, Int>, Mp>()
+    private var keeping = false
+    private var discards: Boolean? = null
+    private fun mine(notice: Mp) {
+        val m = notice.map ?: return
+        val code = m[0x69]?.long?.toInt()
+        if (code == 0x2e) { own.clear(); return }          // another snapshot
+        if (banks?.other != true) return
+        val inner = m[0x6a]?.map?.get(0x6a)?.map ?: return
+        val cell = inner[0x62]?.long?.toInt() ?: return
+        if (code == 0x31) inner[0x3b]?.let { own[Triple(cell, -1, 0)] = it }
+        if (code == 0x1e) inner[0x77]?.let { own[Triple(cell, inner[0x1a]?.long?.toInt() ?: 0, inner[0x1c]?.long?.toInt() ?: return)] = it }
+    }
+    private fun <T> kept(work: () -> T): T {
+        if (banks?.other != true) return work()
+        if (discards == null) discards = (global(SNAPSHOT_EDITS) as? Mp.Int)?.value == 1L
+        if (discards != true || own.isEmpty()) return work()
+        val mine = LinkedHashMap(own)
+        keeping = true
+        try { return work() } finally {
+            if (banks?.other == true) for ((key, value) in mine) runCatching {
+                if (key.second < 0) editor.request(0x29, Mp.map(0x62L to Mp.Int(key.first.toLong()), 0x3bL to value))
+                else editor.request(0x1e, Mp.map(0x62L to Mp.Int(key.first.toLong()), 0x1dL to Mp.Bool(true), 0x1aL to Mp.Int(key.second.toLong()), 0x1cL to Mp.Int(key.third.toLong()), 0x77L to value))
+            }.onFailure { if (it !is RefusedException) throw it }      // a block that is gone, or another model there now
+            notify.drain(settleMs ?: HEARD_MS)
+            keeping = false
+            own.clear(); own.putAll(mine)
+        }
+    }
+    private fun withMine(p: Preset): Preset = own.entries.fold(p) { q, (key, value) ->
+        val b = q.blocks.firstOrNull { it.cell == key.first } ?: return@fold q
+        runCatching { if (key.second < 0) q.withOn(key.first, (value as Mp.Bool).value) else q.withValue(b.row, b.column, key.third, value, key.second) }.getOrDefault(q)
+    }
     /** What [hear] kept since it was last asked, oldest first; see [Preset.following]. */
     fun said(): List<Mp> = said.toList().also { said.clear() }
 
@@ -232,6 +267,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun select(preset: Int, setlist: Int = current().setlist): Current {
         editor.request(0x14, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000))
         if (banks != null) snapBanks()                 // a loaded preset starts in its first bank
+        own.clear()
         done { current().preset == preset }
         return current()
     }
@@ -258,14 +294,19 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun preset(asPlayed: Boolean = false): Preset {
         val other = banks?.other == true
         if (other && asPlayed) { hear(20); said.clear() }       // what was said before the read is older than what it brings
-        val r = editor.request(0x16, timeout = maxOf(timeoutMs, 5000))
-        val bytes = (r as? Mp.Str)?.bytes ?: (r as? Mp.Bin)?.bytes ?: throw ProtocolException("the edit buffer did not come")
-        val p = Preset.decode(bytes)
-        if (!other || !asPlayed) return p
-        val back = ArrayList<Mp>()
-        var got = notify.drain(settleMs ?: BANK_BACK_MS)
-        while (got.isNotEmpty() && back.size < 4000) { back += got; got = notify.drain(settleMs ?: 150) }
-        return p.following(back)
+        var dropped = false
+        val p = kept {
+            dropped = keeping
+            val r = editor.request(0x16, timeout = maxOf(timeoutMs, 5000))
+            val bytes = (r as? Mp.Str)?.bytes ?: (r as? Mp.Bin)?.bytes ?: throw ProtocolException("the edit buffer did not come")
+            val p = Preset.decode(bytes)
+            if (!other || !asPlayed) return@kept p
+            val back = ArrayList<Mp>()
+            var got = notify.drain(settleMs ?: BANK_BACK_MS)
+            while (got.isNotEmpty() && back.size < 4000) { back += got; got = notify.drain(settleMs ?: 150) }
+            p.following(back)
+        }
+        return if (dropped && other && asPlayed) withMine(p) else p      // what the unit dropped on its way and was sent again
     }
 
     /**
@@ -296,6 +337,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * bank, the unit would make one.
      */
     fun selectSnapshot(index: Int): SnapBanks? {
+        if (!keeping) own.clear()
         val r = banks(editor.request(0x65, Mp.map(0x5cL to Mp.Int(index.toLong())), maxOf(timeoutMs, 5000)))
         done()
         return r
@@ -335,7 +377,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         // while a snapshot of HXtra's second bank plays: the document is the first bank's ([preset]), the unit takes it
         // keeping the second bank and plays the first; the snapshot that played is then asked for again
         val played = banks?.takeIf { it.other }?.current
-        try { put(preset) } finally { if (played != null && snapBanks()?.current != played) selectSnapshot(played) }
+        kept { try { put(preset) } finally { if (played != null && snapBanks()?.current != played) selectSnapshot(played) } }
     }
 
     private fun put(preset: Preset) {
@@ -368,12 +410,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * The value must be of the type the unit keeps for it (a float as a float32), or the unit refuses it with -3.
      */
     fun setValue(cell: Int, index: Int, value: Mp, part: Int = 0) {
+        if (banks?.other == true) own[Triple(cell, part, index)] = value
         editor.request(0x1e, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1dL to Mp.Bool(true), 0x1aL to Mp.Int(part.toLong()),
             0x1cL to Mp.Int(index.toLong()), 0x77L to value))
     }
 
     /** A block on or off, live (HX Edit's enableObject). */
     fun setOn(cell: Int, on: Boolean) {
+        if (banks?.other == true) own[Triple(cell, -1, 0)] = Mp.Bool(on)
         editor.request(0x29, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x3bL to Mp.Bool(on)))
     }
 
@@ -702,6 +746,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     /** Writes a Global Setting: it holds at once and stays in the unit. The value keeps the type the unit holds. */
     fun setGlobal(id: Int, value: Mp) {
+        if (id == SNAPSHOT_EDITS) discards = null
         editor.request(0x19, Mp.map(0x76L to Mp.Int(id.toLong()), 0x77L to value), maxOf(timeoutMs, 5000))
     }
 
@@ -717,12 +762,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private companion object {
         /** how long what a command says on the notify stream is taken in after its answer */
         const val HEARD_MS = 60L
-        /**
-         * The editor commands that do not go out while a snapshot of the second bank plays: the save (0x47), which no unit
-         * was seen to do from there with this code. A value, on and off, a model and a move act on what plays; the whole
-         * edit buffer is read and written as [preset] and [write] say.
-         */
-        val BANK_HELD = setOf(0x47)
+        /** the Global Setting Snapshot Edits: 0 Recall, 1 Discard */
+        const val SNAPSHOT_EDITS = 73
         /** how long after the edit buffer came, with the second bank playing, the unit's way back is waited for */
         const val BANK_BACK_MS = 500L
         /** the Global Setting that holds the tempo a save writes into the preset */

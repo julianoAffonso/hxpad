@@ -34,7 +34,7 @@ fun main(args: Array<String>) {
                 println("edit buffer read in the first bank: ${s.preset().blocks.size} blocks, snapshot ${s.preset().snapshot + 1}")
                 for (n in listOf(3, 4, 5)) {
                     say("select ${n + 1}", s.selectSnapshot(n))
-                    println("  read of the edit buffer: " + try { s.preset(); "SENT (the guard did not hold)" } catch (e: br.app.hxpad.core.OtherBankException) { "not sent: ${e.message}" })
+                    println("  read of the edit buffer: " + s.preset(asPlayed = true).blocks.joinToString { "${it.cell} ${if (it.on) "on" else "off"}" })
                     say("  asked again", s.snapBanks())
                 }
                 say("select 2 (back to the first bank)", s.selectSnapshot(1))
@@ -97,6 +97,32 @@ fun main(args: Array<String>) {
                 if (doc != null && args.size > 2) java.io.File(args[2]).writeBytes(doc)
             }
             "keep" -> { val b = s.preset().encode(); java.io.File(args[1]).writeBytes(b); println("${b.size} bytes of the edit buffer kept") }        // keep FILE: the edit buffer, unsaved edits and all
+            "savetest" -> {         // savetest: the edit buffer saved into slot 125, the test slot, and no other; with a snapshot of the second bank playing or not
+                val c = s.current()
+                if (c.preset != 125) { println("only on preset 125: the unit is on ${c.preset}") } else {
+                    val b = s.snapBanks()
+                    println("saving with snapshot ${(b?.current ?: 0) + 1} playing")
+                    s.save(125, c.name)
+                    println("saved; now snapshot ${(s.snapBanks()?.current ?: 0) + 1} plays; the slot holds ${s.stored(125)?.size} bytes")
+                }
+            }
+            "bankcheck" -> {        // bankcheck: whole writes while a snapshot of the second bank plays, on the edit buffer alone
+
+                fun played() = s.preset(asPlayed = true).blocks.joinToString { "${it.cell} ${if (it.on) "on" else "off"} ${it.values.firstOrNull()?.let(::show)}" }
+                val at = s.snapBanks()!!.current; val before = played()
+                println("snapshot ${at + 1}: $before")
+                fun step(what: String, change: (br.app.hxpad.core.Preset) -> br.app.hxpad.core.Preset, done: (br.app.hxpad.core.Preset) -> Boolean) {
+                    val r = runCatching { s.write(change(s.preset())) }.exceptionOrNull()
+                    val raw = s.preset()
+                    println("$what: ${r?.let { "FAILED ${it.message}" } ?: if (done(raw)) "done" else "NOT THERE (split ${raw.routingPosition(br.app.hxpad.core.Preset.SPLIT)}, mixer ${raw.routingPosition(br.app.hxpad.core.Preset.MERGE)})"}; snapshot ${s.snapBanks()!!.current + 1}; played the same: ${played() == before}")
+                }
+                step("rows in parallel", { it.withRows(0) }) { it.rows == 0 }
+                step("split before 3", { it.withRoutingPosition(br.app.hxpad.core.Preset.SPLIT, 2) }) { it.routingPosition(br.app.hxpad.core.Preset.SPLIT) == 2 }
+                step("mixer before 6", { it.withRoutingPosition(br.app.hxpad.core.Preset.MERGE, 5) }) { it.routingPosition(br.app.hxpad.core.Preset.MERGE) == 5 }
+                step("FS1 turns block 3 on and off", { it.withBypass(3, 0, "Hedgehog", 1 to 1) }) { it.bypassSwitch(3) == 0 }
+                step("EXP 1 moves block 3's first value", { p -> p.withController(3, 0, 1, br.app.hxpad.core.Mp.F32(0f), br.app.hxpad.core.Mp.F32(1f), p.blocks.first { it.cell == 3 }.values[0], "Gain") }) { p -> p.controllers.any { it.cell == 3 && it.param == 0 && it.source == 1 } }
+                step("rows in series again", { it.withRows(1) }) { it.rows == 1 }
+            }
             "rows" -> {             // rows 0|1|2: HXtra's More Blocks runs the rows of the edit buffer in parallel, in series or with a tail; not saved
                 val p = s.preset().withRows(args[1].toInt()); s.write(p)
                 val back = s.preset()

@@ -467,7 +467,7 @@ class SessionTest {
     // --- HXtra's More Snapshots
 
     @Test fun `a snapshot of the second bank is read as it plays, edited there, and written by way of the first`() {
-        unit.buffer = FakeUnit.sample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.secondNames[1] = "Solo"
+        unit.buffer = FakeUnit.snapshotSample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.secondNames[1] = "Solo"
         val s = open()
         val runs = s.running()
         assertEquals(Session.SnapBanks(true, 0, 0, runs.banks!!.names), runs.banks)
@@ -496,6 +496,37 @@ class SessionTest {
         // back in the first bank the block is as that bank has it
         assertEquals(1, s.selectSnapshot(1)!!.current)
         assertEquals(held().on, s.preset(asPlayed = true).blocks.first { it.cell == b.cell }.on)
+    }
+
+    @Test fun `with Snapshot Edits on Discard a read and a write do not lose what was changed in a snapshot of the second bank`() {
+        unit.buffer = FakeUnit.snapshotSample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.globals[73] = Mp.Int(1)
+        val s = open(); s.running()
+        s.selectSnapshot(4)
+        val b = unit.buffer.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        s.setOn(b.cell, !b.on); s.setValue(b.cell, 0, Mp.F32(0.25f))
+        // the unit drops them at the read's recall of the first bank: they are sent again, and the document has them
+        val played = s.preset(asPlayed = true).blocks.first { it.cell == b.cell }
+        assertEquals(!b.on, played.on); assertEquals(Mp.F32(0.25f), played.values[0])
+        assertEquals(!b.on, unit.secondOn[1 to b.cell]); assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, b.cell, 0)])
+        s.write(s.preset())
+        assertEquals(4, s.banks!!.current)
+        assertEquals(!b.on, unit.secondOn[1 to b.cell]); assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, b.cell, 0)])
+        // another snapshot is the player's own leaving: nothing is sent after it
+        s.selectSnapshot(5); s.preset(asPlayed = true); s.selectSnapshot(4)
+        assertNull(unit.secondOn[1 to b.cell])
+    }
+
+    @Test fun `the save goes out while a snapshot of the second bank plays, and the slot keeps the six`() {
+        unit.buffer = FakeUnit.snapshotSample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true
+        val s = open(); s.running()
+        s.selectSnapshot(4)
+        val b = unit.buffer.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        s.setValue(b.cell, 0, Mp.F32(0.25f))
+        s.save(9, "Six")
+        assertEquals(listOf(9 to "Six"), unit.saves.map { it.first to it.second })
+        s.select(3); s.select(9)
+        s.selectSnapshot(4)
+        assertEquals(Mp.F32(0.25f), s.preset(asPlayed = true).blocks.first { it.cell == b.cell }.values[0])
     }
 
     @Test fun `another preset starts in its first bank`() {

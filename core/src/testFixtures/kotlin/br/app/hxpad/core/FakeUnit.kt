@@ -54,8 +54,8 @@ class FakeUnit(slots: Int = 126) : Link {
      * that firmware does: with the first bank's document, after a recall there and back that is heard ([flips] counts
      * them) and that the unit tells of on its notify stream: each value and each on and off the snapshot that plays has
      * its own way, first as the first bank has it, then as it plays. A block turned on or off and a value moved while the
-     * second bank plays are that snapshot's own ([secondOn], [secondValues]; a real unit keeps a value apart only when the
-     * snapshots move it). Another snapshot is told the same way: what differs is said. A whole write (0x15) leaves the first
+     * second bank plays are that snapshot's own ([secondOn], [secondValues]), the value only when the snapshots move it:
+     * [snapshotSample] has one. Another snapshot is told the same way: what differs is said. A whole write (0x15) leaves the first
      * bank playing, with the second kept.
      */
     var moreSnapshots = false
@@ -67,6 +67,20 @@ class FakeUnit(slots: Int = 126) : Link {
     /** (snapshot 0..2 of the second bank, cell, index) to the value */
     val secondValues = HashMap<Triple<Int, Int, Int>, Mp>()
     private var firstSnapshot = 0
+    /** what was changed in the playing snapshot of the second bank since it began to play or was saved: Snapshot Edits on Discard (Global Setting 73 at 1) drops it when the unit leaves the snapshot, a read's and a write's recall of the first bank included */
+    private val fresh = HashSet<Any>()
+    private val before = HashMap<Any, Any?>()
+    private fun changed(key: Any, was: Any?) { if (fresh.add(key)) before[key] = was }
+    private fun leaves() {
+        if ((globals[73] as? Mp.Int)?.value == 1L) for (key in fresh) {
+            @Suppress("UNCHECKED_CAST")
+            if (key is Pair<*, *>) { val k = key as Pair<Int, Int>; (before[key] as Boolean?)?.let { secondOn[k] = it } ?: secondOn.remove(k) }
+            else { val k = key as Triple<Int, Int, Int>; (before[key] as Mp?)?.let { secondValues[k] = it } ?: secondValues.remove(k) }
+        }
+        fresh.clear(); before.clear()
+    }
+    /** what each slot holds of the second bank */
+    private val storedSecond = HashMap<Int, Triple<Boolean, Map<Pair<Int, Int>, Boolean>, Map<Triple<Int, Int, Int>, Mp>>>()
 
     private fun said(code: Int, inner: Mp) = tell(Mp.map(0x69L to Mp.Int(code.toLong()), 0x6aL to Mp.map(0x52L to Mp.Int(0), 0x44L to Mp.Int(5), 0x79L to Mp.Int(0x11), 0x6aL to inner)))
     private fun saidOn(cell: Int, on: Boolean) = said(0x31, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x3bL to Mp.Bool(on)))
@@ -75,6 +89,7 @@ class FakeUnit(slots: Int = 126) : Link {
     /** Snapshot 1..6 by its number less one, as HXtra's command and its MIDI CC 69 choose it; the unit says what differs. */
     private fun choose(n: Int) {
         if (n / 3 == 1) secondBank = true                 // asked for 4..6 of a preset without them, the unit makes them
+        if (liveBank == 1) leaves()
         val was = apart()
         if (liveBank == 0) firstSnapshot = snapshot
         liveBank = n / 3
@@ -296,11 +311,11 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded()) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent; dropped = false }
-            if (liveBank == 1) { liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
+            if (liveBank == 1) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             modified = true
             Mp.Nil
         }
-        0x16 -> { if (moreSnapshots && liveBank == 1) { flips++; tell(); val played = apart(); val first = emptyMap<Int, Boolean>() to emptyMap<Pair<Int, Int>, Mp>(); sayWay(played, first); sayWay(first, played) }; doc(buffer.encode()) }
+        0x16 -> { if (moreSnapshots && liveBank == 1) { flips++; tell(); val heard = apart(); leaves(); val played = apart(); val first = emptyMap<Int, Boolean>() to emptyMap<Pair<Int, Int>, Mp>(); sayWay(heard, first); sayWay(first, played) }; doc(buffer.encode()) }
         0x17 -> Mp.map(SETLIST to Mp.Int(0), PRESET to Mp.Int(current.toLong()), NAME to text(bufferName), 117L to Mp.Bool(modified),
             83L to Mp.Arr(listOf(Mp.Int((cost?.invoke(buffer) ?: dsp).toLong()))), 92L to Mp.Int(snapshot.toLong()))
         0x18 -> Mp.map(0x77L to (globals[int(params, 0x76)] ?: no()))
@@ -316,9 +331,11 @@ class FakeUnit(slots: Int = 126) : Link {
         0x1e -> {
             val cell = int(params, 0x62); val index = int(params, 0x1c); val part = int(params, 0x1a)
             val value = params.map?.get(0x77) ?: no()
-            if (moreSnapshots && liveBank == 1 && part == 0 && cell in Preset.ROW_A + Preset.ROW_B) {
+            // a value the snapshots move is the playing snapshot's own; any other is the preset's, whatever plays
+            if (moreSnapshots && liveBank == 1 && part == 0 && buffer.controllers.any { it.source == 9 && !it.bypass && it.cell == cell && it.param == index && it.part == 0 }) {
                 val held = buffer.blocks.firstOrNull { it.cell == cell }?.values?.getOrNull(index) ?: no()
                 if (held::class != value::class) no()
+                changed(Triple(snapshot, cell, index), secondValues[Triple(snapshot, cell, index)])
                 secondValues[Triple(snapshot, cell, index)] = value
                 saidValue(cell, index, value)
                 modified = true
@@ -351,6 +368,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (moreSnapshots && liveBank == 1) {
                 val cell = int(params, 0x62)
                 if (buffer.blocks.none { it.cell == cell }) no()
+                changed(snapshot to cell, secondOn[snapshot to cell])
                 secondOn[snapshot to cell] = on.value
                 saidOn(cell, on.value)
                 modified = true
@@ -388,6 +406,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignored) violations += "the preset the unit had kept in place of the one written was saved over slot $slot"
             if (dropped) violations += "a preset the unit had dropped was saved, empty, over slot $slot"
             stored[slot] = saved.encode(); names[slot] = name
+            storedSecond[slot] = Triple(secondBank, HashMap(secondOn), HashMap(secondValues)); fresh.clear(); before.clear()
             saves += Triple(slot, name, stored[slot]!!)
             current = slot; bufferName = name; modified = false
             Mp.Nil
@@ -431,7 +450,8 @@ class FakeUnit(slots: Int = 126) : Link {
         buffer = held?.takeIf(takes) ?: empty()
         snapshot = buffer.snapshot
         liveBank = 0
-        secondOn.clear(); secondValues.clear()
+        secondOn.clear(); secondValues.clear(); fresh.clear(); before.clear()
+        storedSecond[slot]?.let { (has, on, values) -> secondBank = has; secondOn.putAll(on); secondValues.putAll(values) }
         modified = false
         // a preset the firmware does not take loads as an empty one: saved, it would be a slot emptied
         dropped = held != null && held.blocks.isNotEmpty() && buffer.blocks.isEmpty()
@@ -623,6 +643,9 @@ class FakeUnit(slots: Int = 126) : Link {
 
         /** The sample preset the repository carries: two rows, footswitches, controllers, snapshots. */
         fun sample(): Preset = Preset.decode(FakeUnit::class.java.getResourceAsStream("/ltd12.hxp")!!.readBytes())
+        /** [sample] with the first value of its first block that has a knob moved by the snapshots. */
+        fun snapshotSample(): Preset = sample().let { p -> val b = p.blocks.first { it.values.firstOrNull() is Mp.F32 }
+            p.withController(b.cell, 0, 9, Mp.F32(0f), Mp.F32(1f), b.values[0], "Knob") }
 
         /** A grid cell of the sample that holds a block of one model: what a new block is made from. */
         private val TEMPLATE: Mp.Map by lazy {

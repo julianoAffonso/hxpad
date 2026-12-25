@@ -343,7 +343,10 @@ class HxViewModelTest {
 
     private fun banked() {
         unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.secondNames[1] = "Solo"
-        loaded()
+        // the knob the tests turn is one the snapshots move: only such a value is a snapshot's own
+        unit.current = 7; unit.buffer = FakeUnit.snapshotSample(); unit.bufferName = "Sample"
+        vm.stepPauseMs = 50
+        connect()
     }
 
     @Test fun `a snapshot of the second bank is shown as it plays and edited there`() {
@@ -368,13 +371,35 @@ class HxViewModelTest {
         vm.recallSnapshot(4); done()
         until("snapshot 5 as it plays") { st.snapshot == 4 && shown().on == !on && shown().values[0] == Mp.F32(0.123f) }
         assertEquals("none of it read the edit buffer", 0, count(0x16)); assertEquals(0, unit.flips)
-        assertFalse("nothing to undo in a snapshot of the second bank", st.canUndo)
+        // undo and redo of a value go by the block's own command, into the snapshot that plays
+        vm.setValue(cell, 0, Mp.F32(0.5f)); done()
+        until("the step") { st.canUndo && shown().values[0] == Mp.F32(0.5f) }
+        Thread.sleep(150)
+        unit.calls.clear()
+        vm.undo(); done()
+        assertEquals("message '${st.message}', sent ${unit.commands().map { "%02x".format(it) }}", Mp.F32(0.123f), unit.secondValues[Triple(1, cell, 0)]); assertEquals(Mp.F32(0.123f), shown().values[0])
+        vm.redo(); done()
+        assertEquals(Mp.F32(0.5f), unit.secondValues[Triple(1, cell, 0)])
+        vm.undo(); done()
+        assertEquals(was, first(cell), 0f); assertEquals(0, count(0x16))
         // a block taken out is a whole write: by way of the first bank, and back to the snapshot that played
         val other = cells().first { it != cell }
         vm.remove(other); done()
         assertFalse(other in cells()); assertEquals(4, st.snapshot); assertEquals(1, unit.liveBank)
         assertEquals(Mp.F32(0.123f), shown().values[0]); assertEquals(!on, shown().on)
         assertEquals("", st.message)
+        // the block comes back by undo, and the snapshot still plays its own values
+        until("the step") { st.canUndo }
+        Thread.sleep(150)
+        vm.undo(); done()
+        assertTrue(other in cells()); assertEquals(4, st.snapshot); assertEquals(1, unit.liveBank)
+        assertEquals(Mp.F32(0.123f), unit.secondValues[Triple(1, cell, 0)]); assertEquals(!on, unit.secondOn[1 to cell])
+        assertEquals(Mp.F32(0.123f), shown().values[0]); assertEquals(!on, shown().on)
+        assertEquals(was, first(cell), 0f)
+        // and it is saved from there
+        vm.save(9, "Six"); done()
+        assertEquals(9 to "Six", unit.saves.last().let { it.first to it.second }); assertEquals("", st.message)
+        assertEquals(4, st.snapshot)
         // back to snapshot 2: the first bank's values, and edits go as ever
         vm.recallSnapshot(1); done()
         assertEquals(1, st.snapshot); assertFalse(st.otherBank)

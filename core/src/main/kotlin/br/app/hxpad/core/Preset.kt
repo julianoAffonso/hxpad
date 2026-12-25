@@ -110,6 +110,30 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = e.with(20, body.with(10, Mp.Bool(on))) }))))
     }
 
+    /** This preset with each block that [other] has too (the same model in the same cell) on or off and at the values it has there. */
+    fun withPlayOf(other: Preset): Preset = blocks.fold(this) { p, b ->
+        val o = other.blocks.firstOrNull { it.cell == b.cell && it.model == b.model && it.secondModel == b.secondModel } ?: return@fold p
+        var q = if (o.on != b.on) p.withOn(b.cell, o.on) else p
+        o.values.forEachIndexed { i, v -> if (b.values.getOrNull(i) != v) q = runCatching { q.withValue(b.row, b.column, i, v) }.getOrDefault(q) }
+        o.second.forEachIndexed { i, v -> if (b.second.getOrNull(i) != v) q = runCatching { q.withValue(b.row, b.column, i, v, 1) }.getOrDefault(q) }
+        q
+    }
+
+    /**
+     * This preset with what a snapshot keeps of its own as [first] has it: the on and off of each block the snapshots
+     * follow, and each value the snapshots move. For a document made while a snapshot of HXtra's second bank played, on its
+     * way into the edit buffer, which is the first bank's.
+     */
+    fun withOwnOf(first: Preset): Preset {
+        val moved = controllers.filter { it.source == 9 && !it.bypass }.map { Triple(it.cell, it.part, it.param) }.toSet()
+        return blocks.fold(this) { p, b ->
+            val o = first.blocks.firstOrNull { it.cell == b.cell && it.model == b.model && it.secondModel == b.secondModel } ?: return@fold p
+            var q = if (snapshotFollows(b.cell) && o.on != b.on) p.withOn(b.cell, o.on) else p
+            for ((cell, part, index) in moved) if (cell == b.cell) (if (part == 1) o.second else o.values).getOrNull(index)?.let { v -> q = runCatching { q.withValue(b.row, b.column, index, v, part) }.getOrDefault(q) }
+            q
+        }
+    }
+
     /**
      * This preset after what the unit said on its notify stream, in that order: a value of a block (0x1e) and a block on or
      * off (0x31), each under the cell it names. Anything else it says, and a value this document has no place for, is let be.

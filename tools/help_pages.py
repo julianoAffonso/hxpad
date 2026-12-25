@@ -238,14 +238,14 @@ SECTIONS = [
         topic("snapshots", "Snapshots", "Snapshots", [
             "Toque em um snapshot para ir a ele. Toque de novo no que já está escolhido para renomear, copiar ou mudar a cor. Para colar, vá a outro snapshot, toque nele de novo e escolha Substituir.",
             "A câmera na barra de cima esconde e mostra a linha dos snapshots. O app lembra como você deixou.",
-            "Num HXtra com More Snapshots, os snapshots 4 a 6 aparecem na mesma linha. Os seis são editados do mesmo jeito: knobs, ligar e desligar blocos, pôr e tirar blocos, nome. Duas coisas ainda pedem o snapshot 1, 2 ou 3: salvar o preset (os seis são gravados juntos) e desfazer.",
+            "Num HXtra com More Snapshots, os snapshots 4 a 6 aparecem na mesma linha. Os seis são editados do mesmo jeito: knobs, ligar e desligar blocos, pôr e tirar blocos, nome, desfazer, e salvar grava os seis. Só a cor do LED de um snapshot fica para o 1, 2 e 3.",
             "### Deixar um bloco de fora",
             "Cada snapshot lembra quais blocos estão ligados. Para um bloco não entrar nisso, escolha-o, toque em ⋯ e em **Snapshots: não ligar/desligar**. Trocar de snapshot deixa de ligar e desligar esse bloco.",
             "Na hora da escolha, todos os snapshots passam a guardar o bloco ligado ou desligado como ele está agora. Para voltar atrás, toque em **Snapshots: voltar a ligar/desligar**. Salve o preset para guardar.",
         ], [
             "Tap a snapshot to switch to it. Tap it again to rename it, copy it or change its colour. To paste, go to another snapshot, tap it again and choose Paste.",
             "The camera in the top bar hides and shows the snapshots' line. The app remembers how you left it.",
-            "On an HXtra with More Snapshots, snapshots 4 to 6 are on the same line. All six are edited the same way: knobs, blocks on and off, blocks added and removed, the name. Two things still ask for snapshot 1, 2 or 3: saving the preset (all six are saved together) and undo.",
+            "On an HXtra with More Snapshots, snapshots 4 to 6 are on the same line. All six are edited the same way: knobs, blocks on and off, blocks added and removed, the name, undo, and a save keeps all six. Only a snapshot's LED colour is for 1, 2 and 3 alone.",
             "### Leaving a block out",
             "Each snapshot remembers which blocks are on. To keep a block out of this, select it, tap ⋯ and then **Snapshots: leave its on/off alone**. Switching snapshots no longer turns that block on or off.",
             "When you choose this, every snapshot takes the block's on or off as it is at that moment. To go back, tap **Snapshots: turn it on/off again**. Save the preset to keep it.",
