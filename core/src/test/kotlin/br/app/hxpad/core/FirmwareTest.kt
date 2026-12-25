@@ -122,6 +122,44 @@ class FirmwareTest {
         assertFalse(stock.agrees(99, 1, emptyList()))
     }
 
+    /** A build with knobs the app has no catalog of: the model's own values are still the first, and keep their names. */
+    @Test fun aBlockThatGoesOnAfterItsModelKeepsTheModelsNames() {
+        fun added(category: String, symbol: String, knobs: List<String>, types: List<String>, kind: Int, sent: List<Mp>, second: Boolean = false) =
+            Firmware.added(category, symbol, knobs, types, kind, sent, second)
+        val gain = listOf("Gain", "Tone"); val ff = listOf("float", "float")
+        // a distortion with three knobs more (HXtra's Distortion Mix): float, int, float
+        assertEquals(3, added("distortion", "HD2_DistX", gain, ff, 1, listOf(Mp.F32(0f), Mp.F32(0f), Mp.F32(300f), Mp.Int(1), Mp.F32(.5f))))
+        assertEquals("the model as it is has nothing added", 0, added("distortion", "HD2_DistX", gain, ff, 1, listOf(Mp.F32(0f), Mp.F32(0f))))
+        assertEquals("another type where a knob of the model is: not this model", 0, added("distortion", "HD2_DistX", gain, ff, 1, listOf(Mp.F32(0f), Mp.Int(0), Mp.F32(0f))))
+        // a delay keeps its trails last, after what was added
+        assertEquals(1, added("delay", "HD2_DelayX", gain, ff, 8, listOf(Mp.F32(0f), Mp.F32(0f), Mp.F32(1f), Mp.Bool(true))))
+        assertEquals("its own count, with the trails", 0, added("delay", "HD2_DelayX", gain, ff, 8, listOf(Mp.F32(0f), Mp.F32(0f), Mp.Bool(true))))
+        assertEquals("no trails at the end: not known", 0, added("delay", "HD2_DelayX", gain, ff, 8, listOf(Mp.F32(0f), Mp.F32(0f), Mp.F32(1f), Mp.F32(1f))))
+        assertEquals("the second half of a pair has no trails", 1, added("delay", "HD2_DelayX", gain, ff, 8, listOf(Mp.F32(0f), Mp.F32(0f), Mp.F32(1f)), second = true))
+        // where the count is not the catalog's, or the last parameter is hidden, nothing is said
+        val more = listOf(Mp.F32(0f), Mp.F32(0f), Mp.F32(0f), Mp.F32(0f))
+        assertEquals(0, added("cab", "HD2_CabX", gain, ff, 15, more))
+        assertEquals(0, added("looper", "HD2_Looper", gain, ff, 22, more))
+        assertEquals(0, added("distortion", "HD2_DistLine6BronzeMaster", gain, ff, 1, more))
+        assertEquals(0, added("delay", "HD2_DelayX", listOf("Gain", "DryThru"), listOf("float", "bool"), 8, listOf(Mp.F32(0f), Mp.Bool(true), Mp.F32(0f), Mp.Bool(true))))
+        assertEquals(2, added("distortion", "HD2_DistX", gain, ff, 1, more))
+    }
+
+    /** Bronze Master ends in a parameter the unit hides, and a build's knobs go before it. */
+    @Test fun knobsPutBeforeAHiddenLastOneArePlacedThere() {
+        val stock = listOf("Drive", "Level", "Smart")
+        assertEquals(3, Firmware.placed(stock, stock + listOf("Frequency", "Mode")))
+        assertEquals(2, Firmware.placed(stock, listOf("Drive", "Level", "Frequency", "Mode", "Mix", "Smart")))
+        assertNull(Firmware.placed(stock, listOf("Drive", "Frequency", "Level", "Smart")))
+        assertNull(Firmware.placed(stock, listOf("Drive", "Level")))
+        val full = listOf("Drive", "Level", "Frequency", "Mode", "Mix", "Smart"); val f = List(6) { "float" }
+        val told = Firmware(Firmware.Kind.HXTRA, setOf(Firmware.DIST_XOVER))
+        assertEquals(full, Firmware.knobs(stock, full, { it }, told))
+        assertEquals("a build without the feature has Line 6's", stock, Firmware.knobs(stock, full, { it }, Firmware(Firmware.Kind.HXTRA, emptySet())))
+        // a preset saved with them, opened for a unit without: the three in the middle go
+        assertEquals(2..4, Firmware.extra("distortion", stock, f.take(3), full, f, 1, List(6) { Mp.F32(0f) }))
+    }
+
     /** A preset saved with another build's knobs loses those values and no other: the trails stay last. */
     @Test fun theValuesOfKnobsTheUnitLacksAreFound() {
         val a = stock[2]!!; val b = hxtra[2]!!
@@ -168,7 +206,11 @@ class FirmwareTest {
             if (a.symbol == b.symbol && a.knobs.map { it.id } == b.knobs.map { it.id }) { assertEquals("the knobs they share are the same knobs ($id)", a.knobs, b.knobs); continue }
             differ++
             assertTrue("model $id (${a.symbol} / ${b.symbol})", Firmware.handled(a.symbol, a.knobs.map { it.id }, b.symbol, b.knobs.map { it.id }))
-            if (a.symbol == b.symbol) assertEquals("Line 6's knobs lead, unchanged ($id)", a.knobs, b.knobs.take(a.knobs.size))
+            if (a.symbol == b.symbol) {
+                // Line 6's own, in their order: HXtra's sit after them, or before a hidden last one
+                val at = Firmware.placed(a.knobs.map { it.id }, b.knobs.map { it.id })!!
+                assertEquals("Line 6's knobs are unchanged ($id)", a.knobs, b.knobs.take(at) + b.knobs.drop(at + b.knobs.size - a.knobs.size))
+            }
             assertEquals(a.category, b.category)
         }
         assertTrue("the catalogs differ somewhere, or one was copied over the other", differ > 0)

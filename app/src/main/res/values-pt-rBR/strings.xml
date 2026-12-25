@@ -303,6 +303,11 @@
     <string name="favourite_add">Adicionar aos favoritos</string>
     <string name="favourite_remove">Tirar dos favoritos</string>
     <string name="type_value">Digitar o valor</string>
+    <string name="value_less">%1$s: menos</string>
+    <string name="value_more">%1$s: mais</string>
+    <string name="value_no_range">Sem faixa conhecida para este valor: o aparelho aceita o que ele aceitar</string>
+    <string name="snapshot_other_bank">O snapshot %1$d está tocando. O aparelho só entrega ao editor os snapshots 1 a 3: os blocos mostrados são deles, e nada é alterado até você escolher o 1, o 2 ou o 3.</string>
+    <string name="snapshot_other_bank_edit">O snapshot %1$d está tocando: nada foi alterado. Escolha o snapshot 1, 2 ou 3 para editar.</string>
     <string name="value_default">Padrão: %1$s</string>
     <string name="back_to_chain">Voltar para a cadeia</string>
     <string name="values_alone">Mostrar só os valores</string>

@@ -20,7 +20,9 @@ class Catalog(private val models: Map<Int, Model>,
                     /** a choice's values by name, as the firmware names them ("Fuzz 1", "Fuzz 2"; an on/off's two under 0 and 1): empty for a number */
                     val labels: Map<Int, String> = emptyMap(),
                     /** not shown and not written by the app (core's `Firmware.hidden`): the unit sets it itself */
-                    val hidden: Boolean = false) {
+                    val hidden: Boolean = false,
+                    /** a value the unit's build has and no catalog names (`Firmware.added`): shown by its number, not turned */
+                    val unknown: Boolean = false) {
         /** The name of that value, when it has one. */
         fun label(value: Long): String? = labels[value.toInt()]
         /** An on/off whose two states have names of their own ("Slow", "Fast"), not just off and on. */
@@ -29,6 +31,12 @@ class Catalog(private val models: Map<Int, Model>,
     data class Model(val name: String, val category: String, val cost: Int, val knobs: List<Knob>, val symbol: String = "")
 
     operator fun get(id: Int): Model? = models[id]
+
+    /**
+     * What to call a model the unit holds in a block: this catalog's, else another's (a block of HXtra's own on a build that
+     * did not say it has it is still that block, by its number, which nothing else takes).
+     */
+    fun named(id: Int): Model? = models[id] ?: others.firstNotNullOfOrNull { it[id] }
 
     /**
      * This catalog (Line 6's) as a unit on that firmware has it, with a customised firmware's catalog for what such a unit
@@ -49,10 +57,16 @@ class Catalog(private val models: Map<Int, Model>,
      * The knobs of a block as the unit sent it: this catalog's for its model when the values are that model's (as many, and
      * of the knobs' types: `Firmware.agrees`), else those of the catalog they do agree with (a customised build that did not
      * say what it has, or said less), else none. With none the values show plain: a name is never put on a value that may
-     * be another.
+     * be another. A block that starts as a model does and goes on (a build with knobs of its own after the model's) keeps the
+     * model's names on the first values, and the rest are [Knob.unknown]: of the catalogs, the one that names the most.
      */
-    fun knobs(id: Int, kind: Int, sent: List<Mp>, second: Boolean = false): List<Knob> =
-        (listOf(models) + others).firstNotNullOfOrNull { l -> l[id]?.takeIf { m -> Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) } }?.knobs ?: emptyList()
+    fun knobs(id: Int, kind: Int, sent: List<Mp>, second: Boolean = false): List<Knob> {
+        val all = (listOf(models) + others).mapNotNull { it[id] }
+        all.firstOrNull { m -> Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) }?.let { return it.knobs }
+        return all.map { m -> m to Firmware.added(m.category, m.symbol, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) }
+            .filter { it.second > 0 }.maxByOrNull { it.first.knobs.size }
+            ?.let { (m, more) -> m.knobs + List(more) { Knob("", "", 0f, 1f, "", unknown = true) } } ?: emptyList()
+    }
 
     /**
      * A preset from a file or a backup as this unit takes it: without the values of knobs only another build has, for which

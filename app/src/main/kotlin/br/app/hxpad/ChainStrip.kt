@@ -248,7 +248,7 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onP
 private fun said(block: Preset.Block?, catalog: Catalog, row: Int, position: Int): String {
     val place = stringResource(R.string.chain_place, if (row == 0) "A" else "B", position)
     if (block == null) return stringResource(R.string.chain_free, place)
-    val name = catalog[block.model]?.name ?: "#${block.model}"
+    val name = catalog.named(block.model)?.name ?: "#${block.model}"
     return stringResource(if (block.on) R.string.chain_block else R.string.chain_block_off, name, place)
 }
 
@@ -299,7 +299,7 @@ private fun Overview(st: UiState, catalog: Catalog, strip: StripLayout, scroll: 
             val block = st.blocks.firstOrNull { it.row == row && it.cell == cell }
             val middle = Offset((edge + slot * (position - 0.5f)).dp.toPx(), y(row))
             if (block == null) { drawCircle(rail.copy(alpha = 0.7f), 2.dp.toPx(), middle); continue }
-            val tint = colour(catalog[block.model]?.category ?: "")
+            val tint = colour(catalog.named(block.model)?.category ?: "")
             val box = Size((slot - 6).dp.toPx(), 14.dp.toPx())
             val at = middle - Offset(box.width / 2, box.height / 2)
             val round = CornerRadius(3.dp.toPx())

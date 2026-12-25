@@ -79,9 +79,19 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
         const val LONG_PRESS = "long_press"
         const val IO_METER = "io_meter"
         const val BASSIST = "bassist"
+        const val DIST_XOVER = "dist_xover"
+        const val GR = "gr"
+        const val DI_BLEND = "di_blend"
+        const val METRONOME = "metronome"
+        const val MIDI_BLOCK = "midi_block"
+        const val PHONES_BLOCK = "phones_block"
+        const val HOLD_SUSTAIN = "hold_sustain"
+        const val MORE_SNAPSHOTS = "more_snapshots"
 
         /** The blocks HXtra adds of its own, which no catalog of Line 6's has. */
-        val OWN_BLOCKS = listOf(OwnBlock(383, "HD2_PitchBassistMono", "Bassist", BASSIST, hidden = setOf("On")))
+        val OWN_BLOCKS = listOf(OwnBlock(383, "HD2_PitchBassistMono", "Bassist", BASSIST, hidden = setOf("On")),
+            OwnBlock(181, "HD2_ClickMetronomeMono", "Metronome", METRONOME), OwnBlock(380, "HD2_Midi", "MIDI", MIDI_BLOCK),
+            OwnBlock(381, "HD2_Phone", "Phones", PHONES_BLOCK), OwnBlock(382, "HD2_PitchHoldSustainMono", "Hold Sustain", HOLD_SUSTAIN))
 
         /** The knobs of a model that the unit's screen does not show and the app does not either, nor writes. */
         fun hidden(symbol: String): Set<String> = OWN_BLOCKS.firstOrNull { it.symbol == symbol }?.hidden.orEmpty()
@@ -108,24 +118,42 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
         }
 
         /** The feature that adds a knob to one of Line 6's models, by the knob's own name in the firmware. */
-        val ADDED_KNOBS = mapOf("InputSidechain" to GATE_SIDECHAIN, "NoiseGate" to FX_GATE, "GateThreshold" to FX_GATE, "GateDecay" to FX_GATE)
+        val ADDED_KNOBS = mapOf("InputSidechain" to GATE_SIDECHAIN, "NoiseGate" to FX_GATE, "GateThreshold" to FX_GATE, "GateDecay" to FX_GATE,
+            // Distortion Mix: where the dry signal splits off, how, and how much of it (a model with a Mix of its own gets Blend)
+            "Frequency" to DIST_XOVER, "Mode" to DIST_XOVER, "Xover" to DIST_XOVER, "Mix" to DIST_XOVER, "Blend" to DIST_XOVER,
+            // the gain reduction meter of a compressor: where, which way and how thick it is drawn
+            "GRPosition" to GR, "GRDirection" to GR, "GRThickness" to GR,
+            "DIBlend" to DI_BLEND)
 
         /**
-         * The knobs of one model on this firmware, from the model's list in Line 6's catalog and in HXtra's. HXtra only adds
-         * knobs after Line 6's own, so Line 6's are always the first and no value ever moves; each added one is there when its
-         * feature is. They are taken in order and the taking stops at the first one the unit lacks or the app cannot place
+         * The knobs of one model on this firmware, from the model's list in Line 6's catalog and in HXtra's. HXtra adds its
+         * knobs after Line 6's own, or before the model's last one where that is a parameter the unit hides ([placed]), so
+         * Line 6's keep their order; each added one is there when its feature is. They are taken in order and the taking stops at the first one the unit lacks or the app cannot place
          * (a knob no feature is known for, a list that does not start with Line 6's): then the list is Line 6's so far, never
          * a knob the unit may not have.
          */
         fun <K> knobs(stock: List<K>, custom: List<K>, id: (K) -> String, firmware: Firmware): List<K> {
-            if (!firmware.customised || !extends(stock.map(id), custom.map(id))) return stock
+            val at = placed(stock.map(id), custom.map(id))
+            if (!firmware.customised || at == null) return stock
             if (firmware.kind == Kind.HXTRA_UNTOLD) return custom
-            val added = custom.drop(stock.size).takeWhile { k -> ADDED_KNOBS[id(k)]?.let(firmware::has) ?: false }
-            return stock + added
+            val added = custom.subList(at, at + custom.size - stock.size).takeWhile { k -> ADDED_KNOBS[id(k)]?.let(firmware::has) ?: false }
+            return stock.take(at) + added + stock.drop(at)
         }
 
-        /** HXtra's list is Line 6's with knobs after it. */
-        fun extends(stock: List<String>, custom: List<String>) = custom.size >= stock.size && custom.subList(0, stock.size) == stock
+        /**
+         * Where HXtra's knobs sit in a model's list: after Line 6's, or before Line 6's last one (Bronze Master and Killer Z
+         * end in Smart, which the unit hides, and Distortion Mix goes before it). Null when the longer list is not Line 6's
+         * with knobs put in at one of the two.
+         */
+        fun placed(stock: List<String>, custom: List<String>): Int? = when {
+            custom.size < stock.size -> null
+            custom.subList(0, stock.size) == stock -> stock.size
+            stock.isNotEmpty() && custom.subList(0, stock.size - 1) == stock.dropLast(1) && custom.last() == stock.last() -> stock.size - 1
+            else -> null
+        }
+
+        /** HXtra's list is Line 6's with knobs put in ([placed]). */
+        fun extends(stock: List<String>, custom: List<String>) = placed(stock, custom) != null
 
         /**
          * A model number that is another model in HXtra's catalog (NAM A2 Lite in the Xenomorph Fuzz's place): which of the
@@ -146,7 +174,7 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
          */
         fun handled(stockSymbol: String, stockKnobs: List<String>, customSymbol: String, customKnobs: List<String>): Boolean = when {
             stockSymbol != customSymbol -> customSymbol.contains("NAM")
-            else -> extends(stockKnobs, customKnobs) && customKnobs.drop(stockKnobs.size).all { it in ADDED_KNOBS }
+            else -> placed(stockKnobs, customKnobs)?.let { at -> customKnobs.subList(at, at + customKnobs.size - stockKnobs.size).all { it in ADDED_KNOBS } } ?: false
         }
 
         /**
@@ -177,14 +205,33 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
             sent.size == values(category, knobs, kind, second) && sent.zip(types).all { (v, t) -> when (t) { "bool" -> v is Mp.Bool; "int" -> v is Mp.Int; else -> v is Mp.F32 } }
 
         /**
+         * How many values past a model's own a block has, when it starts as the model does: a build the app has no catalog of
+         * added knobs after the model's (HXtra's features do, see [knobs]), so the first values are still the catalog's and
+         * keep their names; the added ones have none. A delay, a reverb or an FX Loop keeps its trails after them all, so its
+         * last value must be that on/off. 0 when the block is not such a one, and for the models whose count the catalog
+         * does not give as it is (a cab, a looper), whose last value is their own DryThru, or that end in a parameter the
+         * unit hides, which a build puts its knobs before ([HIDDEN_LAST]).
+         */
+        fun added(category: String, symbol: String, knobs: List<String>, types: List<String>, kind: Int, sent: List<Mp>, second: Boolean = false): Int {
+            val trails = !second && (kind == 8 || kind == 9)
+            if (knobs.isEmpty() || category in setOf("looper", "cab", "cab_ir_interp") || HIDDEN_LAST.any { symbol.contains(it) }) return 0
+            if (trails && (knobs.last() == "DryThru" || sent.lastOrNull() !is Mp.Bool)) return 0
+            val more = sent.size - knobs.size - (if (trails) 1 else 0)
+            return if (more > 0 && agrees("", knobs, types, 0, sent.take(knobs.size))) more else 0
+        }
+
+        /** Models whose last parameter is one the unit does not show (Bronze Master, Killer Z): see [added]. */
+        val HIDDEN_LAST = listOf("BronzeMaster", "KillerZ")
+
+        /**
          * Which of a block's values the unit's firmware has no knob for, when the block was saved by a build with more knobs
-         * (`full`, a catalog that starts with the unit's own list): the added ones, which sit between the unit's knobs and
-         * the trails. Null when the block is the unit's as it is, or is neither.
+         * (`full`, a catalog that is the unit's own list with knobs put in, see [placed]): the added ones, which sit after the
+         * unit's knobs and before the trails, or before the model's hidden last one. Null when the block is the unit's as it is, or is neither.
          */
         fun extra(category: String, knobs: List<String>, types: List<String>, full: List<String>, fullTypes: List<String>, kind: Int, sent: List<Mp>, second: Boolean = false): IntRange? = when {
             full.size <= knobs.size || !extends(knobs, full) -> null
             agrees(category, knobs, types, kind, sent, second) || !agrees(category, full, fullTypes, kind, sent, second) -> null
-            else -> knobs.size until full.size
+            else -> placed(knobs, full)!!.let { it until it + full.size - knobs.size }
         }
 
         private const val LOOPER_VALUES = 4

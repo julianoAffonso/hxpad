@@ -4,7 +4,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** One stream to a service of the unit, its select-service handshake done: requests as MessagePack maps, answers likewise. */
-class Channel(private val streams: Streams, local: Int, remote: Int, private val service: Int, private val timeoutMs: Long = 3000) {
+class Channel(private val streams: Streams, local: Int, remote: Int, private val service: Int, private val timeoutMs: Long = 3000,
+              /** asked before each command goes out; what it throws stops the command */
+              private val gate: (command: Int) -> Unit = {}) {
     private val stream = streams.stream(local, remote, timeoutMs)
     private var seq = 0
     /** the requests whose last answer had not come when the wait for it was over: it can still come, before the next one's */
@@ -90,6 +92,7 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
 
     /** The result (key 0x68) of a command, or null when the unit accepted it and its end had not come in [pendingWaitMs] (see [ended]). */
     fun request(command: Int, params: Mp = Mp.Nil, timeout: Long = timeoutMs, pendingWaitMs: Long = 1500): Mp? {
+        gate(command)
         seq = (seq + 1) and 0xffff
         val req = Mp.encode(Mp.map(SEQ to Mp.Int(seq.toLong()), CMD to Mp.Int(command.toLong()), PARAMS to params))
         write(header(1, service, req.size) + req)
@@ -167,6 +170,12 @@ private fun differs(a: Preset, b: Preset): Boolean {
         b.blocks.any { a.snapshotFollows(it.cell) != b.snapshotFollows(it.cell) }
 }
 
+/**
+ * A command was not sent: the unit plays a snapshot of its second bank (HXtra's More Snapshots, 4 to 6), and what the command
+ * reads or writes is the first bank's. See [Session.snapBanks].
+ */
+class OtherBankException(val command: Int, val snapshot: Int) : Exception("command 0x%02x not sent: snapshot %d of the second bank is playing".format(command, snapshot + 1))
+
 class RefusedException(val command: Int, val status: Long?, val error: Long?) :
     Exception("command 0x%02x refused: status %s, error %s".format(command, status, error))
 
@@ -180,7 +189,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
               /** how long a save or a rename that did not say its end is looked for in its slot, and how long a deleted IR may stay listed */
               private val endMs: Long = 15000, private val goneMs: Long = 15000) {
     private val streams = Streams(link)
-    private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
+    private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs) { c -> banks?.let { b -> if (b.other && !through && c !in BANK_FREE) throw OtherBankException(c, b.current) } }
     private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
     private val librarian by lazy { Channel(streams, 0x1001, 0x03EF, 2, timeoutMs) }
     private var librarianOpen = false
@@ -213,6 +222,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     fun select(preset: Int, setlist: Int = current().setlist): Current {
         editor.request(0x14, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000))
+        if (banks != null) snapBanks()                 // a loaded preset starts in its first bank
         done { current().preset == preset }
         return current()
     }
@@ -228,11 +238,50 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (emptied(stored, preset())) write(fit(stored))
     }
 
-    /** The edit buffer. */
-    fun preset(): Preset {
-        val r = editor.request(0x16, timeout = maxOf(timeoutMs, 5000))
+    /**
+     * The edit buffer. While a snapshot of the second bank plays ([snapBanks]) the read is not sent, [OtherBankException]:
+     * HXtra answers it by recalling the first bank and coming back, which is heard, and what comes is the first bank's.
+     * [evenSo] sends it: for the one read a screen with nothing of this preset yet cannot do without.
+     */
+    fun preset(evenSo: Boolean = false): Preset {
+        through = evenSo
+        val r = try { editor.request(0x16, timeout = maxOf(timeoutMs, 5000)) } finally { through = false }
         val bytes = (r as? Mp.Str)?.bytes ?: (r as? Mp.Bin)?.bytes ?: throw ProtocolException("the edit buffer did not come")
         return Preset.decode(bytes)
+    }
+
+    /**
+     * The two snapshot banks of HXtra's More Snapshots (its command 0x65, which Line 6's firmware and HX Edit do not have):
+     * whether the preset has a second bank, which one plays, the snapshot that plays (0..5: the bank times three and its
+     * place in it) and the six names, empty for one never named.
+     */
+    data class SnapBanks(val second: Boolean, val live: Int, val current: Int, val names: List<String>) {
+        /** a snapshot of the second bank plays: the edit buffer an editor is given is not what is heard */
+        val other get() = live == 1
+    }
+
+    /** What the unit last said of its banks; null on a firmware without them, and before it was asked. */
+    @Volatile var banks: SnapBanks? = null
+        private set
+    @Volatile private var through = false
+
+    private fun banks(answer: Mp?): SnapBanks? = answer?.map?.let { r ->
+        SnapBanks((r[0] as? Mp.Bool)?.value ?: false, r[1]?.long?.toInt() ?: 0, r[2]?.long?.toInt() ?: 0,
+            r[3]?.list.orEmpty().map { (it as? Mp.Str)?.text?.substringBefore('\u0000') ?: "" })
+    }.also { banks = it }
+
+    /** The banks as they are now; null, and never asked again by [select], on a firmware that refuses the command. */
+    fun snapBanks(): SnapBanks? = banks(try { editor.request(0x65) } catch (e: RefusedException) { null })
+
+    /**
+     * Snapshot 1..6 by its number less one, as HXtra's MIDI CC 69 does: in the bank that plays it is Line 6's own recall, in
+     * the other the unit changes bank first. Only for a snapshot that exists: asked for 4..6 of a preset with no second
+     * bank, the unit would make one.
+     */
+    fun selectSnapshot(index: Int): SnapBanks? {
+        val r = banks(editor.request(0x65, Mp.map(0x5cL to Mp.Int(index.toLong())), maxOf(timeoutMs, 5000)))
+        done()
+        return r
     }
 
     /**
@@ -423,16 +472,20 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     /** What the unit runs, with the answers that say it: [build] and [extras] are null on a firmware without them. */
-    class Running(val build: BuildInfo?, val extras: Extras?, val firmware: Firmware)
+    class Running(val build: BuildInfo?, val extras: Extras?, val firmware: Firmware, val banks: SnapBanks? = null)
 
     /**
      * What the unit runs (see [Firmware]): asked once, as a session starts. Line 6's own firmware is asked two commands and
      * five settings it does not have, and refuses each; nothing is written. A build info that cannot be read is as none.
+     * The snapshot banks are asked before the edit buffer is read, of a build that lists them or lists nothing (one that
+     * says what it has and does not name them is not asked). The edit buffer is read whichever bank plays: the firmware's
+     * version is in it, and the screen has nothing of the preset yet.
      */
     fun running(): Running {
         val build = try { buildInfo() } catch (e: ProtocolException) { null }
         val extras = extras()
-        return Running(build, extras, Firmware.of(build, extras != null, preset(), ownSetting = build == null && extras == null && Firmware.OWN_SETTINGS.any { global(it) != null }))
+        val banks = if (build == null || Firmware.MORE_SNAPSHOTS in build.features) try { snapBanks() } catch (e: ProtocolException) { null } else null
+        return Running(build, extras, Firmware.of(build, extras != null, preset(evenSo = true), ownSetting = build == null && extras == null && Firmware.OWN_SETTINGS.any { global(it) != null }), banks)
     }
 
     fun firmware(): Firmware = running().firmware
@@ -633,6 +686,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private companion object {
         /** how long what a command says on the notify stream is taken in after its answer */
         const val HEARD_MS = 60L
+        /**
+         * The editor commands that go out while a snapshot of the second bank plays: the banks themselves (0x65), what the
+         * unit holds by number and name (0x17), a Global Setting read (0x18) and written (0x19), another preset (0x14), the
+         * build's own answers (0x36, 0x50). Every other reads or changes the edit buffer, which is the first bank's then.
+         */
+        val BANK_FREE = setOf(0x65, 0x17, 0x18, 0x19, 0x14, 0x36, 0x50)
         /** the Global Setting that holds the tempo a save writes into the preset */
         const val TEMPO = 16
         const val SETLIST = 0x6bL

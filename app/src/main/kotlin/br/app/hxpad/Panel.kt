@@ -114,6 +114,9 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                     val knob = knobs.getOrNull(i)
                     val name = valueName(knobs, i, v)
                     val kind = slots[i]
+                    // a number the catalog has no knob for has no range the app knows: it moves from where the unit has it
+                    // (Nudge), never along a scale the app made up
+                    val known = knob != null && !knob.unknown
                     val onName = onControl?.let { { it(i) } }
                     when {
                         // a value that picks a User IR slot shows what the slot holds and opens the list, with the imports
@@ -131,6 +134,12 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                         }
                         v is Mp.Bool -> Tile(name, controls[i], onName, ring, wide, offer = true) {
                             Switch(checked = v.value, enabled = !locked, onCheckedChange = { onValue(i, Mp.Bool(it)) }, modifier = Modifier.semantics { contentDescription = name })
+                        }
+                        v is Mp.F32 && !known -> Tile(name, controls[i], onName, ring, wide) {
+                            Nudge(Units.plain(v.value), name, !locked, { onValue(i, Mp.F32(Units.nudged(v.value, it))) }) { typing = i }
+                        }
+                        v is Mp.Int && !known -> Tile(name, controls[i], onName, ring, wide) {
+                            Nudge(v.value.toString(), name, !locked, { onValue(i, Mp.Int(v.value + if (it) 1 else -1, v.format)) }) { typing = i }
                         }
                         v is Mp.F32 -> {
                             val lo = knob?.min ?: 0f
@@ -161,7 +170,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
 
     // precision: the value typed in, in the units it shows; a choice is picked from the list of its names
     values.getOrNull(typing)?.let { v ->
-        val knob = knobs.getOrNull(typing)
+        val knob = knobs.getOrNull(typing)?.takeUnless { it.unknown }
         // what moves this value, and the way to choose it
         val controlled: (@Composable () -> Unit)? = onControl?.let { go -> val i = typing; {
             OutlinedButton(onClick = { typing = -1; go(i) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -176,12 +185,13 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         val lo = knob?.min ?: 0f
         val hi = (knob?.max ?: if (v is Mp.Int) 127f else 1f).let { if (it > lo) it else lo + 1f }
         // a continuous value is typed in the unit it is read in: milliseconds, a percentage, 0 to 10
-        fun typedAs(x: Float) = if (v !is Mp.F32) Math.round(x).toString() else if (knob != null) Units.toTyped(knob, x) else shown(x, lo, hi)
+        fun typedAs(x: Float) = if (v !is Mp.F32) Math.round(x).toString() else if (knob != null) Units.toTyped(knob, x) else Units.plain(x)
         val unit = if (v is Mp.F32 && knob != null) Units.typedUnit(knob) else ""
-        val tenths = knob == null && v is Mp.F32
+        // no knob: no range and no unit are known, so the number is typed as the unit keeps it and sent as it is typed
+        val free = knob == null
         var text by remember(typing) { mutableStateOf(typedAs((v as? Mp.F32)?.value ?: (v as? Mp.Int)?.value?.toFloat() ?: 0f)) }
         val typed = text.replace(',', '.').toFloatOrNull()
-        val range = "${typedAs(lo)} – ${typedAs(hi)}" + if (unit.isEmpty()) "" else " $unit"
+        val range = if (free) stringResource(R.string.value_no_range) else "${typedAs(lo)} – ${typedAs(hi)}" + if (unit.isEmpty()) "" else " $unit"
         fun put(x: Float) { onValue(typing, if (v is Mp.Int) Mp.Int(Math.round(x).toLong(), v.format) else Mp.F32(x)); typing = -1 }
         // the model's own value for it, one tap away
         val default = knob?.default?.takeIf { it in lo..hi }
@@ -193,7 +203,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                     controlled?.invoke()
                 }
             },
-            confirmButton = { TextButton(enabled = typed != null, onClick = { put(if (v is Mp.F32 && knob != null) Units.fromTyped(knob, typed!!) else (if (tenths) typed!! / 10f else typed!!).coerceIn(lo, hi)) }) { Text(stringResource(R.string.ok)) } },
+            confirmButton = { TextButton(enabled = typed != null, onClick = { put(if (v is Mp.F32 && knob != null) Units.fromTyped(knob, typed!!) else if (free) typed!! else typed!!.coerceIn(lo, hi)) }) { Text(stringResource(R.string.ok)) } },
             dismissButton = {
                 Row {
                     if (default != null) TextButton(onClick = { put(default) }) {
@@ -202,6 +212,21 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                     TextButton(onClick = { typing = -1 }) { Text(stringResource(R.string.cancel)) }
                 }
             })
+    }
+}
+
+/**
+ * A value with no knob in any catalog (a build's own): what the unit holds, a step down and a step up from it, and a tap on
+ * the number to type another. No scale is drawn, since none is known.
+ */
+@Composable
+private fun Nudge(text: String, name: String, enabled: Boolean, onStep: (up: Boolean) -> Unit, onType: () -> Unit) {
+    val less = stringResource(R.string.value_less, name); val more = stringResource(R.string.value_more, name)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        TextButton(enabled = enabled, onClick = { onStep(false) }, modifier = Modifier.defaultMinSize(minWidth = 32.dp).semantics { contentDescription = less }) { Text("−") }
+        Text(text, Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = enabled, onClick = onType).padding(horizontal = 4.dp, vertical = 8.dp), maxLines = 1,
+            style = MaterialTheme.typography.titleSmall)
+        TextButton(enabled = enabled, onClick = { onStep(true) }, modifier = Modifier.defaultMinSize(minWidth = 32.dp).semantics { contentDescription = more }) { Text("+") }
     }
 }
 
@@ -333,6 +358,7 @@ fun valueName(knobs: List<Catalog.Knob>, i: Int, v: Mp): String {
     val knob = knobs.getOrNull(i)
     return when {
         knob == null -> if (v is Mp.Bool && knobs.isNotEmpty() && i == knobs.size) stringResource(R.string.knob_trails) else stringResource(R.string.extra_value, i + 1)
+        knob.unknown -> stringResource(R.string.extra_value, i + 1)
         knob.id.startsWith("SyncSelect") -> stringResource(R.string.knob_note, knob.name)
         knob.id.startsWith("TempoSync") -> stringResource(R.string.knob_tempo_sync)
         else -> knob.name

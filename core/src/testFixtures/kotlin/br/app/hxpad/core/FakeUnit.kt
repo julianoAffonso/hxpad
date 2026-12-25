@@ -48,6 +48,17 @@ class FakeUnit(slots: Int = 126) : Link {
     var bufferName = "New Preset"
     var modified = false
     var snapshot = 0
+    /**
+     * HXtra's More Snapshots: the unit answers command 0x65. [secondBank]: the loaded preset has snapshots 4..6; [liveBank]:
+     * the bank that plays, in which [snapshot] counts. While the second plays, a read of the edit buffer is answered as
+     * that firmware does: with the first bank's document, after a recall there and back that is heard ([flips] counts
+     * them) and that the unit tells of on its notify stream.
+     */
+    var moreSnapshots = false
+    var secondBank = false
+    var liveBank = 0
+    val secondNames = MutableList(3) { "" }
+    var flips = 0
     /** the DSP count the unit gives for the edit buffer, hundredths of a per cent */
     var dsp = 1800
     /** when given, the DSP count is this of the edit buffer in place of [dsp]: a demonstration counts its blocks */
@@ -244,7 +255,7 @@ class FakeUnit(slots: Int = 126) : Link {
             modified = true
             Mp.Nil
         }
-        0x16 -> doc(buffer.encode())
+        0x16 -> { if (moreSnapshots && liveBank == 1) { flips++; tell() }; doc(buffer.encode()) }
         0x17 -> Mp.map(SETLIST to Mp.Int(0), PRESET to Mp.Int(current.toLong()), NAME to text(bufferName), 117L to Mp.Bool(modified),
             83L to Mp.Arr(listOf(Mp.Int((cost?.invoke(buffer) ?: dsp).toLong()))), 92L to Mp.Int(snapshot.toLong()))
         0x18 -> Mp.map(0x77L to (globals[int(params, 0x76)] ?: no()))
@@ -322,6 +333,17 @@ class FakeUnit(slots: Int = 126) : Link {
         }
         0x50 -> buildInfo ?: no(-45)
         0x58 -> { recall(int(params, 0x5c)); Mp.Nil }
+        0x65 -> {
+            if (!moreSnapshots) no(-45)
+            params.map?.get(0x5c)?.long?.toInt()?.let { n ->
+                if (n !in 0..5) no()
+                if (n / 3 == 1) secondBank = true                 // asked for 4..6 of a preset without them, the unit makes them
+                liveBank = n / 3
+                if (liveBank == 0) recall(n % 3) else snapshot = n % 3
+            }
+            Mp.map(0L to Mp.Bool(secondBank), 1L to Mp.Int(liveBank.toLong()), 2L to Mp.Int((liveBank * 3 + snapshot).toLong()),
+                3L to Mp.Arr(buffer.snapshots.take(3).map { text(if (it.named) it.name else "") } + secondNames.map { text(if (secondBank) it else "") }))
+        }
         0x59 -> { snap(int(params, 0x5c)) { it.with(4, text(name(params.map?.get(NAME)))) }; modified = true; Mp.Nil }
         0x5a -> { keepStates(); copied = snapRecord(snapshot); Mp.Nil }
         0x5b -> {
@@ -348,6 +370,7 @@ class FakeUnit(slots: Int = 126) : Link {
         val held = stored[slot]?.let(Preset::decode)
         buffer = held?.takeIf(takes) ?: empty()
         snapshot = buffer.snapshot
+        liveBank = 0
         modified = false
         // a preset the firmware does not take loads as an empty one: saved, it would be a slot emptied
         dropped = held != null && held.blocks.isNotEmpty() && buffer.blocks.isEmpty()

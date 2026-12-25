@@ -460,7 +460,57 @@ class SessionTest {
         val told = s.running()
         assertEquals(1, told.extras?.version)
         assertEquals(Firmware.Kind.HXTRA_UNTOLD, told.firmware.kind)
-        assertEquals(listOf(0x50, 0x36, 0x16), unit.commands())
+        assertEquals("the banks are asked of a build that does not say what it has, before the edit buffer", listOf(0x50, 0x36, 0x65, 0x16), unit.commands())
+        assertNull(told.banks)
+    }
+
+    // --- HXtra's More Snapshots
+
+    @Test fun `while a snapshot of the second bank plays the edit buffer is not read`() {
+        unit.buffer = FakeUnit.sample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.secondNames[1] = "Solo"
+        val s = open()
+        val runs = s.running()
+        assertEquals(Session.SnapBanks(true, 0, 0, runs.banks!!.names), runs.banks)
+        assertEquals("Solo", runs.banks!!.names[4])
+        s.preset(); assertEquals("in the first bank a read is a read", 0, unit.flips)
+        // snapshot 5: the second bank
+        assertEquals(4, s.selectSnapshot(4)!!.current); assertTrue(s.banks!!.other)
+        unit.calls.clear()
+        val refused = runCatching { s.preset() }.exceptionOrNull() as OtherBankException
+        assertEquals(4, refused.snapshot); assertEquals(0x16, refused.command)
+        assertTrue(runCatching { s.setValue(1, 0, Mp.F32(0f)) }.exceptionOrNull() is OtherBankException)
+        assertTrue(runCatching { s.write(FakeUnit.sample()) }.exceptionOrNull() is OtherBankException)
+        assertEquals("nothing of it went to the unit", emptyList<Int>(), unit.commands()); assertEquals(0, unit.flips)
+        // what does not touch the edit buffer still goes
+        s.currentRaw(); s.global(16); assertEquals(4, s.snapBanks()!!.current)
+        // asked for by name, the read goes, and is heard once
+        s.preset(evenSo = true); assertEquals(1, unit.flips)
+        // back in the first bank everything goes again
+        assertEquals(1, s.selectSnapshot(1)!!.current)
+        s.preset(); s.setValue(unit.buffer.blocks.first().cell, 0, unit.buffer.blocks.first().values[0]); assertEquals(1, unit.flips)
+    }
+
+    @Test fun `another preset starts in its first bank`() {
+        unit.buffer = FakeUnit.sample(); unit.moreSnapshots = true; unit.secondBank = true
+        val s = open()
+        s.running(); s.selectSnapshot(3)
+        assertTrue(s.banks!!.other)
+        s.select(5)
+        assertFalse(s.banks!!.other); s.preset(); assertEquals(0, unit.flips)
+    }
+
+    @Test fun `a firmware without the banks is asked once and nothing is held back`() {
+        val s = open()
+        assertNull(s.running().banks); assertNull(s.banks)
+        unit.calls.clear(); s.select(3); s.preset()
+        assertFalse(0x65 in unit.commands())
+    }
+
+    @Test fun `a build that says what it has and does not name the banks is not asked`() {
+        unit.hxtra(); unit.buildInfo = Mp.map(0L to Mp.Int(1), 1L to Mp.Arr(listOf(Mp.Str("fx_gate\u0000".toByteArray(), 0xa8))), 2L to Mp.Int(1), 3L to Mp.map())
+        val s = open()
+        s.running()
+        assertFalse(0x65 in unit.commands())
     }
 
     @Test fun `extras without the load or the peaks say so`() {

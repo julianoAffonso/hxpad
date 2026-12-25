@@ -229,6 +229,12 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
                 label = { Text(snap.name.ifBlank { stringResource(R.string.snapshot_n, i + 1) }) })
         }
+        // HXtra's second bank, when the preset has one: chosen from here too, but not renamed or coloured (the unit gives an
+        // editor nothing of it but its names)
+        st.secondBank?.forEachIndexed { i, name ->
+            FilterChip(selected = i + 3 == st.snapshot, onClick = { if (i + 3 != st.snapshot) model.recallSnapshot(i + 3) },
+                label = { Text(name.ifBlank { stringResource(R.string.snapshot_n, i + 4) }) })
+        }
     }
     val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty()
     val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
@@ -276,6 +282,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
     if (st.snapshots.isNotEmpty() && !alone && !snapshotsInBar) Snapshots(Modifier.fillMaxWidth())
+    if (st.otherBank) Text(stringResource(R.string.snapshot_other_bank, st.snapshot + 1), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
     HorizontalDivider()
     if (!alone) Chain(st, model.catalog, window, onEnd = model::selectEnd, onPlace = model::setRoutingPosition, onDrop = model::drop,
         onHold = { cell -> if (clip != null && st.moving == 0) pasteAt = cell }) { cell, block ->
@@ -325,10 +333,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 // the half that shows (an amp, or its cab): its values, and the model whose starting values are kept
                 val second = part == 1 && block.secondModel >= 0
                 val shownModel = if (second) block.secondModel else block.model
-                val half = model.catalog[shownModel]
+                val half = model.catalog.named(shownModel)
                 val actions = buildList {
                     // an amp takes a cab, a cab a second one: the pair is one block, each half with its own values
-                    val family = model.catalog[block.model]?.category
+                    val family = model.catalog.named(block.model)?.category
                     if (family == "amp" || family == "cab" || family == "cab_ir_interp") {
                         if (block.secondModel >= 0) {
                             add(PanelAction(if (part == 0) (model.catalog[block.secondModel]?.name ?: "Cab") + "  ▸" else "◂  " + (model.catalog[block.model]?.name ?: "Amp"), keep = 6) { part = 1 - part })
@@ -365,7 +373,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
                     controls = if (part == 1) emptyMap() else tags(st.selected),
                     onControl = if (part == 1) null else ({ controlling = it }),
-                    tint = colour(model.catalog[block.model]?.category ?: ""), lead = lead, actions = actions, more = more)
+                    tint = colour(model.catalog.named(block.model)?.category ?: ""), lead = lead, actions = actions, more = more)
             }
         }
     }
@@ -554,7 +562,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     if (switching != 0) {
         val cell = switching
-        SwitchDialog(st, model.settingDefs, model.labels, cell, st.blocks.firstOrNull { it.cell == cell }?.let { model.catalog[it.model]?.name }.orEmpty(), blockRefs(st, model.catalog), onSwitch = { i, momentary, look -> model.setBypassSwitch(cell, i, momentary, look) },
+        SwitchDialog(st, model.settingDefs, model.labels, cell, st.blocks.firstOrNull { it.cell == cell }?.let { model.catalog.named(it.model)?.name }.orEmpty(), blockRefs(st, model.catalog), onSwitch = { i, momentary, look -> model.setBypassSwitch(cell, i, momentary, look) },
             onHeldAs = { model.setBypassCc(cell, it) }, onSetting = model::setSetting, onPanel = { fsPanel = it }, onValues = { choosing = true }, onDismiss = { switching = 0 })
     }
     if (fsPanel > 0) FootswitchDialog(fsPanel, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), startHeld = true) { fsPanel = 0 }
@@ -838,7 +846,7 @@ internal fun End(label: String, colour: Color, selected: Boolean, size: Dp = 40.
 
 @Composable
 internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, onHold: () -> Unit = {}, onClick: () -> Unit) {
-    val m = block?.let { catalog[it.model] }
+    val m = block?.let { catalog.named(it.model) }
     val shape = RoundedCornerShape(12.dp)
     if (block == null) {
         // a free cell is a bead on the rail; while a block is moving, the places it may go to light up. Held, it takes the copied block

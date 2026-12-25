@@ -314,6 +314,53 @@ class HxViewModelTest {
         assertEquals("not tried for ever", 2, links.size)
     }
 
+    // --- HXtra's More Snapshots
+
+    private fun banked() {
+        unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.secondNames[1] = "Solo"
+        loaded()
+    }
+
+    @Test fun `the second bank's snapshots are in the bar, and one of them playing is not read over`() {
+        banked()
+        assertEquals(listOf("", "Solo", ""), st.secondBank); assertFalse(st.otherBank)
+        vm.recallSnapshot(4); done()
+        assertEquals(4, st.snapshot); assertTrue(st.otherBank); assertEquals(1, unit.liveBank)
+        assertEquals("the blocks stay as read in the first bank", sample.blocks, st.blocks)
+        // the unit says something changed, again and again: the screen follows the snapshot, and the edit buffer is never read
+        unit.calls.clear()
+        repeat(5) { unit.tell(); Thread.sleep(250) }
+        unit.snapshot = 2; unit.tell()
+        until("snapshot 6 on the screen") { st.snapshot == 5 }
+        assertEquals(0, unit.flips); assertEquals(0, count(0x16))
+        // an edit is not sent, and the screen says why
+        val cell = knobCell(); val was = first(cell)
+        vm.setValue(cell, 0, Mp.F32(0.123f)); vm.remove(cell); done()
+        assertEquals(was, first(cell), 0f); assertTrue(cell in cells())
+        assertEquals(text(R.string.snapshot_other_bank_edit, 6), st.message)
+        assertEquals(0, unit.flips)
+        // back to snapshot 2: the edit buffer is read again, and edits go
+        vm.recallSnapshot(1); done()
+        assertEquals(1, st.snapshot); assertFalse(st.otherBank); assertEquals(0, unit.flips)
+        turn(cell, 0.33f)
+    }
+
+    @Test fun `connecting while the second bank plays reads the preset once`() {
+        unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.liveBank = 1; unit.snapshot = 1
+        loaded()
+        assertEquals(4, st.snapshot); assertTrue(st.otherBank); assertEquals(sample.blocks, st.blocks)
+        val heard = unit.flips
+        assertTrue("the firmware's version and the screen's first preset cost a read each, no more: $heard", heard in 1..2)
+        Thread.sleep(1500)
+        assertEquals("and the unit's own answer to those reads did not ask for more", heard, unit.flips)
+    }
+
+    @Test fun `a firmware without the banks shows three snapshots and is read as ever`() {
+        loaded()
+        assertNull(st.secondBank); assertFalse(st.otherBank)
+        assertFalse(0x65 in unit.commands().drop(3))
+    }
+
     @Test fun `a change made on the unit itself reaches the screen`() {
         connect()
         unit.buffer = sample; unit.modified = true

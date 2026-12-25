@@ -63,5 +63,35 @@ class Labels(unittest.TestCase):
         self.assertNotIn('labels', catalog.knob(record('Cut', 1, meta={'0': 'off'})))   # an on/off is named by false and true
 
 
+def model(symbol, *knobs, cost=10):
+    return dict(symbol=symbol, name=symbol, category='distortion', cost=cost, knobs=[dict(id=k) for k in knobs])
+
+
+class Merge(unittest.TestCase):
+    """One catalog from several images: no one build holds every feature."""
+
+    def test_knobs_after_the_models_own_or_before_a_hidden_last_one(self):
+        self.assertEqual(2, catalog.placed(['Gain', 'Tone'], ['Gain', 'Tone', 'Mix']))
+        self.assertEqual(2, catalog.placed(['Gain', 'Tone', 'Smart'], ['Gain', 'Tone', 'Frequency', 'Mix', 'Smart']))
+        self.assertIsNone(catalog.placed(['Gain', 'Tone', 'Smart'], ['Gain', 'Mix', 'Tone', 'Smart']))
+        self.assertIsNone(catalog.placed(['Gain', 'Tone'], ['Gain']))
+
+    def test_what_another_image_has_more_is_taken(self):
+        first = {1: model('A', 'Gain'), 2: model('B', 'Gain', 'Sidechain', cost=7), 555: model('HD2_DistNAMLite', 'Input'), 383: model('Bassist', 'Voice')}
+        more = {1: model('A', 'Gain', 'Mix', cost=99), 2: model('B', 'Gain'), 555: model('HD2_DistXenomorphFuzzMono', 'Fuzz'), 181: model('Metronome', 'Level')}
+        got = catalog.merge(first, more)
+        self.assertEqual(['Gain', 'Mix'], [k['id'] for k in got[1]['knobs']])
+        self.assertEqual(10, got[1]['cost'], 'the cost stays the first image\'s')
+        self.assertEqual(['Gain', 'Sidechain'], [k['id'] for k in got[2]['knobs']], 'a model the later image has less of stays')
+        self.assertEqual('HD2_DistNAMLite', got[555]['symbol'], 'the capture player keeps the number it takes')
+        self.assertEqual({1, 2, 181, 383, 555}, set(got))
+
+    def test_images_that_disagree_are_refused(self):
+        with self.assertRaises(SystemExit):
+            catalog.merge({1: model('A', 'Gain', 'Tone')}, {1: model('A', 'Gain', 'Mix')})
+        with self.assertRaises(SystemExit):
+            catalog.merge({1: model('A', 'Gain')}, {1: model('Z', 'Gain')})
+
+
 if __name__ == '__main__':
     unittest.main()

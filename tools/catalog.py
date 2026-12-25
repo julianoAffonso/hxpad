@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""catalog.py HXTRA_CHECKOUT FIRMWARE.hxf OUT.json - the model catalog the app shows names and knobs from, read from the
+"""catalog.py HXTRA_CHECKOUT FIRMWARE.hxf OUT.json [MORE.hxf...] - the model catalog the app shows names and knobs from, read from the
 firmware image the unit runs (so the knobs a build adds are there too): for each model a block may hold, its preset ID, names,
 category and its knobs in the order a preset keeps their values, with type, range, default and, for a value that is a choice,
 the name of each of its values.
+
+No one build holds every feature of HXtra (they do not all fit beside the capture player), so the catalog of a customised
+firmware is made of several images: the first one's models, then from each MORE image the models the ones before lack, the
+capture player where it takes another model's number, and a model's knobs where that image has more of them (merge()).
+core's FirmwareCatalog.kt reads one image the same way on the device: the two change together.
 
 The app ships the output (the owner decided on 2026-12-21 to embed it)."""
 import json
@@ -54,7 +59,40 @@ def knob(p):
     return k
 
 
-def main(hxtra, image, out):
+def placed(stock, custom):
+    """Where a build's knobs sit in a model's list: after Line 6's own, or before its last one where that is a parameter the
+    unit hides (Bronze Master's Smart). None when the longer list is not the shorter with knobs put in at one of the two."""
+    if len(custom) < len(stock):
+        return None
+    if custom[:len(stock)] == stock:
+        return len(stock)
+    if stock and custom[:len(stock) - 1] == stock[:-1] and custom[-1] == stock[-1]:
+        return len(stock) - 1
+    return None
+
+
+def merge(models, more):
+    """`models` with what the image `more` has beyond it; an image that disagrees in any other way is an error."""
+    for pid, m in more.items():
+        have = models.get(pid)
+        if have is None:
+            models[pid] = m
+        elif have['symbol'] != m['symbol']:
+            if 'NAM' not in have['symbol'] + m['symbol']:
+                sys.exit(f"model {pid}: {have['symbol']} in one image, {m['symbol']} in another")
+            if 'NAM' in m['symbol']:
+                models[pid] = m
+        else:
+            a, b = [k['id'] for k in have['knobs']], [k['id'] for k in m['knobs']]
+            if a != b:
+                if placed(a, b) is not None:
+                    models[pid] = dict(m, cost=have['cost'])
+                elif placed(b, a) is None:
+                    sys.exit(f"model {pid} {m['symbol']}: knobs {a} in one image, {b} in another")
+    return models
+
+
+def read(hxtra, image):
     sys.path[:0] = [hxtra + '/tools', hxtra + '/tools/sharc']
     import patch_amp as pa  # noqa: E402
 
@@ -80,6 +118,13 @@ def main(hxtra, image, out):
         meta = m.get('meta') or {}
         models[pid] = dict(symbol=m['name'], name=m.get('displayName') or m['name'], category=meta.get('category', ''),
                            sub=meta.get('subcategory', ''), cost=cost, knobs=[knob(p) for p in sorted(m['params'], key=lambda p: p['slot'])])
+    return models
+
+
+def main(hxtra, image, out, *more):
+    models = read(hxtra, image)
+    for other in more:
+        merge(models, read(hxtra, other))
     json.dump(models, open(out, 'w'), separators=(',', ':'), sort_keys=True)
     knobs = [k for m in models.values() for k in m['knobs']]
     print(len(models), 'models;', len(knobs), 'knobs;', sum('labels' in k for k in knobs), 'with value names ->', out)
@@ -89,4 +134,4 @@ def main(hxtra, image, out):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:])
