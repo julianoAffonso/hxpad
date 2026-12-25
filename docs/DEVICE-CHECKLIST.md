@@ -67,7 +67,7 @@ All in V, without saving. Menu → Discard changes at the end.
 ## 3. Footswitches, controllers, snapshots (15 min)
 
 33. Block → FS1 → FS1's LED lights in the category's colour; a step turns the block on and off. Momentary → only while pressed.
-34. The FS's pencil: its own name and colour → the unit's screen and LED show them.
+34. The FS's name and LED colour, in the same window → the unit's screen and LED show them.
 35. Knob → "What controls it" → EXP 1 with a minimum and a maximum → the pedal sweeps only that range.
 36. Knob → FS2 → a step goes between the two ends. Knob → Snapshots → each snapshot keeps its own value.
 37. Knob → MIDI CC (if there is something to send a CC) → the value obeys the CC.

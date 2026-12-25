@@ -127,7 +127,7 @@ internal class StripLayout(val viewport: Float, fontScale: Float, val showB: Boo
  * brought into sight, and a block held and carried to either side of the window rolls it along.
  */
 @Composable
-internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
+internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onPlace: (Int, Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
     val usesB = st.blocks.any { it.row == 1 }
     var openB by rememberSaveable { mutableStateOf(false) }
     val showB = usesB || openB || st.moving != 0
@@ -195,7 +195,18 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onD
                     fun at(x: Float, row: Int) = Offset(x.dp.toPx(), strip.middle(row).dp.toPx())
                     val input = strip.pad + strip.end / 2
                     val output = strip.outLeft + strip.end / 2
-                    drawLine(rail, at(input, 0), at(output, 0), 3.dp.toPx(), StrokeCap.Round)
+                    val between = (strip.middle(0) + strip.middle(1)) / 2
+                    fun mid(x: Float) = Offset(x.dp.toPx(), between.dp.toPx())
+                    // HXtra's rows in series, as one line (see Chain in Editor.kt)
+                    if (st.rows == Preset.SERIAL && showB) {
+                        drawPath(route(listOf(at(input, 0), at(output, 0), mid(output), mid(input), at(input, 1), at(output, 1)), 8.dp.toPx()), rail, style = stroke)
+                        return@drawBehind
+                    }
+                    val tail = st.rows == Preset.TAIL && usesB && showB
+                    if (!tail) drawLine(rail, at(input, 0), at(output, 0), 3.dp.toPx(), StrokeCap.Round)
+                    else (strip.mergeX(st.splitAt, st.mergeAt) + 28f).let { back ->
+                        drawPath(route(listOf(at(input, 0), at(output, 0), mid(output), mid(back), at(back, 1), at(output, 1)), 8.dp.toPx()), rail, style = stroke)
+                    }
                     if (!showB) return@drawBehind
                     val from = if (usesB) strip.splitX(st.splitAt) else strip.gapBefore(1)
                     val to = if (usesB) strip.mergeX(st.splitAt, st.mergeAt) else strip.gapBefore(9)
@@ -206,21 +217,26 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onD
                         drawPath(way, rail, style = stroke)
                         // the second row's cells outside that stretch stay on a faint rail: nothing flows there
                         val dim = rail.copy(alpha = 0.25f)
-                        if (from > strip.left(1)) drawLine(dim, at(strip.left(1), 1), at(from, 1), 3.dp.toPx(), StrokeCap.Round)
-                        if (to < strip.left(8)) drawLine(dim, at(to, 1), at(strip.left(8) + strip.cellWidth, 1), 3.dp.toPx(), StrokeCap.Round)
+                        val placing = st.moving != 0 || carry.cell != 0
+                        if (placing && from > strip.left(1)) drawLine(dim, at(strip.left(1), 1), at(from, 1), 3.dp.toPx(), StrokeCap.Round)
+                        if (placing && !tail && to < strip.left(8)) drawLine(dim, at(to, 1), at(strip.left(8) + strip.cellWidth, 1), 3.dp.toPx(), StrokeCap.Round)
                     }
                 }) {
                     val ends = with(density) { 11.dp.toSp() }      // the ends' and the nodes' letters are part of the drawing: they do not grow
                     val middle = strip.middle(0) - strip.end / 2
                     Box(Modifier.offset(strip.pad.dp, middle.dp)) { End("IN", rail, st.end == HxViewModel.IN, strip.end.dp, ends, 4.dp) { onEnd(HxViewModel.IN) } }
-                    Box(Modifier.offset(strip.outLeft.dp, middle.dp)) { End("OUT", rail, st.end == HxViewModel.OUT, strip.end.dp, ends, 4.dp) { onEnd(HxViewModel.OUT) } }
+                    val outLow = showB && (st.rows == Preset.SERIAL || st.rows == Preset.TAIL && usesB)
+                    Box(Modifier.offset(strip.outLeft.dp, (if (outLow) strip.middle(1) - strip.end / 2 else middle).dp)) { End("OUT", rail, st.end == HxViewModel.OUT, strip.end.dp, ends, 4.dp) { onEnd(HxViewModel.OUT) } }
                     for (row in 0..if (showB) 1 else 0) for (position in 1..8) {
                         val cell = row * 10 + position
                         val block = st.blocks.firstOrNull { it.row == row && it.cell == cell }
                         val held = carry.cell == cell
+                        // a free place of the second row where nothing flows is not drawn while nothing is being placed (see Chain)
+                        if (block == null && row == 1 && usesB && st.rows != Preset.SERIAL && st.moving == 0 && carry.cell == 0 &&
+                            (position < st.splitAt.coerceIn(1, 8) || position >= st.mergeAt.coerceIn(1, 9) && st.rows != Preset.TAIL)) continue
                         val said = said(block, catalog, row, position)
                         Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
-                            target = (st.moving != 0 || carry.cell != 0) && block == null, aim = over == cell && block == null, full = full,
+                            target = (st.movesBlock || carry.cell != 0) && block == null, aim = over == cell && block == null, full = full,
                             modifier = Modifier.offset(strip.left(position).dp, strip.top(row).dp).zIndex(if (held) 1f else 0f).width(strip.cellWidth.dp)
                                 .then(if (block == null) Modifier else Modifier.carries(cell, carry, ::under, { from, to -> drop.value(from, to) }) { picked = scroll.value })
                                 .graphicsLayer { if (held) lifted(carried()) }
@@ -228,9 +244,9 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onD
                             onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                     // the split and the merge themselves, each on its own junction between the rows: a tap opens its values
-                    if (usesB && st.split != null && st.merge != null) {
+                    if (usesB && st.split != null && st.merge != null && st.rows != Preset.SERIAL) {
                         Junctions(st, rail, strip.splitX(st.splitAt).dp, strip.mergeX(st.splitAt, st.mergeAt).dp, ((strip.middle(0) + strip.middle(1)) / 2).dp,
-                            touch = 48.dp, node = 28.dp, letter = ends, line = ends, over = 0.5f, onEnd = onEnd)
+                            touch = 48.dp, node = 28.dp, letter = ends, line = ends, over = 0.5f, gap = { strip.gapBefore(it).dp }, onPlace = onPlace, onEnd = onEnd)
                     }
                 }
             }
@@ -248,7 +264,7 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onD
 private fun said(block: Preset.Block?, catalog: Catalog, row: Int, position: Int): String {
     val place = stringResource(R.string.chain_place, if (row == 0) "A" else "B", position)
     if (block == null) return stringResource(R.string.chain_free, place)
-    val name = catalog[block.model]?.name ?: "#${block.model}"
+    val name = catalog.named(block.model)?.name ?: "#${block.model}"
     return stringResource(if (block.on) R.string.chain_block else R.string.chain_block_off, name, place)
 }
 
@@ -285,11 +301,15 @@ private fun Overview(st: UiState, catalog: Catalog, strip: StripLayout, scroll: 
         drawRoundRect(mark.copy(alpha = 0.14f), Offset(from, 3.dp.toPx()), Size(to - from, size.height - 6.dp.toPx()), corner)
         drawRoundRect(mark.copy(alpha = 0.7f), Offset(from, 3.dp.toPx()), Size(to - from, size.height - 6.dp.toPx()), corner, style = Stroke(1.dp.toPx()))
         val line = 2.dp.toPx()
-        drawLine(rail, Offset(5.dp.toPx(), y(0)), Offset(size.width - 5.dp.toPx(), y(0)), line)
-        drawCircle(rail, 4.dp.toPx(), Offset(5.dp.toPx(), y(0)))
-        drawCircle(rail, 4.dp.toPx(), Offset(size.width - 5.dp.toPx(), y(0)))
+        val l = 5.dp.toPx()
+        val r = size.width - 5.dp.toPx()
+        val series = st.rows == Preset.SERIAL && two
+        if (series) drawPath(route(listOf(Offset(l, y(0)), Offset(r, y(0)), Offset(r, (y(0) + y(1)) / 2), Offset(l, (y(0) + y(1)) / 2), Offset(l, y(1)), Offset(r, y(1))), 3.dp.toPx()), rail, style = Stroke(line))
+        else drawLine(rail, Offset(l, y(0)), Offset(r, y(0)), line)
+        drawCircle(rail, 4.dp.toPx(), Offset(l, y(0)))
+        drawCircle(rail, 4.dp.toPx(), Offset(r, y(if (series) 1 else 0)))
         fun gapX(position: Int) = (edge + slot * (position - 1)).dp.toPx()
-        if (usesB) {
+        if (usesB && !series) {
             val a = gapX(st.splitAt.coerceIn(1, 8))
             val b = maxOf(gapX(st.mergeAt.coerceIn(1, 9)), a + slot.dp.toPx() / 2)
             drawPath(route(listOf(Offset(a, y(0)), Offset(a, y(1)), Offset(b, y(1)), Offset(b, y(0))), 4.dp.toPx()), rail, style = Stroke(line))
@@ -299,7 +319,7 @@ private fun Overview(st: UiState, catalog: Catalog, strip: StripLayout, scroll: 
             val block = st.blocks.firstOrNull { it.row == row && it.cell == cell }
             val middle = Offset((edge + slot * (position - 0.5f)).dp.toPx(), y(row))
             if (block == null) { drawCircle(rail.copy(alpha = 0.7f), 2.dp.toPx(), middle); continue }
-            val tint = colour(catalog[block.model]?.category ?: "")
+            val tint = colour(catalog.named(block.model)?.category ?: "")
             val box = Size((slot - 6).dp.toPx(), 14.dp.toPx())
             val at = middle - Offset(box.width / 2, box.height / 2)
             val round = CornerRadius(3.dp.toPx())

@@ -28,10 +28,23 @@ GPL-3.0-or-later):
 
 What is not here
 ----------------
-No Line 6 firmware, code or preset is included or distributed. HXtra's RAM
+No Line 6 firmware image, code or preset is included or distributed. HXtra's RAM
 loader (firmware-ramboot.dfu, ramboot-hook.bin) is not bundled: the app takes
 it from the user's own copy of HXtra. No Neural Amp Modeler model files (.nam
 captures) are included.
+
+What is here that was read from firmware
+----------------------------------------
+The app has to call each model, knob and setting what the unit calls it, and
+to keep a value inside the range the unit takes. For that it carries lists
+made by tools/catalog.py and tools/settings.py from an HX Stomp 3.80.0
+firmware image and from an HXtra build of it (app/src/main/assets:
+catalog-stock.json, catalog.json, settings-stock.json, settings.json): the
+names of the models and of their knobs, each knob's type, range, default and
+the names of its values, each model's category and DSP cost, and the names,
+ranges and choices of the Global Settings. They are facts about the unit, not
+code or sound: no executable code, model algorithm, impulse response or preset
+comes with them. labels.json is the app's own wording.
 
 Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, Inc.
 HXpad is not affiliated with, endorsed by or supported by Line 6 or Yamaha

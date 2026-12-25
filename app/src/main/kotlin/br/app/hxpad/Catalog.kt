@@ -20,7 +20,9 @@ class Catalog(private val models: Map<Int, Model>,
                     /** a choice's values by name, as the firmware names them ("Fuzz 1", "Fuzz 2"; an on/off's two under 0 and 1): empty for a number */
                     val labels: Map<Int, String> = emptyMap(),
                     /** not shown and not written by the app (core's `Firmware.hidden`): the unit sets it itself */
-                    val hidden: Boolean = false) {
+                    val hidden: Boolean = false,
+                    /** a value the unit's build has and no catalog names (`Firmware.added`): shown by its number, not turned */
+                    val unknown: Boolean = false) {
         /** The name of that value, when it has one. */
         fun label(value: Long): String? = labels[value.toInt()]
         /** An on/off whose two states have names of their own ("Slow", "Fast"), not just off and on. */
@@ -29,6 +31,12 @@ class Catalog(private val models: Map<Int, Model>,
     data class Model(val name: String, val category: String, val cost: Int, val knobs: List<Knob>, val symbol: String = "")
 
     operator fun get(id: Int): Model? = models[id]
+
+    /**
+     * What to call a model the unit holds in a block: this catalog's, else another's (a block of HXtra's own on a build that
+     * did not say it has it is still that block, by its number, which nothing else takes).
+     */
+    fun named(id: Int): Model? = models[id] ?: others.firstNotNullOfOrNull { it[id] }
 
     /**
      * This catalog (Line 6's) as a unit on that firmware has it, with a customised firmware's catalog for what such a unit
@@ -49,10 +57,16 @@ class Catalog(private val models: Map<Int, Model>,
      * The knobs of a block as the unit sent it: this catalog's for its model when the values are that model's (as many, and
      * of the knobs' types: `Firmware.agrees`), else those of the catalog they do agree with (a customised build that did not
      * say what it has, or said less), else none. With none the values show plain: a name is never put on a value that may
-     * be another.
+     * be another. A block that starts as a model does and goes on (a build with knobs of its own after the model's) keeps the
+     * model's names on the first values, and the rest are [Knob.unknown]: of the catalogs, the one that names the most.
      */
-    fun knobs(id: Int, kind: Int, sent: List<Mp>, second: Boolean = false): List<Knob> =
-        (listOf(models) + others).firstNotNullOfOrNull { l -> l[id]?.takeIf { m -> Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) } }?.knobs ?: emptyList()
+    fun knobs(id: Int, kind: Int, sent: List<Mp>, second: Boolean = false): List<Knob> {
+        val all = (listOf(models) + others).mapNotNull { it[id] }
+        all.firstOrNull { m -> Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) }?.let { return it.knobs }
+        return all.map { m -> m to Firmware.added(m.category, m.symbol, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second) }
+            .filter { it.second > 0 }.maxByOrNull { it.first.knobs.size }
+            ?.let { (m, more) -> m.knobs + List(more) { Knob("", "", 0f, 1f, "", unknown = true) } } ?: emptyList()
+    }
 
     /**
      * A preset from a file or a backup as this unit takes it: without the values of knobs only another build has, for which
@@ -63,6 +77,17 @@ class Catalog(private val models: Map<Int, Model>,
         others.firstNotNullOfOrNull { l -> l[id]?.takeIf { it.symbol == m.symbol }?.let { f ->
             Firmware.extra(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, f.knobs.map { it.id }, f.knobs.map { it.type }, kind, sent, second) } }
     }
+
+    /**
+     * This catalog, read from the firmware file of the unit's own build (core's `FirmwareCatalog`), as that unit has it: all
+     * of it, since it is that build's, less a block of HXtra's that the build says it has not (a file of another build than
+     * the unit's). The catalogs the app ships stay behind it for a block whose values are not this catalog's.
+     */
+    fun learnedFor(firmware: Firmware, shipped: List<Catalog>): Catalog =
+        Catalog(models.filter { (_, m) -> Firmware.OWN_BLOCKS.none { it.symbol == m.symbol } || firmware.kind != Firmware.Kind.HXTRA || firmware.offers(m.symbol) },
+            shipped.map { it.models })
+
+    val size get() = models.size
 
     private val bySymbol: Map<String, Int> by lazy { models.entries.associate { it.value.symbol to it.key } }
 
@@ -87,9 +112,12 @@ class Catalog(private val models: Map<Int, Model>,
         /** The catalog of a customised firmware (HXtra) with every feature that changes a model. */
         const val CUSTOM = "catalog.json"
 
-        fun load(context: Context, file: String = STOCK): Catalog = runCatching {
-            val root = JSONObject(context.assets.open(file).bufferedReader().use { it.readText() })
-            Catalog(root.keys().asSequence().associate { id ->
+        fun load(context: Context, file: String = STOCK): Catalog = runCatching { parse(context.assets.open(file).bufferedReader().use { it.readText() }) }.getOrElse { Catalog(emptyMap()) }
+
+        /** A catalog from its JSON, as tools/catalog.py and core's `FirmwareCatalog` write it. */
+        fun parse(json: String): Catalog {
+            val root = JSONObject(json)
+            return Catalog(root.keys().asSequence().associate { id ->
                 val m = root.getJSONObject(id)
                 val knobs = m.getJSONArray("knobs")
                 val hidden = Firmware.hidden(m.optString("symbol"))
@@ -100,6 +128,6 @@ class Catalog(private val models: Map<Int, Model>,
                             k.optJSONObject("labels")?.let { l -> l.keys().asSequence().associate { it.toInt() to l.getString(it) } } ?: emptyMap(), k.optString("id") in hidden)
                     }, m.optString("symbol"))
             })
-        }.getOrElse { Catalog(emptyMap()) }
+        }
     }
 }

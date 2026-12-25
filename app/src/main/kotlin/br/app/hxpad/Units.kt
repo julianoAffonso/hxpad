@@ -15,6 +15,24 @@ data class Reading(val text: String, val unit: String = "") {
  * lowest, "Center" for a pan in the middle).
  */
 object Units {
+    /** A number with no unit known, as the unit keeps it: four figures that count, no zeros after them ("300", "0.025"). */
+    fun plain(x: Float): String {
+        if (x == 0f || x.isNaN() || x.isInfinite()) return if (x == 0f) "0" else x.toString()
+        val places = (3 - Math.floor(Math.log10(Math.abs(x).toDouble())).toInt()).coerceIn(0, 6)
+        val s = String.format(Locale.ROOT, "%.${places}f", x)
+        return if ('.' in s) s.trimEnd('0').trimEnd('.').let { if (it == "-0") "0" else it } else s
+    }
+
+    /**
+     * A step up or down from a value whose range the app does not know: a twentieth of what it is now, so 300 moves by 15
+     * and 0.5 by 0.025, and never less than a hundredth, so a value at nothing can leave it. The app does not make up a scale
+     * for such a value; what the unit does not take, it refuses.
+     */
+    fun nudged(x: Float, up: Boolean): Float {
+        val step = maxOf(Math.abs(x) * 0.05f, 0.01f)
+        return plain(if (up) x + step else x - step).toFloat()
+    }
+
     private fun f(x: Float, places: Int, sign: Boolean = false): String {
         val s = String.format(Locale.ROOT, if (sign) "%+.${places}f" else "%.${places}f", x)
         // a rounded nothing has no sign

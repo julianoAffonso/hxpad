@@ -98,7 +98,7 @@ dependencies {
     implementation(libs.camera.view)
     implementation(libs.zxing)
     testImplementation(libs.junit)
-    testImplementation(testFixtures(project(":core")))      // the fake unit
+    implementation(testFixtures(project(":core")))          // the fake unit: the tests' unit, and the one of "Try without a unit" (Demo.kt)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)

@@ -183,8 +183,11 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: InstallModel = viewModel()) {
+fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: InstallModel = viewModel(),
+                  /** the file the unit now runs: its names are the app's to read (see [Learned]) */
+                  onInstalled: (android.net.Uri) -> Unit = {}) {
     val st by model.state.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(st.end) { if (st.end == InstallEnd.Installed) st.file?.first?.let(onInstalled) }
     var confirm by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::pick) }
     // leaving after a check or a stop: the app looks for the unit again

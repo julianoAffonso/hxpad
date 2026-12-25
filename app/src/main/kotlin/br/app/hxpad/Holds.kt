@@ -33,6 +33,10 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
     /** The cells of the blocks footswitch [k] turns on and off in this preset: by its CC for FS6..FS10, as a footswitch for FS1..FS5. */
     fun cells(k: Int): List<Int> = if (k >= 6) st.controllers.filter { it.bypass && it.source == 8 && it.number == cc(k) }.map { it.cell }
         else st.switches.filter { it.kind == 1 && it.switch == k - 1 }.map { it.cell }
+    /** The cells whose values footswitch [k], one of FS6..FS10, steps in this preset, by its CC. */
+    fun values(k: Int): List<Int> = if (k < 6) emptyList() else st.controllers.filter { !it.bypass && it.source == 8 && it.number == cc(k) }.map { it.cell }
+    /** The footswitch (1..5) that, held, presses MIDI CC [number] in every preset that listens to it, or null. */
+    fun heldBy(number: Int): Int? = (1..5).firstOrNull { n -> (now(n) as? Through)?.let { it.stomp && it.via >= 6 && cc(it.via) == number } == true }
     fun command(k: Int): Preset.Command? = st.commands.getOrNull(k + 5)?.takeIf { k in 1..5 && it.type != 0 }
 
     sealed interface Now
@@ -42,14 +46,14 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
     /** a function of the unit, by the hold setting itself */
     data class Function(val text: String) : Now
     /** it acts as footswitch [via]: whose function for the whole unit is [function] ([stomp]: left to each preset), and which in this preset turns [cells] on and off and sends [command] */
-    data class Through(val via: Int, val function: String?, val stomp: Boolean, val cells: List<Int>, val command: Preset.Command?) : Now
+    data class Through(val via: Int, val function: String?, val stomp: Boolean, val cells: List<Int>, val command: Preset.Command?, /** where it steps a value */ val values: List<Int> = emptyList()) : Now
 
     fun now(n: Int): Now {
         val h = hold(n) ?: return Unknown
         if (h == "Off") return Idle
         val via = h.removePrefix("FS").toIntOrNull()?.takeIf { h.startsWith("FS") && it in 4..10 } ?: return Function(h)
         val f = function(via)
-        return Through(via, f, f == stomp(via), cells(via), command(via))
+        return Through(via, f, f == stomp(via), cells(via), command(via), values(via))
     }
 
     /** One setting to be written: [name] as the unit calls it, from [before] to [after] (the unit's texts). */
@@ -94,7 +98,7 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
         fun ready(k: Int) = function(k) == wanted(k)
         fun others(k: Int) = holders(k) - n
         /** nothing else is touched by acting as this one: nobody else does, and it does nothing in this preset yet */
-        fun free(k: Int) = others(k).isEmpty() && cells(k).isEmpty() && command(k) == null
+        fun free(k: Int) = others(k).isEmpty() && cells(k).isEmpty() && values(k).isEmpty() && command(k) == null
         val mine = hold(n)?.removePrefix("FS")?.toIntOrNull()?.takeIf { it in among }
         val k = use?.takeIf { it in among }
             ?: mine?.takeIf { ready(it) }
@@ -107,7 +111,7 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
         return Plan(n, k, listOfNotNull(change(holdId(n), "FS$k"), f),
             // the others do the same from now on: where the function changes under them, or where this one's job in a preset becomes theirs too
             shared = if (f != null || perPreset) others(k) else emptyList(),
-            stops = if (f != null && !perPreset) cells(k) else emptyList(),
+            stops = if (f != null && !perPreset) (cells(k) + values(k)).distinct() else emptyList(),
             other = among.firstOrNull { it != k && free(it) && ready(it) } ?: among.firstOrNull { it != k && free(it) })
     }
 
@@ -128,7 +132,7 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
 /** A block of the preset, for a list of them: where it is, its model's name and its category. */
 internal class BlockRef(val cell: Int, val name: String, val category: String)
 
-internal fun blockRefs(st: UiState, catalog: Catalog) = st.blocks.map { b -> catalog[b.model].let { BlockRef(b.cell, it?.name ?: "Block", it?.category.orEmpty()) } }
+internal fun blockRefs(st: UiState, catalog: Catalog) = st.blocks.map { b -> catalog.named(b.model).let { BlockRef(b.cell, it?.name ?: "Block", it?.category.orEmpty()) } }
 
 /** Where what a footswitch panel changes goes: each is one of the writes the app already made, as `HxViewModel` has them. */
 internal class FsActions(val setCommand: (slot: Int, type: Int, values: List<Int>) -> Unit, val setSetting: (id: Int, value: Mp) -> Unit, val setBypassCc: (cell: Int, cc: Int) -> Unit)

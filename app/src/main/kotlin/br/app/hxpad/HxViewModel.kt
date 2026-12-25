@@ -39,6 +39,8 @@ enum class Link { NoUnit, NeedsPermission, Connecting, Connected, Failed }
 
 data class UiState(
     val link: Link = Link.NoUnit,
+    /** the session is with the app's own made-up unit (Demo.kt): nothing leaves this device */
+    val demo: Boolean = false,
     val error: String = "",
     val preset: Int = 0,
     val name: String = "",
@@ -100,6 +102,8 @@ data class UiState(
     /** where the split leaves the first row and the merge comes back (before the cell of that number; 9 after the last) */
     val splitAt: Int = 0,
     val mergeAt: Int = 9,
+    /** how the two rows run (core's `Preset.rows`): HXtra's More Blocks may put the second after the first */
+    val rows: Int = Preset.PARALLEL,
     /** something done that the user should be told, once */
     val notice: String = "",
     /** the presets of a backup that was opened, for one to be picked: its name in the zip and its bytes */
@@ -141,6 +145,19 @@ data class UiState(
     val unfinishedMove: Int = 0,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
+    /**
+     * HXtra's More Snapshots: the names of snapshots 4 to 6 when the preset has them (null: it has not, or the firmware has no
+     * such thing), and whether one of them plays. While one does, the blocks shown are as that snapshot plays them, and
+     * the snapshots' own records ([snapshots]) are still the first three's (core's `Session.preset`).
+     */
+    val secondBank: List<String>? = null,
+    /** the LED colours of the six snapshots as the unit's banks command gives them; null on a build that does not */
+    val bankColours: List<Int>? = null,
+    val otherBank: Boolean = false,
+    /** the names read from the user's own firmware file (see [Learned]), the reading under way, and why one failed */
+    val learned: Learned.What? = null,
+    val learning: Boolean = false,
+    val learnError: String = "",
     /** what the footswitches do in this preset */
     val switches: List<Preset.Switch> = emptyList(),
     val toneCode: String = "",
@@ -154,9 +171,17 @@ data class UiState(
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
     val backupResult: String = "",
-)
+) {
+    /** The name of snapshot 1..6 by its number less one, as the unit has it; null where there is none. */
+    /** The LED colour of snapshot 1..6 by its number less one, or null where the unit gives none. */
+    fun snapshotColour(index: Int): Int? = bankColours?.getOrNull(index) ?: snapshots.getOrNull(index)?.colour?.takeIf { index < 3 }
+    fun snapshotName(index: Int): String? = if (index < 3) snapshots.getOrNull(index)?.name else secondBank?.getOrNull(index - 3)
+}
 
 /** What a session was in the middle of, let go: its windows close and its questions are withdrawn when it ends, however it ends. */
+/** a block is waiting for the free cell it goes to; the split and the merge (cells 10 and 19) wait for a gap instead */
+internal val UiState.movesBlock get() = moving % 10 in 1..8
+
 internal fun UiState.idle() = copy(backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1, target = -1, busy = false)
 
 /**
@@ -185,8 +210,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * unit is on the screen; the settings read for another firmware are dropped with it.
      */
     internal fun use(firmware: Firmware) {
-        itsCatalog = stockCatalog.on(firmware, customCatalog)
-        itsSettings = Settings.on(firmware, stockSettings, customSettings)
+        // a customised firmware whose own file was read (Learned): its models and settings are that build's own
+        val own = if (firmware.customised) learned.catalog() else null
+        itsCatalog = own?.learnedFor(firmware, listOf(stockCatalog, customCatalog)) ?: stockCatalog.on(firmware, customCatalog)
+        itsSettings = Settings.on(firmware, stockSettings, (if (own != null) learned.settings() else null) ?: customSettings)
         // the copied block as the new catalog reads it: one of a model this unit lacks stays stored and is not offered
         _clip.value = blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) }
         _state.update { it.copy(runs = firmware, settings = if (it.runs == firmware) it.settings else emptyMap()) }
@@ -297,8 +324,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 // refused: the screen goes on saying so, and Try again asks again. Asking at once would never let the user go
                 PERMISSION -> if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) connect()
                 // a session through a bridge has no cable to lose: something else left this device's USB
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> if (bridge == null) disconnect(Link.NoUnit)
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> connect()
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> if (bridge == null && !demo) disconnect(Link.NoUnit)
+                // a demonstration is left by the user, not by a cable: the unit plugged in meanwhile waits for that
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> if (!demo) connect()
             }
         }
     }
@@ -336,6 +364,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** "Try again" on the screen: with no firmware on its way the unit is nobody else's, whatever became of who had it. */
     fun retry() {
         if (UnitWork.firmware.value == 0) lent = false
+        demo = false
         connect()
     }
 
@@ -361,6 +390,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** The unit on a computer's USB, through the bridge running there (core's Bridge.kt). Remembered once its code was proved. */
     fun connectBridge(b: Bridges.Bridge) {
         if (busy) return
+        demo = false
         bridge = b
         start { bridges.open(b, Build.MODEL) }
     }
@@ -380,6 +410,29 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (bridge == null) return
         bridge = null
         disconnect(Link.NoUnit)
+    }
+
+    /** true from "Try without a unit" until the demonstration is left */
+    @Volatile private var demo = false
+
+    /**
+     * A session with a unit that is none (Demo.kt): the app as it is with an HX Stomp, for whoever wants to see it first.
+     * What is changed there lasts until the demonstration is left.
+     */
+    fun connectDemo() {
+        if (busy) return
+        bridge = null
+        demo = true
+        val unit = Demo.unit(catalog, settingDefs)
+        start { unit.also { it.again() } }
+    }
+
+    /** Out of the demonstration, to the screen that waits for a unit; a unit on the cable is then looked for. */
+    fun leaveDemo() {
+        if (!demo) return
+        demo = false
+        disconnect(Link.NoUnit)
+        if (AndroidLink.find(usb) != null) connect()
     }
 
     /** How a session is made over a link; a test gives one that does not wait on a unit that is none. */
@@ -439,7 +492,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             refresh(s)
             _state.update { it.copy(firmware = built) }
             val names = s.presetNames()
-            _state.update { it.copy(link = Link.Connected, names = names) }
+            _state.update { it.copy(link = Link.Connected, names = names, demo = demo) }
             since = System.currentTimeMillis()
             runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
             lookForUnfinishedMove(s)
@@ -459,9 +512,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(message = why(e), moving = 0) }
                     runCatching { refresh(s) }
                 }
-                if (job != null) { run.asked = true; read(run) }
+                if (job != null) { run.asked = true; calm.asked(); read(run) }
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
-                else if (s.notifications(150).isNotEmpty() && run.jobs.isEmpty()) { refresh(s); read(run) }      // something changed on the unit
+                else if ((s.notifications(150).isNotEmpty() || calm.owed) && run.jobs.isEmpty()) {     // something changed on the unit
+                    if (calm.waits()) calm.owed = true
+                    else { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
+                }
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
                 else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
                 else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
@@ -506,6 +562,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         run.due = 0L; run.asked = false
         val raw = s.currentRaw()
         if (raw[108]?.long?.toInt() != _state.value.preset) return      // another preset: the screen's next reading starts over
+        // the second bank plays: no read (see refresh); the preset the screen follows is what is heard
+        if (s.banks != null) s.snapBanks()?.takeIf { it.other }?.let { b -> shown?.let { run.history.see(b.current, it, onUnit = !asked) }; steps(run); return }
         val held = s.preset()
         run.history.see(raw[92]?.long?.toInt() ?: held.snapshot, held, onUnit = !asked)
         steps(run)
@@ -527,12 +585,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val h = run.history
             val to = (if (back) h.undo() else h.redo()) ?: return@edit
             saying {
-                s.write(to.preset)
-                val held = s.preset()
+                val bank = if (s.banks != null) s.snapBanks()?.takeIf { it.other } else null
+                val held = if (bank == null) { s.write(to.preset); s.preset() } else secondBankTo(s, to.preset)
                 if (back) h.undone(to, held) else h.redone(to, held)
+                if (bank != null) h.rebase(bank.current, held)
                 if (back && to.onUnit) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.undone_unit)) }
             }
-            refresh(s)
+            refresh(s, light = true)
             steps(run)
         }
     }
@@ -543,7 +602,40 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The screen with no session: nothing of the unit's, only how what was under way ended, for the user to read. */
-    private fun ended(to: Link) = _state.value.let { UiState(link = to, notice = it.notice, backupResult = it.backupResult) }
+    private fun ended(to: Link) = _state.value.let { UiState(link = to, notice = it.notice, backupResult = it.backupResult, learned = it.learned) }
+
+    private val learned = Learned(app)
+
+    /**
+     * The names of the unit's build read from its firmware file, which the user picks: off the main thread (the file is some
+     * 45 MB), and in use at once. A file that cannot be read is said, and what was in use stays.
+     */
+    fun learn(uri: android.net.Uri) {
+        if (_state.value.learning) return
+        val app = getApplication<Application>()
+        _state.update { it.copy(learning = true, learnError = "") }
+        thread(name = "learn") {
+            try {
+                val what = learned.learn(app.nameOf(uri)) { app.contentResolver.openInputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file)) }
+                use(_state.value.runs)
+                _state.update { it.copy(learning = false, learned = what) }
+            } catch (e: Exception) {
+                _state.update { it.copy(learning = false, learnError = if (e is br.app.hxpad.core.CatalogException) app.getString(R.string.learn_not_firmware) else why(e)) }
+            }
+        }
+    }
+
+    /** Back to the names the app ships. */
+    fun forgetLearned() { learned.forget(); use(_state.value.runs); _state.update { it.copy(learned = null, learnError = "") } }
+
+    /** The firmware file a unit was just given (an install from this app): its names are read without asking. */
+    fun learnQuietly(uri: android.net.Uri) { if (!_state.value.learning) learn(uri) }
+
+    /** the edit buffer as last read, and whether that reading was the same document as the one before; how many readings */
+    private var lastDoc: ByteArray? = null
+    @Volatile private var sameAsLast = false
+    @Volatile private var reads = 0
+    private val calm = Calm()
 
     @Volatile private var volumeRead = 0L
     @Volatile private var extrasRead = 0L
@@ -635,7 +727,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** A value of the input (grid cell 0) or of the output (cell 9), live. */
     fun setEndValue(end: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
         if (elsewhere(of)) return
-        val cell = when (end) { IN -> 0; OUT -> 9; SPLIT -> Preset.SPLIT; else -> Preset.MERGE }
+        val cell = endCell(end)
         val now = _state.value.let { when (end) { IN -> it.input; OUT -> it.output; SPLIT -> it.split?.values; else -> it.merge?.values } }
         if (index !in now.orEmpty().indices) return
         _state.update { st ->
@@ -663,10 +755,22 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * the unit's answer is from before. On another preset ([renumbered]: the same one under another number, after a save) what
      * was waiting belongs to the one that is gone, and is let go.
      */
-    private fun refresh(s: Session, renumbered: Boolean = false) {
+    private fun refresh(s: Session, renumbered: Boolean = false, /** after a value, an on and off or another snapshot: nothing else can have changed */ light: Boolean = false) {
         val raw = s.currentRaw()
-        val preset = s.preset()
         val number = raw[108]?.long?.toInt() ?: 0
+        // HXtra's second snapshot bank: while one of its snapshots plays, a read of the edit buffer is heard (the unit recalls
+        // the first bank and comes back) and takes its time. The unit says every value and every on and off that changes, a
+        // snapshot's own included, so after those the preset on the screen follows what it said and is not read again. What
+        // may have changed more (a block put, moved or taken out, here or on the unit) is read, as the snapshot plays it.
+        val banks = if (s.banks != null) s.snapBanks() else null
+        val said = if (s.banks != null) s.said() else emptyList()
+        val held = shown
+        val follows = light && held != null && banks?.other == true && number == _state.value.preset && _state.value.link == Link.Connected && !renumbered &&
+            said.all { it.map?.get(0x69)?.long?.toInt() in FOLLOWED }
+        val preset = if (follows) held!!.following(said) else s.preset(asPlayed = true)
+        shown = preset
+        val doc = preset.encode()
+        sameAsLast = lastDoc?.contentEquals(doc) == true; lastDoc = doc; reads++
         val waiting = live?.latest
         val another = number != _state.value.preset && !renumbered
         if (another) {
@@ -676,7 +780,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         }
         val history = live?.history
         if (renumbered) history?.moved(number)
-        history?.on(number, raw[92]?.long?.toInt() ?: preset.snapshot, preset)
+        history?.on(number, banks?.takeIf { it.other }?.current ?: raw[92]?.long?.toInt() ?: preset.snapshot, preset)
         _state.update { st ->
             fun onItsWay(base: Int, values: List<Mp>) = waiting?.entries?.fold(values) { l, (key, v) -> if (key.first == base) l.with(key.second, v) else l } ?: values
             val blocks = preset.blocks.map { b -> b.cell.let { c ->
@@ -696,17 +800,45 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 commands = preset.commands,
                 splitAt = preset.routingPosition(Preset.SPLIT),
                 mergeAt = preset.routingPosition(Preset.MERGE),
+                // Line 6's firmware, and a build without More Blocks, play the rows as they always did whatever the preset holds
+                rows = if (_state.value.runs.has(Firmware.MORE_BLOCKS)) preset.rows else Preset.PARALLEL,
                 split = preset.routing(Preset.SPLIT)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.SPLIT, it.values)) },
                 merge = preset.routing(Preset.MERGE)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.MERGE, it.values)) },
                 input = onItsWay(ENDS, preset.endValues(0)),
                 output = onItsWay(ENDS + 9, preset.endValues(9)),
-                snapshot = raw[92]?.long?.toInt() ?: preset.snapshot,
+                snapshot = banks?.current ?: raw[92]?.long?.toInt() ?: preset.snapshot,
+                secondBank = banks?.takeIf { it.second }?.names?.drop(3),
+                bankColours = banks?.colours?.takeIf { it.size == 6 },
+                otherBank = banks?.other == true,
                 selected = st.selected.takeIf { c -> blocks.any { it.cell == c } } ?: 0,
                 canUndo = history?.canUndo == true,
                 canRedo = history?.canRedo == true,
             )
         }
     }
+
+    /**
+     * A step back or forward while a snapshot of HXtra's second bank plays. The step is the preset as that snapshot played
+     * it, and the edit buffer is the first bank's: what differs only in values and on and off goes by the blocks' own
+     * commands, into the snapshot that plays; anything more is written whole, with what a snapshot keeps of its own as the
+     * first bank has it now, and the values and on and off follow by their commands. Gives the preset as it plays then.
+     */
+    private fun secondBankTo(s: Session, want: Preset): Preset {
+        val now = shown?.following(s.said()) ?: s.preset(asPlayed = true)        // what the unit said before this is older than it
+        val got = if (want.withPlayOf(now).encode().contentEquals(now.encode())) now
+            else { s.write(want.withOwnOf(s.preset())); s.preset(asPlayed = true) }
+        for (b in want.blocks) {
+            val c = got.blocks.firstOrNull { it.cell == b.cell && it.model == b.model && it.secondModel == b.secondModel } ?: continue
+            if (c.on != b.on) s.setOn(b.cell, b.on)
+            b.values.forEachIndexed { i, v -> if (c.values.getOrNull(i).let { it != null && it != v && it::class == v::class }) s.setValue(b.cell, i, v) }
+            b.second.forEachIndexed { i, v -> if (c.second.getOrNull(i).let { it != null && it != v && it::class == v::class }) s.setValue(b.cell, i, v, 1) }
+        }
+        return got.withPlayOf(want).also { shown = it }
+    }
+
+    /** The preset as the screen last had it from the unit, for [refresh] to follow; what the user changes since is put in it too. */
+    private var shown: Preset? = null
+    private fun played(s: Session, change: (Preset) -> Preset) { shown = shown?.let { p -> (if (s.banks != null) p.following(s.said()) else p).let { q -> runCatching { change(q) }.getOrDefault(q) } } }     // what the unit said before this is older than it
 
     fun select(cell: Int) = _state.update { it.copy(selected = if (it.selected == cell) 0 else cell, moving = 0, end = 0) }
 
@@ -735,10 +867,13 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The block's on and off given to a footswitch (0..4), or to none (-1). The whole preset is written back. */
-    fun setBypassSwitch(cell: Int, switch: Int, momentary: Boolean = false) {
+    fun setBypassSwitch(cell: Int, switch: Int, momentary: Boolean = false, /** the footswitch's own name and colour; null leaves them to the unit */ look: Pair<String, Int>? = null) {
         val b = _state.value.blocks.firstOrNull { it.cell == cell } ?: return
         val m = catalog[b.model]
-        rewrite { it.withBypass(cell, switch, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), momentary) }
+        rewrite { p ->
+            val q = p.withBypass(cell, switch, m?.name ?: "Block", Preset.switchColour(m?.category ?: ""), momentary)
+            if (switch >= 0 && look != null) q.withSwitchLook(switch, look.first, look.second) else q
+        }
     }
 
     /** Another kind of split (Y, A/B, crossover, dynamic), with that kind's own starting values. The whole preset is written back. */
@@ -753,11 +888,29 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * What moves the block's value `index`: nothing (0), EXP 1 or 2, a footswitch (3..7) or the snapshots (9), between the two
      * ends given. The whole preset is written back; every snapshot starts with the value the block has now.
      */
-    fun setController(cell: Int, index: Int, source: Int, min: Mp, max: Mp) {
-        val b = _state.value.blocks.firstOrNull { it.cell == cell } ?: return
-        val current = b.values.getOrNull(index) ?: return
-        val label = catalog.knobs(b.model, b.kind, b.values).getOrNull(index)?.name ?: "Value"
-        rewrite { it.withController(cell, index, source, min, max, current, label) }
+    fun setController(cell: Int, index: Int, source: Int, min: Mp, max: Mp, /** a footswitch's own name and colour, when they change too */ look: Pair<String, Int>? = null) {
+        val (knobs, values) = valuesAt(_state.value, cell) ?: return
+        val current = values.getOrNull(index) ?: return
+        val label = knobs.getOrNull(index)?.name ?: "Value"
+        rewrite { p ->
+            // the same pedal or footswitch with other ends keeps the rest: its name, its colour, what each snapshot holds
+            val now = p.controllers.firstOrNull { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }
+            val q = if (now != null && now.source == source && source in 1..7) p.withControllerRange(cell, index, 0, min, max)
+                else p.withController(cell, index, source, min, max, current, label)
+            if (look != null && source in 3..7) q.withSwitchLook(source - 3, look.first, look.second) else q
+        }
+    }
+
+    /** The knobs and the values of what is at a cell: a block, or the input, the output, the split or the mixer. */
+    fun valuesAt(st: UiState, cell: Int): Pair<List<Catalog.Knob>, List<Mp>>? {
+        fun of(model: Int, values: List<Mp>) = (catalog[model]?.knobs ?: emptyList()) to values
+        return when (cell) {
+            endCell(IN) -> of(INPUT_MODEL, st.input.take(3))
+            endCell(OUT) -> of(OUTPUT_MODEL, st.output.take(2))
+            Preset.SPLIT -> st.split?.let { of(it.model, it.values) }
+            Preset.MERGE -> st.merge?.let { of(it.model, it.values) }
+            else -> st.blocks.firstOrNull { it.cell == cell }?.let { catalog.knobs(it.model, it.kind, it.values) to it.values }
+        }
     }
 
     /** A preset from a file or a backup as this unit takes it; one with a block its firmware does not list is not written. */
@@ -775,6 +928,17 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A Command Center slot's command, by the unit's own command for it: the unit checks it and makes a footswitch's node itself. */
+    /** A value a held footswitch steps between two ends (null: an on/off, which has only its two): the MIDI CC a customised firmware presses that footswitch through moves it. */
+    fun setHeldController(cell: Int, index: Int, cc: Int, ends: Pair<Mp, Mp>?) {
+        edit { s ->
+            saying {
+                s.assignController(cell, index, 8, cc); touched = true
+                if (ends != null) s.write(s.preset().withControllerRange(cell, index, 0, ends.first, ends.second))
+            }
+            refresh(s)
+        }
+    }
+
     /** A value moved by a MIDI CC, by the unit's own command for it. */
     fun setMidiController(cell: Int, index: Int, cc: Int) { edit { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); touched = true; refresh(s) } }
 
@@ -832,9 +996,35 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
     fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollowing(cell, follows) }
 
-    fun setSwitchLook(switch: Int, label: String, colour: Int) = rewrite { it.withSwitchLook(switch, label, colour) }
-    fun setSnapshotColour(index: Int, colour: Int) = rewrite { it.withSnapshotColour(index, colour) }
-    fun setRoutingPosition(end: Int, position: Int) = rewrite { it.withRoutingPosition(if (end == SPLIT) Preset.SPLIT else Preset.MERGE, position) }
+    fun setSnapshotColour(index: Int, colour: Int) {
+        // of snapshots 4 to 6, and of any while one of them plays, by the firmware's own command for the six; else in the document
+        if (_state.value.bankColours != null && (index >= 3 || _state.value.otherBank)) edit { s -> saying { s.setSnapshotColour(index, colour) }; refresh(s, light = true) }
+        else if (index < 3) rewrite { it.withSnapshotColour(index, colour) }
+    }
+    /**
+     * The split or the merge put in another gap of the chain; the one it is in already only ends the move. What is in the way on
+     * path B gives way. The screen shows it at once; the unit is brought to it after, and what it then holds is what stays.
+     */
+    fun setRoutingPosition(end: Int, position: Int) {
+        val st = _state.value
+        _state.update { it.copy(moving = 0) }
+        if (changing || position == (if (end == SPLIT) st.splitAt.coerceIn(1, 8) else st.mergeAt.coerceIn(1, 9))) return
+        val r = routed(st, end, position)
+        val to = r.moves.toMap()
+        _state.update { u -> u.copy(splitAt = r.split, mergeAt = r.merge, selected = to[u.selected] ?: u.selected, blocks = u.blocks.map { b -> to[b.cell]?.let { b.copy(column = b.column + it - b.cell) } ?: b }) }
+        edit { s ->
+            val done = mutableListOf<Pair<Int, Int>>()
+            try {
+                for (m in r.moves) { s.move(m.first, m.second); done += m }
+                s.write(s.preset().withRoutingPosition(Preset.SPLIT, r.split).withRoutingPosition(Preset.MERGE, r.merge))
+            } catch (e: ProtocolException) {
+                // the junction stayed: so do the blocks
+                for ((from, now) in done.reversed()) runCatching { s.move(now, from) }
+                _state.update { u -> u.copy(message = why(e), selected = to.entries.firstOrNull { it.value == u.selected }?.key ?: u.selected) }
+            }
+            refresh(s)
+        }
+    }
 
     // ---- what the app keeps of blocks on its own: one copied, the favourites, the user's starting values of a model
 
@@ -1919,10 +2109,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (changing) return
         _state.update { it.copy(snapshot = index) }
         jobs += { s ->
+            // a snapshot of HXtra's second bank, or the way back from one, is asked by the firmware's own command for the six;
+            // within the first bank it is Line 6's recall, as on any firmware
             flush(s)
-            s.recallSnapshot(index); refresh(s)
-            // another snapshot is no edit: undo does not go back to the one left
-            live?.history?.let { h -> val raw = s.currentRaw(); val held = s.preset(); h.rebase(raw[92]?.long?.toInt() ?: held.snapshot, held) }
+            if (s.banks != null && (index >= 3 || s.snapBanks()?.other == true)) { s.selectSnapshot(index); refresh(s, light = true) }
+            else { s.recallSnapshot(index); refresh(s) }
+            // another snapshot is no edit: undo does not go back to the one left (of the second bank the preset the screen follows is the one heard)
+            if (s.banks?.other != true) live?.history?.let { h -> val raw = s.currentRaw(); val held = s.preset(); h.rebase(raw[92]?.long?.toInt() ?: held.snapshot, held) }
+            else shown?.let { live?.history?.rebase(s.banks!!.current, it) }
         }
     }
 
@@ -2008,14 +2202,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setOn(cell: Int, on: Boolean) {
         if (changing) return
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { if (it.cell == cell) it.copy(on = on) else it }) }
-        send(ON + cell to 0, Mp.Bool(on)) { s, last -> s.setOn(cell, (last as Mp.Bool).value) }
+        send(ON + cell to 0, Mp.Bool(on)) { s, last -> s.setOn(cell, (last as Mp.Bool).value); played(s) { it.withOn(cell, last.value) } }
     }
 
     /** A knob moved: the screen follows at once; of the values waiting to go for the same knob only the last is sent. */
     fun setValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
         if (elsewhere(of) || _state.value.blocks.none { it.cell == cell && index in it.values.indices }) return
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (b.cell == cell) b.copy(values = b.values.with(index, value)) else b }) }
-        send(cell to index, value) { s, last -> s.setValue(cell, index, last) }
+        send(cell to index, value) { s, last -> s.setValue(cell, index, last); played(s) { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last) } } }
     }
 
     // last in the class, so everything a session or that thread touches is there
@@ -2023,7 +2217,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val filter = IntentFilter().apply { addAction(PERMISSION); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED) }
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(receiver, filter)
         // read ahead of the screens that will ask for them
-        thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser }
+        thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser; learned.what?.let { w -> _state.update { it.copy(learned = w) } } }
         connect()
         // a screen made while an install ran in another's name has waited for its end
         viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }
@@ -2045,6 +2239,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         const val OUT = 2
         const val SPLIT = 3
         const val MERGE = 4
+
+        /** the preset's cell of [IN], [OUT], [SPLIT] or [MERGE] */
+        fun endCell(end: Int) = when (end) { IN -> 0; OUT -> 9; SPLIT -> Preset.SPLIT; else -> Preset.MERGE }
         /** what [exporting] holds when the whole setlist was asked for */
         private const val SETLIST = -2
         /** and when it is one IR */
@@ -2054,6 +2251,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         // where the values waiting to go are kept: a cell's own under its number, and these added to it for the rest
         private const val ENDS = 100
         private const val SECOND = 2000
+        /** what the unit says that a screen can follow without reading the edit buffer: a block on or off, a value, the preset's line, the snapshot, a snapshot's colour (read with the banks) */
+        private val FOLLOWED = setOf(0x31, 0x1e, 0x17, 0x2e, 0x30)
         private const val ON = 3000
         private const val VOLUME = 157
         /** where the unit takes the tempo from: 0 the snapshot, 1 the preset, 2 one for all */

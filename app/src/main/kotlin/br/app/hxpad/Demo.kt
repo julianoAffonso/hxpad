@@ -1,0 +1,41 @@
+package br.app.hxpad
+
+import br.app.hxpad.core.FakeUnit
+import br.app.hxpad.core.Mp
+
+/**
+ * "Try without a unit": the unit the tests are run on (core's FakeUnit), given to the app in an HX Stomp's place. It answers
+ * as that file's author understands a unit to answer, on this device alone: no USB, no network, no file. It is Line 6's
+ * firmware it plays, with every model of the catalog, every Global Setting at the value the catalog starts it at, and the
+ * repository's sample preset in the first slot; the other slots are empty.
+ *
+ * It makes no sound, and it is simpler than a unit where FakeUnit says it is.
+ */
+object Demo {
+    /** the DSP an empty preset takes on a unit, hundredths of a per cent */
+    private const val BASE = 1800
+
+    fun unit(catalog: Catalog, settings: List<Settings.Def>): FakeUnit {
+        val unit = FakeUnit()
+        val sample = FakeUnit.sample()
+        for ((_, shelf) in catalog.browser) for ((id, m) in shelf) unit.models[id] = m.knobs.map { k ->
+            when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+        // the sample's own models with as many values as the sample holds
+        for (b in sample.blocks) {
+            if (b.model !in unit.models) unit.models[b.model] = b.values
+            if (b.secondModel >= 0 && b.secondModel !in unit.models) unit.models[b.secondModel] = b.second
+        }
+        for (d in settings) if (d.id !in unit.globals) unit.globals[d.id] = when (d.type) {
+            "bool" -> Mp.Bool((d.default ?: 0f) != 0f)
+            "float" -> Mp.F32(d.default ?: d.min ?: 0f)
+            else -> Mp.Int((d.default ?: d.options.firstOrNull()?.first?.toFloat() ?: d.min ?: 0f).toLong())
+        }
+        unit.cost = { p -> BASE + p.blocks.sumOf { b -> (catalog[b.model]?.cost ?: 0) + (if (b.secondModel >= 0) catalog[b.secondModel]?.cost ?: 0 else 0) } }
+        unit.store(0, NAME, sample)
+        unit.buffer = sample
+        unit.bufferName = NAME
+        return unit
+    }
+
+    const val NAME = "LTD 12"
+}

@@ -93,6 +93,70 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      * Whether HXtra's More Blocks takes no whole preset while the unit holds this one: a block on the second row, and either two
      * blocks in one column or the rows in series (bit 0x10 of the routing byte, field 21).
      */
+    /**
+     * How HXtra's More Blocks runs the two rows (the high half of the routing byte, field 21; Line 6's firmware writes 0):
+     * [PARALLEL] as stock, the second row between the split and the merge; [SERIAL] the second row after the first, one chain
+     * of up to sixteen; [TAIL] parallel up to the merge, then the first row's cells past it and the second row's after them.
+     */
+    val rows: Int get() = (((sections[0]?.map?.get(21)?.long ?: 0L) shr 4) and 0xfL).toInt().takeIf { it == SERIAL || it == TAIL } ?: PARALLEL
+
+    /** This preset with the block at `cell` on or off. */
+    fun withOn(cell: Int, on: Boolean): Preset {
+        val e = grid.getOrNull(cell)?.map ?: return this
+        val body = e[20]?.map ?: return this
+        if (body[10] !is Mp.Bool) return this
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = e.with(20, body.with(10, Mp.Bool(on))) }))))
+    }
+
+    /** This preset with each block that [other] has too (the same model in the same cell) on or off and at the values it has there. */
+    fun withPlayOf(other: Preset): Preset = blocks.fold(this) { p, b ->
+        val o = other.blocks.firstOrNull { it.cell == b.cell && it.model == b.model && it.secondModel == b.secondModel } ?: return@fold p
+        var q = if (o.on != b.on) p.withOn(b.cell, o.on) else p
+        o.values.forEachIndexed { i, v -> if (b.values.getOrNull(i) != v) q = runCatching { q.withValue(b.row, b.column, i, v) }.getOrDefault(q) }
+        o.second.forEachIndexed { i, v -> if (b.second.getOrNull(i) != v) q = runCatching { q.withValue(b.row, b.column, i, v, 1) }.getOrDefault(q) }
+        q
+    }
+
+    /**
+     * This preset with what a snapshot keeps of its own as [first] has it: the on and off of each block the snapshots
+     * follow, and each value the snapshots move. For a document made while a snapshot of HXtra's second bank played, on its
+     * way into the edit buffer, which is the first bank's.
+     */
+    fun withOwnOf(first: Preset): Preset {
+        val moved = controllers.filter { it.source == 9 && !it.bypass }.map { Triple(it.cell, it.part, it.param) }.toSet()
+        return blocks.fold(this) { p, b ->
+            val o = first.blocks.firstOrNull { it.cell == b.cell && it.model == b.model && it.secondModel == b.secondModel } ?: return@fold p
+            var q = if (snapshotFollows(b.cell) && o.on != b.on) p.withOn(b.cell, o.on) else p
+            for ((cell, part, index) in moved) if (cell == b.cell) (if (part == 1) o.second else o.values).getOrNull(index)?.let { v -> q = runCatching { q.withValue(b.row, b.column, index, v, part) }.getOrDefault(q) }
+            q
+        }
+    }
+
+    /**
+     * This preset after what the unit said on its notify stream, in that order: a value of a block (0x1e) and a block on or
+     * off (0x31), each under the cell it names. Anything else it says, and a value this document has no place for, is let be.
+     */
+    fun following(notices: List<Mp>): Preset = notices.fold(this) { p, n ->
+        val m = n.map ?: return@fold p
+        val inner = m[0x6a]?.map?.get(0x6a)?.map ?: return@fold p
+        val cell = inner[0x62]?.long?.toInt() ?: return@fold p
+        val b = p.blocks.firstOrNull { it.cell == cell } ?: return@fold p
+        when (m[0x69]?.long?.toInt()) {
+            0x31 -> (inner[0x3b] as? Mp.Bool)?.let { p.withOn(cell, it.value) } ?: p
+            0x1e -> runCatching { p.withValue(b.row, b.column, inner[0x1c]!!.long!!.toInt(), inner[0x77]!!, inner[0x1a]?.long?.toInt() ?: 0) }.getOrDefault(p)
+            else -> p
+        }
+    }
+
+    /** This preset with its rows run that way ([rows]); the low half of the routing byte, Line 6's own, is kept. */
+    fun withRows(rows: Int): Preset {
+        val s0 = sections[0]!!.map!!
+        val low = (s0[21]?.long ?: 0L) and 0xfL
+        return Preset(magic, sections.with(0, s0.with(21, Mp.Int(low or (rows.toLong() shl 4)))))
+    }
+
     val keepsOthersOut: Boolean get() = blocks.any { it.row == 1 } &&
         (blocks.groupBy { it.column }.any { it.value.size > 1 } || (sections[0]?.map?.get(21)?.long ?: 0L) and 0x10L != 0L)
 
@@ -613,6 +677,9 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     }
 
     companion object {
+        const val PARALLEL = 0
+        const val SERIAL = 1
+        const val TAIL = 2
         val ROW_A = (1..8).toList()
         val ROW_B = (11..18).toList()
 

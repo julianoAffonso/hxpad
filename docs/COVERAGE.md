@@ -14,6 +14,9 @@ customised firmware's (HXtra's) features against what the app shows of them.
 test that passes there says the app sends what it means to send, in the order it means to, and copes with the answers a
 unit has been seen to give. It does not say a unit does what the fake does.
 
+The same fake unit is what **Try without an HX Stomp connected** on the app's first screen connects to (`Demo.kt`, `DemoTest`): a demonstration,
+with every model of the catalog and the Global Settings at the catalog's values. What works there says nothing about a unit either.
+
 **Pictures** are the screens drawn with no device (`Pictures.kt`, `BridgePictures.kt`, `RamTrialPictures.kt`, into
 `app/build/outputs/pictures`). A picture says a screen lays out; it says nothing of what a tap sends.
 
@@ -80,7 +83,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | On and off | `setOn` | 0x29 | `SessionTest`, `HxViewModelTest` | editor | app 21/12; walk 23/12 | sound | Covered |
 | Amp with cab, dual cab, take the cab away | `setCab`, `setSecondValue` | 0x28 (cab), 0x1e (part 1) | `SessionTest` "an amp takes a cab…"; `PresetTest` | panel | app 22/12; walk 23/12 | sound | Covered |
 | Split and merge: values, the split's kind | `setEndValue`, `setSplitModel`, `Preset.withSplit` | 0x1e (cells 10, 19), 0x15 | `PresetTest` "the split and the merge of a two-row preset…" | editor two paths | app 22/12 (Crossover, 1200 Hz typed); walk 23/12: the values; the kind and the positions were refused by More Blocks, since the walk had two blocks in one column (corrected since, not walked again) | sound | Covered |
-| Split and merge positions along the path | `setRoutingPosition`, `Preset.withRoutingPosition` | 0x15 | `PresetTest` | editor two paths | app 22/12 (split at 2, mix at 8); walk 23/12: the values; the kind and the positions were refused by More Blocks, since the walk had two blocks in one column (corrected since, not walked again) | sound | Covered |
+| Split and merge positions along the path: dragged, or by Move | `setRoutingPosition`, `Junctions`, `Preset.withRoutingPosition` | 0x15 | `PresetTest`; `JunctionTest` | editor two paths | app 22/12 (split at 2, mix at 8); 25/12 (the mixer dragged and moved; the split dragged, a block of path B pushed); walk 23/12: the values; the kind and the positions were refused by More Blocks, since the walk had two blocks in one column (corrected since, not walked again) | sound | Covered |
 | Path B: blocks on the second row; "+ Path B" folded on a phone | `Editor` | 0x28 | `SessionTest` (row B cells) | editor phone two paths | app 21/12 (tablet); the phone's fold: never | cosmetic | Covered (fold: Pictures only) |
 | More Blocks: 8 or 16, "+" offered or not | `maxBlocks` from setting 245 | 0x18 | `SessionTest` "a ninth block is refused by a unit that takes eight"; `HxViewModelTest` "a customised unit tells…" | editor sixteen | app 21/12 (off: no "+" at 8); on, a ninth block: never (More Blocks was off) | cosmetic | Logic only |
 | Input: source (Main, Return, USB 5/6) | `setInputSource`, `Preset.withInputSource` | 0x15 | `PresetTest` | IN panel | app 22/12 with other numbers; the numbers of now: walk 23/12; never by ear | sound | Covered |
@@ -101,7 +104,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | List values by name (mic, voicing, note division…); two-state choices as two keys | `Panel`, `Knob`, `Catalog.Knob.labels` (made by `tools/catalog.py` from the firmware) | 0x1e | `ChoiceNamesTest`; `tools/catalog_test.py` (which names a knob gets) | panel | never | sound | Logic only |
 | IR and capture slot pickers | `pickIr`, `Panel` | 0x1e, librarian 0x0d | `HxViewModelTest` "a wav goes to the first free IR slot and the block is pointed at it" | IR list | app 22/12 | sound | Covered |
 | Which firmware the unit runs: Line 6's until it proves otherwise; another version or device: said, and nothing written that the catalogs would decide | `Firmware.of`, `HxViewModel.use`, `unknownFirmware` | 0x16, 0x50, 0x36, 0x18 (210, 244, 245, 229, 253) | `FirmwareTest` (every model of both catalogs); `SessionTest` "the fake unit plays both firmwares…"; `HxViewModelTest` "a stock unit connects…", "a customised unit tells…"; an unknown version: NONE | `StockPictures` | desk 22/12 on v4 and on stock: each told right | storage | Covered (unknown version: Untested) |
-| The catalog of the unit's own firmware: models, knobs, costs, settings; a block's knobs named only when its values are that model's | `Catalog.on`, `Catalog.knobs`, `Settings.on` (made by `tools/catalog.py`, `tools/settings.py` from each image) | – | `FirmwareTest`; `SettingsTest`; `tools/catalog_test.py` | `StockPictures` | sweep 22/12: 126 of 126 presets agree on v4 (768 blocks) and on stock (720; 8 presets load empty there, next row) | sound | Covered |
+| The catalog of the unit's own firmware: models, knobs, costs, settings; a block's knobs named only when its values are that model's; HXtra's catalog made of two images (no build holds every feature): Distortion Mix, the compressors' meter and DI Blend knobs, Metronome, MIDI, Phones and Hold Sustain beside NAM and Bassist | `Catalog.on`, `Catalog.knobs`, `Catalog.named`, `Firmware.placed`, `Settings.on` (made by `tools/catalog.py`, `tools/settings.py` from each image) | – | `FirmwareTest`; `SettingsTest`; `tools/catalog_test.py` | `StockPictures` | sweep 22/12: 126 of 126 presets agree on v4 (768 blocks) and on stock (720; 8 presets load empty there, next row) | sound | Covered |
 | A preset with HXtra's extra gate values on Line 6's firmware: the values taken off before it is written (file, backup, copy); one that a pedal or a snapshot moves by such a value is refused, never saved empty | `Catalog.fit`, `Preset.fitted`, `Session.load` | 0x14, librarian 0x04, 0x15 | `PresetTest`, `FirmwareTest`; `HxViewModelTest` "on Line 6's firmware a preset of HXtra's is copied…", "a preset of HXtra's that cannot do without…", "on Line 6's firmware a backup of HXtra's…" | – | desk 23/12 on stock: 8 of 8 empty as stored, 8 of 8 kept fitted, in the edit buffer; the copy and the restore, which save: never | storage | Logic only |
 | A value's units as the unit shows them (0–10, dB, Hz, ms, %), read and typed | `Units`, `Knob`, `Panel` | – | `UnitsTest` (5) | `DialogPictures` units | app 23/12 (seen); not compared one by one with the unit's screen | cosmetic | Covered |
 
@@ -121,7 +124,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
 |---|---|---|---|---|---|---|---|
 | A block's on/off on FS1..FS5, momentary, none | `setBypassSwitch`, `Preset.withBypass` | 0x15 | `PresetTest`; `HxViewModelTest` "a block's on and off goes to a footswitch and leaves it" | footswitch dialog | app 22/12, read back; never stepped on; walk 23/12 | sound | Covered |
-| A footswitch's own name and colour | `setSwitchLook`, `Preset.withSwitchLook` | 0x15 | `PresetTest`; the same `HxViewModelTest` | switch dialog | app 22/12 (name read back; the LED not looked at); walk 23/12 | cosmetic | Covered |
+| A footswitch's own name and colour | `setBypassSwitch`, `setController`, `Preset.withSwitchLook` | 0x15 | `PresetTest`; the same `HxViewModelTest` | switch dialog | app 22/12 (name read back; the LED not looked at); walk 23/12 | cosmetic | Covered |
 | What a hold does, chosen by its result | `Holds.kt`, `FootswitchPanel` | 0x19 (settings 210–214, 218–222), 0x3f, 0x31 | `HoldsTest` (6: the exact writes of each choice) | footswitch panel | never in this form | storage | Logic only |
 | A held footswitch turns a block on and off (FS6..FS10 through CC 20..24) | `setBypassCc`, `Session.setBypassCc` | 0x3f | `SessionTest` "a block's on and off goes to a MIDI CC…"; `HxViewModelTest` "a held footswitch's block…" | – | smoke 22/12; walk 23/12; never held by a foot | sound | Covered |
 | Hold functions and hold time in Global Settings | `setSetting` | 0x19 | `HxViewModelTest` "a setting is written in the type given…" | settings footswitches | app 21/12 (FS1 hold to Tuner and back), 22/12 (hold FS1/FS3 = preset down/up) | storage | Covered |
@@ -133,7 +136,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | A value on EXP 1/2, a footswitch, the snapshots; minimum and maximum; none | `setController`, `Preset.withController` | 0x15 | `PresetTest` (13 on controllers); `HxViewModelTest` "a value goes to a pedal with its two ends…" | controller dialog | app 22/12, read back; never with a pedal moved; walk 23/12 | sound | Covered |
 | A value on a MIDI CC | `setMidiController`, `Session.assignController` | 0x25 | `SessionTest` "a value goes to a MIDI CC…"; the same `HxViewModelTest` | controller dialog | app 22/12; walk 23/12 | sound | Covered |
 | A MIDI CC's two ends | `Preset.withControllerRange`, `Blocks.ranged` | 0x15 | `BlocksTest` | – | walk 23/12 | sound | Covered |
-| Controllers on a value of the split, the merge, the input, the output | – | – | – | – | – | – | **Not implemented** |
+| A held footswitch steps a value, of a block or of an end (FS6..FS10 through CC 20..24) | `setHeldController`, `Holds.heldBy` | 0x25, 0x15 | `HxViewModelTest` "the split pushes path B's block ahead of it, and a held footswitch steps a value of it" | – | app 25/12: hold of FS2 on the Mixer's B Level, with its two ends, read back; never held by a foot | sound | Covered |
+| Controllers on a value of the split, the merge, the input, the output | `setController`, `valuesAt`, `endCell` | 0x15 | `HxViewModelTest` "a footswitch on the mixer shows, changes its ends and goes, as one on a block" | – | app 25/12: FS1 on the Mixer's B Level, with a name and a colour, read back; FS3 on the split, FS1 on the output, EXP 1 on the input's threshold, read back; never stepped on | sound | Covered |
 | MIDI learn: the CC of a pedal on the Android device, by USB, a MIDI interface or Bluetooth | `MidiEars`, `LearnPanel` | – | `MidiLearnTest`; `DialogPictures` learnCc | controller dialog | **never** with a real pedal | – | Logic only |
 
 ### Snapshots
@@ -146,7 +150,10 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Copy and paste | `copySnapshot`, `pasteSnapshot` | 0x5a, 0x5b | the same | menu | app 22/12; walk 23/12 | sound | Covered |
 | A value kept by each snapshot | controller source 9 | 0x15 | `PresetTest` (snapshot values) | – | app 22/12, read back | sound | Covered |
 | A block's on/off in each snapshot | the unit keeps it as blocks are switched; a paste writes it (`Preset.withSnapshotState`) | 0x29; 0x15 | `PresetTest`; `BlocksTest` | – | by switching: app 22/12; written into the preset: walk 23/12 | sound | Covered |
-| More than three snapshots | – | – | `Hlx.What.MORE_SNAPSHOTS` in `HlxTest` | – | – | – | An HX Stomp has three (four with a customised firmware that says so); the app shows what the preset holds |
+| A block of a build the app has no catalog of: the model's own knobs keep their names, the build's added values are numbered and stepped from where the unit has them (no range is made up), the same for a model in no catalog | `Catalog.knobs`, `Firmware.added`, `Panel` (`Nudge`), `Units.nudged` | 0x1e | `FirmwareTest` (`aBlockThatGoesOnAfterItsModelKeepsTheModelsNames`), `UnitsTest` | – | never (reported on another build: issue #7) | sound | Logic only |
+| Names from the user's own firmware file: a build with knobs, blocks or Global Settings of its own shows them by name once its .hxf is picked (read on the device, kept in the app's files, nothing sent); read without asking after an install from the app; a file that is no HX Stomp 3.80 firmware is refused and what was in use stays | `Learned`, `LearnDialog`, `HxViewModel.learn`, `Catalog.learnedFor`, core's `FirmwareCatalog`, `FirmwareSettings`, `Thumb` | – (a file is read; the unit is not asked) | `LearnedTest`; core's `FirmwareCatalogTest`, `FirmwareSettingsTest`, `ThumbTest`; against tools/catalog.py and settings.py on real files where HXF_STOCK or HXF_IMAGES names them (`FirmwareCatalogRealFilesTest`, `FirmwareSettingsRealFilesTest`, `ThumbOracleTest`) | menu; a block's actions | app on a tablet, 25/12: a 45 MB build read in a few seconds (827 models, 60 settings), a file that is no firmware refused in plain words | – | Covered for reading; names of another person's build not seen |
+| HXtra's More Snapshots (snapshots 4 to 6): which one plays, their names in the bar, choosing one; while one of them plays the edit buffer is read only when the blocks themselves may have changed (the unit answers a read with a recall that is heard, and with the first bank's values); a build that cannot say which bank plays is not read over and over. Snapshots 4 to 6 are edited as they play: values and on and off by the block's own commands, the screen following what the unit says instead of reading the edit buffer (which is the first bank's then); a whole write goes with the first bank's document and comes back to the snapshot; a name by the firmware's command for the six. The save goes out from any of the six. Undo and redo there go by the blocks' own commands, or by a whole write with what a snapshot keeps of its own as the first bank has it. With Snapshot Edits on Discard what was changed in the snapshot is sent again after a read or a write. A snapshot's LED colour, of the six, on a build whose banks command gives them (key 4) and takes one (key 0x5d): a build that does not is never sent it, for it would take the request for "play this snapshot"; there the colour stays with 1 to 3. The button of the snapshot that plays opens the menu for any of the six | `Session.snapBanks`, `selectSnapshot`, the editor channel's gate (`OtherBankException`), `HxViewModel.refresh`, `Calm` | 0x65 (HXtra's own) | `SessionTest` (four), `HxViewModelTest` (three), `CalmTest`; `FakeUnit.moreSnapshots`; `SessionTest` (read as played, edit, whole write and back, rename), `HxViewModelTest` (shown as it plays and edited there, a name for any of the six); `SessionTest` (Discard, the save of the six); `HxViewModelTest` (a colour for any of the six; a build without colours is not asked) | – | desk `banks` on a unit running an HXtra build with More Snapshots from RAM, 25/12: 4, 5 and 6 chosen, the edit buffer not read while one played, back to 2 and 1; app on a tablet through the bridge, 25/12: the six in the bar, 4 chosen, the notice shown. A snapshot chosen on the unit while the app is open: not seen; 25/12, same unit: a snapshot chosen by MIDI CC 69 with the app open was followed (1, 5, 2); in snapshot 5 a block turned off and a knob moved stayed that snapshot's own, a whole write kept them and came back to 5, a block was added; on the tablet a block turned off in 5 showed on in 1 and off again in 5. The save with snapshot 5 playing into the test slot, then another preset and back: 5 and 4 each as saved (the slot put back empty after). Whole writes with 5 playing (rows, split, mixer, a footswitch, a controller): each done, 5 and 1 as they were. Undo on the tablet in 5. Snapshot Edits on Discard, set for the test and put back: a block turned off in 5 stayed off after a read and a whole write in one session, and came back on when nothing was sent again (the control) 25/12, a build with the colour command run from RAM: the six colours read, one set on snapshot 5 while it played and on snapshot 1 from there, 12 refused, kept across the banks; on the tablet the menu of snapshot 5 showed its colour and green chosen there was what the unit then held. The rings, watched by the owner in Snapshot mode with six colours set from desk: each in its colour in both banks, and a change on the snapshot that plays, on another of the shown bank and in the bank not shown each seen on its ring (an editor's select does not move the bank the footswitches show: a hold does) | sound | Covered |
+| HXtra's More Blocks, how the rows run: in series the chain is one line (along the first row, back between the rows, along the second) with the output at the end of the second row and no split or mixer; with a tail the line goes on past the mixer the same way; Line 6's firmware and a build without More Blocks draw two rows as always. A free place of the second row where nothing flows is drawn only while a block is on its way | `Preset.rows`, `UiState.rows`, `Chain` (Editor.kt), `ChainStrip` | 0x16 (routing byte, field 21) | `PresetTest` (the mark), `HxViewModelTest` (three: series, tail, stock), `ChainPictures` (`eightPlaces`, `sixteenPlaces`, the shapes' pictures on tablet and phone) | chain | never (drawn from the firmware's own notes) | – | Logic only |
 
 ### Command Center
 
@@ -228,18 +235,18 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 
 | Status | Capabilities |
 |---|---|
-| Covered | 62 |
+| Covered | 64 |
 | Logic only | 36 |
 | Not implemented | 1 |
 | Pictures only | 4 |
-| **Not implemented** | 2 |
+| **Not implemented** | 1 |
 | Untested | 2 |
 | Not offered: an HX Stomp has no choice there | 1 |
 | Shown as the stored number | 1 |
 | An HX Stomp has three (four with a customised firmware that says so); the app shows what the preset holds | 1 |
 | **Not implemented** (a hold function can be the unit's own tuner) | 1 |
 | Not done: nothing known empties a slot safely | 1 |
-| **All** | 112 |
+| **All** | 113 |
 
 The walk of 23/12 (`tools/unit-check.sh`, build v4): 75 of 77 steps by the cable, 33 of 33 through a bridge on the same
 computer. The two that failed are the split's kind and the split's and the merge's positions, which More Blocks refused
@@ -271,7 +278,6 @@ From the owner's list of requests against the code.
 
 - The IRs, the Global EQ, the favourites and the user defaults of an HX Edit backup (`.hxb`), whose presets and other Global Settings do go back.
 - A firmware install over Android's own USB port seen on a unit (through the bridge it ran).
-- Controllers on values of the split, the merge, the input and the output.
 - The IN and OUT bars seen moving; More Blocks switched on and a ninth block placed (see the totals for what the walk did).
 
 **Implemented and not on the list**
@@ -300,7 +306,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | User Default / Factory Default of a model (kept on the unit) | Differently | the user's starting values, kept on the Android device and applied by the app; the unit's own user defaults are not read or written |
 | Bypass Assign to a footswitch; footswitch label and colour | Yes | |
 | MIDI Bypass (a block's on/off by CC) | Yes | through the hold choice; any CC number by the block's own window is not offered |
-| Controller Assign (EXP, footswitch, snapshot, MIDI CC), min and max | Yes | not for the split, the merge, the input, the output |
+| Controller Assign (EXP, footswitch, snapshot, MIDI CC), min and max | Yes | |
 | MIDI Learn | Differently | learned from a pedal connected to the Android device by USB or Bluetooth, or typed; not yet tried with a controller; see below |
 | Clear Assignment / Clear All Assignments | Differently | one at a time ("Nothing") |
 | Snapshots: select, rename, colour, copy, paste | Yes | |

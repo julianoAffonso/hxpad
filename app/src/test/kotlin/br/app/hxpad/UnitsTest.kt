@@ -74,4 +74,13 @@ class UnitsTest {
         }
         assertTrue("$n", n > 5000)
     }
+
+    /** A value with no range known moves from where it is, by a part of itself. */
+    @Test fun aValueOfNoKnownRangeIsSteppedFromWhereItIs() {
+        assertEquals("300", Units.plain(300f)); assertEquals("0.025", Units.plain(0.025f)); assertEquals("0", Units.plain(0f))
+        assertEquals("-12.5", Units.plain(-12.5f)); assertEquals("1235", Units.plain(1234.6f))
+        assertEquals(315f, Units.nudged(300f, true)); assertEquals(285f, Units.nudged(300f, false))
+        assertEquals(0.525f, Units.nudged(0.5f, true)); assertEquals(0.01f, Units.nudged(0f, true)); assertEquals(-0.01f, Units.nudged(0f, false))
+        assertEquals(-57f, Units.nudged(-60f, true))
+    }
 }

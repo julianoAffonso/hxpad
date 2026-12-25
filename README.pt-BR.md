@@ -52,10 +52,13 @@ mostra item por item o que ele cobre e o que ainda falta, como os favoritos que 
   abrir arquivos (o `.hxp` do próprio aparelho e o `.hlx` do HX Edit).
 - A cadeia de sinal nas duas fileiras, desenhada como o caminho do sinal: adicionar um bloco, trocar o modelo, arrastar,
   remover, ligar e desligar; split e mixer com seus tipos e posições; amp com cab e cab duplo.
-- Todos os botões de um bloco, ao vivo, inclusive os que um firmware customizado (HXtra) acrescenta e o HX Edit não mostra.
+- Todos os botões de um bloco, ao vivo, inclusive os que um firmware customizado (HXtra) acrescenta e o HX Edit não mostra. Para
+  um firmware que o app não conhece, uma tela guiada lê do seu próprio arquivo de firmware os nomes e faixas de modelos, botões e
+  configurações.
 - Footswitches e controladores por preset: o liga/desliga de um bloco ou um botão no FS1 a FS5, EXP 1 e 2, MIDI CC ou
   snapshots; o número do CC pode ser aprendido de um pedal ligado no tablet ou celular; nome e cor próprios do footswitch; o Command Center.
-- Snapshots: chamar, renomear, copiar, colar, cor.
+- Snapshots: chamar, renomear, copiar, colar, cor. Com o More Snapshots do HXtra, os seis: acompanhados quando mudam no aparelho,
+  e editados, salvos e desfeitos no 4 a 6 como nos três primeiros (a cor do LED deles num firmware que a informa).
 - IRs e capturas NAM: importar um `.wav` ou um `.nam` do aparelho ou do TONE3000 (com a sua própria conta de lá), renomear,
   remover.
 - Configurações globais, página por página como no menu do próprio aparelho, e o Global EQ.
@@ -65,6 +68,7 @@ mostra item por item o que ele cobre e o que ainda falta, como os favoritos que 
 - Setlists e bundles do HX Edit: abrir, pegar um preset ou restaurar todos, e exportar o setlist. Os IRs saem em `.wav` e podem
   ser copiados ou movidos para outro slot. Falta testar a restauração de um setlist inteiro e a troca de arquivos com o HX Edit.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
+- Experimentar sem aparelho: o app abre num HX Stomp de mentira, para conhecer tudo sem nada em risco.
 
 ## Qual firmware
 

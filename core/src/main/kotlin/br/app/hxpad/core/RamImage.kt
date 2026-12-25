@@ -173,10 +173,10 @@ object RamImage {
     /** The product an .hxf is for, read from its first bytes; fails when it is no firmware of an HX Stomp or an HX Stomp XL. */
     fun product(file: () -> InputStream, name: String = "the firmware"): Int = file().use { Hxf(it, name).use { h -> h.product } }
 
-    private class Segment(val addr: Long, var bytes: ByteArray)
+    internal class Segment(val addr: Long, var bytes: ByteArray)
 
     /** Entry 0's segments and entry point, with every check the bootloader makes. */
-    private fun appSegments(e0: ByteArray, what: String): Pair<MutableList<Segment>, Long> {
+    internal fun appSegments(e0: ByteArray, what: String): Pair<MutableList<Segment>, Long> {
         if (e0.size < 0x34) fail("$what: its application is too short")
         val magic = u32(e0, 0); val size = u32(e0, 4); val crc = u32(e0, 8); val kind = u32(e0, 12); val count = u32(e0, 16); val entry = u32(e0, 20)
         if (magic != APP_MAGIC || kind != 2L) fail("$what: entry 0 is not an application image")

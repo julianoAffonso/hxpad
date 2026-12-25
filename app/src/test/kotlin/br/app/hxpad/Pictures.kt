@@ -195,7 +195,7 @@ class Pictures {
 
     private fun switches(name: String) = window(name) {
         val st = withCommands().copy(selected = 3)
-        EditorOf(st); SwitchDialog(st, model.settingDefs, model.labels, 4, blockRefs(st, model.catalog), { _, _ -> }, {}, { _, _ -> }, {}, {}, {})
+        EditorOf(st); SwitchDialog(st, model.settingDefs, model.labels, 4, "Teemah!", blockRefs(st, model.catalog), { _, _, _ -> }, {}, { _, _ -> }, {}, {}, {})
     }
     @Config(qualifiers = PHONE) @Test fun switchesPhone() = switches("footswitch-phone-standing")
     @Config(qualifiers = PHONE_LYING) @Test fun switchesPhoneLying() = switches("footswitch-phone-lying")

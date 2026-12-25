@@ -185,6 +185,11 @@ fun ActionIcon(kind: String, colour: Color, modifier: Modifier = Modifier) = Can
             drawPath(path(0.3f, 0.86f, 0.3f, 0.58f, 0.7f, 0.58f, 0.7f, 0.86f), colour, style = line)
             drawPath(path(0.34f, 0.14f, 0.34f, 0.34f, 0.6f, 0.34f, 0.6f, 0.14f), colour, style = line)
         }
+        "snaps" -> {                                           // a camera, as the unit draws a snapshot: body, lens, the bump on top
+            drawRoundRect(colour, p(0.1f, 0.3f), Size(0.8f * u, 0.54f * u), CornerRadius(0.1f * u), style = line)
+            drawCircle(colour, 0.14f * u, p(0.5f, 0.57f), style = line)
+            drawPath(path(0.36f, 0.3f, 0.42f, 0.18f, 0.58f, 0.18f, 0.64f, 0.3f), colour, style = line)
+        }
         "prev", "next" -> {                                    // a heavy chevron
             val x0 = if (kind == "prev") 0.62f else 0.38f
             val x1 = if (kind == "prev") 0.34f else 0.66f

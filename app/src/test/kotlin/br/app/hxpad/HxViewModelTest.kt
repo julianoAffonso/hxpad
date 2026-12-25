@@ -249,6 +249,31 @@ class HxViewModelTest {
 
     // --- connecting
 
+    @Test fun `rows in series are shown so only on a firmware with More Blocks`() {
+        unit.hxtra(moreBlocks = true); unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1)
+        unit.current = 7; unit.buffer = sample.withRows(Preset.SERIAL); unit.bufferName = "Sample"
+        connect()
+        until("the preset is on the screen") { st.blocks.isNotEmpty() }
+        assertEquals(Preset.SERIAL, st.rows)
+        until("the unit said it takes sixteen blocks") { st.maxBlocks == 16 }
+    }
+
+    @Test fun `a tail is told apart from rows in series`() {
+        unit.hxtra(moreBlocks = true)
+        unit.current = 7; unit.buffer = sample.withRows(Preset.TAIL); unit.bufferName = "Sample"
+        connect()
+        until("the preset is on the screen") { st.blocks.isNotEmpty() }
+        assertEquals(Preset.TAIL, st.rows)
+    }
+
+    @Test fun `Line 6's firmware shows the rows as it plays them whatever the preset holds`() {
+        unit.current = 7; unit.buffer = sample.withRows(Preset.SERIAL); unit.bufferName = "Sample"
+        connect()
+        until("the preset is on the screen") { st.blocks.isNotEmpty() }
+        assertEquals(Preset.PARALLEL, st.rows)
+        assertEquals(8, st.maxBlocks)
+    }
+
     @Test fun `a stock unit connects and the screen has its preset, its list and no extras`() {
         unit.store(0, "First", sample)
         unit.current = 0; unit.buffer = sample; unit.bufferName = "First"
@@ -312,6 +337,124 @@ class HxViewModelTest {
         assertEquals(text(R.string.why_silent), st.error)
         Thread.sleep(300)
         assertEquals("not tried for ever", 2, links.size)
+    }
+
+    // --- HXtra's More Snapshots
+
+    private fun banked() {
+        unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.secondNames[1] = "Solo"
+        // the knob the tests turn is one the snapshots move: only such a value is a snapshot's own
+        unit.current = 7; unit.buffer = FakeUnit.snapshotSample(); unit.bufferName = "Sample"
+        vm.stepPauseMs = 50
+        connect()
+    }
+
+    @Test fun `a snapshot of the second bank is shown as it plays and edited there`() {
+        banked()
+        assertEquals(listOf("", "Solo", ""), st.secondBank); assertFalse(st.otherBank)
+        vm.recallSnapshot(4); done()
+        assertEquals(4, st.snapshot); assertTrue(st.otherBank); assertEquals(1, unit.liveBank)
+        assertEquals("a snapshot with nothing of its own plays as the first bank's", sample.blocks, st.blocks)
+        unit.calls.clear()
+        val cell = knobCell(); val was = first(cell)
+        fun shown() = st.blocks.first { it.cell == cell }
+        val on = shown().on
+        // a knob and an on and off go to the unit, are that snapshot's own, and the first bank's document is not touched
+        vm.setValue(cell, 0, Mp.F32(0.123f)); vm.setOn(cell, !on); done()
+        assertEquals(Mp.F32(0.123f), unit.secondValues[Triple(1, cell, 0)]); assertEquals(!on, unit.secondOn[1 to cell])
+        assertEquals(was, first(cell), 0f)
+        assertEquals(Mp.F32(0.123f), shown().values[0]); assertEquals(!on, shown().on)
+        // snapshot 6 chosen on the unit: the screen follows what the unit says, back to what the first bank has
+        unit.chosen(5)
+        until("snapshot 6 on the screen") { st.snapshot == 5 && shown().on == on && shown().values[0] == Mp.F32(was) }
+        // and snapshot 5 again, from the app: its own values are back
+        vm.recallSnapshot(4); done()
+        until("snapshot 5 as it plays") { st.snapshot == 4 && shown().on == !on && shown().values[0] == Mp.F32(0.123f) }
+        assertEquals("none of it read the edit buffer", 0, count(0x16)); assertEquals(0, unit.flips)
+        // undo and redo of a value go by the block's own command, into the snapshot that plays
+        vm.setValue(cell, 0, Mp.F32(0.5f)); done()
+        until("the step") { st.canUndo && shown().values[0] == Mp.F32(0.5f) }
+        Thread.sleep(150)
+        unit.calls.clear()
+        vm.undo(); done()
+        assertEquals("message '${st.message}', sent ${unit.commands().map { "%02x".format(it) }}", Mp.F32(0.123f), unit.secondValues[Triple(1, cell, 0)]); assertEquals(Mp.F32(0.123f), shown().values[0])
+        vm.redo(); done()
+        assertEquals(Mp.F32(0.5f), unit.secondValues[Triple(1, cell, 0)])
+        vm.undo(); done()
+        assertEquals(was, first(cell), 0f); assertEquals(0, count(0x16))
+        // a block taken out is a whole write: by way of the first bank, and back to the snapshot that played
+        val other = cells().first { it != cell }
+        vm.remove(other); done()
+        assertFalse(other in cells()); assertEquals(4, st.snapshot); assertEquals(1, unit.liveBank)
+        assertEquals(Mp.F32(0.123f), shown().values[0]); assertEquals(!on, shown().on)
+        assertEquals("", st.message)
+        // the block comes back by undo, and the snapshot still plays its own values
+        until("the step") { st.canUndo }
+        Thread.sleep(150)
+        vm.undo(); done()
+        assertTrue(other in cells()); assertEquals(4, st.snapshot); assertEquals(1, unit.liveBank)
+        assertEquals(Mp.F32(0.123f), unit.secondValues[Triple(1, cell, 0)]); assertEquals(!on, unit.secondOn[1 to cell])
+        assertEquals(Mp.F32(0.123f), shown().values[0]); assertEquals(!on, shown().on)
+        assertEquals(was, first(cell), 0f)
+        // and it is saved from there
+        vm.save(9, "Six"); done()
+        assertEquals(9 to "Six", unit.saves.last().let { it.first to it.second }); assertEquals("", st.message)
+        assertEquals(4, st.snapshot)
+        // back to snapshot 2: the first bank's values, and edits go as ever
+        vm.recallSnapshot(1); done()
+        assertEquals(1, st.snapshot); assertFalse(st.otherBank)
+        assertEquals(Mp.F32(was), shown().values[0])
+        turn(cell, 0.33f)
+    }
+
+    @Test fun `a name goes to any of the six snapshots`() {
+        banked()
+        vm.renameSnapshot(5, "Final"); done()
+        assertEquals("Final", unit.secondNames[2]); assertEquals("Final", st.snapshotName(5))
+        vm.recallSnapshot(4); done()
+        vm.renameSnapshot(0, "Intro"); done()
+        assertEquals("Intro", unit.buffer.snapshots[0].name); assertEquals("Intro", st.snapshotName(0))
+    }
+
+    @Test fun `a colour goes to any of the six snapshots on a build that gives them`() {
+        unit.bankColours = true
+        banked()
+        assertEquals(6, st.bankColours!!.size)
+        vm.setSnapshotColour(5, 4); done()
+        assertEquals(4, unit.secondColours[2]); assertEquals(4, st.snapshotColour(5)); assertEquals("not selected", 0, st.snapshot)
+        // while a snapshot of the second bank plays, a colour of the first three goes the same way
+        vm.recallSnapshot(4); done()
+        unit.calls.clear()
+        vm.setSnapshotColour(0, 2); done()
+        assertEquals(2, unit.buffer.snapshots[0].colour); assertEquals(2, st.snapshotColour(0)); assertEquals(4, st.snapshot)
+        assertEquals(0, count(0x15))
+    }
+
+    @Test fun `a build that gives no colours is never asked to set one of snapshots 4 to 6`() {
+        banked()
+        assertNull(st.bankColours); assertNull(st.snapshotColour(4)); assertEquals(sample.snapshots[0].colour, st.snapshotColour(0))
+        unit.calls.clear()
+        vm.setSnapshotColour(4, 3); done()
+        assertEquals(0, count(0x65)); assertEquals(0, st.snapshot); assertEquals(0, unit.liveBank)
+    }
+
+    @Test fun `connecting while the second bank plays reads the preset once`() {
+        unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.liveBank = 1; unit.snapshot = 1
+        val cell = sample.blocks.first().cell; val on = sample.blocks.first().on
+        unit.secondOn[1 to cell] = !on
+        loaded()
+        assertEquals(4, st.snapshot); assertTrue(st.otherBank)
+        assertEquals("the blocks as snapshot 5 plays them", sample.blocks.map { if (it.cell == cell) it.copy(on = !on) else it }, st.blocks)
+        val heard = unit.flips
+        assertTrue("the firmware's version and the screen's first preset cost a read each, no more: $heard", heard in 1..2)
+        Thread.sleep(1500)
+        assertEquals("and the unit's own answer to those reads did not ask for more", heard, unit.flips)
+    }
+
+    @Test fun `a firmware without the banks shows three snapshots and is read as ever`() {
+        loaded()
+        assertNull(st.secondBank); assertFalse(st.otherBank)
+        assertFalse(0x65 in unit.commands().drop(3))
     }
 
     @Test fun `a change made on the unit itself reaches the screen`() {
@@ -726,6 +869,32 @@ class HxViewModelTest {
         until("and let go") { !st.busy }
     }
 
+    @Test fun `a footswitch on the mixer shows, changes its ends and goes, as one on a block`() {
+        val named = sample.withController(Preset.MERGE, 2, 3, Mp.F32(-60f), Mp.F32(-10f), Mp.F32(-8f), "B Level").withSwitchLook(0, "Bass", 5)
+        unit.store(3, "Three", named)
+        connect()
+        vm.selectPreset(3); done()
+        fun its(cell: Int) = st.controllers.filter { it.cell == cell && !it.bypass }
+        assertEquals(listOf(3 to 2), its(Preset.MERGE).map { it.source to it.param })
+        assertEquals("B Level", vm.valuesAt(st, Preset.MERGE)!!.first[2].name)
+        vm.setController(Preset.MERGE, 2, 3, Mp.F32(-60f), Mp.F32(-8f)); done()
+        assertEquals(Mp.F32(-8f), its(Preset.MERGE).single().max)
+        assertEquals("other ends leave its name alone", "Bass", unit.buffer.switches.single { it.cell == Preset.MERGE }.custom)
+        assertEquals(5, unit.buffer.switches.single { it.cell == Preset.MERGE }.colour)
+        vm.setController(Preset.MERGE, 0, 4, Mp.F32(-60f), Mp.F32(0f), "Guitar" to 6); done()
+        assertEquals(listOf("Guitar" to 6), unit.buffer.switches.filter { it.switch == 1 && it.cell == Preset.MERGE }.map { it.custom to it.colour })
+        assertEquals("the other footswitch keeps its own", "Bass", unit.buffer.switches.single { it.switch == 0 && it.cell == Preset.MERGE }.custom)
+        vm.setController(Preset.MERGE, 0, 0, Mp.F32(0f), Mp.F32(1f)); done()
+        for ((cell, index) in listOf(Preset.SPLIT to 0, 0 to 1, 9 to 1)) {
+            vm.setController(cell, index, 1, Mp.F32(0f), Mp.F32(1f)); done()
+            assertEquals("cell $cell", listOf(1 to index), its(cell).map { it.source to it.param })
+        }
+        vm.setController(Preset.MERGE, 2, 0, Mp.F32(0f), Mp.F32(1f)); done()
+        assertTrue(its(Preset.MERGE).isEmpty()); assertTrue(unit.buffer.switches.none { it.cell == Preset.MERGE })
+        assertEquals("the others stay", 3, st.controllers.count { it.source == 1 && it.cell in listOf(0, 9, Preset.SPLIT) })
+        assertEquals(sample.blocks, unit.buffer.blocks); assertEquals(0, count(0x47))
+    }
+
     @Test fun `the input, the output, the split and the mixer copied in one preset go into another, and nothing is saved`() {
         val from = sample.withInputSource(3).withEndValues(0, listOf(Mp.Bool(true), Mp.F32(-31f), Mp.F32(0.25f))).withEndValues(9, listOf(Mp.F32(0.25f), Mp.F32(-7f)))
             .withSplit(257, listOf(Mp.F32(0.2f), Mp.F32(0.8f), Mp.Bool(false)))
@@ -842,10 +1011,29 @@ class HxViewModelTest {
         vm.setBypassSwitch(1, 2, momentary = true)
         until("FS3") { st.switches.any { it.switch == 2 && it.kind == 1 && it.cell == 1 && it.momentary } }
         assertEquals(vm.catalog[id]!!.name.take(16), st.switches.single().label)
-        vm.setSwitchLook(2, "Dirty", 2)
+        vm.setBypassSwitch(1, 2, look = "Dirty" to 2)
         until("its own name and colour") { st.switches.single().let { it.custom == "Dirty" && it.colour == 2 } }
         vm.setBypassSwitch(1, -1)
         until("none") { st.switches.isEmpty() }
+    }
+
+    @Test fun `the split pushes path B's block ahead of it, and a held footswitch steps a value of it`() {
+        connect()
+        val id = vm.catalog.browser.first { it.first == "distortion" }.second.first().first
+        vm.setModel(13, id); done()
+        assertEquals(3 to 9, st.splitAt to st.mergeAt)
+        vm.setRoutingPosition(HxViewModel.SPLIT, 5)
+        assertEquals("on the screen at once", 5 to 15, st.splitAt to st.blocks.single().cell); done()
+        assertEquals(5 to listOf(15), unit.buffer.routingPosition(Preset.SPLIT) to unit.buffer.blocks.map { it.cell })
+        val drive = vm.catalog[id]!!.knobs.indexOfFirst { it.type == "float" }
+        vm.setHeldController(15, drive, 20, Mp.F32(0.2f) to Mp.F32(0.7f)); done()
+        val c = unit.buffer.controllers.single { it.cell == 15 }
+        assertEquals(listOf(8, 20, drive), listOf(c.source, c.number, c.param)); assertEquals(Mp.F32(0.2f) to Mp.F32(0.7f), c.min to c.max)
+        // and a value of the mixer, as a unit took it (25/12/2026)
+        val level = unit.buffer.routing(Preset.MERGE)!!.values.indexOfFirst { it is Mp.F32 }
+        vm.setHeldController(Preset.MERGE, level, 21, Mp.F32(-60f) to Mp.F32(12f)); done()
+        val m = unit.buffer.controllers.single { it.cell == Preset.MERGE }
+        assertEquals(listOf(8, 21, level), listOf(m.source, m.number, m.param)); assertEquals(Mp.F32(-60f) to Mp.F32(12f), m.min to m.max)
     }
 
     @Test fun `a value goes to a pedal with its two ends, to a MIDI CC by the unit's command, and to nothing`() {

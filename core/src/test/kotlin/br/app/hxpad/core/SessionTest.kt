@@ -184,9 +184,21 @@ class SessionTest {
         assertEquals(87.5f, saved.tempo)
         assertEquals(slow().blocks, saved.blocks)
         assertEquals("Back again", unit.names[40])
-        // the order: the buffer looked at, read again, written and read back, the tempo given, the save, the tempo put back
-        assertEquals(listOf(0x18, 0x16, 0x16, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
+        // the order: the buffer looked at, the snapshot banks asked, read again, written and read back, the tempo given, the
+        // save, the tempo put back
+        assertEquals(listOf(0x18, 0x16, 0x65, 0x16, 0x15, 0x16, 0x19, 0x47, 0x19), unit.commands().filter { it != 0x17 })
         assertTrue(unit.commands(FakeUnit.LIBRARIAN).isEmpty())
+    }
+
+    @Test fun `a restore over a loaded preset with snapshots 4 to 6 does not leave them in the restored one`() {
+        unit.moreSnapshots = true; unit.secondBank = true
+        val s = open()
+        s.snapBanks(); s.selectSnapshot(4)
+        val here = s.current().preset
+        s.restore(here, "Plain", FakeUnit.sample().encode())
+        assertEquals(here, s.current().preset); assertEquals(false, s.snapBanks()!!.second)
+        s.select(here + 1); s.select(here)
+        assertEquals("nor in what was stored", false, s.snapBanks()!!.second)
     }
 
     @Test fun `a preset that takes no other over it does not keep the rest of a restore out`() {
@@ -460,7 +472,96 @@ class SessionTest {
         val told = s.running()
         assertEquals(1, told.extras?.version)
         assertEquals(Firmware.Kind.HXTRA_UNTOLD, told.firmware.kind)
-        assertEquals(listOf(0x50, 0x36, 0x16), unit.commands())
+        assertEquals("the banks are asked of a build that does not say what it has, before the edit buffer", listOf(0x50, 0x36, 0x65, 0x16), unit.commands())
+        assertNull(told.banks)
+    }
+
+    // --- HXtra's More Snapshots
+
+    @Test fun `a snapshot of the second bank is read as it plays, edited there, and written by way of the first`() {
+        unit.buffer = FakeUnit.snapshotSample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.secondNames[1] = "Solo"
+        val s = open()
+        val runs = s.running()
+        assertEquals(Session.SnapBanks(true, 0, 0, runs.banks!!.names), runs.banks)
+        assertEquals("Solo", runs.banks!!.names[4])
+        s.preset(); assertEquals("in the first bank a read is a read", 0, unit.flips)
+        // snapshot 5: the second bank
+        assertEquals(4, s.selectSnapshot(4)!!.current); assertTrue(s.banks!!.other)
+        val b = unit.buffer.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        fun held() = unit.buffer.blocks.first { it.cell == b.cell }
+        // a block turned off and a knob moved are that snapshot's own: the first bank's document stays as it was
+        s.setOn(b.cell, !b.on); s.setValue(b.cell, 0, Mp.F32(0.25f))
+        assertEquals(b.on, held().on); assertEquals(b.values[0], held().values[0])
+        assertEquals(!b.on, unit.secondOn[1 to b.cell]); assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, b.cell, 0)])
+        // the plain read is the first bank's, heard once; asked as it plays, it comes with what the unit says on its way back
+        assertEquals(b.on, s.preset().blocks.first { it.cell == b.cell }.on); assertEquals(1, unit.flips)
+        val played = s.preset(asPlayed = true).blocks.first { it.cell == b.cell }
+        assertEquals(!b.on, played.on); assertEquals(Mp.F32(0.25f), played.values[0])
+        // a whole write goes with the first bank's document, keeps the second bank, and comes back to the snapshot that played
+        val other = unit.buffer.blocks.first { it.cell != b.cell }.cell
+        s.write(s.preset().withoutBlock(other))
+        assertTrue(unit.buffer.blocks.none { it.cell == other })
+        assertEquals(4, s.banks!!.current); assertEquals(1, unit.liveBank)
+        assertEquals(!b.on, s.preset(asPlayed = true).blocks.first { it.cell == b.cell }.on)
+        // a name of the six goes by the firmware's own command
+        s.renameSnapshot(5, "Outro"); assertEquals("Outro", unit.secondNames[2]); assertEquals("Outro", s.banks!!.names[5])
+        // back in the first bank the block is as that bank has it
+        assertEquals(1, s.selectSnapshot(1)!!.current)
+        assertEquals(held().on, s.preset(asPlayed = true).blocks.first { it.cell == b.cell }.on)
+    }
+
+    @Test fun `with Snapshot Edits on Discard a read and a write do not lose what was changed in a snapshot of the second bank`() {
+        unit.buffer = FakeUnit.snapshotSample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true; unit.globals[73] = Mp.Int(1)
+        val s = open(); s.running()
+        s.selectSnapshot(4)
+        val b = unit.buffer.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        s.setOn(b.cell, !b.on); s.setValue(b.cell, 0, Mp.F32(0.25f))
+        // the unit drops them at the read's recall of the first bank: they are sent again, and the document has them
+        val played = s.preset(asPlayed = true).blocks.first { it.cell == b.cell }
+        assertEquals(!b.on, played.on); assertEquals(Mp.F32(0.25f), played.values[0])
+        assertEquals(!b.on, unit.secondOn[1 to b.cell]); assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, b.cell, 0)])
+        s.write(s.preset())
+        assertEquals(4, s.banks!!.current)
+        assertEquals(!b.on, unit.secondOn[1 to b.cell]); assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, b.cell, 0)])
+        // another snapshot is the player's own leaving: nothing is sent after it
+        s.selectSnapshot(5); s.preset(asPlayed = true); s.selectSnapshot(4)
+        assertNull(unit.secondOn[1 to b.cell])
+    }
+
+    @Test fun `the save goes out while a snapshot of the second bank plays, and the slot keeps the six`() {
+        unit.buffer = FakeUnit.snapshotSample(); unit.hxtra(); unit.moreSnapshots = true; unit.secondBank = true
+        val s = open(); s.running()
+        s.selectSnapshot(4)
+        val b = unit.buffer.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        s.setValue(b.cell, 0, Mp.F32(0.25f))
+        s.save(9, "Six")
+        assertEquals(listOf(9 to "Six"), unit.saves.map { it.first to it.second })
+        s.select(3); s.select(9)
+        s.selectSnapshot(4)
+        assertEquals(Mp.F32(0.25f), s.preset(asPlayed = true).blocks.first { it.cell == b.cell }.values[0])
+    }
+
+    @Test fun `another preset starts in its first bank`() {
+        unit.buffer = FakeUnit.sample(); unit.moreSnapshots = true; unit.secondBank = true
+        val s = open()
+        s.running(); s.selectSnapshot(3)
+        assertTrue(s.banks!!.other)
+        s.select(5)
+        assertFalse(s.banks!!.other); s.preset(); assertEquals(0, unit.flips)
+    }
+
+    @Test fun `a firmware without the banks is asked once and nothing is held back`() {
+        val s = open()
+        assertNull(s.running().banks); assertNull(s.banks)
+        unit.calls.clear(); s.select(3); s.preset()
+        assertFalse(0x65 in unit.commands())
+    }
+
+    @Test fun `a build that says what it has and does not name the banks is not asked`() {
+        unit.hxtra(); unit.buildInfo = Mp.map(0L to Mp.Int(1), 1L to Mp.Arr(listOf(Mp.Str("fx_gate\u0000".toByteArray(), 0xa8))), 2L to Mp.Int(1), 3L to Mp.map())
+        val s = open()
+        s.running()
+        assertFalse(0x65 in unit.commands())
     }
 
     @Test fun `extras without the load or the peaks say so`() {

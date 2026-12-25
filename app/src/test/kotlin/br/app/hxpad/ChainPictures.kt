@@ -85,6 +85,64 @@ class ChainPictures {
     @Config(qualifiers = NARROW, fontScale = 2f) @Test fun narrowBigFont() = shoot("chain-narrow-big-font", full)
     @Test fun moving() = shoot("chain-moving", parted.copy(moving = 2))
 
+    // HXtra's More Blocks with the rows one after the other: one line from the input to the output, which stands on the last row
+    private val series = full.copy(rows = Preset.SERIAL, selected = 0)
+    private val tail = preset((1..8).toList(), listOf(2, 3, 6, 7), split = 2, merge = 5).copy(rows = Preset.TAIL)
+    @Config(qualifiers = TABLET_STANDING) @Test fun tabletSeries() = shoot("chain-tablet-series", series)
+    @Config(qualifiers = TABLET_STANDING) @Test fun tabletTail() = shoot("chain-tablet-tail", tail)
+    @Test fun phoneSeries() = shoot("chain-phone-series", series)
+    @Test fun phoneTail() = shoot("chain-phone-tail", tail)
+
+    // ---- eight places (Line 6's firmware, and HXtra with More Blocks off) and sixteen, in every way the rows may run
+
+    private val eightOneRow = preset((1..8).toList(), max = 8, selected = 0)
+    private val eightParted = preset(listOf(1, 2, 3, 6, 7, 8), listOf(4, 5), split = 4, merge = 6, max = 8, selected = 0)
+    private val sixteenParallel = preset((1..8).toList(), (1..8).toList(), split = 1, merge = 9, selected = 0)
+    private val seriesPartly = preset(listOf(1, 2, 3), listOf(2, 5)).copy(rows = Preset.SERIAL)
+    private val shapes = mapOf("eight-one-row" to eightOneRow, "eight-parted" to eightParted, "sixteen-parallel" to sixteenParallel,
+        "sixteen-series" to series, "sixteen-series-partly" to seriesPartly, "sixteen-tail" to tail)
+
+    @Config(qualifiers = TABLET_STANDING) @Test fun shapesOnTheTablet() = shapes.forEach { (name, st) -> shootAgain("shape-tablet-$name", st) }
+    @Test fun shapesOnThePhone() = shapes.forEach { (name, st) -> shootAgain("shape-phone-$name", st) }
+    private val shown = androidx.compose.runtime.mutableStateOf<UiState?>(null)
+    private fun shootAgain(name: String, st: UiState) {
+        if (shown.value == null) compose.setContent { Themed { shown.value?.let { EditorOf(it) } } }
+        shown.value = st
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("$dir/$name.png")
+    }
+
+    private fun places(path: String) = (1..8).count { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("path $path, position $it", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+    private fun has(said: String) = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(said)).fetchSemanticsNodes().isNotEmpty()
+    private fun outIsBelowIn(): Boolean {
+        val top = { text: String -> compose.onNode(hasText(text) and hasAnyAncestor(hasScrollAction())).fetchSemanticsNode().positionInRoot.y }
+        return top("OUT") > top("IN") + 8f
+    }
+
+    /** Eight places: one row has no split; two rows part and join, the output on the first row, the places outside the stretch put away. */
+    @Test fun eightPlaces() {
+        shootAgain("shape-check", eightOneRow)
+        assertEquals(8, places("A")); assertEquals(false, has("Split")); assertEquals(false, outIsBelowIn())
+        shown.value = eightParted; compose.waitForIdle()
+        assertEquals(8, places("A")); assertEquals("only the stretch between the split and the merge", 2, places("B"))
+        assertTrue(has("Split")); assertTrue(has("Mixer")); assertEquals(false, outIsBelowIn())
+    }
+
+    /** Sixteen: in parallel as stock draws it; in series one line with every place on it, no split, the output at the end of the second row. */
+    @Test fun sixteenPlaces() {
+        shootAgain("shape-check", sixteenParallel)
+        assertEquals(8, places("A")); assertEquals(8, places("B")); assertTrue(has("Split")); assertEquals(false, outIsBelowIn())
+        for (st in listOf(series, seriesPartly)) {
+            shown.value = st; compose.waitForIdle()
+            assertEquals(8, places("A")); assertEquals("every place of the second row is on the line", 8, places("B"))
+            assertEquals(false, has("Split")); assertEquals(false, has("Mixer")); assertTrue(outIsBelowIn())
+        }
+        shown.value = tail; compose.waitForIdle()
+        assertEquals(8, places("A")); assertTrue(has("Split")); assertTrue(has("Mixer")); assertTrue(outIsBelowIn())
+        // split before 2, merge before 5: the stretch's places 2..4 and the tail's 5..8, not the one before the split
+        assertEquals(7, places("B")); assertEquals(false, has("Empty, path B, position 1"))
+    }
+
     @Config(qualifiers = TABLET_STANDING) @Test fun tabletStandingNodes() = shoot("chain-tablet-standing-nodes", parted.copy(selected = 0))
     @Config(qualifiers = TABLET_STANDING) @Test fun tabletStandingBlock() = shoot("chain-tablet-standing-block", parted)
     @Config(qualifiers = TABLET_STANDING) @Test fun tabletStandingClose() = shoot("chain-tablet-standing-close", preset(listOf(1, 2), listOf(3), split = 3, merge = 3))
@@ -152,10 +210,19 @@ class ChainPictures {
         compose.setContent { Themed { EditorOf(parted) } }
         compose.onNodeWithContentDescription("Scream 808, path A, position 1").assertIsDisplayed().assertHasClickAction()
         compose.onNodeWithContentDescription("Cali 400 Ch1, off, path A, position 3").assertHasClickAction()
-        compose.onNodeWithContentDescription("Empty, path B, position 8").performScrollTo().assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithContentDescription("Empty, path B, position 4").performScrollTo().assertIsDisplayed().assertHasClickAction()
+        // past the merge nothing flows on path B: a free place there is not drawn while no block is on its way
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Empty, path B, position 8")).assertCountEquals(0)
         compose.onNode(hasText("OUT") and hasAnyAncestor(hasScrollAction())).performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Split").performScrollTo().assertIsDisplayed().assertHasClickAction()
         compose.onNodeWithContentDescription("Path B parts before position 2", substring = true).assertIsDisplayed()
+    }
+
+    /** A block on its way may go to a place of path B outside the split's stretch: those places come up for it. */
+    @Test fun aMovingBlockIsOfferedThePlacesOutsideTheStretch() {
+        compose.setContent { Themed { EditorOf(parted.copy(moving = 2)) } }
+        compose.onNodeWithContentDescription("Empty, path B, position 8").performScrollTo().assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithContentDescription("Empty, path B, position 1").performScrollTo().assertIsDisplayed()
     }
 
     /** The block that is open is in sight however far along the chain it is. */
@@ -167,7 +234,7 @@ class ChainPictures {
     /** Held and carried past the right of the window, a block rolls the strip along and is put down on a cell that was out of it. */
     @Test fun aBlockIsCarriedPastTheWindow() {
         val drops = mutableListOf<Pair<Int, Int>>()
-        compose.setContent { Themed { ChainStrip(preset(listOf(1)), model.catalog, {}, { from, to -> drops += from to to }, {}) { _, _ -> } } }
+        compose.setContent { Themed { ChainStrip(preset(listOf(1)), model.catalog, {}, { _, _ -> }, { from, to -> drops += from to to }, {}) { _, _ -> } } }
         val block = compose.onNodeWithContentDescription("Scream 808, path A, position 1")
         compose.mainClock.autoAdvance = false
         block.performTouchInput { down(center) }
