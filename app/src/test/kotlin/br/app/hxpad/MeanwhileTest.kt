@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -385,6 +387,27 @@ class MeanwhileTest {
         shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle()
         chip(9).assertIsDisplayed()
         shown = shown.copy(snapshot = 7); compose.waitForIdle(); chip(8).assertIsDisplayed()
+    }
+
+    @Test fun `a list of one choice tells which one it is`() {
+        val more = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA, setOf(br.app.hxpad.core.Firmware.MORE_BLOCKS))
+        vm.use(more)
+        val one = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+        val split = Preset.Routing(257, listOf(Mp.F32(0.5f), Mp.Bool(false)))
+        var shown by mutableStateOf(UiState(link = Link.Connected, runs = more, preset = 7, end = HxViewModel.OUT, output = listOf(Mp.F32(0f), Mp.F32(0f)), input = List(3) { Mp.F32(0f) }, inputSource = 1, split = split, merge = Preset.Routing(151, emptyList())))
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.onNodeWithText(text(R.string.rows_now, text(R.string.rows_parallel).replaceFirstChar { it.lowercase() })).performClick()
+        compose.onNode(one and hasText(text(R.string.rows_parallel))).assertIsSelected()
+        compose.onNode(one and hasText(text(R.string.rows_serial))).assertIsNotSelected()
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        shown = shown.copy(end = HxViewModel.IN); compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.input_from, Preset.INPUTS[1]!!)).performClick()
+        compose.onNode(one and hasText(Preset.INPUTS[1]!!)).assertIsSelected()
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        shown = shown.copy(end = HxViewModel.SPLIT); compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.model)).performClick()
+        compose.onNode(one and hasText(vm.catalog[257]!!.name)).assertIsSelected()
+        compose.onNode(one and hasText(vm.catalog[256]!!.name)).assertIsNotSelected()
     }
 
     @Test fun `a slot's list opened again for a file knows who is signed in to TONE3000`() {

@@ -82,7 +82,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import br.app.hxpad.core.Mp
@@ -470,7 +472,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split") },
         text = {
             Column(Modifier.rolling()) {
-                for (id in SPLITS) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { splitPick = false; if (id != st.split?.model) model.setSplitModel(id) }, verticalAlignment = Alignment.CenterVertically) {
+                for (id in SPLITS) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = st.split?.model == id, role = Role.RadioButton) { splitPick = false; if (id != st.split?.model) model.setSplitModel(id) }, verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.RadioButton(selected = st.split?.model == id, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
                     Text(model.catalog[id]?.name ?: "#$id")
                 }
@@ -567,7 +569,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         title = { Text(stringResource(R.string.input)) },
         text = {
             Column(Modifier.rolling()) {
-                for ((n, name) in Preset.INPUTS) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { model.setInputSource(n); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
+                for ((n, name) in Preset.INPUTS) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).selectable(selected = st.inputSource == n, role = Role.RadioButton) { model.setInputSource(n); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.RadioButton(selected = st.inputSource == n, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
                     Text(name)
                 }
@@ -686,7 +688,7 @@ private fun rowsName(rows: Int) = when (rows) { Preset.SERIAL -> R.string.rows_s
 private fun RowsDialog(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit) = AppDialog(onDismissRequest = onClose, title = { Text(stringResource(R.string.rows_title)) },
     text = {
         Column(Modifier.rolling()) {
-            for (rows in st.rowChoices) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { if (rows == st.rows) onClose() else onPick(rows) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (rows in st.rowChoices) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = st.rows == rows, role = Role.RadioButton) { if (rows == st.rows) onClose() else onPick(rows) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.RadioButton(selected = st.rows == rows, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
                 Column {
                     Text(stringResource(rowsName(rows)))
