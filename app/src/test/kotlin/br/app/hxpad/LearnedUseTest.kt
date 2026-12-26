@@ -149,7 +149,7 @@ class LearnedUseTest {
         vm.lend()                                                   // as the RAM trial does
         vm.takeBack()
         connect(unit.tells(Firmware.METRONOME))
-        assertEquals("Metronome", vm.catalog[metronome]?.name); assertEquals(Learned.Place.OTHER_BUILD, st.learnedUse?.place)
+        assertEquals("Metronome", vm.catalog[metronome]?.name); assertEquals(Learned.Place.PLAIN, st.learnedUse?.place)
     }
 
     @Test fun `the file of the unit's own build is in use, and what the build lacks is still cut from another's preset`() {
@@ -172,8 +172,9 @@ class LearnedUseTest {
         fun place(f: Learned.Kept, unit: Firmware) = f.place(unit, stock, custom, Settings.load(app), ownSettings)
         val line6 = file(asset(Catalog.STOCK))
         assertEquals(Learned.Place.LINE_6, place(line6, runs(kind = Firmware.Kind.STOCK)))
-        assertEquals(Learned.Place.OTHER_BUILD, place(line6, runs(Firmware.REAL_COSTS)))
-        assertEquals(Learned.Place.OTHER_BUILD, place(line6, runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
+        // it does not say whose it is: a build that changes no name has the same ones
+        assertEquals(Learned.Place.PLAIN, place(line6, runs(Firmware.REAL_COSTS)))
+        assertEquals(Learned.Place.PLAIN, place(line6, runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
         // HXtra with everything, and that build less one thing
         val all = file(asset(Catalog.CUSTOM), ownSettings)
         val has = arrayOf(Firmware.FX_GATE, Firmware.GATE_SIDECHAIN, Firmware.DIST_XOVER, Firmware.GR, Firmware.DI_BLEND, Firmware.BASSIST, Firmware.METRONOME, Firmware.MIDI_BLOCK,
@@ -196,6 +197,34 @@ class LearnedUseTest {
         assertEquals(Learned.Place.OURS, place(file(build(gate to listOf("Bite")), null, 0), runs("splash")))
     }
 
+    @Test fun `a file that names its build's features is told by them alone`() {
+        val custom = Catalog.load(app, Catalog.CUSTOM); val ownSettings = Settings.load(app, Settings.CUSTOM)
+        fun Learned.Kept.says(vararg features: String, nam: Int = 0) = Learned.Kept(what.copy(features = features.toSet(), namSlots = nam), catalog, settings)
+        fun place(f: Learned.Kept, unit: Firmware) = f.place(unit, stock, custom, Settings.load(app), ownSettings)
+        val line6 = file(asset(Catalog.STOCK)); val all = file(asset(Catalog.CUSTOM), ownSettings)
+        for (f in listOf(line6, all)) {         // whatever its knobs and settings would say
+            assertEquals(Learned.Place.OURS, place(f.says("build_info", "real_costs"), runs("real_costs", "build_info")))
+            assertEquals("one more", Learned.Place.OTHER_BUILD, place(f.says("build_info", "real_costs", "splash"), runs("build_info", "real_costs")))
+            assertEquals("one less", Learned.Place.OTHER_BUILD, place(f.says("build_info"), runs("build_info", "real_costs")))
+            assertEquals(Learned.Place.OURS, place(f.says("build_info", nam = 2), runs("build_info", nam = 2)))
+            assertEquals("other slots", Learned.Place.OTHER_BUILD, place(f.says("build_info", nam = 1), runs("build_info", nam = 2)))
+            assertEquals(Learned.Place.LINE_6, place(f.says("build_info"), runs(kind = Firmware.Kind.STOCK)))
+            assertEquals(Learned.Place.OTHER_UNIT, place(f.says("build_info"), runs("build_info", device = "P34")))
+        }
+        // the unit does not say
+        assertEquals(Learned.Place.PERHAPS, place(all.says("build_info"), runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
+        assertEquals("Line 6's names would hide HXtra's", Learned.Place.PLAIN, place(line6.says("build_info"), runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
+    }
+
+    @Test fun `the file of a build that changes no name is in use on it`() {
+        val f = Learned.Kept(Learned.What("costs.hxf", 823, 37, 0, 1L, RamImage.HX_STOMP, setOf("build_info", Firmware.REAL_COSTS)), stock, Settings.load(app))
+        Learned(app).keep(Learned.Fresh(f, asset(Catalog.STOCK), asset(Settings.STOCK)))
+        unit.tells("build_info", Firmware.REAL_COSTS); connect()
+        assertEquals(Learned.Place.OURS, st.learnedUse?.place)
+        compose.setContent { LearnDialog(st, vm) {} }
+        compose.onNodeWithText(text(R.string.learn_done, "costs.hxf", 823, 37)).assertExists()
+    }
+
     @Test fun `the window says whether the file is in use, with what is shown from it, and why not`() {
         val own = JSONArray(asset(Settings.STOCK)).put(setting(230, "Snapshot BankSel"))
         kept(build(gate to listOf("Bite")), own.toString())
@@ -205,7 +234,8 @@ class LearnedUseTest {
         val eq = Settings.learned("[]").size
         assertEquals(vm.settingDefs.size - eq, st.learnedUse!!.settings); assertEquals(38, st.learnedUse!!.settings)
         compose.onNodeWithText(text(R.string.learn_done, "mine.hxf", vm.catalog.size, 38)).assertExists()
-        for ((place, id) in listOf(Learned.Place.LINE_6 to R.string.learn_kept_line6, Learned.Place.OTHER_BUILD to R.string.learn_kept_build, Learned.Place.OTHER_UNIT to R.string.learn_kept_unit)) {
+        for ((place, id) in listOf(Learned.Place.LINE_6 to R.string.learn_kept_line6, Learned.Place.OTHER_BUILD to R.string.learn_kept_build, Learned.Place.OTHER_UNIT to R.string.learn_kept_unit,
+            Learned.Place.PLAIN to R.string.learn_kept_plain)) {
             shown.value = st.copy(learnedUse = Learned.Use(place, 823, 0))
             compose.onNodeWithText(text(id, "mine.hxf")).assertExists()
             compose.onNodeWithText(text(R.string.learn_no_settings)).assertDoesNotExist()

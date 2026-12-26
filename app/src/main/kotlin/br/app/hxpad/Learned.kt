@@ -5,6 +5,7 @@ import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.FirmwareCatalog
 import br.app.hxpad.core.FirmwareSettings
 import br.app.hxpad.core.RamImage
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -28,7 +29,9 @@ class Learned(context: Context) {
     /** What was read, for the screen: the file's name, how many models and settings, the settings left out, and when. */
     data class What(val file: String, val models: Int, val settings: Int, val leftOut: Int, val at: Long,
                     /** the unit the file is for (a key of core's `RamImage.PRODUCTS`); 0 for one read before this was kept */
-                    val product: Int = 0)
+                    val product: Int = 0,
+                    /** the features the file's build names, as the unit would ([FirmwareCatalog.buildInfo]), and its NAM slots; null: not known */
+                    val features: Set<String>? = null, val namSlots: Int = 0)
 
     /** Whether a file is of the build a unit runs. */
     enum class Place(/** its names are used for that unit */ val used: Boolean) {
@@ -38,6 +41,8 @@ class Learned(context: Context) {
         /** the unit answers as Line 6's own firmware, whose names the app has */
         LINE_6(false),
         OTHER_BUILD(false),
+        /** the file has Line 6's names and no other, and does not say whose build it is */
+        PLAIN(false),
         /** the file of an HX Stomp XL on an HX Stomp, or the other way round */
         OTHER_UNIT(false),
     }
@@ -48,15 +53,17 @@ class Learned(context: Context) {
     /** What is kept, ready for use. [settings]: null when the file's could not be read (a build that moved its menu): the app's own list stays then. */
     class Kept(val what: What, val catalog: Catalog, val settings: List<Settings.Def>?) {
         /**
-         * Whether this file is of the build that unit runs, as far as the two can be compared: the features the build names
-         * against the knobs, blocks and settings the file has. What the app does not know, on either side, is no difference:
-         * a fork is told by nothing else.
+         * Whether this file is of the build that unit runs. Where both name their features, that alone says it. For a file
+         * that does not, as far as the two can be compared: the features the unit names against the knobs, blocks and
+         * settings the file has. What the app does not know, on either side, is no difference: a fork is told by nothing else.
          */
         fun place(unit: Firmware, stock: Catalog, custom: Catalog, stockSettings: List<Settings.Def>, customSettings: List<Settings.Def>): Place {
             if (what.product != 0 && unit.device.isNotEmpty() && (what.product == RamImage.HX_STOMP) != (unit.device == Firmware.KNOWN_DEVICE)) return Place.OTHER_UNIT
             if (!unit.customised) return Place.LINE_6
+            if (what.features != null && unit.kind == Firmware.Kind.HXTRA)
+                return if (what.features == unit.features && what.namSlots == unit.namSlots) Place.OURS else Place.OTHER_BUILD
             val line6 = stockSettings.map { it.id }.toSet()
-            if (catalog.same(stock) && settings.orEmpty().all { it.id in line6 }) return Place.OTHER_BUILD
+            if (catalog.same(stock) && settings.orEmpty().all { it.id in line6 }) return Place.PLAIN
             if (unit.kind == Firmware.Kind.HXTRA_UNTOLD || unit.features.isEmpty()) return Place.PERHAPS
             val marks = catalog.marks(stock, custom).toMutableMap()
             // an HXtra that has the block may not name it: that it is in the file alone tells nothing
@@ -104,7 +111,8 @@ class Learned(context: Context) {
 
     private fun made(what: String, catalog: String, settings: String?): Kept? {
         val o = JSONObject(what)
-        return Kept(What(o.getString("file"), o.getInt("models"), o.getInt("settings"), o.optInt("leftOut"), o.getLong("at"), o.optInt("product")),
+        return Kept(What(o.getString("file"), o.getInt("models"), o.getInt("settings"), o.optInt("leftOut"), o.getLong("at"), o.optInt("product"),
+            o.optJSONArray("features")?.let { l -> (0 until l.length()).map(l::getString).toSet() }, o.optInt("namSlots")),
             Catalog.parse(catalog).takeIf { it.size > 0 } ?: return null, settings?.let(::defs))
     }
 
@@ -119,7 +127,8 @@ class Learned(context: Context) {
         val read = FirmwareCatalog.read(open())
         val catalog = Catalog.parse(read.json)
         val settings = runCatching { FirmwareSettings.read(open()) }.getOrNull()
-        return Fresh(Kept(What(file, catalog.size, settings?.let { Settings.parse(it.json).size } ?: 0, settings?.leftOut?.size ?: 0, System.currentTimeMillis(), read.product),
+        return Fresh(Kept(What(file, catalog.size, settings?.let { Settings.parse(it.json).size } ?: 0, settings?.leftOut?.size ?: 0, System.currentTimeMillis(), read.product,
+            read.build?.features?.toSet(), read.build?.namSlots ?: 0),
             catalog, settings?.let { defs(it.json) }), read.json, settings?.json)
     }
 
@@ -132,7 +141,8 @@ class Learned(context: Context) {
             FileOutputStream(part).use { out ->
                 val zip = ZipOutputStream(out)
                 fun put(name: String, text: String) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() }
-                put(WHAT, JSONObject().put("file", what.file).put("models", what.models).put("settings", what.settings).put("leftOut", what.leftOut).put("at", what.at).put("product", what.product).toString())
+                put(WHAT, JSONObject().put("file", what.file).put("models", what.models).put("settings", what.settings).put("leftOut", what.leftOut).put("at", what.at).put("product", what.product)
+                    .put("features", what.features?.let { JSONArray(it.sorted()) }).put("namSlots", what.namSlots).toString())
                 put(CATALOG, fresh.catalog)
                 if (fresh.settings != null) put(SETTINGS, fresh.settings)
                 zip.finish(); out.flush(); out.fd.sync()

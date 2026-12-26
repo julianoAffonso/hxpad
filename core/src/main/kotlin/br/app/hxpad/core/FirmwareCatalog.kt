@@ -43,8 +43,8 @@ object FirmwareCatalog {
     /** The longest text of a real database has 36 characters. */
     private const val TEXT_MAX = 256
 
-    /** The catalog as JSON, and the product the file is for (a key of [RamImage.PRODUCTS]). */
-    class Read(val json: String, val product: Int)
+    /** The catalog as JSON, the product the file is for (a key of [RamImage.PRODUCTS]), and what the build says it has ([buildInfo]). */
+    class Read(val json: String, val product: Int, val build: BuildInfo? = null)
 
     fun json(hxf: ByteArray): String = json(ByteArrayInputStream(hxf))
 
@@ -59,13 +59,47 @@ object FirmwareCatalog {
             f.entry(false); f.entry(false)
             app to f.entry(true)!!
         }
-        Read(Json.write(catalog(app, database(database).models.associateBy { it.nameIndex }, Budget(database.size))), product)
+        Read(Json.write(catalog(app, database(database).models.associateBy { it.nameIndex }, Budget(database.size))), product, buildInfo(app))
     } catch (e: RamRunException) {
         throw CatalogException(e.message!!)
     } catch (e: IndexOutOfBoundsException) {
         throw CatalogException("the firmware's model database is not laid out as expected (${e.message})")
     } finally {
         runCatching { hxf.close() }
+    }
+
+    /** far more than a real reply takes: some 40 features and as many settings are 2 KB */
+    private const val REPLY_MAX = 0x4000
+    private const val HEADS_MAX = 64
+    private val FEATURE = Regex("[a-z0-9_]{1,64}")
+
+    /**
+     * What a build of HXtra answers to command 0x50 ([BuildInfo]): it holds the reply ready in its application (HXtra's
+     * tools/features/build_info.py packs it), so the file says it as the unit does. Looked for by its first bytes, a map
+     * from 0 to the version and from 1 to a list, and taken only when all of it reads as that reply. Null when there is
+     * none, or more than one: then the file does not say.
+     */
+    internal fun buildInfo(e0: ByteArray): BuildInfo? {
+        var found: BuildInfo? = null
+        var heads = 0
+        for (at in 0..e0.size - 5) {
+            // a later version may have more in its map than these four
+            if (e0[at].toInt() and 0xFF !in 0x84..0x8f || e0[at + 1].toInt() != 0 || e0[at + 2] < 1 || e0[at + 3].toInt() != 1) continue
+            val list = e0[at + 4].toInt() and 0xFF
+            if (list !in 0x91..0x9f && list != 0xdc) continue
+            if (++heads > HEADS_MAX) return null
+            val info = try { BuildInfo.parse(Mp.read(e0.copyOfRange(at, minOf(at + REPLY_MAX, e0.size))).first.takeIf(::isReply)) } catch (e: ProtocolException) { null }
+            if (info == null || info.namSlots !in 0..16 || !info.features.all(FEATURE::matches)) continue
+            if (found != null) return null
+            found = info
+        }
+        return found
+    }
+
+    /** Whether a map has a list, a count and a map of numbers where the reply has them: what [BuildInfo.parse] passes over is no reply here. */
+    private fun isReply(v: Mp): Boolean {
+        val m = v.map ?: return false
+        return !m[1]?.list.isNullOrEmpty() && m[2]?.long != null && m[3]?.map?.entries?.all { (k, x) -> k is Mp.Str && x.long != null } == true
     }
 
     /** A knob's record: its own name (the key), 1 for an on/off, 2 for a whole number, else a float; the three values as their bits. */

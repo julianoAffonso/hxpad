@@ -44,6 +44,7 @@ fun LearnDialog(st: UiState, model: HxViewModel, onClose: () -> Unit) {
                             }
                             Learned.Place.LINE_6 -> Text(stringResource(R.string.learn_kept_line6, had.file))
                             Learned.Place.OTHER_BUILD -> Text(stringResource(R.string.learn_kept_build, had.file))
+                            Learned.Place.PLAIN -> Text(stringResource(R.string.learn_kept_plain, had.file))
                             Learned.Place.OTHER_UNIT -> Text(stringResource(R.string.learn_kept_unit, had.file))
                             null -> Text(stringResource(R.string.learn_kept, had.file))
                         }

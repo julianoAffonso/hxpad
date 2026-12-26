@@ -319,6 +319,7 @@
     <string name="learn_kept">%1$s is kept. Connect the unit to see whether it is the firmware it runs.</string>
     <string name="learn_kept_line6">%1$s is kept but not in use. This unit answers as Line 6\'s own firmware, and HXpad already has those names. A build that does not say it is another one is taken for Line 6\'s.</string>
     <string name="learn_kept_build">%1$s is kept but not in use. It is not the firmware this unit runs, so HXpad uses its own names. Choose the file of the firmware the unit runs.</string>
+    <string name="learn_kept_plain">%1$s is kept but not in use. It has only the names of Line 6\'s firmware, which HXpad already has. If your unit has blocks or knobs of its own, choose the file of the firmware it runs.</string>
     <string name="learn_kept_unit">%1$s is kept but not in use. It is for another model of unit, not for the one connected.</string>
     <string name="learn_no_settings">The Global Settings of this file could not be read: HXpad keeps its own list for them.</string>
     <string name="learn_left_out">%1$d settings of this file could not be read and are left out.</string>

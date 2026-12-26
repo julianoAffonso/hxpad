@@ -75,6 +75,7 @@ class LearnedTest {
         old("old.hxf")
         val l = Learned(app)
         assertEquals(what("old.hxf"), l.what); assertEquals(823, l.catalog()!!.size); assertEquals(37 + Settings.learned("[]").size, l.settings()!!.size)
+        assertNull("it did not say what the build has", l.what!!.features)
         l.keep(fresh("new.hxf"))
         assertEquals(listOf("names.zip"), dir.list()!!.toList())
         assertEquals(what("new.hxf"), Learned(app).what); assertEquals(823, Learned(app).catalog()!!.size)
@@ -105,6 +106,12 @@ class LearnedTest {
         assertNull(Learned(app).what); assertNull(Learned(app).catalog())
     }
     private val old get() = listOf("catalog.json", "settings.json", "what.json").map { File(dir, it) }
+
+    @Test fun `what the file's build says it has is kept with it`() {
+        val told = what("told.hxf").copy(product = br.app.hxpad.core.RamImage.HX_STOMP, features = setOf("real_costs", "build_info"), namSlots = 2)
+        Learned(app).keep(Learned.Fresh(Learned.Kept(told, Catalog.parse(asset(Catalog.STOCK)), null), asset(Catalog.STOCK), null))
+        assertEquals(told, Learned(app).what)
+    }
 
     @Test fun `what is kept is read from the device once`() {
         old("old.hxf")
