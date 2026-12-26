@@ -1360,6 +1360,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val bundle = asBundle
         long({ it.copy(backup = 0 to names.size, listing = true) }, { it.copy(backup = null, listing = false) }) { s ->
             var written = false
+            // a file that was there before, picked to be written over, is the user's: only one the picker just made may go
+            val made = runCatching { app.contentResolver.openInputStream(uri)?.use { it.read() } == -1 }.getOrDefault(false)
             val said = try {
                 val docs = names.indices.map { i -> _state.update { it.copy(backup = i to names.size) }; s.stored(i) }
                 val presets = docs.map { d -> d?.let(Preset::decode) }
@@ -1379,16 +1381,19 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(text.toByteArray(Charsets.UTF_8)) }
                     written = true
                     val own = presets.flatMap { it?.blocks.orEmpty() }.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
-                    app.getString(R.string.setlist_done, data.count { it != null }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
+                    app.getString(R.string.setlist_done, data.count { it != null }) + without4to6(presets.indices.filter { presets[it]?.secondBank != null }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             // the picker made the file before anything was known: an empty one is not left behind
-            if (!written) runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
+            if (!written && made) runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
             _state.update { it.copy(notice = said) }
         }
     }
 
     private var irSlot = 0
+
+    /** HX Edit's formats have three snapshots: what is said of presets that have six. */
+    private fun without4to6(slots: List<Int>): String = if (slots.isEmpty()) "" else "\n\n" + getApplication<Application>().getString(R.string.export_no_second, slots.joinToString { "%03d".format(it) })
 
     fun exportTo(uri: android.net.Uri?) {
         val slot = exporting
@@ -1405,7 +1410,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(bytes) }
                 // HX Edit's definitions have no block of HXtra's own
                 val own = if (!exportingHlx) emptyList() else preset.blocks.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
-                app.getString(R.string.export_done, slot) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
+                app.getString(R.string.export_done, slot) + without4to6(listOf(slot).filter { exportingHlx && preset.secondBank != null }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said) }
         }

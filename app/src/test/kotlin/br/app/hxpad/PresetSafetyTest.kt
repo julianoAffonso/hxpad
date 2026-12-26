@@ -252,4 +252,42 @@ class PresetSafetyTest {
     }
 
     // --- copying and recalling
+
+    @Test fun `an export in HX Edit's format says that snapshots 4 to 6 do not go`() {
+        banked()
+        for (i in unit.stored.indices) if (unit.stored[i] == null) unit.store(i, unit.names[i], FakeUnit.empty())
+        val uri = Uri.parse("content://test/a.hlx"); into(uri)
+        vm.exportPreset(7, hlx = true); vm.exportTo(uri); until("exported") { st.notice.isNotEmpty() }
+        assertTrue(st.notice, "4" in st.notice.replace("007", ""))
+        vm.clearNotice(); vm.exportPreset(8, hlx = true); val u2 = Uri.parse("content://test/b.hlx"); into(u2); vm.exportTo(u2); until("exported") { st.notice.isNotEmpty() }
+        assertEquals(app.getString(R.string.export_done, 8), st.notice)
+        vm.clearNotice(); vm.exportSetlist(); val u3 = Uri.parse("content://test/c.hls"); into(u3); vm.exportTo(u3); until("the setlist", 60000) { st.notice.isNotEmpty() }
+        assertTrue(st.notice, st.notice.startsWith("✓") && "007" in st.notice)
+    }
+
+    /** A place for documents that notes what it is asked to delete. */
+    class Documents : android.content.ContentProvider() {
+        override fun onCreate() = true
+        override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
+        override fun getType(u: Uri) = null
+        override fun insert(u: Uri, v: android.content.ContentValues?) = null
+        override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
+        override fun update(u: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
+        override fun call(method: String, arg: String?, extras: android.os.Bundle?): android.os.Bundle { asked += method; return android.os.Bundle() }
+        companion object { val asked = java.util.concurrent.CopyOnWriteArrayList<String>() }
+    }
+
+    @Test fun `a setlist that cannot be written deletes the file only when it was made for it`() {
+        org.robolectric.Robolectric.buildContentProvider(Documents::class.java).create("docs.test")
+        unit.stored[3] = ByteArray(200) { 7 }
+        connect()
+        for ((name, held, gone) in listOf(Triple("old", "a setlist".toByteArray(), false), Triple("new", ByteArray(0), true))) {
+            Documents.asked.clear()
+            val uri = Uri.parse("content://docs.test/document/$name"); from(uri, held); into(uri)
+            vm.clearNotice(); vm.exportSetlist(); vm.exportTo(uri); until("told", 60000) { st.notice.startsWith("!") }; done()
+            assertEquals(name, gone, Documents.asked.any { "delete" in it })
+        }
+    }
+
+    // --- a whole write the unit does not take
 }

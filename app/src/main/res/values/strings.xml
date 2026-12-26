@@ -195,6 +195,7 @@
     <string name="preset_export">Export to a file</string>
     <string name="preset_import">Open a file…</string>
     <string name="export_done">✓ Preset %1$03d exported</string>
+    <string name="export_no_second">Snapshots 4 to 6 did not go with preset %1$s: HX Edit\'s format has three. A backup made in this app keeps all six.</string>
     <string name="import_done">✓ Preset loaded from the file\n\n→ Save it to keep it on the unit.</string>
     <string name="import_no_second">Snapshots 4 to 6 did not come: this firmware does not have them.</string>
     <string name="export_own_block">HX Edit does not have the %1$s block. What it does with this file has not been tried.</string>
