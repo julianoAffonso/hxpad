@@ -111,13 +111,15 @@ class Autostart(
         private const val MAIN = "br.app.hxpad.bridge.MainKt"
         private const val RUN_KEY = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
 
+        /** The options to start this program with once more, from any folder: a code asked for anew was for that once. */
+        fun again(args: List<String>): List<String> = args.filter { it != "--new-code" && it != "--in-bar" }.let { kept -> kept.mapIndexed { i, a -> if (i > 0 && kept[i - 1] == "--config") File(a).absolutePath else a } }
+
         /**
          * The command for this program: the package's own launcher (jpackage says which), or else Java with the same classes.
          * The options it was started with go along, but not `--new-code`, which would turn every device away at each login. `--in-bar`: at login nobody asked for the window.
          */
         fun command(args: List<String>, property: (String) -> String? = System::getProperty, os: Os = Os.current()): List<String> {
-            val kept = args.filter { it != "--new-code" && it != "--in-bar" } + "--in-bar"
-            val pathed = kept.mapIndexed { i, a -> if (i > 0 && kept[i - 1] == "--config") File(a).absolutePath else a }
+            val pathed = again(args) + "--in-bar"
             property("jpackage.app-path")?.let { return listOf(it) + pathed }
             val java = File(property("java.home").orEmpty(), if (os == Os.WINDOWS) "bin/javaw.exe" else "bin/java").path
             return listOf(java, "--enable-native-access=ALL-UNNAMED", "-cp", property("java.class.path").orEmpty(), MAIN) + pathed

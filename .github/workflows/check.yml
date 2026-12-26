@@ -51,6 +51,7 @@ jobs:
           fetch-depth: 0   # the version comes from the commit count
       # first, it takes a second: a change to the app says what's new for the update window
       - run: python3 -I tools/release_notes_test.py
+      - run: python3 -I tools/bridge_version_test.py
       # every language the app ships has every text of the base, with its placeholders (docs/TRANSLATING.md)
       - run: python3 -I tools/translations_check_test.py
       - run: python3 -I tools/translations_check.py

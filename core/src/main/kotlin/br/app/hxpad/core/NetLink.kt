@@ -80,7 +80,15 @@ internal class Paired(host: String, port: Int, code: PairingCode, name: String, 
             BridgeWire.NO_CODE -> BridgeException.Reason.CODE
             BridgeWire.NO_BUSY -> BridgeException.Reason.BUSY
             BridgeWire.NO_UNIT -> BridgeException.Reason.NO_UNIT
-            BridgeWire.NO_VERSION -> if (version == BridgeWire.VERSION_INSTALL) BridgeException.Reason.NO_INSTALL else BridgeException.Reason.NOT_A_BRIDGE
+            BridgeWire.NO_VERSION -> {
+                val speaks = BridgeWire.versionIn(said)
+                when {
+                    version == BridgeWire.VERSION_UPDATE -> BridgeException.Reason.NO_UPDATE
+                    speaks != null && speaks > BridgeWire.VERSION -> BridgeException.Reason.APP_OLD
+                    version == BridgeWire.VERSION_INSTALL -> BridgeException.Reason.NO_INSTALL
+                    else -> BridgeException.Reason.BRIDGE_OLD
+                }
+            }
             else -> BridgeException.Reason.NOT_A_BRIDGE
         }, said.ifEmpty { "the bridge refused" })
     }
@@ -108,6 +116,13 @@ class NetLink(
     @Volatile private var failure: BridgeException? = null
     @Volatile private var closed = false
     @Volatile private var lastSent = System.nanoTime()
+
+    /** The bridge's version; empty when it is one from before they told it; null until its first word after the handshake. */
+    @Volatile var bridgeVersion: String? = null
+        private set
+    /** whether it can update itself when [RemoteUpdate] asks; known with [bridgeVersion] */
+    @Volatile var bridgeUpdates = false
+        private set
 
     /** The last PING's way there and back, in microseconds; -1 before the first answer. */
     @Volatile var rttMicros = -1L
@@ -138,6 +153,11 @@ class NetLink(
         try {
             while (true) {
                 val f = BridgeWire.read(input)
+                if (bridgeVersion == null) {
+                    val about = if (f.type == BridgeWire.ABOUT) BridgeWire.text(f.data).lines() else listOf("")
+                    bridgeUpdates = "update" in about.drop(1)
+                    bridgeVersion = about[0].filter { it.isLetterOrDigit() || it == '.' }.take(40)
+                }
                 when (f.type) {
                     BridgeWire.IN -> inbound += f.data
                     BridgeWire.PING -> send(BridgeWire.PONG, f.data)
@@ -187,5 +207,37 @@ class NetLink(
         closed = true
         if (failure == null) runCatching { send(BridgeWire.CLOSE) }
         runCatching { socket.close() }
+    }
+}
+
+/** Asks the bridge to put its newer version in its place (Bridge.kt, VERSION_UPDATE). The session with the unit is to be over: a bridge has one app at a time. */
+class RemoteUpdate(
+    private val host: String, private val port: Int, private val code: PairingCode, private val name: String,
+    private val connectMs: Int = 4000, private val silenceMs: Int = BridgeWire.SILENCE_MS,
+    /** how long the bridge may take to notice that the session is over */
+    private val busyMs: Long = 8000,
+    /** what the whole may take: a bridge whose download stands still goes on saying that it is there */
+    private val mostMs: Long = 10 * 60_000L,
+) {
+    /** Null when it was done and the bridge is on its way back; else why it was not. A BridgeException: nothing was begun, but for LOST. */
+    fun run(): String? {
+        val until = System.currentTimeMillis() + busyMs
+        val last = System.currentTimeMillis() + mostMs
+        while (true) {
+            val line = try { Paired(host, port, code, name, connectMs, silenceMs, BridgeWire.VERSION_UPDATE) } catch (e: BridgeException) {
+                if (e.reason != BridgeException.Reason.BUSY || System.currentTimeMillis() > until) throw e
+                Thread.sleep(500)
+                continue
+            }
+            try {
+                while (true) {
+                    if (System.currentTimeMillis() > last) throw IOException("it took too long")
+                    val f = BridgeWire.read(line.input)
+                    if (f.type == BridgeWire.UPDATED && f.data.isNotEmpty()) return if (f.data[0].toInt() == 1) null else BridgeWire.text(f.data, 1).ifEmpty { "the bridge did not say why" }
+                }
+            } catch (e: IOException) {
+                throw BridgeException(BridgeException.Reason.LOST, "the bridge went away during its update (${e.message ?: e.javaClass.simpleName})")
+            } finally { runCatching { line.socket.close() } }
+        }
     }
 }

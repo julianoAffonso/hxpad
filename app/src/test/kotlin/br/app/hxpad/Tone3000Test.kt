@@ -167,7 +167,7 @@ class Tone3000Test {
     private fun withSlot(work: (br.app.hxpad.core.FakeUnit) -> Unit) {
         good = "old"
         val unit = br.app.hxpad.core.FakeUnit().also { it.buffer = br.app.hxpad.core.FakeUnit.sample() }
-        vm.newSession = { link -> br.app.hxpad.core.Session(link, 3000, 20) }
+        vm.quick()
         vm.connectTo { unit }; until("connected") { vm.state.value.link == Link.Connected }
         vm.importInto(vm.state.value.blocks.first().cell, 0, "ir"); vm.toneOpen("ir")
         try { work(unit) } finally { vm.lend() }

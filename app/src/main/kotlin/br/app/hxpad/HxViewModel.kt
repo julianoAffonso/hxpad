@@ -118,6 +118,8 @@ data class UiState(
     /** the app's own update: what its window shows (null: no window) */
     val update: UpdateOffer? = null,
     val updateChecking: Boolean = false,
+    /** the bridge in use is older than the published one */
+    val bridgeUpdate: BridgeUpdate? = null,
     val restore: List<Pair<String, ByteArray>> = emptyList(),
     /** the opened backup goes back whole, Global Settings and all (the app's own zip); HX Edit's .hxb gives every preset but not its settings */
     val restoreWhole: Boolean = false,
@@ -318,6 +320,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         /** when the edit buffer is to be read for a step (0: nothing to read), and whether something asked for here came before it */
         var due = 0L
         var asked = false
+        /** what ended a [long] job before its time: with the session ended by it, the user is to know */
+        var cut: Exception? = null
         /** the job just done left the history as the edit buffer is: nothing of it is a step, and no reading is due */
         var settled = false
     }
@@ -368,7 +372,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         _state.update(begin)
         run.jobs += { s ->
             if (keepAlive) UnitWork.begin(getApplication())
-            try { work(s) } finally {
+            try { work(s) } catch (e: Exception) { if (keepAlive) run.cut = e; throw e } finally {
                 if (keepAlive) run.long.decrementAndGet()
                 _state.update { if (keepAlive || live === run) end(it) else it }       // a reading let go says nothing of the next session's
                 if (keepAlive) UnitWork.end()
@@ -466,7 +470,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (busy) return
         demo = false
         bridge = b
-        start(until) { bridges.open(b, Build.MODEL) }
+        start(until) { bridges.open(b, Build.MODEL).also(::askBridge) }
     }
 
     /**
@@ -548,7 +552,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val run = Run(until)
             val before = worker
             live = run
-            _state.update { it.idle().copy(link = Link.Connecting, error = "") }
+            // what the window says of a bridge is of that one alone
+            _state.update { it.idle().copy(link = Link.Connecting, error = "", bridgeUpdate = it.bridgeUpdate?.takeIf { u -> u.step == BridgeUpdate.Step.WORKING || u.bridge == bridge }) }
             worker = thread(name = "hx") {
                 // the session before this one may still be at something: the unit takes one at a time
                 before?.join()
@@ -607,7 +612,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     runCatching { refresh(s) }
                 }
                 // a write that could not keep a snapshot's own values: said beside what the job itself had to say
-                if (job != null && s.laterLost()) getApplication<Application>().getString(R.string.later_values_lost).let { l -> _state.update { it.copy(notice = if (it.notice.isEmpty()) l else it.notice + "\n\n" + l) } }
+                if (job != null && s.laterLost()) laterLost()
                 if (job != null) { calm.asked(); if (run.settled) run.settled = false else { run.asked = true; read(run) } }
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
                 else if (news(s, run)) { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
@@ -616,7 +621,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
             }
         } catch (e: Exception) {
-            val said = bridges.said(e, bridge) ?: why(e)
+            val pulled = (e as? ProtocolException)?.limit == ProtocolException.Limit.GONE
+            val said = if (pulled) "" else bridges.said(e, bridge) ?: why(e)
+            // work that was cut is told, also when the session comes back by itself; a restore or a move has already said where it stopped
+            if (run.cut === e) _state.update { if (it.notice.isEmpty() && it.backupResult.isEmpty()) it.copy(notice = getApplication<Application>().getString(R.string.cut_off)) else it }
+            if (session?.laterLost() == true) laterLost()
             val wanted = synchronized(turn) {
                 if (live !== run) return@synchronized false
                 live = null
@@ -629,11 +638,19 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 else if (since == 0L && now < run.until && (silent || (e as? BridgeException)?.reason in COMING_BACK)) again = run.until
                 if (again > 0) { _state.update { it.idle().copy(link = Link.Connecting, error = "") }; return@synchronized false }
                 // a session through a bridge that ends by the unit or the network going away is the cable pulled
-                _state.update { if (bridges.gone(e) && it.link == Link.Connected) ended(Link.NoUnit).copy(error = said) else it.idle().copy(link = Link.Failed, error = said) }
+                _state.update { if (pulled) ended(Link.NoUnit) else if (bridges.gone(e) && it.link == Link.Connected) ended(Link.NoUnit).copy(error = said) else it.idle().copy(link = Link.Failed, error = said) }
                 true
             }
+            // the app and the bridge do not understand each other: whichever is old, its update is put in front of the user
+            if (wanted) when ((e as? BridgeException)?.reason) {
+                BridgeException.Reason.BRIDGE_OLD -> _state.update { if (it.bridgeUpdate?.needed == true && it.bridgeUpdate.step != BridgeUpdate.Step.OFFER) it else it.copy(bridgeUpdate = BridgeUpdate("", "", needed = true, bridge = bridge)) }
+                BridgeException.Reason.APP_OLD -> checkUpdate(needed = true)
+                else -> Unit
+            }
+            // a cable that fails with the unit still on it is opened again without a word to the user, but the maker is to know
+            if (again > 0 && bridge == null && !demo) ErrorReports.background(e)
             // a cable pulled is not news; anything else that ends the session is
-            if (wanted && e !is java.io.IOException) ErrorReports.background(e)
+            if (wanted && !pulled && e !is java.io.IOException) ErrorReports.background(e)
         } finally {
             synchronized(turn) { if (live === run) live = null }
             _state.update { it.idle() }
@@ -687,6 +704,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         return true
     }
 
+    /** Snapshots 4 to 9 may have values that are not theirs: said once, beside what there is to say. */
+    private fun laterLost() = getApplication<Application>().getString(R.string.later_values_lost).let { l -> _state.update { if (l in it.notice) it else it.copy(notice = if (it.notice.isEmpty()) l else it.notice + "\n\n" + l) } }
+
     private fun steps(run: Run) = _state.update { it.copy(canUndo = run.history.canUndo, canRedo = run.history.canRedo) }
 
     /** What is still waiting to be a step becomes one, before something that is not an edit takes the edit buffer elsewhere. */
@@ -716,7 +736,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     shown = s.preset(asPlayed = true).also { h.rebase(to.snapshot, it) }
                 }
                 val bank = if (second) s.banks else null
-                fun go() = if (bank == null) { s.write(to.preset); s.preset() } else secondBankTo(s, to.preset.withoutOwnKeys())
+                // the preset its snapshots 4 to 9 go by, and its own edits over that. An older HXtra takes no preset over one that has
+                // a block under another: then from where this began, with the edits whole and those snapshots' values not sure
+                fun overBase(base: Preset) { val began = s.preset(); try { s.write(base, whole = true); s.write(to.preset.withoutOwnKeys()) } catch (e: br.app.hxpad.core.NotAppliedException) {
+                    s.write(began.withoutOwnKeys(), whole = true); s.write(to.preset, back = true)
+                    laterLost()
+                } }
+                fun go() = if (bank == null) { to.base?.let(::overBase) ?: s.write(to.preset, back = true); s.preset() } else secondBankTo(s, to.preset.withoutOwnKeys())
                 val turns = _state.value.let { it.rowChoices.isNotEmpty() && it.rows != to.preset.rows }
                 val held = if (turns) rowsTo(to.preset.rows) { go() } ?: return@saying refused() else go()
                 if (back) h.undone(to, held) else h.redone(to, held)
@@ -1000,7 +1026,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun secondBankTo(s: Session, want: Preset): Preset {
         val now = shown?.following(s.said()) ?: s.preset(asPlayed = true)        // what the unit said before this is older than it
         val got = if (want.withPlayOf(now).encode().contentEquals(now.encode())) now
-            else { s.write(want.withOwnOf(s.preset())); s.preset(asPlayed = true) }
+            else { s.write(want.withOwnOf(s.preset()), back = true); s.preset(asPlayed = true) }
         for (b in want.blocks) {
             val c = got.blocks.firstOrNull { it.cell == b.cell && it.model == b.model && it.secondModel == b.secondModel } ?: continue
             if (c.on != b.on) s.setOn(b.cell, b.on)
@@ -1034,7 +1060,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (changing) return
         _state.update { it.copy(selected = 0, moving = 0) }
         val on = visits
-        jobs += { s -> if (still(s, on)) { s.write(s.preset().withoutBlock(cell)); refresh(s) } }
+        jobs += { s -> if (still(s, on)) { saying { s.write(s.preset().withoutBlock(cell)) }; refresh(s) } }
     }
 
     /** Every block out, in one write: the split, the ends and the snapshots' names stay. One undo brings them all back. */
@@ -1042,7 +1068,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (changing) return
         _state.update { it.copy(selected = 0, moving = 0) }
         val on = visits
-        jobs += { s -> if (still(s, on)) { s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell).withSnapshotFollows(b.cell, true) } }); refresh(s) } }
+        jobs += { s -> if (still(s, on)) { saying { s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell).withSnapshotFollows(b.cell, true) } }) }; refresh(s) } }
     }
 
     /** The block's on and off given to a footswitch (0..4), or to none (-1). The whole preset is written back. */
@@ -1501,6 +1527,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             if (e !is ProtocolException && e !is RefusedException) throw e
             _state.update { it.copy(message = why(e)) }; return false
         }
+        live?.history?.saved()
         touched = false
         return true
     }
@@ -1786,8 +1813,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         fun has() = s.snapBanks()?.let { it.second to it.third }
         val had = has()
         if (s.banks?.other == true) s.preset().let { h.rebase(it.snapshot, it) }
-        val kept = if (s.banks?.more == true) s.stored(s.current().preset)?.let(Preset::decode)?.openingFirst() else null
-        h.secondBank(kept?.secondBank, kept?.thirdBank)
+        // the slot's, or those of a preset that came here before and was not saved
+        val kept = if (s.banks?.more != true) null else h.guest.let { g -> if (g != null) g.doc else s.stored(s.current().preset)?.let(Preset::decode)?.openingFirst() }
+        // those banks go by the numbers and the cells of the preset in the slot
+        fun laid(p: Preset) = p.blocks.map { Triple(it.cell, it.model, it.secondModel) }.toSet() to p.controllers.map { listOf(it.index, it.cell, it.part, it.param, it.source) }.toSet()
+        h.secondBank(kept?.secondBank, kept?.thirdBank, kept?.takeIf { laid(it) != laid(s.preset()) })
         try { work() } catch (e: Exception) {
             // it did not come: what plays is what played, and the next reading is compared with that
             runCatching { if (has() == had) { h.sameSecondBank(); if (s.banks?.other == true) h.rebase(s.banks!!.current, s.preset(asPlayed = true)) } }
@@ -1796,7 +1826,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         run.asked = true
         s.snapBanks()
         step(run, s)
-        h.came(of?.secondBank, of?.thirdBank)
+        h.came(of?.secondBank, of?.thirdBank, of)
     }
 
     /** One of the unit's own documents that way; what the screen says once it is there. */
@@ -1965,25 +1995,32 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     val updater = AppUpdater(app)
     private var offered = 0L                    // the version code in the window
     @Volatile private var checking = false
+    /** a bridge asked for a newer app while a quiet look was on its way */
+    @Volatile private var checkAgain = false
 
     /**
      * Looks for a newer published version. On its own (the app opened or came back to the front): quiet when there is none, when
-     * there is no internet, or when this version was put off or its window closed today. By hand (About): always answers.
+     * there is no internet, or when this version was put off or its window closed today. By hand (About): always answers. `needed`: the
+     * bridge in use asks for a newer app, so a version put off is offered all the same.
      */
-    fun checkUpdate(byHand: Boolean = false) {
-        if (checking || _state.value.update.let { it != null && it !is UpdateOffer.UpToDate }) return
+    fun checkUpdate(byHand: Boolean = false, needed: Boolean = false) {
+        if (_state.value.update.let { it != null && it !is UpdateOffer.UpToDate }) return
+        if (checking) { if (needed) checkAgain = true; return }
         checking = true
         if (byHand) _state.update { it.copy(updateChecking = true) }
         thread(name = "update-check") {
             try {
-                val p = updater.published(if (byHand) 0 else 10 * 60 * 1000L)
+                val p = updater.published(if (byHand || needed) 0 else 10 * 60 * 1000L)
                 when {
                     p == null -> if (byHand) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_offline)) }
                     p.versionCode <= updater.installedCode -> { updater.clean(); if (byHand) _state.update { it.copy(update = UpdateOffer.UpToDate) } }
-                    !byHand && (updater.declinedToday(p.versionCode) || closed == p.versionCode to today()) -> Unit
+                    !byHand && !needed && (updater.declinedToday(p.versionCode) || closed == p.versionCode to today()) -> Unit
                     else -> { offered = p.versionCode; _state.update { it.copy(update = UpdateOffer.Available(p.versionName, p.notesSince(updater.installedCode))) } }
                 }
-            } finally { checking = false; _state.update { it.copy(updateChecking = false) } }
+            } finally {
+                checking = false; _state.update { it.copy(updateChecking = false) }
+                if (checkAgain) { checkAgain = false; checkUpdate(needed = true) }
+            }
         }
     }
 
@@ -2009,6 +2046,80 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** Android did not take the update, or says nothing of it: Install can be tapped again. */
     fun installStopped() = _state.update { st -> (st.update as? UpdateOffer.Installing)?.let { st.copy(update = UpdateOffer.Ready(it.apk)) } ?: st }
+
+    /**
+     * Whether the bridge just connected to is older than the published one: it says its version right after the handshake, and one
+     * that does not is from before they did. Quiet with no internet, and once a day for each version.
+     */
+    private fun askBridge(link: br.app.hxpad.core.NetLink) {
+        val of = live; val b = bridge
+        lastBridge = link
+        thread(name = "bridge-version") {
+            val runs = versionOf(link) ?: return@thread
+            val published = updater.publishedBridge() ?: return@thread
+            if (!br.app.hxpad.core.BridgeVersion.newer(published, runs) || updater.bridgeDeclinedToday(published)) return@thread
+            // the session may be over by now, and the next one another bridge's
+            synchronized(turn) { if (live === of) _state.update { if (it.bridgeUpdate != null) it else it.copy(bridgeUpdate = BridgeUpdate(runs, published, able = link.bridgeUpdates, bridge = b)) } }
+        }
+    }
+    @Volatile private var lastBridge: br.app.hxpad.core.NetLink? = null
+    private fun versionOf(link: br.app.hxpad.core.NetLink): String? {
+        val end = System.currentTimeMillis() + BRIDGE_SAYS_MS
+        while (link.bridgeVersion == null && System.currentTimeMillis() < end) Thread.sleep(50)
+        return link.bridgeVersion
+    }
+
+    /** The window about the bridge was closed: put off, it is back tomorrow if the bridge is still the old one; after a failure, at the next connection. */
+    fun closeBridgeUpdate() {
+        val u = _state.value.bridgeUpdate ?: return
+        if (u.step == BridgeUpdate.Step.WORKING) return
+        if (!u.needed && u.step == BridgeUpdate.Step.OFFER) updater.declineBridge(u.published)
+        _state.update { it.copy(bridgeUpdate = null) }
+    }
+
+    /**
+     * "Update": the bridge's computer puts the newer version in, and the app connects to it again. The session ends first, so nothing
+     * is on its way to the unit when the bridge closes; the window stays over the screen until it is over. Where the connection
+     * dropped in the middle the bridge goes on by itself: how it ended is told by the version of the bridge that answers next.
+     */
+    fun updateBridge() {
+        val u = _state.value.bridgeUpdate?.takeIf { it.step != BridgeUpdate.Step.WORKING && it.able } ?: return
+        val b = u.bridge ?: return
+        fun step(to: BridgeUpdate?) = _state.update { st -> st.copy(bridgeUpdate = to) }
+        val working = u.copy(step = BridgeUpdate.Step.WORKING)
+        fun failed(why: Int = R.string.bridge_update_failed, able: Boolean = true) = step(u.copy(step = BridgeUpdate.Step.FAILED, why = why, able = able))
+        step(working)
+        thread(name = "bridge-update") {
+            var unknown = false
+            try {
+                lend(); step(working)
+                val why = br.app.hxpad.core.RemoteUpdate(b.host, b.port, br.app.hxpad.core.PairingCode.parse(b.code)!!, Build.MODEL).run()
+                if (why != null) { android.util.Log.w("hxpad", "the bridge did not update: $why"); failed() }
+            } catch (e: RamRunException) { android.util.Log.w("hxpad", "the unit was busy", e); failed(R.string.bridge_update_busy); return@thread      // lend took it back
+            } catch (e: BridgeException) {
+                android.util.Log.w("hxpad", "the bridge did not update", e)
+                when (e.reason) {
+                    BridgeException.Reason.LOST -> unknown = true
+                    BridgeException.Reason.NO_UPDATE -> failed(R.string.bridge_update_cannot, able = false)
+                    BridgeException.Reason.BUSY -> failed(R.string.bridge_update_busy)
+                    // nothing was asked of it: the connection tried next says what is wrong with the way there
+                    BridgeException.Reason.UNREACHABLE, BridgeException.Reason.CODE, BridgeException.Reason.NOT_A_BRIDGE -> step(null)
+                    else -> failed()
+                }
+            }
+            lent = false
+            val back = System.currentTimeMillis() + if (unknown) BRIDGE_LOST_MS else BRIDGE_BACK_MS
+            val was = lastBridge
+            bridge = b
+            connectBridge(b, until = back)
+            if (_state.value.bridgeUpdate?.step != BridgeUpdate.Step.WORKING) return@thread
+            while (_state.value.link == Link.Connecting && System.currentTimeMillis() < back + 10_000) Thread.sleep(100)
+            if (_state.value.link != Link.Connected) return@thread step(null)           // a connection that failed says so itself
+            if (unknown) lastBridge?.takeIf { it !== was }?.let(::versionOf).let { now -> if (now == null || !br.app.hxpad.core.BridgeVersion.newer(now, u.running)) return@thread failed() }
+            step(null)
+            tell(getApplication<Application>().getString(R.string.bridge_update_done))
+        }
+    }
 
     /** "Update": downloads, with the progress in the window, and leaves it ready for Android's installer. */
     fun acceptUpdate() {
@@ -2139,7 +2250,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val lacking = places.flatMap { _state.value.runs.lacking(Preset.decode(it.doc)) }.distinct()
             val belongs = try { Reorder.belongs(s, places) } catch (e: Exception) { _state.update { it.copy(unfinishedMove = places.size) }; throw e }
             when {
-                belongs == Reorder.Whose.ANOTHER -> _state.update { it.copy(backup = null, reordering = false) }
+                belongs == Reorder.Whose.ANOTHER -> _state.update { it.copy(backup = null, reordering = false, notice = getApplication<Application>().getString(R.string.move_not_this)) }
                 lacking.isNotEmpty() -> _state.update { it.copy(backup = null, reordering = false, unfinishedMove = places.size,
                     notice = getApplication<Application>().getString(R.string.move_stopped, why(LackingBlockException(lacking.map(OwnBlock::name))))) }
                 !sure && losing(s, places).isNotEmpty() -> _state.update { it.copy(backup = null, reordering = false, unfinishedMove = places.size, moveLoses = MoveLoss(losing(s, places))) }
@@ -2702,6 +2813,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         private const val SLOT_LIST = "dynamicList"
         /** how long the app tries by itself to have back a unit that went silent, and what it waits before each try */
         private const val AGAIN_MS = 20_000L
+        /** a bridge that said nothing by then (it pings every second) is not waited for */
+        private const val BRIDGE_SAYS_MS = 5000L
+        /** the new bridge opens in some seconds */
+        private const val BRIDGE_BACK_MS = 60_000L
+        /** one that was lost sight of may still be downloading */
+        private const val BRIDGE_LOST_MS = 180_000L
         private const val AGAIN_WAIT_MS = 1000L
         private val COMING_BACK = setOf(BridgeException.Reason.BUSY, BridgeException.Reason.UNREACHABLE, BridgeException.Reason.LOST)
         const val PERMISSION = "br.app.hxpad.USB_PERMISSION"

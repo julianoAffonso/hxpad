@@ -44,7 +44,7 @@ class LearnedUseTest {
     @get:Rule val compose = createComposeRule()
     private val app: Application = RuntimeEnvironment.getApplication()
     private val unit = FakeUnit()
-    private val vm by lazy { HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) } } }
+    private val vm by lazy { HxViewModel(app).quick() }
     private val st get() = vm.state.value
     private val stock = Catalog.load(app, Catalog.STOCK)
     private val gate = stock.id("HD2_GateNoiseGateMono")!!
@@ -84,7 +84,7 @@ class LearnedUseTest {
     private fun gated(vararg more: Mp): Preset {
         unit.models[gate] = values(gate) + more
         val other = FakeUnit().also { it.models[gate] = values(gate) + more }
-        val s = Session(other, 3000, 20)
+        val s = Session(other, 3000, 5)
         try { s.setModel(1, gate); return s.preset() } finally { s.close() }
     }
     private fun storedGate(slot: Int) = Preset.decode(unit.stored[slot]!!).blocks.single().values

@@ -42,6 +42,9 @@ class PicturesTest {
         "port-busy" to ready.failed(StartProblem.PortBusy(4246)),
         "no-network" to ready.failed(StartProblem.NoNetwork),
         "hidden" to ready.copy(hidden = true),
+        "newer" to ready.copy(newer = "0.1.1234"),
+        "newer-connected" to ready.device("Tablet (192.168.0.20)").copy(newer = "0.1.1234"),
+        "updating" to ready.copy(newer = "0.1.1234", updating = true),
     )
 
     private fun save(image: BufferedImage, name: String) = ImageIO.write(image, "png", File(out, "$name.png").also { it.parentFile.mkdirs() })

@@ -153,8 +153,9 @@ install_bridge() {
     trap 'exit 130' INT TERM HUP
 
     say "downloading $file" "baixando $file"
-    curl -fsSL -o "$tmp/$file" "$base/$file" || die "could not download $base/$file" "não deu para baixar $base/$file"
-    curl -fsSL -o "$tmp/SHA256SUMS.txt" "$base/SHA256SUMS.txt" || die "could not download the SHA-256 sums" "não deu para baixar as somas SHA-256"
+    # a connection that stands still is given up: a bridge that updates itself waits for this
+    curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 60 --max-time 1800 -o "$tmp/$file" "$base/$file" || die "could not download $base/$file" "não deu para baixar $base/$file"
+    curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 60 --max-time 1800 -o "$tmp/SHA256SUMS.txt" "$base/SHA256SUMS.txt" || die "could not download the SHA-256 sums" "não deu para baixar as somas SHA-256"
     want=$(awk -v f="$file" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/SHA256SUMS.txt")
     [ -n "$want" ] || die "no published sum for $file" "não há soma publicada para $file"
     got=$($sum "$tmp/$file" | awk '{ print $1 }')

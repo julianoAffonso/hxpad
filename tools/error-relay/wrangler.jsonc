@@ -1,0 +1,11 @@
+{
+  // the relay of the app's error reports. The topic's name is a secret of the Worker, not here
+  "name": "hxpad-errors",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "errors.hxpad.app.br", "custom_domain": true }],
+  "vars": { "APP": "HXpad", "QUEUE": "https://ntfy.sh" },
+  "durable_objects": { "bindings": [{ "name": "COUNTS", "class_name": "Counts" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counts"] }]
+}

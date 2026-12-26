@@ -34,7 +34,7 @@ import java.io.File
 class PresetSafetyTest {
     private val app: Application = RuntimeEnvironment.getApplication()
     private val unit = FakeUnit()
-    private val vm = HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) }; it.stepPauseMs = 50 }
+    private val vm = HxViewModel(app).quick().also { it.stepPauseMs = 50 }
     private val st get() = vm.state.value
     /** the sample, with a knob the snapshots move */
     private val sample = FakeUnit.snapshotSample()
@@ -58,7 +58,7 @@ class PresetSafetyTest {
     }
     private fun connect(u: FakeUnit = unit) { vm.takeBack(); vm.connectTo { u }; until("connected") { st.link == Link.Connected } }
     private fun done() { val mark = "done-${System.nanoTime()}".take(16); val at = unit.names.lastIndex; vm.renamePresetAt(at, mark); until("the jobs before $mark") { st.names.getOrNull(at) == mark } }
-    private fun rested() { done(); Thread.sleep(250); done() }
+    private fun rested() { done(); Thread.sleep(120); done() }
     private fun count(command: Int) = unit.commands().count { it == command }
     private fun from(uri: Uri, bytes: ByteArray) = shadowOf(app.contentResolver).registerInputStream(uri, bytes.inputStream())
     private fun into(uri: Uri) = ByteArrayOutputStream().also { shadowOf(app.contentResolver).registerOutputStream(uri, it) }
@@ -156,6 +156,34 @@ class PresetSafetyTest {
         vm.recallSnapshot(0); done()
         vm.redo(); done()
         assertEquals(sample.blocks.size - 1, st.blocks.size); assertFalse(unit.secondBank)
+    }
+
+    @Test fun `undo after an import over an edited preset gives each value of 4 to 6 to its own`() {
+        // another value that nothing moves yet, of whichever block has one
+        val (o, p) = sample.blocks.flatMap { x -> x.values.indices.map { x to it } }.first { (x, i) -> x.values[i] is Mp.F32 && sample.controllers.none { it.cell == x.cell && it.param == i } }
+        val at = o.cell
+        val two = sample.withController(at, p, 9, Mp.F32(0f), Mp.F32(1f), o.values[p], "V")
+        val first = two.controllers.first { it.cell == knob && it.param == 0 && !it.bypass }
+        assertTrue("its number comes before", first.index < two.controllers.first { it.cell == at && it.param == p && !it.bypass }.index)
+        unit.hxtra(); unit.moreSnapshots = true
+        unit.store(7, "Six", unit.six(two, emptyMap(), mapOf(Triple(1, knob, 0) to Mp.F32(0.11f), Triple(1, at, p) to Mp.F32(0.77f)), listOf("", "Solo", "")))
+        connect(); vm.selectPreset(7); done()
+        vm.setController(knob, 0, 0, Mp.F32(0f), Mp.F32(1f)); rested()
+        open("two.hxp", sample.withoutBlock(sample.blocks.last { it.cell != at }.cell).encode()); rested()
+        vm.undo(); done()
+        assertEquals("the edit is still there", two.controllers.size - 1, st.controllers.size); assertTrue(unit.secondBank)
+        vm.recallSnapshot(4); done()
+        assertEquals(Mp.F32(0.77f), st.blocks.first { it.cell == at }.values[p])
+    }
+
+    @Test fun `two imports in a row, and a step back gives the first with its own 4 to 6`() {
+        banked(); vm.selectPreset(9); done()
+        open("six.hxp", six().encode()); rested(); assertTrue(unit.secondBank)
+        open("plain.hxp", sample.withoutBlock(sample.blocks.last().cell).encode()); rested(); assertFalse(unit.secondBank)
+        vm.undo(); done()
+        assertTrue("those of the first import, not the slot's", unit.secondBank); assertEquals("Solo", unit.secondNames[1])
+        vm.undo(); done(); assertFalse(unit.secondBank)
+        vm.redo(); done(); assertTrue(unit.secondBank)
     }
 
     @Test fun `a preset file with six snapshots brings them, and says so where the firmware has none`() {
@@ -271,7 +299,7 @@ class PresetSafetyTest {
 
     @Test fun `a snapshot of the first bank recalled reads the preset once, and is no step`() {
         unit.store(7, "Sample", sample); connect(); vm.selectPreset(7); rested()
-        vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); Thread.sleep(250); unit.calls.clear()
+        vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); Thread.sleep(100); unit.calls.clear()
         vm.recallSnapshot(1); until("recalled") { unit.snapshot == 1 && !st.busy }; Thread.sleep(500)
         assertEquals(1, count(0x16)); assertEquals(1, st.snapshot)
         vm.undo(); done()
@@ -558,6 +586,18 @@ class PresetSafetyTest {
         assertTrue(Backup.sameForAPlayer(paired.encode(), oneThing.getValue("the rows").encode(), rows = false))
     }
 
+    @Test fun `the same assignments under other numbers are not the same where snapshots 4 to 9 go by them`() {
+        val (x, two) = sample.blocks.firstNotNullOf { x -> x.values.indices.filter { i -> x.values[i] is Mp.F32 && sample.controllers.none { it.cell == x.cell && it.param == i } }.takeIf { it.size >= 2 }?.let { x to it.take(2) } }
+        fun with(order: List<Int>) = order.fold(sample) { p, i -> p.withController(x.cell, i, 9, Mp.F32(0f), Mp.F32(1f), x.values[i], "V") }
+        val a = with(two); val b = with(two.reversed())
+        fun numbers(p: Preset) = two.map { i -> p.controllers.first { it.cell == x.cell && it.param == i }.index }
+        assertEquals("each has the other's number", numbers(a), numbers(b).reversed())
+        assertTrue("with three snapshots nobody can tell", alike(a, b.encode()))
+        val bank = unit.six(a, emptyMap(), mapOf(Triple(1, x.cell, two[0]) to Mp.F32(0.11f), Triple(1, x.cell, two[1]) to Mp.F32(0.77f))).secondBank
+        val mine = a.withSecondBank(bank); val other = b.withSecondBank(bank)
+        assertTrue(alike(mine, mine.encode())); assertFalse("4 to 6 would play the one's value on the other", alike(mine, other.encode()))
+    }
+
     @Test fun `a preset moved past one that differs from it in little is not lost`() {
         oneThing; connect()
         for ((what, p) in oneThing) {
@@ -570,6 +610,52 @@ class PresetSafetyTest {
         unit.store(1, "A", paired); unit.store(2, "B", oneThing.getValue("the rows"))
         moved(1, 2, swap = true)
         assertEquals(listOf(Preset.SERIAL, Preset.PARALLEL), listOf(stored(1).rows, stored(2).rows))
+    }
+
+    /** [sample] with two MIDI CCs and the first of them taken away on the unit, which leaves its number free. */
+    private fun gapped(): Preset {
+        val b = sample.blocks.first { x -> x.values.indices.count { i -> x.values[i] is Mp.F32 && sample.controllers.none { c -> c.cell == x.cell && c.param == i } } >= 3 }; val at = b.values.indices.filter { b.values[it] is Mp.F32 && sample.controllers.none { c -> c.cell == b.cell && c.param == it } }
+        val s = br.app.hxpad.core.Session(FakeUnit().also { u -> u.models.putAll(unit.models); u.store(0, "X", sample); u.buffer = sample })
+        val had = sample.controllers.size
+        for ((i, p) in at.take(3).withIndex()) s.assignController(b.cell, p, Preset.MIDI_CC, 30 + i)
+        s.assignController(b.cell, at[0], 0)
+        return s.preset().also { p -> assertEquals("a number is free", had + 2, p.controllers.size); assertTrue(p.controllers.map { it.index }.sorted() != p.controllers.indices.toList()) }
+    }
+
+    @Test fun `a preset with a free number among its assignments moves, is finished and is restored once`() {
+        val gap = gapped(); connect()
+        unit.store(1, "Gap", gap); unit.store(2, "B", sample)
+        moved(1, 2, swap = true)
+        assertEquals("", st.notice); assertEquals(0, st.unfinishedMove)
+        fun ccs(p: Preset) = p.controllers.map { listOf(it.source, it.cell, it.param, it.number) }.toSet()
+        assertEquals("every assignment came", ccs(gap), ccs(stored(2))); assertTrue(alike(sample, unit.stored[1]))
+        // cut short after the first
+        val file = File(app.filesDir, "preset-move.zip"); vm.lend(); unit.again()
+        Reorder.keep(file, listOf(Reorder.Place(1, "Gap", gap.encode()), Reorder.Place(2, "B", sample.encode())))
+        unit.store(1, "Gap", gap.dense()); unit.store(2, "Gap", gap)
+        connect(); until("offered") { st.unfinishedMove == 2 }
+        vm.finishMove(); until("finished", 60000) { !st.reordering && !file.exists() }; done()
+        assertEquals(ccs(gap), ccs(stored(1))); assertTrue(alike(sample, unit.stored[2]))
+        unit.store(1, "Gap", gap); val zip = backedUp(); unit.saves.clear()
+        unit.store(1, "Gap", gap.dense()); restoreAll(zip); assertEquals("the same preset", 0, unit.saves.size)
+    }
+
+    @Test fun `a move of another unit's presets is not finished, and that is said`() {
+        val file = File(app.filesDir, "preset-move.zip"); unit.store(1, "A", sample); unit.store(2, "B", paired)
+        Reorder.keep(file, listOf(Reorder.Place(1, "A", sample.encode()), Reorder.Place(2, "B", paired.encode())))
+        connect(); until("offered") { st.unfinishedMove == 2 }
+        unit.store(1, "Other", sample.at(0.11f)); unit.saves.clear()
+        vm.finishMove(); until("said", 60000) { !st.reordering && st.notice.isNotEmpty() }
+        assertEquals(app.getString(R.string.move_not_this), st.notice); assertTrue(file.exists()); assertTrue(unit.saves.isEmpty())
+    }
+
+    @Test fun `on Line 6's firmware a preset in series goes over the same one loaded`() {
+        oneThing; unit.extras = null; unit.guardsRows = false; for (id in listOf(210, 229, 244, 245, 253)) unit.globals.remove(id)
+        unit.dropsRows = true
+        val series = oneThing.getValue("the rows")
+        unit.store(7, "Other", sample); unit.store(8, "Series", series); connect(); vm.selectPreset(8); done()
+        moved(8, 7, swap = true)
+        assertEquals("", st.notice); assertEquals(0, st.unfinishedMove); assertEquals(series.blocks, stored(7).blocks)
     }
 
     @Test fun `a restore brings back what differs in little, and writes nothing over an unchanged unit`() {
@@ -632,14 +718,14 @@ class PresetSafetyTest {
 
     @Test fun `an edit followed at once by a footswitch to another bank is a step of the snapshot it was made in`() {
         banked()
-        vm.stepPauseMs = 600
+        vm.stepPauseMs = 300
         for ((from, to) in listOf(0 to 4, 4 to 0, 4 to 5)) {
             vm.selectPreset(8); done(); vm.selectPreset(7); done()
             if (from != 0) { vm.recallSnapshot(from); done() }
             val was = shown().values[0]
             vm.setValue(knob, 0, Mp.F32(0.77f)); done()
             unit.chosen(to); until("followed") { st.snapshot == to }
-            done(); Thread.sleep(900); done()
+            done(); Thread.sleep(450); done()
             val there = shown().values[0]
             assertTrue("$from to $to", st.canUndo)
             vm.undo(); done(); Thread.sleep(100); done()

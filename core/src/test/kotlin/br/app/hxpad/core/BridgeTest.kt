@@ -381,6 +381,58 @@ class BridgeTest {
         other.close()
     }
 
+    @Test fun theBridgeTellsItsVersionAndAnOlderOneIsKnownByItsSilence() {
+        for ((says, heard) in listOf("0.1.350" to "0.1.350", "" to "")) {
+            val s = BridgeServer(code, { FakeLink() }, { log += it }, pingMs = 100, pollMs = 20, version = says).also { servers += it }
+            val c = client(s.listen(listOf(loopback), 0))
+            waitFor("the bridge's first word") { c.bridgeVersion != null }
+            assertEquals(heard, c.bridgeVersion)
+            c.close()
+        }
+    }
+
+    @Test fun anAppHasTheBridgeUpdatedWhateverProtocolItSpeaks() {
+        for (speaks in listOf(BridgeWire.VERSION, 4)) for (fails in listOf(null, "no internet")) {
+            val left = java.util.concurrent.CountDownLatch(1)
+            val s = BridgeServer(code, { error("no unit is opened") }, { log += it }, pingMs = 50, pollMs = 20, speaks = speaks,
+                updater = BridgeUpdater({ Thread.sleep(300); fails }, { left.countDown() })).also { servers += it }
+            val port = s.listen(listOf(loopback), 0)
+            assertEquals(fails, RemoteUpdate("127.0.0.1", port, code, "test").run())
+            assertEquals("it closes only for a new one", fails == null, left.await(if (fails == null) 2000 else 300, TimeUnit.MILLISECONDS))
+        }
+    }
+
+    @Test fun anUpdateWantsTheCodeAndABridgeThatCan() {
+        fun port(updater: BridgeUpdater?) = BridgeServer(code, { FakeLink() }, { log += it }, pollMs = 20, version = "0.1.350", updater = updater).also { servers += it }.listen(listOf(loopback), 0)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val able = port(BridgeUpdater({ asked.incrementAndGet(); null }, { }))
+        assertEquals(BridgeException.Reason.CODE, refusal { RemoteUpdate("127.0.0.1", able, PairingCode.random(), "test").run() }.reason)
+        assertEquals("nobody without the code begins one", 0, asked.get())
+        // a session holds the bridge: the update waits for it to be over, and is refused when it is not
+        val c = client(able); waitFor("its word") { c.bridgeVersion != null }
+        assertTrue(c.bridgeUpdates); assertEquals("0.1.350", c.bridgeVersion)
+        assertEquals(BridgeException.Reason.BUSY, refusal { RemoteUpdate("127.0.0.1", able, code, "test", busyMs = 300).run() }.reason)
+        c.close()
+        assertNull(RemoteUpdate("127.0.0.1", able, code, "test").run())
+        val not = port(null)
+        assertEquals(BridgeException.Reason.NO_UPDATE, refusal { RemoteUpdate("127.0.0.1", not, code, "test").run() }.reason)
+        val d = client(not); waitFor("its word") { d.bridgeVersion != null }
+        assertFalse(d.bridgeUpdates)
+    }
+
+    @Test fun whicheverOfTheTwoIsTooOldIsSaid() {
+        fun why(speaks: Int): BridgeException {
+            val s = BridgeServer(code, { error("no unit is opened") }, { log += it }, pollMs = 20, speaks = speaks).also { servers += it }
+            return refusal { client(s.listen(listOf(loopback), 0)) }
+        }
+        assertEquals(BridgeException.Reason.APP_OLD, why(4).reason)
+        assertEquals(BridgeException.Reason.BRIDGE_OLD, why(0).reason)
+        // as the bridges published before this wrote it (0.1.283 to 0.1.343): the sentence may not change
+        assertEquals("this bridge speaks version 1 of the protocol: update the bridge or the app", BridgeWire.versionSaid(1))
+        assertEquals(1, BridgeWire.versionIn(BridgeWire.versionSaid(1)))
+        assertNull(BridgeWire.versionIn("something else"))
+    }
+
     @Test fun aLaterVersionsFramesArePassedOverAndAnotherVersionIsRefused() {
         val unit = FakeLink()
         val (_, port) = bridge({ unit })

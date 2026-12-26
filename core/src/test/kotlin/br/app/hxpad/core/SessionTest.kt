@@ -18,7 +18,7 @@ class SessionTest {
         store(7, "Sample", FakeUnit.sample())
     }
     private var session: Session? = null
-    private fun open() = Session(unit, timeoutMs = 3000, settleMs = 20).also { session = it }
+    private fun open() = Session(unit, timeoutMs = 3000, settleMs = 1).also { session = it }
 
     @After fun end() {
         session?.close()
@@ -310,7 +310,7 @@ class SessionTest {
 
     @Test fun `a save the unit only acknowledges is still a save`() {
         unit.savePending = true
-        val s = Session(unit, timeoutMs = 3000, settleMs = 20).also { session = it }
+        val s = Session(unit, timeoutMs = 3000, settleMs = 1, pendingMs = 400).also { session = it }
         s.write(FakeUnit.sample())
         s.save(3, "Kept")
         assertEquals("Kept", unit.names[3])
@@ -319,22 +319,22 @@ class SessionTest {
 
     @Test fun `a save's last answer that comes late is not taken for the answer to the next command`() {
         unit.savePending = true
-        unit.saveEndsAfterMs = 4600           // after the 4 s a save waits for it
-        val s = open()
+        unit.saveEndsAfterMs = 600           // after what this session waits for it
+        val s = Session(unit, timeoutMs = 3000, settleMs = 1, pendingMs = 400).also { session = it }
         s.write(FakeUnit.sample())
         s.save(3, "Kept")
-        Thread.sleep(700)
+        Thread.sleep(400)
         assertEquals(Session.Current(0, 3, "Kept"), s.current())
         assertEquals(FakeUnit.sample().blocks, s.preset().blocks)
         assertEquals(unit.globals[FakeUnit.TEMPO], s.global(FakeUnit.TEMPO))
     }
 
     @Test fun `a save refused after its acknowledgement is told as refused, at whatever moment that comes`() {
-        val s = Session(unit, timeoutMs = 3000, settleMs = 20, endMs = 3000).also { session = it }
+        val s = Session(unit, timeoutMs = 3000, settleMs = 1, endMs = 3000, pendingMs = 400).also { session = it }
         s.write(FakeUnit.sample())
         unit.savePending = true
         unit.saveFails = 2L to -28L
-        for (after in listOf(500L, 4600L)) {        // within the 4 s it is waited for, and after them
+        for (after in listOf(100L, 700L)) {        // while it is waited for, and after that
             unit.saveEndsAfterMs = after
             val e = thrown<RefusedException> { s.save(3, "Lost") }
             assertEquals(0x47, e.command); assertEquals(-28L, e.error)
@@ -345,7 +345,7 @@ class SessionTest {
     }
 
     @Test fun `a save that never ends and is not in its slot is not taken for done`() {
-        val s = Session(unit, timeoutMs = 3000, settleMs = 20, endMs = 1000).also { session = it }
+        val s = Session(unit, timeoutMs = 3000, settleMs = 1, endMs = 1000, pendingMs = 400).also { session = it }
         s.write(FakeUnit.sample())
         unit.savePending = true
         unit.saveFails = 2L to -28L
@@ -360,7 +360,7 @@ class SessionTest {
 
     @Test fun `the tempo is put back when a save does not end`() {
         unit.globals[FakeUnit.TEMPO] = Mp.F32(133f)
-        val s = Session(unit, timeoutMs = 3000, settleMs = 20, endMs = 500).also { session = it }
+        val s = Session(unit, timeoutMs = 3000, settleMs = 1, endMs = 500, pendingMs = 400).also { session = it }
         unit.savePending = true
         unit.saveFails = 2L to -28L
         thrown<ProtocolException> { s.restore(40, "Back again", FakeUnit.sample().encode()) }
@@ -369,7 +369,7 @@ class SessionTest {
 
     @Test fun `a rename that is only acknowledged and does not show is not taken for done`() {
         unit.renamePending = true
-        val s = Session(unit, timeoutMs = 3000, settleMs = 20, endMs = 500).also { session = it }
+        val s = Session(unit, timeoutMs = 3000, settleMs = 1, endMs = 500, pendingMs = 400).also { session = it }
         thrown<ProtocolException> { s.rename(7, "Renamed") }
         assertEquals("Sample", unit.names[7])
     }
@@ -381,7 +381,7 @@ class SessionTest {
             override fun read(timeoutMs: Int): ByteArray { if (gone) throw ProtocolException("the unit is gone"); return unit.read(timeoutMs) }
             override fun close() { closed = true; unit.close() }
         }
-        val s = Session(link, timeoutMs = 3000, settleMs = 20)
+        val s = Session(link, timeoutMs = 3000, settleMs = 1)
         gone = true
         s.close()
         assertTrue(closed)
@@ -684,7 +684,7 @@ class SessionTest {
     @Test fun `an IR the unit keeps is not told as deleted, and nothing is sent over it`() {
         unit.irs[4] = "my ir" to ByteArray(4 * 2048)
         unit.keepsIrs = true
-        val s = Session(unit, timeoutMs = 3000, settleMs = 20, goneMs = 600).also { session = it }
+        val s = Session(unit, timeoutMs = 3000, settleMs = 1, goneMs = 600).also { session = it }
         thrown<ProtocolException> { s.deleteIr(4) }
         thrown<ProtocolException> { s.sendIr(4, "my ir", ramp()) }
         assertFalse(0x09 in unit.commands(FakeUnit.LIBRARIAN))
@@ -722,6 +722,14 @@ class SessionTest {
         assertTrue(s.notifications(50).isEmpty())
         unit.tell()
         assertEquals(1, s.notifications(200).size)
+    }
+
+    @Test fun `a session for a real unit gives it its time, whatever it says meanwhile`() {
+        val s = Session(unit).also { session = it }          // as the app opens one: nothing is made short
+        val late = kotlin.concurrent.thread { Thread.sleep(120); unit.tell(); Thread.sleep(120); unit.tell() }
+        val from = System.nanoTime()
+        assertEquals("silence is no end", 2, s.notifications(400).size)
+        assertTrue((System.nanoTime() - from) / 1_000_000 >= 399); late.join()
     }
 
     @Test fun `a long restore of presets with snapshots 4 to 6 does not read the whole unit again for each`() {

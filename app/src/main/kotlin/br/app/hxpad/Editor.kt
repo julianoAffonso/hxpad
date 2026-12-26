@@ -373,7 +373,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     }
                     // the footswitch that turns this block on and off in this preset
                     val fs = st.switches.firstOrNull { it.kind == 1 && it.cell == st.selected }
-                    val heldAs = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == st.selected && it.number in 20..24 }?.number
+                    val heldAs = st.controllers.firstOrNull { it.bypass && it.source == 8 && it.cell == st.selected && it.number in 20..24 }?.number.takeIf { st.runs.has(br.app.hxpad.core.Firmware.LONG_PRESS) }
                     add(PanelAction((if (fs == null) stringResource(R.string.fs_none_short) else "FS${fs.switch + 1}") + (if (heldAs != null) "  ·  FS${heldAs - 14}" else ""), keep = 3) { switching = st.selected; model.loadSettings() })
                     add(PanelAction(stringResource(R.string.model), keep = 5) { onBrowse(st.selected) })
                     add(PanelAction(stringResource(R.string.move), keep = 4) { model.startMove(st.selected) })
@@ -792,7 +792,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val carry = remember(st.preset) { Carry() }
     fun under(): Int = if (carry.cell == 0) 0 else bounds[carry.cell]?.center?.plus(carry.by)?.let { at -> bounds.entries.firstOrNull { it.key != carry.cell && it.value.contains(at) }?.key } ?: 0
     // the cell under the finger, not the finger: the chain is made again when it comes over another one, not at every step
-    val over by remember { derivedStateOf { under() } }
+    val over by remember(carry) { derivedStateOf { under() } }
     // on a tablet lying down the blocks stand well apart; in less room the gaps are what the lines between the cells need
     val gap = if (window.expandedWidth) 26.dp else 14.dp
     val inner = if (window.expandedWidth) 30.dp else 26.dp       // between the two rows: the split's and the merge's nodes sit there

@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
  * does what this file does. What only a unit can tell is in docs/COVERAGE.md.
  *
  * Where it is knowingly simpler than a unit: a block made by `setModel` is a copy of a block of the sample preset with the
- * model's number and the values given in [models]; a moved block's assignments stay where they were; a snapshot keeps each
+ * model's number and the values given in [models]; a snapshot keeps each
  * block's on and off and nothing else; no notification is sent unless a test sends one ([tell]).
  * Where it guesses: a loaded preset's tempo becomes the unit's running tempo (Global Setting 16), as with Tempo Select on
  * "Preset"; a save writes the running tempo, which is what a unit was seen to do.
@@ -345,7 +345,11 @@ class FakeUnit(slots: Int = 126) : Link {
     /** How many streams are open now. */
     val openStreams: Int @Synchronized get() = ports.size
 
+    /** the cable pulled, or the unit switched off, before the system has said so */
+    @Volatile var pulled = false
+
     @Synchronized override fun write(data: ByteArray) {
+        if (pulled) throw ProtocolException("bulk OUT failed (-1 of ${data.size})", ProtocolException.Limit.GONE)
         if (closed) throw ProtocolException("the unit is gone")
         for (m in Wire.parse(data)) {
             val flags = m.flags ?: continue
@@ -441,7 +445,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             val was = buffer
-            if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent.withoutOwnKeys().loaded(); dropped = false }
+            if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
@@ -683,9 +687,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (nodes.isEmpty()) Mp.Nil else Mp.Arr(nodes) }))))
     }
 
-    private fun controllerCount() = (buffer.sections[4] as Mp.Arr).items.sumOf { it.list.orEmpty().size }
-
-    private fun entry(source: Int, number: Int, cell: Int, param: Int, bypass: Boolean, value: Mp) = Mp.map(0L to Mp.Int(controllerCount().toLong()),
+    private fun entry(source: Int, number: Int, cell: Int, param: Int, bypass: Boolean, value: Mp) = Mp.map(0L to Mp.Int(freeNumber().toLong()),
         1L to Mp.map(0L to Mp.Int(source.toLong()), 1L to Mp.Int(number.toLong()), 2L to value, 3L to value, 4L to Mp.Int(if (bypass) 2 else 0), 5L to Mp.Int(cell.toLong()),
             6L to Mp.map(28L to Mp.Int(0), 29L to Mp.Int(param.toLong()), 41L to Mp.Bool(false)), 7L to Mp.Int(0), 13L to Mp.Bool(false)))
 
@@ -696,6 +698,23 @@ class FakeUnit(slots: Int = 126) : Link {
             if (i != source) l else if (l is Mp.Arr) l.copy(items = l.items + e) else Mp.Arr(listOf(e)) })))
     }
 
+    /** The unit's own command takes the entry out and leaves its number free (seen on a unit, 26/12/2026); a whole write closes the gap, or loses the last one ([taking]). */
+    private fun unassign(cell: Int, param: Int, now: Mp) {
+        val c = buffer.controllers.first { it.cell == cell && it.param == param && !it.bypass }
+        if (c.source in 3..7 || buffer.controllers.none { it.index > c.index }) { buffer = buffer.withController(cell, param, 0, now, now, now, ""); return }
+        val lists = buffer.sections[4] as Mp.Arr
+        buffer = Preset(buffer.magic, buffer.sections.with(4, lists.copy(items = lists.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.filter { it.map?.get(0)?.long?.toInt() != c.index || it.map?.get(1)?.map == null }) })))
+    }
+    /** Of a document whose controllers' numbers have a gap the last one is not applied (seen on a unit, 26/12/2026). */
+    private fun taking(p: Preset): Preset {
+        val numbers = p.controllers.map { it.index }.sorted()
+        if (numbers.isEmpty() || numbers.distinct().size != numbers.size || numbers == numbers.indices.toList()) return p
+        val lists = p.sections[4] as Mp.Arr
+        return Preset(p.magic, p.sections.with(4, lists.copy(items = lists.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.filter { it.map?.get(0)?.long?.toInt() != numbers.last() }) })))
+    }
+    /** the number the next assignment gets: the first free one (a guess: not looked at on a unit) */
+    private fun freeNumber() = buffer.controllers.map { it.index }.toSet().let { used -> generateSequence(0) { it + 1 }.first { it !in used } }
+
     /** What moves a value (0x25): a MIDI CC is made here, as the unit makes it; the others as the app itself writes them. */
     private fun assign(cell: Int, param: Int, source: Int, number: Int) {
         // a block's value, or one of the split's, the mixer's or an end's of the path (a unit took a held footswitch on the mixer's B Level, 25/12/2026)
@@ -705,12 +724,12 @@ class FakeUnit(slots: Int = 126) : Link {
             else -> null
         } ?: no()
         val now = values.getOrNull(param) ?: no()
-        if (buffer.controllers.any { it.cell == cell && it.param == param && !it.bypass }) buffer = buffer.withController(cell, param, 0, now, now, now, "")
+        if (buffer.controllers.any { it.cell == cell && it.param == param && !it.bypass }) unassign(cell, param, now)
         when (source) {
             0 -> {}
             Preset.MIDI_CC -> {
                 if (number !in 1..127 || now !is Mp.F32) no()
-                val index = controllerCount()
+                val index = freeNumber()
                 addController(entry(Preset.MIDI_CC, number, cell, param, false, now))
                 val s10 = buffer.sections[10]!!.map!!
                 val snaps = s10[10] as Mp.Arr

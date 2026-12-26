@@ -15,6 +15,8 @@ On macOS and Linux, one command in a terminal installs it under your home folder
 
     curl -fsSL https://hxpad.app.br/bridge.sh | sh
 
+From this version on, the bridge says when a newer one is out · A partir desta versão, a ponte avisa quando sai uma mais nova.
+
 How to install and pair: [Help](https://hxpad.app.br/help/#bridge). The programs are not signed, so the computer asks before opening them.
 
 Como instalar e parear: [Ajuda](https://hxpad.app.br/ajuda/#bridge). Os programas não são assinados, por isso o computador pergunta antes de abrir.

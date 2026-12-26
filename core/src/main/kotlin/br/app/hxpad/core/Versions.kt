@@ -21,6 +21,26 @@ class PublishedVersion(val versionCode: Long, val versionName: String, val notes
     }
 }
 
+/**
+ * The Bridge's versions ("0.1.343"): published on their own, so not the app's. A version that is not such a name (a build made
+ * at home says "development") is never older than another.
+ */
+object BridgeVersion {
+    /** the file beside the packages in the release "bridge", in the shape of the app's own */
+    const val URL = "https://github.com/julianoAffonso/hxpad/releases/download/bridge/bridge-version.json"
+
+    private fun numbers(v: String) = v.split('.').map { it.toIntOrNull() ?: return null }.takeIf { it.size > 1 }
+
+    /** Whether `published` is newer than `running`; empty is a bridge from before they told their version, older than any that is. */
+    fun newer(published: String, running: String): Boolean {
+        val p = numbers(published) ?: return false
+        if (running.isEmpty()) return true
+        val r = numbers(running) ?: return false
+        for (i in 0 until maxOf(p.size, r.size)) (p.getOrElse(i) { 0 }).compareTo(r.getOrElse(i) { 0 }).let { if (it != 0) return it > 0 }
+        return false
+    }
+}
+
 /** How a downloaded APK goes in. */
 enum class InstallPlan {
     /** Android must first allow "install apps from this source" for the app. */

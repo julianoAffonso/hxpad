@@ -11,7 +11,6 @@ import br.app.hxpad.core.FakeUnit
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
-import br.app.hxpad.core.Session
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,7 +29,7 @@ class RowsTest {
     @get:Rule val compose = createComposeRule()
     private val app: Application = RuntimeEnvironment.getApplication()
     private val unit = FakeUnit()
-    private val vm = HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) }; it.stepPauseMs = 50 }
+    private val vm = HxViewModel(app).quick().also { it.stepPauseMs = 50 }
     private val st get() = vm.state.value
     private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
     private fun refused(how: Int) = text(R.string.rows_not_taken, text(how))
@@ -42,7 +41,7 @@ class RowsTest {
         while (!condition()) { if (System.currentTimeMillis() > end) fail("never happened: $what (rows ${st.rows}, message \"${st.message}\", notice \"${st.notice}\", error \"${st.error}\")"); Thread.sleep(10) }
     }
     private fun done() { val mark = "done-${System.nanoTime()}".take(16); val at = unit.names.lastIndex; vm.renamePresetAt(at, mark); until("the jobs before $mark") { st.names.getOrNull(at) == mark } }
-    private fun rested() { done(); Thread.sleep(250); done() }
+    private fun rested() { done(); Thread.sleep(120); done() }
     private fun writes() = unit.commands().count { it == 0x15 }
 
     /** a build with More Blocks, and the VOLUME knob it is read with */
@@ -129,6 +128,19 @@ class RowsTest {
         assertEquals(text(R.string.import_done), st.notice); assertEquals(FakeUnit.sample().blocks, unit.buffer.blocks); assertEquals(20, unit.current)
         vm.undo(); rested()
         assertEquals(was.blocks, unit.buffer.blocks)
+    }
+
+    @Test fun `a step back over an import ends on the preset as it was edited, on a build that takes nothing over a pair`() {
+        unit.moreSnapshots = true; with(1, 2, 11)
+        unit.store(20, "Pair", unit.six(unit.buffer.withoutBlock(2))); vm.selectPreset(21); rested(); vm.selectPreset(20); rested()
+        vm.setModel(2, unit.buffer.blocks.first().model); rested()
+        val was = unit.buffer.blocks.map { it.cell }; assertEquals(listOf(1, 2, 11), was.sorted())
+        unit.guardsColumns = true
+        val uri = android.net.Uri.parse("content://test/over.hxp")
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStream(uri, FakeUnit.sample().encode().inputStream())
+        vm.clearNotice(); vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() }; rested()
+        vm.clearNotice(); vm.undo(); rested()
+        assertEquals(st.message, was, unit.buffer.blocks.map { it.cell }); assertEquals(text(R.string.later_values_lost), st.notice)
     }
 
     @Test fun `a build from before 23 December takes neither way over two blocks in one column`() {

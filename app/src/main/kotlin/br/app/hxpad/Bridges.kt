@@ -63,6 +63,9 @@ class Bridges(private val context: Context) {
     fun said(e: Exception, b: Bridge?): String? = if (e !is BridgeException) null else when (e.reason) {
         BridgeException.Reason.UNREACHABLE -> context.getString(R.string.net_err_unreachable, b?.address.orEmpty())
         BridgeException.Reason.NOT_A_BRIDGE -> context.getString(R.string.net_err_not_bridge, b?.address.orEmpty())
+        BridgeException.Reason.BRIDGE_OLD -> context.getString(R.string.net_err_bridge_old)
+        BridgeException.Reason.APP_OLD -> context.getString(R.string.net_err_app_old)
+        BridgeException.Reason.NO_UPDATE -> context.getString(R.string.bridge_update_failed)
         BridgeException.Reason.CODE -> context.getString(R.string.net_err_code)
         BridgeException.Reason.BUSY -> context.getString(R.string.net_err_busy)
         BridgeException.Reason.NO_INSTALL -> context.getString(R.string.install_bridge_old)

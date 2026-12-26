@@ -101,6 +101,10 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     // over work on the unit there is no window to tap: it shows when the work ends
     if (!st.working && unitWork == 0) st.update?.let { offer -> UpdateDialog(offer, onUpdate = model::acceptUpdate, onLater = model::declineUpdate, onQuiet = model::installStopped, onInstall = { model.installUpdate(context) }, onClose = model::closeUpdate,
         onAutoBlocker = if (autoBlocker) ({ AutoBlocker.open(context) }) else null) }
+    st.bridgeUpdate?.takeIf { it.step == BridgeUpdate.Step.WORKING || !st.working && unitWork == 0 && st.update == null }?.let { u ->
+        val page = stringResource(R.string.bridge_update_page)
+        BridgeUpdateDialog(u, onUpdate = model::updateBridge, onHow = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(page))) }.onFailure { model.tell(page) }; model.closeBridgeUpdate() }, onClose = model::closeBridgeUpdate)
+    }
     val told by model.told.collectAsStateWithLifecycle()
     // what went well is said in passing; what did not, or is to be read, waits to be closed
     val backupSaid = if (st.backupResult == "ok") stringResource(R.string.backup_done) else ""

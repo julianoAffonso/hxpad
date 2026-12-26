@@ -29,7 +29,7 @@ class CheckTest {
         globals[245] = Mp.Int(1)
         maxBlocks = 16
     }
-    private fun session() = Session(unit, 3000, 20)
+    private fun session() = Session(unit, 3000, 1)
     private val all = listOf("read", "block", "footswitch", "controllers", "hold", "commands", "rows", "twins", "cab", "snapshots", "ends", "whole", "moreblocks", "buildinfo")
 
     @Test fun theWholeWalkPassesAndLeavesTheUnitAsItWas() {

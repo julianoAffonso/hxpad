@@ -44,6 +44,10 @@ data class BridgeOptions(
     val install: Boolean = true,
     /** started at login: the graphical program shows only its icon */
     val inBar: Boolean = false,
+    /** whether it looks for a newer version, once a day (Updates.kt) */
+    val updates: Boolean = true,
+    /** the process of the copy this one takes the place of, which is ending */
+    val after: Long? = null,
 )
 
 /** What the unit on USB is, as far as a look at the USB list tells. */
@@ -83,7 +87,7 @@ interface BridgeListener : BridgeServerListener {
  * Both `hxpad-bridge` (this module's main) and the developer tool's `desk bridge` run this.
  */
 object BridgeCommand {
-    const val USAGE = "usage: bridge [--terminal | --in-bar] [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config DIR] [--fake | --no-usb]\n" +
+    const val USAGE = "usage: bridge [--terminal | --in-bar] [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--no-update-check] [--config DIR] [--fake | --no-usb]\n" +
         "       (with a screen it opens in the bar; --terminal keeps it in the terminal, as it is with no screen; --in-bar opens no window)\n" +
         "       bridge code [--config DIR]       shows the pairing code kept by an earlier start\n" +
         "       bridge --check-libusb            whether libusb is found, and where (touches no USB device)\n" +
@@ -109,6 +113,8 @@ object BridgeCommand {
                 "--new-code" -> o.copy(newCode = true)
                 "--no-announce" -> o.copy(announce = false)
                 "--no-install" -> o.copy(install = false)
+                "--no-update-check" -> o.copy(updates = false)
+                "--after" -> o.copy(after = value()?.toLongOrNull() ?: return bad())
                 "--in-bar" -> o.copy(inBar = true)
                 "--hide-code" -> o.copy(hideCode = true)
                 "--config" -> o.copy(config = File(value() ?: return bad()))
@@ -134,6 +140,7 @@ object BridgeCommand {
         if (p.code) return showCode(o, out)
         if (p.checkLibusb) return LibUsbLocator.check(out)
         val running = start(o, out) ?: return 1
+        if (o.updates) Updates().daily { v -> out.println(stamp() + "  " + Updates.told(v)) }
         val stopped = CountDownLatch(1)
         val done = CountDownLatch(1)
         Runtime.getRuntime().addShutdownHook(Thread {
@@ -185,6 +192,8 @@ object BridgeCommand {
         val installing: Boolean get() = server.installing
         /** asked before closing by hand: from here on no install begins; false, and nothing changes, while one is running */
         fun holdInstalls(): Boolean = server.holdInstalls()
+        /** after [holdInstalls], when it is not closed after all */
+        fun allowInstalls() = server.allowInstalls()
         /** who is connected (the device's name and address), or null */
         val connected: String? get() = server.connected
         override fun close() {
@@ -200,8 +209,8 @@ object BridgeCommand {
      * Starts the bridge and says, on [out], how to reach it. Null when it cannot (nothing to listen on, the port taken): the
      * reason is already told. [presence] is the tests' way to say whether the unit is on USB.
      */
-    fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null, listener: BridgeListener = object : BridgeListener {}): Running? {
-        val name = o.name ?: runCatching { InetAddress.getLocalHost().hostName.substringBefore('.') }.getOrDefault("").ifEmpty { "bridge" }
+    fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null, listener: BridgeListener = object : BridgeListener {}, updater: br.app.hxpad.core.BridgeUpdater? = null): Running? {
+        val name = o.name ?: computerName()
         val addresses = if (o.bind != null) listOf(InetAddress.getByName(o.bind)) else lan()
         if (addresses.isEmpty()) {
             out.println("This computer has no address on a private network (10.x, 172.16-31.x, 192.168.x), and the bridge does not listen " +
@@ -229,7 +238,7 @@ object BridgeCommand {
                 UnitSource.NONE -> throw ProtocolException("this bridge was started with --no-usb: it has no unit")
                 UnitSource.REAL -> UsbLink(usb = usb.value ?: throw UsbFailure(UnitProblem.NO_LIBUSB, LibUsbLocator.hint(os)), os = os)
             }
-        }, log = { out.println(stamp() + "  " + it) }, listener = listener)
+        }, log = { out.println(stamp() + "  " + it) }, listener = listener, version = version(), updater = updater)
         val listening = try { server.listen(addresses, o.port) } catch (e: java.io.IOException) {
             out.println("The bridge could not listen on ${addresses.joinToString { it.hostAddress }} port ${o.port}: ${e.message}. Is another bridge running? Try --port N.")
             server.close()
@@ -310,6 +319,19 @@ object BridgeCommand {
     }
 
     private const val WATCH_MS = 2000L
+
+    /**
+     * This computer's name, as the system has it. Java's own way (InetAddress.getLocalHost) also looks the name up in the
+     * network, and where no name server knows it that takes many seconds, in which the bridge would serve nobody.
+     */
+    internal fun computerName(command: List<String> = listOf("hostname"), limitMs: Long = 3000): String = runCatching {
+        val p = ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        try {
+            p.outputStream.close()
+            if (p.waitFor(limitMs, TimeUnit.MILLISECONDS)) p.inputStream.bufferedReader().readLine() else null
+        } finally { p.destroy() }
+    }.getOrNull().orEmpty().ifEmpty { runCatching { File("/proc/sys/kernel/hostname").readText() }.getOrDefault("") }      // a small Linux may not have the command
+        .trim().substringBefore('.').ifEmpty { "bridge" }
 
     /** `--fake`: the steps of an install and their pace, with no unit and nothing written. */
     private fun pretend(plan: Installer.Plan, options: Installer.Options, stage: (Installer.Stage) -> Unit, progress: (Installer.Progress) -> Unit): Boolean {
