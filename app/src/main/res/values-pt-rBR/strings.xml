@@ -637,6 +637,8 @@
     <string name="no_internet_how">Buscar e baixar do TONE3000 precisa de internet. O que já está no aparelho continua funcionando.</string>
     <string name="try_anyway">Tentar assim mesmo</string>
     <string name="tone_failed_offline">! Sem internet\n\nNão foi possível chegar ao TONE3000.\n\n→ Confira a conexão deste dispositivo e tente de novo.</string>
+    <string name="tone_declined">! O TONE3000 não mandou nenhum tone\n\nA entrada na conta ou a escolha não terminou na página dele.\n\n→ Tente de novo.</string>
+    <string name="pick_slot_again">! Nada foi importado\n\nO slot que você escolheu não está mais aberto no app.\n\n→ Abra o slot no bloco de novo e escolha o arquivo ou o tone outra vez.</string>
     <string name="tone_welcome_ir">IRs feitos por músicos do mundo todo, de graça, direto para o seu aparelho. É preciso ter uma conta gratuita no TONE3000.</string>
     <string name="tone_welcome_nam">Capturas NAM feitas por músicos do mundo todo, de graça, direto para o seu aparelho. É preciso ter uma conta gratuita no TONE3000.</string>
     <string name="tone_step_open">Em um celular ou computador, abra tone3000.com/activate</string>

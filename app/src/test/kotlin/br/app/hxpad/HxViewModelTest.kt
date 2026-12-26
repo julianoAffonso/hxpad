@@ -1999,4 +1999,57 @@ class HxViewModelTest {
         done()
         assertEquals(1, st.irs.size); assertEquals(0, count(0x1e)); assertEquals(20, st.preset)
     }
+
+    // --- a file that comes back after Android ended the app
+
+    /** The app as Android begins it again, with what it had saved. */
+    private fun again(saved: androidx.lifecycle.SavedStateHandle, work: (HxViewModel) -> Unit) {
+        val vm2 = HxViewModel(app, androidx.lifecycle.SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })).also { it.newSession = { link -> Session(link, 3000, 20) } }
+        try { work(vm2) } finally { vm2.lend() }
+    }
+
+    /** A slot chosen in a first life of the app, whose session has ended; gives what was saved and the slot's value. */
+    private fun chosen(): Pair<androidx.lifecycle.SavedStateHandle, Int> {
+        val saved = androidx.lifecycle.SavedStateHandle()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        val index = m.knobs.indexOfFirst { it.display == "dynamicList" }
+        again(saved) { /* nothing was saved yet */ }
+        val first = HxViewModel(app, saved).also { it.newSession = { link -> Session(link, 3000, 20) } }
+        first.connectTo { unit }; until("connected") { first.state.value.link == Link.Connected }
+        first.setModel(1, id); until("the block") { first.state.value.blocks.any { it.model == id } && !first.state.value.busy }
+        first.importInto(1, index, "ir")
+        first.lend(); unit.again()
+        return saved to index
+    }
+
+    @Test fun `a file that comes back after Android ended the app goes to the slot it was picked for, and its list opens again`() {
+        val (saved, index) = chosen()
+        val uri = Uri.parse("content://test/cab.wav"); from(uri, wav())
+        again(saved) { late ->
+            late.connectTo { Thread.sleep(300); unit }
+            late.importPicked(uri)                         // the file is here before the unit is
+            until("imported") { late.state.value.irs.size == 1 && late.state.value.importing.isEmpty() && !late.state.value.busy }
+            assertEquals(PickAgain(1, index, "ir", false), late.state.value.pickAgain)
+            until("the block points at it") { unit.buffer.blocks.single().values[index].let { (it as? Mp.F32)?.value ?: (it as Mp.Int).value.toFloat() } == 1f }
+            assertEquals("", late.state.value.notice)
+        }
+    }
+
+    @Test fun `with another preset there, no unit or no slot known, a file that comes back is not imported and the user is told`() {
+        val (saved, _) = chosen()
+        val uri = Uri.parse("content://test/cab.wav"); from(uri, wav())
+        unit.buffer = sample
+        again(saved) { late ->
+            late.connectTo { unit }
+            late.importPicked(uri)
+            until("told") { late.state.value.notice == text(R.string.pick_slot_again) }
+        }
+        again(saved) { late -> late.importPicked(uri); until("told with no unit") { late.state.value.notice == text(R.string.pick_slot_again) } }
+        connect0()
+        vm.importPicked(uri)
+        until("told with no slot") { st.notice == text(R.string.pick_slot_again) }
+        done()
+        assertEquals(emptySet<Int>(), unit.irs.keys)
+    }
+    private fun connect0() { unit.again(); connect() }
 }

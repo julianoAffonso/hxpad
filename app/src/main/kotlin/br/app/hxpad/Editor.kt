@@ -115,6 +115,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (teaching) LearnDialog(st, model) { teaching = false }
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember(st.preset) { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    var pickingTones by remember { mutableStateOf(false) }      // opened again for a tone that came back: at TONE3000's side
+    st.pickAgain?.let { p -> LaunchedEffect(p) { pickingTones = p.tones; picking = Triple(p.cell, p.index, p.kind); model.pickedAgain() } }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     var controlling by remember(st.preset, st.selected, st.end) { mutableStateOf(-1) }      // the value whose controller is being chosen
     var part by remember(st.preset, st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
@@ -388,7 +390,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     onValue = { i, v -> if (second) model.setSecondValue(st.selected, i, v, st.preset) else model.setValue(st.selected, i, v, st.preset) },
                     key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
                     slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
-                    onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); picking = Triple(st.selected, i, kind) },
+                    onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); pickingTones = false; picking = Triple(st.selected, i, kind) },
                     controls = if (part == 1) emptyMap() else tags(st.selected),
                     onControl = if (part == 1) null else ({ controlling = it }),
                     tint = colour(model.catalog.named(block.model)?.category ?: ""), lead = lead, actions = actions, more = more)
@@ -434,7 +436,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         })
     picking?.let { (cell, index, kind) ->
         val now = st.blocks.firstOrNull { it.cell == cell }?.values?.getOrNull(index).let { (it as? Mp.F32)?.value?.toInt() ?: (it as? Mp.Int)?.value?.toInt() ?: 0 }
-        TonePicker(st, model, kind, now, onPick = { model.pickIr(cell, index, it.slot); picking = null; model.clearTone() }, onMore = { irNaming = it }, onFile = onPickFile, onSite = { onTone(kind) },
+        TonePicker(st, model, kind, now, onPick = { model.pickIr(cell, index, it.slot); picking = null; model.clearTone() }, onMore = { irNaming = it }, onFile = onPickFile, onSite = { onTone(kind) }, first = if (pickingTones) 1 else 0,
             onClose = { picking = null; model.clearMessage(); model.clearTone() })
     }
     val controlled = if (st.end != 0) HxViewModel.endCell(st.end) else st.selected

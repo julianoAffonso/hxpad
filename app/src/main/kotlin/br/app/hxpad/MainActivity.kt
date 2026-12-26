@@ -53,7 +53,10 @@ class MainActivity : ComponentActivity() {
         kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
         model.askSave = { name -> saveHxp.launch(name) }
         model.askOpen = { openHxp.launch(arrayOf("*/*")) }
-        if (savedInstanceState == null) intent?.data?.let(Bridges::fromLink)?.let { model.bridgeOffer.value = it }      // opened by a bridge's QR code
+        if (savedInstanceState == null) intent?.data?.let { data ->
+            if (data.scheme == "hxpad" && data.host == "tone3000") model.toneCallback(data)      // back from TONE3000's page after Android ended the app
+            else Bridges.fromLink(data)?.let { model.bridgeOffer.value = it }      // opened by a bridge's QR code
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) },

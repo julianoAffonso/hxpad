@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.Blocks
@@ -167,6 +168,8 @@ data class UiState(
     val toneMine: List<Tone3000.Tone> = emptyList(),
     /** what that list is: null the user's own, "" what is trending, or the text it was looked up by */
     val toneFound: String? = null,
+    /** a slot's list that a file or a tone came back to, after the app or the session it was opened in had ended: to be opened again */
+    val pickAgain: PickAgain? = null,
 
     val backup: Pair<Int, Int>? = null,
     /** how the last backup ended: "ok", an error's text, or empty */
@@ -182,6 +185,9 @@ data class UiState(
 /** a block is waiting for the free cell it goes to; the split and the merge (cells 10 and 19) wait for a gap instead */
 internal val UiState.movesBlock get() = moving % 10 in 1..8
 
+/** The value of a block whose list of IRs or captures is open, and whether at TONE3000's side. */
+data class PickAgain(val cell: Int, val index: Int, val kind: String, val tones: Boolean)
+
 internal fun UiState.idle() = copy(backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1, target = -1, busy = false)
 
 /**
@@ -189,7 +195,7 @@ internal fun UiState.idle() = copy(backup = null, restoring = false, reordering 
  * other have frozen a unit); between commands that thread reads the unit's notifications, which keeps the streams' heartbeats
  * going and tells of changes made on the unit itself.
  */
-class HxViewModel(app: Application) : AndroidViewModel(app) {
+class HxViewModel @JvmOverloads constructor(app: Application, /** what Android gives back when it ended the app and the user returns */ private val saved: SavedStateHandle = SavedStateHandle()) : AndroidViewModel(app) {
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
     /** Line 6's catalogs and a customised firmware's, as the tools read them from each image */
     // read when first asked for, and before that on a thread of their own (at the end of this class): the first screen needs none of them
@@ -1870,25 +1876,57 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun loadIrs() { val run = live ?: return; run.jobs += { s -> val l = s.irs(); _state.update { it.copy(irs = l) } } }
 
     /** The block's value that picks a User IR slot, and the kind of file it takes: set when its list opens. */
-    private class Target(val cell: Int, val index: Int, val kind: String, val preset: Int, val model: Int)
-    @Volatile private var importTarget: Target? = null
+    private class Target(val cell: Int, val index: Int, val kind: String, val preset: Int, val model: Int, /** the session it was chosen in, and whether of the demonstration */ val run: Run? = null, val demo: Boolean = false)
+    // Android may end the app while the browser or the file picker is in front: the slot is then found again by this
+    @Volatile private var importTarget: Target? = saved.get<String>(TARGET)?.split(',')?.takeIf { it.size == 5 }
+        ?.let { p -> runCatching { Target(p[0].toInt(), p[1].toInt(), p[2], p[3].toInt(), p[4].toInt()) }.getOrNull() }
     fun importInto(cell: Int, index: Int, kind: String) {
         val st = _state.value
-        importTarget = Target(cell, index, kind, st.preset, st.blocks.firstOrNull { it.cell == cell }?.model ?: -1)
+        val t = Target(cell, index, kind, st.preset, st.blocks.firstOrNull { it.cell == cell }?.model ?: -1, live, demo)
+        importTarget = t
+        // the demonstration ends with the app: there is no slot of its own to find again
+        saved[TARGET] = if (demo) null else "${t.cell},${t.index},${t.kind},${t.preset},${t.model}"
     }
 
-    val tone3000 = Tone3000(app)
+    /**
+     * The slot a file or a tone is for, once it is known to be there: at once in the session it was chosen in. After another
+     * began (the app was ended by Android meanwhile, or the link was) the unit is waited for, and has to be on the same preset with
+     * the same block; its list then opens again. Null, and the user is told to pick the slot again, when it is not. Not on the main thread.
+     */
+    private fun there(t: Target?, tones: Boolean): Target? {
+        if (t?.run != null && t.run === live) return t
+        if (t != null) {
+            val end = System.currentTimeMillis() + THERE_MS
+            while (_state.value.link == Link.Connecting && System.currentTimeMillis() < end) Thread.sleep(50)
+            val st = _state.value
+            val run = live
+            if (run != null && st.link == Link.Connected && st.demo == t.demo && st.preset == t.preset && st.blocks.any { it.cell == t.cell && it.model == t.model }) {
+                val found = Target(t.cell, t.index, t.kind, t.preset, t.model, run, t.demo)
+                if (importTarget === t) { importTarget = found; _state.update { it.copy(pickAgain = PickAgain(t.cell, t.index, t.kind, tones)) } }
+                return found
+            }
+        }
+        _state.update { it.copy(importing = "", notice = getApplication<Application>().getString(R.string.pick_slot_again)) }
+        return null
+    }
+
+    /** The list is open again. */
+    fun pickedAgain() = _state.update { it.copy(pickAgain = null) }
+
+    var tone3000 = Tone3000(app)
+        internal set
 
     /**
      * A file the user picked: a .nam capture is converted to the IR NAM A2 Lite plays, a .wav is read as an IR; it goes to the
      * first free slot under the file's name, and the block is pointed at it.
      */
     fun importPicked(uri: android.net.Uri?) {
-        val target = importTarget ?: return
         if (uri == null) return
+        val asked = importTarget
         val app = getApplication<Application>()
         // the file's own app is asked for its name, and may take its time (a file kept in a cloud)
         thread(name = "import") {
+            val target = there(asked, tones = false) ?: return@thread
             val file = app.nameOf(uri)
             val capture = target.kind == "nam" || file.endsWith(".nam", true)
             // a capture plays only in NAM A2 Lite, a customised firmware's block: without it the file is not stored as an IR that is none
@@ -1903,9 +1941,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun importPicked(uris: List<android.net.Uri>) {
         if (uris.size < 2) return importPicked(uris.firstOrNull())
-        val target = importTarget ?: return
+        val asked = importTarget
         val app = getApplication<Application>()
         thread(name = "import") {
+            val target = there(asked, tones = false) ?: return@thread
             val files = uris.map { it to app.nameOf(it) }
             long({ it.copy(message = "") }, { it.copy(importing = "") }) { s ->
                 var first = -1
@@ -1969,13 +2008,15 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     private fun toneFailed(e: Exception) = if (e is Tone3000.Canceled) _state.update { it.copy(importing = "") } else _state.update { it.copy(importing = "", toneSearching = false, message = if (Why.noInternet(e)) getApplication<Application>().getString(R.string.tone_failed_offline) else "TONE3000: " + why(e)) }
 
     private fun toneAsked(shown: String, ask: () -> Tone3000.Tone) {
-        val target = importTarget
+        val wanted = importTarget
         _state.update { it.copy(importing = shown, message = "", tone = null) }
         thread(name = "tone3000") {
             try {
-                val tone = ask().playable(target?.kind ?: "")
+                val found = ask()
                 _state.update { it.copy(toneSigned = tone3000.signedIn) }        // the page signs in too
-                if (tone.models.isEmpty()) throw if (target?.kind == "nam") br.app.hxpad.core.Nam.NotLite("no Lite model") else Tone3000.Failed("this tone has no model of the kind asked for")
+                val target = there(wanted, tones = true) ?: return@thread
+                val tone = found.playable(target.kind)
+                if (tone.models.isEmpty()) throw if (target.kind == "nam") br.app.hxpad.core.Nam.NotLite("no Lite model") else Tone3000.Failed("this tone has no model of the kind asked for")
                 _state.update { it.copy(tone = tone, importing = "") }
                 // one model: no need to ask which
                 tone.models.singleOrNull()?.let { toneModel(it, target) }
@@ -2235,6 +2276,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        private const val TARGET = "importTarget"
+        /** how long a slot chosen before the app was ended waits for the unit to be connected again */
+        private const val THERE_MS = 30_000L
         const val IN = 1
         const val OUT = 2
         const val SPLIT = 3

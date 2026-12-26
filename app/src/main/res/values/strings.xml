@@ -638,6 +638,8 @@
     <string name="no_internet_how">Searching and downloading from TONE3000 needs the internet. What is already on the unit still works.</string>
     <string name="try_anyway">Try anyway</string>
     <string name="tone_failed_offline">! No internet\n\nTONE3000 could not be reached.\n\n→ Check this device\'s connection and try again.</string>
+    <string name="tone_declined">! TONE3000 sent no tone\n\nThe sign-in or the choice did not finish on its page.\n\n→ Try again.</string>
+    <string name="pick_slot_again">! Nothing was imported\n\nThe slot you chose is no longer open in the app.\n\n→ Open the slot in the block again and pick the file or the tone once more.</string>
     <string name="tone_welcome_ir">Impulse responses made by musicians all over the world, free, straight to your unit. You need a free TONE3000 account.</string>
     <string name="tone_welcome_nam">NAM captures made by musicians all over the world, free, straight to your unit. You need a free TONE3000 account.</string>
     <string name="tone_step_open">On a phone or computer, open tone3000.com/activate</string>
