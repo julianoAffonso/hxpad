@@ -1,5 +1,6 @@
 package br.app.hxpad
 
+import br.app.hxpad.core.HxbRestore
 import br.app.hxpad.core.LackingBlockException
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.NotAppliedException
@@ -145,8 +146,8 @@ object Backup {
      * replaced, one in a position the backup has nothing for stays); then each preset whose stored document or name differs is written into its slot
      * (loaded and saved there, as a paste goes: the unit ends on the last slot written), then each Global Setting that differs. What is already the same is left
      * alone, so a restore over an unchanged unit writes nothing. The settings in `keep` are never written.
-     * `fit` makes a preset one this unit takes, when a build with more knobs saved it ([Catalog.fit]). What the unit refuses is told and
-     * the rest goes on; the first silence, or a lost link, ends it there, and the report says what was not touched.
+     * `fit` makes a preset one this unit takes, when a build with more knobs saved it ([Catalog.fit]). What the unit refuses, or says
+     * it saved and does not hold when read back, is told and the rest goes on; the first silence, or a lost link, ends it there, and the report says what was not touched.
      */
     fun restore(s: Session, backup: Opened, names: List<String>, keep: Set<Int>, fit: (Preset) -> Preset = { it }, why: (Exception) -> String = { it.message ?: it.toString() }, progress: (done: Int, of: Int) -> Unit): Report {
         var written = 0; var same = 0; var set = 0; var setSame = 0
@@ -187,7 +188,8 @@ object Backup {
                 val now = s.stored(p.slot)
                 val name = p.name.ifEmpty { names.getOrNull(p.slot).orEmpty() }
                 when {
-                    now == null || !same(s, now, doc) -> { s.restore(p.slot, name, doc); written++
+                    now == null || !same(s, now, doc) -> { s.restore(p.slot, name, doc)
+                        if (arrived(s, p.slot, doc)) written++ else throw HxbRestore.notKept()
                         if (lacks(s, Preset.decode(doc))) refused += "$what: ${why(ProtocolException("no second bank", ProtocolException.Limit.NO_SECOND_BANK))}" }
                     name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }
                     else -> same++

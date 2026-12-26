@@ -71,12 +71,14 @@ object HxbRestore {
         fun built(): Preset
         /** [Session.restore]: the only way anything is saved here, a name alone included */
         fun save(slot: Int, name: String, document: ByteArray)
+        /** whether the position, read back, holds that document: a save the unit answered well is not yet a preset kept */
+        fun arrived(slot: Int, document: ByteArray): Boolean
     }
 
     /**
      * How it went. [written] counts the presets saved, [same] the ones the unit already had; [partly] are the ones saved
      * without some detail the unit has no place for; [skipped] the ones nothing was asked of the unit for (the backup's entry
-     * does not read, or the unit has no such block), and why. [stopped] is the position the restore ended at, when something
+     * does not read, or the unit has no such block) and the ones it said it saved and does not hold when read back, and why. [stopped] is the position the restore ended at, when something
      * failed there, and [untouched] the positions after it, left as they were.
      */
     class Report(val written: Int, val same: Int, val partly: List<Pair<Item, List<Hlx.Left>>>, val skipped: List<Pair<Item, String>>,
@@ -106,7 +108,7 @@ object HxbRestore {
                 when {
                     file == null -> skipped += item to item.why
                     item.need == Need.NOTHING -> same++
-                    item.need == Need.RENAME -> { unit.save(e.slot, item.name, kept!!); written++ }
+                    item.need == Need.RENAME -> { unit.save(e.slot, item.name, kept!!); if (unit.arrived(e.slot, kept!!)) written++ else skipped += item to why(notKept()) }
                     else -> {
                         val left = unit.build(file)
                         val no = left.filter(::refusal)
@@ -116,7 +118,9 @@ object HxbRestore {
                         if (made.blocks.map { Triple(it.cell, it.model, it.secondModel) }.toSet() != wanted) throw ProtocolException("the unit did not make every block")
                         // the edit buffer may answer with the tempo the unit runs at, and the save goes by the document's
                         file.tempo?.let { t -> made = made.withTempo(t.toFloat(), file.snapshots.map { (it.tempo ?: t).toFloat() }.take(made.snapshots.size)) }
-                        unit.save(e.slot, item.name, made.encode())
+                        val document = Hlx.settled(made, file, models).encode()
+                        unit.save(e.slot, item.name, document)
+                        if (!unit.arrived(e.slot, document)) { skipped += item to why(notKept()); continue }
                         written++
                         if (left.isNotEmpty()) partly += item to left
                     }
@@ -127,6 +131,9 @@ object HxbRestore {
         return Report(written, same, partly, skipped)
     }
 
+
+    /** What is said of a preset that was saved and is not there. */
+    fun notKept() = ProtocolException("the unit did not keep what was saved", ProtocolException.Limit.NOT_KEPT)
 
     /** A value the unit keeps against the one a file has: a file's number is a hair off the unit's (0.1 as 0.10000002). */
     private fun near(v: Mp?, g: Any?): Boolean = when (v) {
@@ -225,6 +232,8 @@ object HxbRestore {
             if (s.name.take(10) != u.name || s.colour != u.colour) out += "snapshot ${i + 1}: its name or colour"
             // one never visited says nothing of its blocks, and the unit marks it visited on any load: no difference to a player
             if (!s.valid) return@forEachIndexed
+            // the other way there is one: it would start as what plays when it is chosen, not as the file says
+            if (!u.valid) out += "snapshot ${i + 1}: never visited"
             val states = unit.snapshotStates(i)
             for ((place, on) in s.states) {
                 val cell = (if (place.first == 0) Preset.ROW_A else Preset.ROW_B).getOrNull(place.second)

@@ -402,6 +402,37 @@ object Hlx {
         return q to left
     }
 
+    /**
+     * A preset the unit built from the file, with what its answers cannot be trusted for said by the file: which snapshots were
+     * visited and what each turns on (the unit may answer with the snapshot before the one just recalled, and marks the last one
+     * late), and the split and the merge of a preset with nothing in the second row, which it keeps from the preset before.
+     * Itself when all is as the file says. Seen on a unit, 2026-12-26: a setlist of 126 restored through the app.
+     */
+    fun settled(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): br.app.hxpad.core.Preset {
+        var q = preset
+        for (b in file.blocks) {
+            val at = (if (b.path == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(b.position)
+            if (at != null && q.blocks.any { it.cell == at && it.on != b.on }) q = q.withOn(at, b.on)
+        }
+        file.snapshots.forEachIndexed { i, snap ->
+            if (i !in q.snapshots.indices || i == q.snapshot) return@forEachIndexed      // the one that plays is as its blocks are
+            q = q.withSnapshotValid(i, snap.valid)
+            if (snap.valid) for ((place, on) in snap.states) {
+                val at = (if (place.first == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(place.second) ?: continue
+                if (q.blocks.any { it.cell == at } && q.snapshotStates(i).getOrNull(at) != on) q = q.withSnapshotState(i, at, on)
+            }
+        }
+        if (q.blocks.none { it.row == 1 }) for ((at, r) in listOf(br.app.hxpad.core.Preset.SPLIT to file.split, br.app.hxpad.core.Preset.MERGE to file.join)) {
+            val id = models.find(r?.model ?: continue) ?: continue
+            val now = q.routing(at) ?: continue
+            val values = models.knobs(id).indices.map { k -> now.values.getOrNull(k).takeIf { now.model == id } ?: when (val d = models.default(id, k)) { is Boolean -> Mp.Bool(d); is Double -> Mp.F32(d.toFloat()); else -> null } }.toMutableList()
+            for ((name, v) in r.values) { val k = knob(models, id, name); if (k >= 0) values[k] = like(values.getOrNull(k), v) }
+            if (values.any { it == null } || (id == now.model && values == now.values)) continue
+            q = q.withRouting(at, id, values.map { it!! })
+        }
+        return q
+    }
+
     private fun slotName(slot: Int) = COMMAND_SLOTS.getOrNull(slot)?.removePrefix("command") ?: "$slot"
     /** A MIDI CC the unit can be asked for by its command: on a value of a block's own model, with a number a CC has. */
     private fun byCommand(c: Controller) = c.where == "block" && c.part == 0 && c.cc in 1..127

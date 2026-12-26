@@ -1914,6 +1914,47 @@ class HxViewModelTest {
         assertEquals(0, unit.saves.size)
     }
 
+    @Test fun `snapshots and the mixer come back from HX Edit's backup from a unit that answers a recall late`() {
+        // one row, a mixer of its own, and three visited snapshots that turn the first block on and off
+        val one = sample.blocks.filter { it.row == 1 }.fold(sample) { p, b -> p.withoutBlock(b.cell) }
+        val at = one.blocks.first { it.on }.cell
+        val mine = one.withRouting(Preset.MERGE, 151, listOf(Mp.F32(0f), Mp.F32(0.5f), Mp.F32(0f), Mp.F32(0.5f), Mp.Bool(false), Mp.F32(3f)))
+            .withSnapshotValid(1, true).withSnapshotState(1, at, false).withSnapshotValid(2, true).withSnapshotState(2, at, true)
+        unit.store(7, "Mine", mine)
+        unit.buffer = one.withRouting(Preset.MERGE, 151, listOf(Mp.F32(0f), Mp.F32(0.2f), Mp.F32(0f), Mp.F32(0.8f), Mp.Bool(false), Mp.F32(0f)))
+        connect()
+        val uri = Uri.parse("content://test/late.hlx"); val out = into(uri)
+        vm.exportPreset(7, hlx = true); vm.exportTo(uri)
+        until("exported") { st.notice == text(R.string.export_done, 7) }
+        val file = org.json.JSONObject(out.toString("UTF-8")).let { it.optJSONObject("data") ?: it }.toString()
+        unit.lateRecalls = true
+        assertTrue(restoreWhole(hxb(mapOf(9 to file))).startsWith(text(R.string.restore_hxb_done, 1, 0)))
+        val got = Preset.decode(unit.stored[9]!!)
+        assertEquals(mine.snapshots.map { it.valid }, got.snapshots.map { it.valid })
+        assertEquals(listOf(true, false, true), (0..2).map { got.snapshotStates(it)[at] })
+        assertEquals(mine.routing(Preset.MERGE), got.routing(Preset.MERGE))
+        unit.saves.clear()
+        assertEquals("nothing is left to write", text(R.string.restore_hxb_done, 0, 1), restoreWhole(hxb(mapOf(9 to file))))
+        assertEquals(0, unit.saves.size)
+    }
+
+    @Test fun `a unit that answers saves and keeps no more of them is not said to be restored`() {
+        for (n in 3..5) unit.store(n, "Kept $n", sample)
+        connect()
+        val zip = backedUp()
+        for (n in 3..5) unit.store(n, "Kept $n", sample.withTempo(60f))
+        unit.savesKept = 1
+        openBackup(zip); vm.restoreAll()
+        until("restored", 60000) { st.notice.isNotEmpty() && !st.restoring }
+        assertTrue(st.notice, st.notice.contains(text(R.string.restore_refused)) && "preset 004" in st.notice && "preset 005" in st.notice && "preset 003" !in st.notice)
+        assertTrue(st.notice, text(R.string.why_not_kept) in st.notice)
+        assertEquals("one was written", text(R.string.restore_done, 1, 1, 0, 0, 0, 0).lines()[2], st.notice.lines()[2])
+        // HX Edit's the same
+        vm.clearNotice()
+        val said = restoreWhole(hxb(mapOf(20 to drive("One", 0.25))))
+        assertTrue(said, said.startsWith(text(R.string.restore_hxb_done, 0, 0)) && text(R.string.why_not_kept) in said)
+    }
+
     @Test fun `two blocks in one column keep every whole preset out, one block's own commands and a move do not`() {
         unit.guardsColumns = true
         connect()

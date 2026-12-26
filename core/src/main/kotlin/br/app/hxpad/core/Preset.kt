@@ -245,16 +245,20 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     }
 
     /** This preset with another kind of split, its values the ones given (the model's own defaults). */
-    fun withSplit(model: Int, values: List<Mp>): Preset {
+    fun withSplit(model: Int, values: List<Mp>): Preset = withRouting(SPLIT, model, values)
+
+    /** This preset with the split (cell 10) or the merge (19) of that model, with those values. A preset with nothing in the second row keeps them too. */
+    fun withRouting(at: Int, model: Int, values: List<Mp>): Preset {
+        val what = if (at == SPLIT) "split" else "merge"; val key = if (at == SPLIT) 15L else 17L
         val s0 = sections[0]!!.map!!
         val g = s0[22] as Mp.Arr
-        val e = g.items[SPLIT].map ?: throw ProtocolException("the preset has no split")
-        val body = e[20]?.map ?: throw ProtocolException("the preset has no split")
-        val part = body[15]?.map ?: throw ProtocolException("the preset has no split")
+        val e = g.items[at].map ?: throw ProtocolException("the preset has no $what")
+        val body = e[20]?.map ?: throw ProtocolException("the preset has no $what")
+        val part = body[key]?.map ?: throw ProtocolException("the preset has no $what")
         val n = Mp.Int(values.size.toLong())
         val params = (part[7]?.map ?: Mp.map()).with(2, n).with(3, n).with(4, Mp.Arr(values))
-        val cell = e.with(20, body.with(15, part.with(8, Mp.Int(model.toLong(), 0xcd)).with(7, params)))
-        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[SPLIT] = cell }))))
+        val cell = e.with(20, body.with(key, part.with(8, Mp.Int(model.toLong(), 0xcd)).with(7, params)))
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[at] = cell }))))
     }
 
     /** Where the first row's input comes from: a place in INPUTS. */
@@ -665,6 +669,15 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val now = (s10[6] as? Mp.Int) ?: throw ProtocolException("the preset names no snapshot")
         val out = Preset(magic, sections.with(10, s10.with(6, Mp.Int(0, now.format)).with(10, snaps.copy(items = fresh))))
         return snaps.items.indices.fold(out) { p, i -> p.withSnapshotColour(i, 0) }
+    }
+
+    /** This preset with a snapshot marked as visited or not: the unit gives one that was never visited what plays when it is first chosen. */
+    fun withSnapshotValid(index: Int, valid: Boolean): Preset {
+        if (snapshots.getOrNull(index)?.valid == valid) return this
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
+        val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
+        val r = snaps.items.getOrNull(index)?.map ?: throw ProtocolException("no snapshot ${index + 1}")
+        return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also { it[index] = r.with(0, Mp.Bool(valid)) }))))
     }
 
     /** Whether each grid cell's block is on in a snapshot (the record's key 3: one pair a cell, its second the state). */
