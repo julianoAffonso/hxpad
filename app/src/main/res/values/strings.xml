@@ -323,6 +323,7 @@
     <string name="rows_series">The two rows play one after the other: a single chain of up to 16 blocks.</string>
     <string name="snapshot_short">SNAP %1$d</string>
     <string name="learn_not_firmware">This is not an HX Stomp firmware file (.hxf, firmware 3.80 or a build of it).</string>
+    <string name="learn_no_memory">This device does not have enough free memory to read the file. Close other apps and try again.</string>
     <string name="learn_failed">That file did not work: %1$s</string>
     <string name="learn_forget">Use HXpad\'s own names</string>
     <string name="value_default">Default: %1$s</string>

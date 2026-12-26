@@ -209,14 +209,28 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
      * Takes the catalogs of that firmware. The session does it once, from the unit's first answers, before anything of the
      * unit is on the screen; the settings read for another firmware are dropped with it.
      */
-    internal fun use(firmware: Firmware) {
+    internal fun use(firmware: Firmware) = synchronized(naming) {
+        its = firmware
+        nameFor(firmware)
+        _state.update { it.copy(runs = firmware, settings = if (it.runs == firmware) it.settings else emptyMap()) }
+    }
+
+    /**
+     * Held while the catalogs change, which a session that begins and a firmware file just read both do, each on a thread of
+     * its own: what is in use at the end is of the firmware the last session found, with the file kept last.
+     */
+    private val naming = Any()
+    /** what the unit of the last session runs; under [naming] */
+    private var its: Firmware? = null
+
+    /** The catalogs of a unit on that firmware, with what is kept of the user's file; under [naming]. */
+    private fun nameFor(firmware: Firmware) {
         // a customised firmware whose own file was read (Learned): its models and settings are that build's own
         val own = if (firmware.customised) learned.catalog() else null
         itsCatalog = own?.learnedFor(firmware, listOf(stockCatalog, customCatalog)) ?: stockCatalog.on(firmware, customCatalog)
         itsSettings = Settings.on(firmware, stockSettings, (if (own != null) learned.settings() else null) ?: customSettings)
         // the copied block as the new catalog reads it: one of a model this unit lacks stays stored and is not offered
         _clip.value = blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) }
-        _state.update { it.copy(runs = firmware, settings = if (it.runs == firmware) it.settings else emptyMap()) }
     }
 
     /**
@@ -350,7 +364,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             takeBack()
             throw RamRunException(getApplication<Application>().getString(R.string.unit_busy))
         }
-        _state.update { UiState(link = Link.NoUnit) }
+        _state.update { UiState(link = Link.NoUnit).reading(it) }
     }
 
     fun takeBack() {
@@ -602,34 +616,49 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The screen with no session: nothing of the unit's, only how what was under way ended, for the user to read. */
-    private fun ended(to: Link) = _state.value.let { UiState(link = to, notice = it.notice, backupResult = it.backupResult, learned = it.learned) }
+    private fun ended(to: Link) = _state.value.let { UiState(link = to, notice = it.notice, backupResult = it.backupResult).reading(it) }
+    /** With what [was] said of the user's firmware file, which is this device's and not the session's. */
+    private fun UiState.reading(was: UiState) = copy(learned = was.learned, learning = was.learning, learnError = was.learnError)
 
     private val learned = Learned(app)
+    /** true while a file is read, or what was read is forgotten: one at a time, whatever the screen shows; also the lock it changes under */
+    private val learnBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private fun learnBegins(show: (UiState) -> UiState): Boolean = synchronized(learnBusy) { learnBusy.compareAndSet(false, true).also { if (it) _state.update(show) } }
+    private fun learnEnds(show: (UiState) -> UiState) = synchronized(learnBusy) { _state.update(show); learnBusy.set(false) }
+
+    /** What is kept of the user's file, changed, and in use at once. */
+    private fun rename(change: () -> Unit) = synchronized(naming) {
+        change()
+        its?.let(::nameFor)
+        _state.update { it.copy(learned = learned.what) }
+    }
 
     /**
      * The names of the unit's build read from its firmware file, which the user picks: off the main thread (the file is some
      * 45 MB), and in use at once. A file that cannot be read is said, and what was in use stays.
      */
     fun learn(uri: android.net.Uri) {
-        if (_state.value.learning) return
+        if (!learnBegins { it.copy(learning = true, learnError = "") }) return
         val app = getApplication<Application>()
-        _state.update { it.copy(learning = true, learnError = "") }
         thread(name = "learn") {
+            var error = ""
             try {
-                val what = learned.learn(app.nameOf(uri)) { app.contentResolver.openInputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file)) }
-                use(_state.value.runs)
-                _state.update { it.copy(learning = false, learned = what) }
-            } catch (e: Exception) {
-                _state.update { it.copy(learning = false, learnError = if (e is br.app.hxpad.core.CatalogException) app.getString(R.string.learn_not_firmware) else why(e)) }
-            }
+                val read = learned.read(app.nameOf(uri)) { app.contentResolver.openInputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file)) }
+                rename { learned.keep(read) }
+            } catch (e: OutOfMemoryError) { error = app.getString(R.string.learn_no_memory)
+            } catch (e: Exception) { error = if (e is br.app.hxpad.core.CatalogException) app.getString(R.string.learn_not_firmware) else why(e)
+            } finally { learnEnds { it.copy(learning = false, learnError = error) } }
         }
     }
 
     /** Back to the names the app ships. */
-    fun forgetLearned() { learned.forget(); use(_state.value.runs); _state.update { it.copy(learned = null, learnError = "") } }
+    fun forgetLearned() {
+        if (!learnBegins { it.copy(learnError = "") }) return
+        thread(name = "forget") { try { rename { learned.forget() } } finally { learnEnds { it } } }
+    }
 
     /** The firmware file a unit was just given (an install from this app): its names are read without asking. */
-    fun learnQuietly(uri: android.net.Uri) { if (!_state.value.learning) learn(uri) }
+    fun learnQuietly(uri: android.net.Uri) = learn(uri)
 
     /** the edit buffer as last read, and whether that reading was the same document as the one before; how many readings */
     private var lastDoc: ByteArray? = null
@@ -2217,7 +2246,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val filter = IntentFilter().apply { addAction(PERMISSION); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED) }
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(receiver, filter)
         // read ahead of the screens that will ask for them
-        thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser; learned.what?.let { w -> _state.update { it.copy(learned = w) } } }
+        thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser; synchronized(naming) { _state.update { it.copy(learned = learned.what) } } }
         connect()
         // a screen made while an install ran in another's name has waited for its end
         viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }

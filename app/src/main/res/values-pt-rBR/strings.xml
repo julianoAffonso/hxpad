@@ -322,6 +322,7 @@
     <string name="rows_series">As duas linhas tocam uma depois da outra: uma cadeia só, de até 16 blocos.</string>
     <string name="snapshot_short">SNAP %1$d</string>
     <string name="learn_not_firmware">Este não é um arquivo de firmware do HX Stomp (.hxf, firmware 3.80 ou uma versão feita dele).</string>
+    <string name="learn_no_memory">Este aparelho não tem memória livre suficiente para ler o arquivo. Feche outros apps e tente de novo.</string>
     <string name="learn_failed">Esse arquivo não serviu: %1$s</string>
     <string name="learn_forget">Usar os nomes do próprio HXpad</string>
     <string name="value_default">Padrão: %1$s</string>
