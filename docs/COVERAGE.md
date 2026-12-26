@@ -14,6 +14,13 @@ customised firmware's (HXtra's) features against what the app shows of them.
 test that passes there says the app sends what it means to send, in the order it means to, and copes with the answers a
 unit has been seen to give. It does not say a unit does what the fake does.
 
+`FirmwaresTest` runs the everyday things each on every firmware the fake plays: Line 6's own, HXtra, and HXtra with six and with nine
+snapshots, there with one of the first three and one of its own playing. They are: connecting; a value and an on and off changed,
+undone and redone; another model; a block added and taken out; a footswitch, a pedal, a MIDI CC and the snapshots given to a value and
+taken away; each snapshot; a save loaded again; presets exchanged and copied; the DSP count, its limit and the refusal; the cable out
+and in. The tables name it only where nothing else covers a firmware. The fake does not recall the values that snapshots 1 to 3 move, only
+their on and off, so no test says that the screen follows those.
+
 The same fake unit is what **Try without an HX Stomp connected** on the app's first screen connects to (`Demo.kt`, `DemoTest`): a demonstration,
 with every model of the catalog and the Global Settings at the catalog's values. What works there says nothing about a unit either.
 
@@ -125,7 +132,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Copy a block; paste on a free position or over a block. Copied while snapshots 4 to 6 play it is as heard | `copyBlock`, `pasteBlock`, `Blocks` | 0x28, 0x1e, 0x29 | `BlocksTest` (20); `HxViewModelTest` "a copied block is pasted into another preset…"; `PresetSafetyTest` "a block copied while snapshot 5 plays…" | block menu, paste dialog | never | edits | Logic only |
 | The paste brings what was assigned (footswitch, controllers, CC, each snapshot's on/off) | `carry`, `Blocks.assign`, `Blocks.ranged` | 0x15, 0x25, 0x3f | `BlocksTest`; `HxViewModelTest` "…with its values and what was assigned to it", "a paste whose footswitch is taken there…" | – | never as a paste; its pieces: walk 23/12 | edits | Logic only |
 | A paste the unit refuses: says why (DSP or position) | `pasteBlock`, `Blocks.fits` | 0x28 | `HxViewModelTest` "a paste the unit refuses says whether its DSP count leaves room…" | – | never | cosmetic | Logic only |
-| A block over the DSP limit: refused in words, the preset stays; the limit is 9000, or 9500 where the build says it has `real_costs` | `setModel`, `Why`, `Firmware.dspLimit` | 0x28 (error -306) | `HxViewModelTest` "a block over the DSP limit is refused in words…"; `FirmwareTest` "theDspLimitIsLine6s…" | – | 26/12, slot 125 unsaved, a build with real costs: about 11564 refused with -306, about 9110 taken; 9000 by a tester's report on HXtra's own code (issue 18) | cosmetic | Covered |
+| A block over the DSP limit: refused in words, the preset stays; the limit is 9000, or 9500 where the build says it has `real_costs` | `setModel`, `Why`, `Firmware.dspLimit` | 0x28 (error -306) | `HxViewModelTest` "a block over the DSP limit is refused in words…"; `FirmwaresTest` "the DSP shown is the unit's…" (at each firmware's own limit); `FirmwareTest` "theDspLimitIsLine6s…" | – | 26/12, slot 125 unsaved, a build with real costs: about 11564 refused with -306, about 9110 taken; 9000 by a tester's report on HXtra's own code (issue 18) | cosmetic | Covered |
 | The copy outlives the app | `BlockPrefs.clip`, `Blocks.encodeClip` | – | `BlocksTest` | – | never | cosmetic | Logic only |
 | Favourite models | `BlockPrefs`, `Blocks.favourites` | – | `BlocksTest` | browser | never | cosmetic | Logic only |
 | A model's own starting values | `saveDefault`, `startWithDefault` | 0x1e | `BlocksTest`; `HxViewModelTest` "a model's saved default is applied to a new block of it" | – | never | sound | Logic only |
