@@ -353,16 +353,21 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /**
      * Something long, or asked for in a window of its own that was open meanwhile: [begin] puts it on the screen and [end]
-     * takes it away, whatever became of it. With no unit connected it is not begun, and the user is told.
+     * takes it away, whatever became of it. With no unit connected it is not begun, and the user is told. Without [keepAlive]
+     * it is only a reading: the user may leave it for a bridge.
      */
     private fun long(begin: (UiState) -> UiState = { it }, end: (UiState) -> UiState = { it }, keepAlive: Boolean = true, work: (Session) -> Unit) {
         val run = live
         if (run == null || _state.value.link != Link.Connected) return _state.update { it.copy(notice = getApplication<Application>().getString(R.string.not_connected)) }
-        run.long.incrementAndGet()
+        if (keepAlive) run.long.incrementAndGet()
         _state.update(begin)
         run.jobs += { s ->
             if (keepAlive) UnitWork.begin(getApplication())
-            try { work(s) } finally { run.long.decrementAndGet(); _state.update(end); if (keepAlive) UnitWork.end() }
+            try { work(s) } finally {
+                if (keepAlive) run.long.decrementAndGet()
+                _state.update { if (keepAlive || live === run) end(it) else it }       // a reading let go says nothing of the next session's
+                if (keepAlive) UnitWork.end()
+            }
         }
         if (live !== run) _state.update { it.idle() }        // the session ended just now: nobody is left to do it
     }
@@ -458,7 +463,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      */
     fun connectOffered(b: Bridges.Bridge): Boolean = synchronized(turn) {
         val run = live
-        if (lent || gone || UnitWork.running.value > 0) return false
+        if (gone || UnitWork.running.value > 0) return false
+        // as with "Try again": with no firmware on its way the unit is nobody else's, whatever became of who had it
+        if (lent) { if (UnitWork.firmware.value > 0) return false; lent = false }
         if (run != null) {
             if (run.long.get() > 0 || run.awaited.get() > 0 || _state.value.working) return false
             demo = false
@@ -2448,11 +2455,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** Reads every Global Setting the catalog names, one command at a time; the screen fills as they come. */
     fun loadSettings() {
-        if (_state.value.settingsLoading || live == null) return
+        val run = live
+        if (_state.value.settingsLoading || run == null) return
         long({ it.copy(settingsLoading = true) }, { it.copy(settingsLoading = false) }, keepAlive = false) { s ->
             for (d in settingDefs) {
+                if (live !== run) return@long       // another session was asked for meanwhile: these are not its unit's
                 val v = s.global(d.id) ?: continue
-                _state.update { it.copy(settings = it.settings + (d.id to v)) }
+                _state.update { if (live === run) it.copy(settings = it.settings + (d.id to v)) else it }
             }
         }
     }

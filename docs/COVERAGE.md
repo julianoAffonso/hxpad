@@ -58,6 +58,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | The bridge's program: quits never over an install, its icon and menu, start with the computer, what it starts ends with it | `bridge/gui`, `BridgeCommand`, `InstallJobs.hold` | – | `WorkingsTest`, `AutostartTest`, `BridgeListenerTest`, `RemoteInstallTest` "a bridge about to be stopped by hand…" | – | never (Cmd-Q and the Mac's log out: no test runs them) | storage | Logic only |
 | The bridge installed and updated from a terminal, and an update cut short | `docs/bridge.sh` | – | `bridge/package/test-install.sh` | – | – | – | Logic only |
 | Lend the USB to a firmware run from RAM and take it back | `HxViewModel.lend`/`takeBack` | – | used by every `HxViewModelTest` to end its session | – | never | edits | Logic only |
+| A bridge's QR link accepted while the Global Settings are being read, or after an install that stopped: it connects; and when it cannot yet, the reason shows | `connectOffered`, `loadSettings` | – | `MeanwhileTest` "a bridge's link is followed while the settings are read…" | – | never | edits | Logic only |
 
 ### Presets
 

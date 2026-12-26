@@ -29,8 +29,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
+import br.app.hxpad.core.BridgeServer
 import br.app.hxpad.core.FakeUnit
 import br.app.hxpad.core.Mp
+import br.app.hxpad.core.PairingCode
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.Session
 import org.junit.After
@@ -48,6 +50,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
+import java.net.InetAddress
 
 /**
  * What happens while something of the app is open or on its way: the unit goes to another preset under a window, it refuses what
@@ -305,6 +308,29 @@ class MeanwhileTest {
         first.exportPreset(7); first.lend()
         val uri = Uri.parse("content://test/demo.hxp"); val out = into(uri)
         late(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })) { vm2 -> vm2.exportTo(uri); until("told", of = vm2) { vm2.state.value.notice == text(R.string.export_again) }; assertEquals(0, out.size()) }
+    }
+
+    // --- a bridge's code read while the app is at something small
+
+    @Test fun `a bridge's link is followed while the settings are read, and after an install that stopped`() {
+        val code = PairingCode.random()
+        val there = FakeUnit().also { stock(it); it.globals[14] = Mp.Int(2) }
+        val server = BridgeServer(code, { there.again(); there }, { })
+        try {
+            val b = Bridges.Bridge("made up", "127.0.0.1", server.listen(listOf(InetAddress.getLoopbackAddress()), 0), code.text)
+            unit.globals[14] = Mp.Int(1); connect(); done()
+            unit.slow[FakeUnit.EDITOR to 0x18] = 60
+            vm.loadSettings(); until("being read") { st.settings.isNotEmpty() }
+            assertTrue(st.settingsLoading)
+            assertTrue(vm.connectOffered(b))
+            until("connected through the bridge", 5000) { st.link == Link.Connected && vm.bridge == b }
+            assertEquals("nothing of the unit before", emptyMap<Int, Mp>(), st.settings)
+            vm.lend()          // as an install does, which then stopped: the unit is nobody's
+            assertTrue(vm.connectOffered(b))
+            until("connected again") { if (st.link == Link.Failed) vm.connectOffered(b)      // the bridge may not have let the last session go yet
+                st.link == Link.Connected && vm.bridge == b }
+            vm.lend()
+        } finally { server.close() }
     }
 
     // --- the snapshots' bar, the lists of one choice, the list of a slot opened again
