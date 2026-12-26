@@ -6,8 +6,12 @@ package br.app.hxpad.core
  * says what it read, and writes what [undo] and [redo] give.
  */
 class History(private val limit: Int = 50) {
-    /** [preset]: the document to write; [onUnit]: the change it takes back (or brings again) was made on the unit, not here. */
-    class Step(val preset: Preset, val onUnit: Boolean)
+    /**
+     * [preset]: the document to write; [onUnit]: the change it takes back (or brings again) was made on the unit, not here;
+     * [snapshot]: 0..5, the one that played as the change was made. 4 to 6 are HXtra's second bank: such a step is that
+     * snapshot's preset as it was heard, and goes back into it, not over the first bank's.
+     */
+    class Step(val preset: Preset, val onUnit: Boolean, val snapshot: Int = 0)
 
     private val back = ArrayDeque<Step>()
     private val forward = ArrayDeque<Step>()
@@ -32,7 +36,16 @@ class History(private val limit: Int = 50) {
     fun moved(preset: Int) { if (now != null) number = preset }
 
     /** The edit buffer as it is now that is no edit: a snapshot recalled. */
-    fun rebase(snapshot: Int, held: Preset) { this.snapshot = snapshot; now = held }
+    fun rebase(snapshot: Int, held: Preset) { this.snapshot = snapshot; now = now.lends(held) }
+
+    /**
+     * Another preset came, or is about to come, in the place of this one, and with it other snapshots 4 to 6 ([SecondBank]) or
+     * none: a step on either side of that says which they are, since a write that does not keeps those of the other side.
+     */
+    fun secondBank(bank: ByteArray?) { now = now?.withSecondBank(bank) }
+    /** They are what they were after all. */
+    fun sameSecondBank() { now = now?.withoutOwnKeys() }
+    private fun Preset?.lends(held: Preset) = if (this?.saysSecondBank == true && !held.saysSecondBank) held.withSecondBank(secondBank) else held
 
     /**
      * The edit buffer as it is now. A difference a player would tell is a step; [onUnit] says nothing was asked for here since
@@ -42,9 +55,10 @@ class History(private val limit: Int = 50) {
     fun see(snapshot: Int, held: Preset, onUnit: Boolean) {
         val before = now ?: return
         if (!(onUnit && snapshot != this.snapshot) && !same(before, held, onUnit)) {
-            back.addLast(Step(before, onUnit))
+            back.addLast(Step(before, onUnit, snapshot))
             while (back.size > limit) back.removeFirst()
             forward.clear()
+            now = null              // what is edited since may be of snapshots 4 to 6 too
         }
         rebase(snapshot, held)
     }
@@ -53,8 +67,8 @@ class History(private val limit: Int = 50) {
     fun redo(): Step? = forward.lastOrNull()
 
     /** [step], from [undo], was written and the unit now holds [held]. Not called when the write failed: the step stays. */
-    fun undone(step: Step, held: Preset) { forward.addLast(Step(now ?: return, step.onUnit)); back.removeLast(); rebase(held.snapshot, held) }
-    fun redone(step: Step, held: Preset) { back.addLast(Step(now ?: return, step.onUnit)); forward.removeLast(); rebase(held.snapshot, held) }
+    fun undone(step: Step, held: Preset) { forward.addLast(Step(now ?: return, step.onUnit, step.snapshot)); back.removeLast(); now = step.preset; rebase(held.snapshot, held) }
+    fun redone(step: Step, held: Preset) { back.addLast(Step(now ?: return, step.onUnit, step.snapshot)); forward.removeLast(); now = step.preset; rebase(held.snapshot, held) }
 
     private fun same(a: Preset, b: Preset, playing: Boolean): Boolean {
         val moved = if (!playing) emptySet() else (a.controllers + b.controllers).filter { !it.bypass }.map { Triple(it.cell, it.part, it.param) }.toSet()

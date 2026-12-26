@@ -207,6 +207,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * around those ([kept]) the changes are sent again. With Recall, as seen on a unit, they stay and nothing is sent.
      */
     private val own = LinkedHashMap<Triple<Int, Int, Int>, Mp>()
+    /** the cells whose block a whole write just took away or replaced: what was changed in the one that was there is nobody's */
+    private var replaced = emptySet<Int>()
     private var keeping = false
     private var discards: Boolean? = null
     private fun mine(notice: Mp) {
@@ -226,6 +228,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val mine = LinkedHashMap(own)
         keeping = true
         try { return work() } finally {
+            mine.keys.removeAll { it.first in replaced }
             if (banks?.other == true) for ((key, value) in mine) runCatching {
                 if (key.second < 0) editor.request(0x29, Mp.map(0x62L to Mp.Int(key.first.toLong()), 0x3bL to value))
                 else editor.request(0x1e, Mp.map(0x62L to Mp.Int(key.first.toLong()), 0x1dL to Mp.Bool(true), 0x1aL to Mp.Int(key.second.toLong()), 0x1cL to Mp.Int(key.third.toLong()), 0x77L to value))
@@ -236,7 +239,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         }
     }
     private fun withMine(p: Preset): Preset = own.entries.fold(p) { q, (key, value) ->
-        val b = q.blocks.firstOrNull { it.cell == key.first } ?: return@fold q
+        val b = q.blocks.firstOrNull { it.cell == key.first } ?: return@fold if (key.second != 0) q else runCatching { q.withPathValue(key.first, key.third, value) }.getOrDefault(q)
         runCatching { if (key.second < 0) q.withOn(key.first, (value as Mp.Bool).value) else q.withValue(b.row, b.column, key.third, value, key.second) }.getOrDefault(q)
     }
     /** What [hear] kept since it was last asked, oldest first; see [Preset.following]. */
@@ -360,13 +363,16 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * ([Preset.keepsOthersOut]), another stored one is selected first, which is what the firmware's own notes say to do. Without
      * it one such preset in a backup would keep out every one after it. The edits in the buffer are lost, as they would be.
      * The same for a loaded preset with HXtra's snapshots 4 to 6: a whole write keeps them, and the save would put them
-     * into the restored preset (seen on a unit).
+     * into the restored preset (seen on a unit). So the one selected has none of its own; where every slot has them, the
+     * write itself says there are none ([write]).
      */
     fun makeWay() {
-        if (!preset().keepsOthersOut && snapBanks()?.second != true) return
+        val shut = preset().keepsOthersOut
+        if (!shut && snapBanks()?.second != true) return
         val here = current().preset
-        val free = (0 until 126).firstOrNull { it != here && stored(it)?.let(Preset::decode)?.keepsOthersOut != true } ?: return
-        select(free)
+        fun free(fits: (Preset?) -> Boolean) = (0 until 126).firstOrNull { n -> n != here && runCatching { fits(stored(n)?.let(Preset::decode)) }.getOrElse { if (it is ProtocolException && it.limit == ProtocolException.Limit.SILENT) throw it; false } }
+        val to = free { it == null || !it.keepsOthersOut && it.secondBank == null } ?: (if (shut) free { it?.keepsOthersOut != true } else null) ?: return
+        select(to)
     }
 
     /** How many whole presets had to be sent a second time in this session: each was one the unit said yes to and dropped. */
@@ -386,12 +392,34 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * here, and sending again changes nothing. So the edit buffer is also read first: one that comes back as it was, when
      * something was to change, is a [NotAppliedException], and nobody takes the old preset for the new one, on the screen or
      * in a slot. The commands for one block (its model, a value, on and off, a move to a free cell) are not refused.
+     *
+     * [whole]: another preset in the place of the loaded one, not an edit of it. Snapshots 4 to 6 are then the document's own
+     * or none ([SecondBank]). By the firmware's sources a document that says so loses the bank the unit had; the unit is asked
+     * after, and where it kept it the preset that was there is put back and this throws. A document that says itself what its
+     * second bank is always goes this way.
      */
-    fun write(preset: Preset) {
+    fun write(preset: Preset, whole: Boolean = false) {
+        if (whole || preset.saysSecondBank) return replace(preset)
         // while a snapshot of HXtra's second bank plays: the document is the first bank's ([preset]), the unit takes it
         // keeping the second bank and plays the first; the snapshot that played is then asked for again
         val played = banks?.takeIf { it.other }?.current
         kept { try { put(preset) } finally { if (played != null && snapBanks()?.current != played) selectSnapshot(played) } }
+        own.keys.removeAll { it.first in replaced }
+        replaced = emptySet()
+    }
+
+    private fun replace(preset: Preset) {
+        val had = banks != null && snapBanks()?.second == true
+        val was = if (had) preset() else null
+        // nothing of what was changed in the snapshot that plays goes on into the other preset
+        val mine = LinkedHashMap(own)
+        own.clear()
+        // an empty key is only for a unit that has a bank to lose
+        val sent = if (had && !preset.saysSecondBank) preset.withSecondBank(null) else if (!had && preset.secondBank == null) preset.withoutSecondBank() else preset
+        try { put(sent) } catch (e: NotAppliedException) { own.putAll(mine); kept { }; throw e } finally { replaced = emptySet() }
+        if (banks == null || snapBanks()?.second != true || preset.secondBank != null || was == null) return
+        put(was)
+        throw ProtocolException("the unit kept the second bank of the preset that was loaded", ProtocolException.Limit.BANK_KEPT)
     }
 
     private fun put(preset: Preset) {
@@ -406,14 +434,23 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         var held = preset()
         if (emptied(preset, held)) { settle(1000); held = preset() }        // the same: it is not sent again before it had its time
         if (!emptied(preset, held)) {
-            if (!ignored(before, preset, held)) return
+            if (!ignored(before, preset, held)) { replaced = gone(before, preset); return }
             settle(1000)                 // a unit that answers before it is done has had its time
             if (ignored(before, preset, preset())) throw NotAppliedException()
+            replaced = gone(before, preset)
             return
         }
         rewrites++
         send()
         if (emptied(preset, preset())) throw NotTakenException(preset.blocks.size)
+        replaced = gone(before, preset)
+    }
+
+    /** The cells where the two do not have the same block. */
+    private fun gone(before: Preset, now: Preset): Set<Int> {
+        fun at(p: Preset) = p.blocks.associate { it.cell to (it.model to it.secondModel) }
+        val a = at(before); val b = at(now)
+        return (Preset.ROW_A + Preset.ROW_B).filter { a[it] != b[it] }.toSet()
     }
 
     /** The answer of the "current preset" command as it comes: the unit puts more in it than the name (HX Edit reads its DSP load there). */
@@ -441,6 +478,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** Moves a block between grid cells, as a drag to a free cell does in HX Edit. */
     fun move(from: Int, to: Int) {
         editor.request(0x2b, Mp.map(0x4bL to Mp.Int(from.toLong()), 0x4cL to Mp.Int(to.toLong())), maxOf(timeoutMs, 10000))
+        // what was changed in the block is the block's, wherever it is
+        own.filterKeys { it.first == from }.forEach { (key, value) -> own.remove(key); own[key.copy(first = to)] = value }
         done { preset().blocks.any { it.cell == to } }
     }
 
@@ -451,6 +490,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun setModel(cell: Int, model: Int, cab: Int = -1) {
         editor.request(0x28, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x64L to Mp.map(23L to Mp.Bool(cab >= 0), 25L to Mp.Int(model.toLong()),
             26L to Mp.Int(cab.toLong()))), maxOf(timeoutMs, 8000))
+        own.keys.removeAll { it.first == cell }          // it starts at its model's own values
         done { preset().blocks.any { it.cell == cell && it.model == model } }
     }
 
@@ -615,7 +655,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val doc = Preset.decode(document)
         val before = global(TEMPO)
         makeWay()
-        write(doc)
+        write(doc, whole = true)
         settle(1000)                     // it goes into the storage next: no hurry there
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
         try { save(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
