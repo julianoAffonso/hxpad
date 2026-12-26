@@ -27,6 +27,9 @@ interface BridgeServerListener {
     fun unit(failure: Exception?) {}
 }
 
+/** How the bridge puts its newer version in its own place when an app asks. [put] does it and says why not, or null; [leave] ends this one. */
+class BridgeUpdater(val put: () -> String?, val leave: () -> Unit)
+
 /**
  * The bridge's side of Bridge.kt: serves a Link to one app at a time. The link is opened when an app has proved the pairing
  * code and closed when it leaves, so the unit may be plugged in, pulled and plugged again while the bridge runs.
@@ -48,6 +51,12 @@ class BridgeServer(
     /** how long a connection has, from the moment it is taken, to prove the code; [handshakeMs] is only for one read of it */
     private val proofMs: Long = 10_000,
     private val listener: BridgeServerListener = object : BridgeServerListener {},
+    /** told to the app, which says when a newer one is out; empty: not told */
+    private val version: String = "",
+    /** the protocol it speaks; another than this one's own is for tests, of an app and a bridge that are too far apart */
+    private val speaks: Int = BridgeWire.VERSION,
+    /** null on a bridge that cannot replace itself */
+    private val updater: BridgeUpdater? = null,
 ) : AutoCloseable {
     private val identity = BridgeTls.server()
     private val random = SecureRandom()
@@ -103,14 +112,15 @@ class BridgeServer(
             val hello = BridgeWire.read(input, BridgeWire.MAX_UNPROVED)
             if (hello.type != BridgeWire.HELLO || hello.data.size < 1 + BridgeWire.NONCE) return
             val install = hello.data[0].toInt() == BridgeWire.VERSION_INSTALL && installs != null
-            if (hello.data[0].toInt() != BridgeWire.VERSION && !install) {
-                log("refused $from: it speaks version ${hello.data[0]}, this bridge version ${BridgeWire.VERSION}")
-                return refuse(out, BridgeWire.NO_VERSION, "this bridge speaks version ${BridgeWire.VERSION} of the protocol: update the bridge or the app")
+            val update = hello.data[0].toInt() == BridgeWire.VERSION_UPDATE && updater != null
+            if (hello.data[0].toInt() != speaks && !install && !update) {
+                log("refused $from: it speaks version ${hello.data[0]}, this bridge version $speaks")
+                return refuse(out, BridgeWire.NO_VERSION, BridgeWire.versionSaid(speaks))
             }
             val theirs = hello.data.copyOfRange(1, 1 + BridgeWire.NONCE)
             val name = BridgeWire.text(hello.data, 1 + BridgeWire.NONCE).filter { it >= ' ' && it != '\u007f' }.take(40).ifEmpty { "a device" }
             val mine = ByteArray(BridgeWire.NONCE).also { random.nextBytes(it) }
-            BridgeWire.write(out, BridgeWire.CHALLENGE, byteArrayOf(BridgeWire.VERSION.toByte()) + mine + code.proof(true, theirs, mine, identity.fingerprint))
+            BridgeWire.write(out, BridgeWire.CHALLENGE, byteArrayOf(speaks.toByte()) + mine + code.proof(true, theirs, mine, identity.fingerprint))
             asked = true
             val proof = BridgeWire.read(input, BridgeWire.MAX_UNPROVED)
             asked = false
@@ -133,7 +143,8 @@ class BridgeServer(
                 else if (installs?.running == true) {
                     log("refused ${client.who}: a firmware is being installed")
                     refuse(out, BridgeWire.NO_BUSY, "a firmware is being installed in the unit")
-                } else client.run()
+                } else if (update) client.update(updater!!)
+                else client.run()
             } finally { release(client) }
         } catch (e: IOException) {
             // it went away, or was never a bridge's client: nothing to tell, but for one that saw this bridge's proof and left,
@@ -193,6 +204,9 @@ class BridgeServer(
     /** Asked before a stop that must not cut an install: from here on none begins. False, and nothing changes, while one is running. */
     fun holdInstalls(): Boolean = installs?.hold() ?: true
 
+    /** After [holdInstalls], when the stop is not to be after all. */
+    fun allowInstalls() { installs?.allow() }
+
     /** Stops listening and sends the connected app away. */
     override fun close() {
         closing = true
@@ -234,6 +248,23 @@ class BridgeServer(
 
         fun leave(why: String, note: String? = null) { putOut = note; runCatching { send(BridgeWire.CLOSE, why.toByteArray(Charsets.UTF_8)) }; drop() }
 
+        /** The app asked for the newer version: it is told how that ended before this bridge closes. */
+        fun update(by: BridgeUpdater) {
+            log("$who asked for the bridge's update")
+            send(BridgeWire.READY, byteArrayOf(0, 0))
+            announce(this)
+            var why: String? = "it did not end"
+            val work = thread(name = "hx-bridge-newer", isDaemon = true) { why = try { by.put() } catch (e: Exception) { e.message ?: e.toString() } }
+            try {
+                // the app may be gone (a phone in a pocket): what was begun goes to its end all the same
+                while (work.isAlive) { heard(); runCatching { send(BridgeWire.PING, ByteArray(8)) }; work.join(pingMs) }
+                runCatching { send(BridgeWire.UPDATED, byteArrayOf(if (why == null) 1 else 0) + why.orEmpty().toByteArray(Charsets.UTF_8)) }
+            } finally {
+                log(if (why == null) "updated: this bridge closes and the new one opens" else "not updated: $why")
+                if (why == null) by.leave()
+            }
+        }
+
         fun run() {
             val link = try { open() } catch (e: Exception) {
                 log("refused $who: ${e.message ?: e}")
@@ -245,6 +276,7 @@ class BridgeServer(
             var pump: Thread? = null
             try {
                 send(BridgeWire.READY, byteArrayOf((link.mtu shr 8).toByte(), link.mtu.toByte()))
+                if (version.isNotEmpty()) send(BridgeWire.ABOUT, (if (updater != null) "$version\nupdate" else version).toByteArray(Charsets.UTF_8))
                 socket.soTimeout = silenceMs
                 lastHeard = System.nanoTime()
                 log("connected: $who")

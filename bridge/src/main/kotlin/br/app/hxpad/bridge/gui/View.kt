@@ -17,6 +17,7 @@ interface ViewActions {
     fun reveal() {}
     fun startWithComputer(on: Boolean) {}
     fun newCode() {}
+    fun update() {}
     fun quit() {}
 }
 
@@ -41,6 +42,14 @@ class View(private val texts: Texts, private val os: Os, private val tray: Boole
         // the header
         place(Picture(Icons.logo(96), 36, 36), MARGIN, 16)
         place(Words(texts.title, Theme.font(21, bold = true), theme.text, 300), MARGIN + 48, 21)
+
+        if (state.canUpdate) {
+            val fresh = Pill(texts.update, theme, primary = true) { actions.update() }
+            place(fresh, WIDTH - MARGIN - fresh.width, 17)
+            val font = Theme.font(13); val words = texts.newVersion(state.newer!!)
+            val said = Words(words, font, theme.muted, minOf(230, getFontMetrics(font).stringWidth(words) + 4))
+            place(said, WIDTH - MARGIN - fresh.width - 12 - said.width, 17 + (fresh.height - said.height) / 2)
+        }
 
         // the state
         val status = statusOf(state, texts, os)
@@ -103,7 +112,7 @@ class View(private val texts: Texts, private val os: Os, private val tray: Boole
         place(tick, MARGIN, FOOT)
         val quit = Pill(texts.quit, theme) { actions.quit() }
         place(quit, WIDTH - MARGIN - quit.width, FOOT)
-        if (!state.installing && serving != null) {
+        if (!state.installing && !state.updating && serving != null) {
             val fresh = Pill(texts.newCode, theme) { actions.newCode() }
             place(fresh, quit.x - 10 - fresh.width, FOOT)
         }

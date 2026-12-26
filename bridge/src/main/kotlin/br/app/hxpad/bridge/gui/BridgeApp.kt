@@ -7,6 +7,7 @@ import br.app.hxpad.bridge.Config
 import br.app.hxpad.bridge.Os
 import br.app.hxpad.bridge.StartProblem
 import br.app.hxpad.bridge.UnitPresence
+import br.app.hxpad.bridge.Updates
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.core.PairingCode
 import java.awt.CheckboxMenuItem
@@ -61,7 +62,8 @@ object Screen {
  * The Bridge in the bar: an icon that shows the state, its menu, and the window with the code. The bridge itself is
  * [BridgeCommand.start], the same as in the terminal; what is shown comes from what it tells.
  */
-class BridgeApp private constructor(private val options: BridgeOptions, args: List<String>) {
+class BridgeApp private constructor(private val options: BridgeOptions, private val args: List<String>) {
+    private val updates = Updates()
     private val os = Os.current()
     private val texts = Texts.system()
     private val configDir = Config.dir(options.config)
@@ -108,6 +110,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         noteOpened()
         Timer(4000) { if (frame?.isVisible == true) worker.execute { val dark = Theme.systemIsDark(os); ui { if (dark != theme.dark) { theme = Theme.of(dark); draw() } } } }.start()
         worker.execute { serve() }
+        if (options.updates) updates.daily { v -> println("HXpad Bridge: " + Updates.told(v)); update { it.copy(newer = v) } }
         worker.scheduleWithFixedDelay(::look, 5, 5, TimeUnit.SECONDS)
         worker.scheduleWithFixedDelay(::asked, 1, 1, TimeUnit.SECONDS)
     }
@@ -128,7 +131,9 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         try {
             if (newCode) { Config.save(Config.codeFile(options.config), PairingCode.random()); newCode = false }      // once, however many tries
             val out = if (failing) PrintStream(OutputStream.nullOutputStream()) else System.out
-            val started = BridgeCommand.start(options.copy(newCode = false, hideCode = true), out, listener = listener)
+            val started = BridgeCommand.start(options.copy(newCode = false, hideCode = true), out, listener = listener,
+                // the app may ask for it too: it proved the code, and what goes in is only ever the published version
+                updater = if (updates.able) br.app.hxpad.core.BridgeUpdater(::putNewer) { worker.execute(::leave) } else null)
             if (failing && started != null) println("HXpad Bridge: serving on ${started.address} port ${started.port}")
             failing = started == null
             if (started == null) return
@@ -153,7 +158,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
 
     private fun restart() {
         stop()
-        update { ViewState(hidden = it.hidden) }
+        update { ViewState(hidden = it.hidden, newer = it.newer) }
         serve()
     }
 
@@ -308,6 +313,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
             Action.DISCONNECT -> actions.disconnect()
             Action.SHOW_CODE -> { actions.reveal(); showWindow() }
             Action.NEW_CODE -> actions.newCode()
+            Action.UPDATE -> actions.update()
             Action.QUIT -> actions.quit()
             Action.START_WITH_COMPUTER, null -> {}
         }
@@ -331,6 +337,31 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
     }
 
     private val leaving = Leaving({ state.installing || running?.installing == true }, { worker.execute(it) }, { running?.holdInstalls() ?: true }) {
+        leave()
+    }
+
+    private val putting = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** The newer version put in this one's place and started, where it waits for this one to end: null, or why not. Never on the screen's thread. */
+    private fun putNewer(): String? {
+        if (!putting.compareAndSet(false, true)) return "it is being updated already"
+        var done = false
+        try {
+            if (updates.newer() == null) return "no newer version could be found on GitHub"
+            // no firmware install may begin while the program's files are changed under it
+            if (running?.holdInstalls() == false) return "a firmware is being installed in the unit"
+            update { it.copy(updating = true) }
+            var last = ""
+            done = updates.replace(args) { last = it; println("HXpad Bridge: $it") }
+            if (!done) running?.allowInstalls()
+            return if (done) null else last.ifEmpty { "the installer did not run" }
+        } finally {
+            if (!done) { update { it.copy(updating = false) }; putting.set(false) }
+        }
+    }
+
+    /** Off the screen, the bridge stopped, the program ended; on the worker. */
+    private fun leave() {
         ui {
             trayIcon?.let { SystemTray.getSystemTray().remove(it) }
             frame?.isVisible = false
@@ -372,6 +403,21 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
             }
         }
 
+        override fun update() {
+            val version = state.newer ?: return
+            if (!state.canUpdate) return
+            if (!updates.able) {
+                if (runCatching { Desktop.getDesktop().browse(java.net.URI(texts.updatePage)) }.isFailure) tell(texts.updateByHand)
+                return
+            }
+            if (!confirm(texts.updateQuestion(version), texts.title, texts.update)) return
+            worker.execute {
+                if (state.installing) ui { tell(texts.wait) }
+                else if (putNewer() == null) leave()
+                else ui { tell(texts.updateFailed) }
+            }
+        }
+
         override fun quit() = this@BridgeApp.quit(ask = false)
     }
 
@@ -396,7 +442,9 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
                 println("HXpad Bridge: no screen to use (${e.message}); running in the terminal")
                 return false
             }
-            val app = BridgeApp(options, args)
+            // the copy this one takes the place of has the lock and the port until it ends
+            options.after?.let { pid -> ProcessHandle.of(pid).ifPresent { old -> runCatching { old.onExit().get(60, TimeUnit.SECONDS) } } }
+            val app = BridgeApp(options, args.filterIndexed { i, a -> a != "--after" && args.getOrNull(i - 1) != "--after" })
             val dir = app.configDir.apply { mkdirs() }
             // one graphical program per configuration: starting it again brings up the window of the one that runs
             val tried = runCatching { RandomAccessFile(File(dir, LOCK), "rw").channel.tryLock() }

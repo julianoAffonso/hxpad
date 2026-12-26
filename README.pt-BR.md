@@ -97,7 +97,7 @@ não foi testado.
 
 O app fala com o aparelho pela porta USB, ou, quando você monta uma, por uma [ponte](docs/BRIDGE.pt-BR.md) na sua própria rede
 (cifrada, e só para um aparelho que você pareou). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
-de versão nova no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, a tela em que estava,
+de versão nova do app ou da ponte no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, a tela em que estava,
 o modelo do aparelho, a versão do app e o tipo de firmware do HX Stomp). Nunca um preset, um IR ou uma configuração. Uma
 compilação feita deste código sem o tópico do aviso não envia aviso nenhum.
 

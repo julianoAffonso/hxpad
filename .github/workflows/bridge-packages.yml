@@ -66,6 +66,8 @@ jobs:
       # --configure-on-demand: the Android app's modules are not configured, so no Android SDK is needed
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:test :bridge:jpackageBridge "-Phxpad.libusb=$LIBUSB_FILE" "-Phxpad.libusb.notes=$LIBUSB_NOTES"
       - run: bridge/package/archive.sh mac ${{ matrix.arch }}
+      - name: It updates itself when an app asks
+        run: bridge/package/test-update.sh mac ${{ matrix.arch }}
       # the package starts and finds its libusb, and runs against the simulated unit (no unit is plugged in on a runner)
       - name: Try the package
         run: |
@@ -126,6 +128,8 @@ jobs:
           xvfb-run -a sh -c '"$1" --in-bar --fake --bind 127.0.0.1 --no-announce --config "$2" & p=$!; sleep 8; stalonetray & t=$!; sleep 10; kill -0 $p; ok=$?; kill $p $t; exit $ok' sh "$app" "$RUNNER_TEMP/cfg-bar"
           grep -qx bar "$RUNNER_TEMP/cfg-bar/bridge-gui"
       - run: bridge/package/test-install.sh
+      - name: It updates itself when an app asks
+        run: xvfb-run -a bridge/package/test-update.sh linux ${{ matrix.arch }}
       - run: mkdir -p upload && cp bridge/build/jpackage/dist/* upload/
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:jpackageBridge -Phxpad.type=deb && cp bridge/build/jpackage/out/*.deb upload/
       - name: Install the .deb and try it
@@ -239,3 +243,9 @@ jobs:
           else
             gh release create bridge out/* --target "$GITHUB_SHA" --title "HXpad Bridge $version" --notes-file notes.md --prerelease --latest=false
           fi
+          # last, when every package is there: the bridges and the app read it to say that a new version is out. It stays as it
+          # was when nothing the Bridge is made of changed: nobody is asked to update for nothing
+          gh release download bridge --pattern bridge-version.json --output previous.json || echo '{}' > previous.json
+          python3 -I tools/bridge_version.py next --previous previous.json --version "$version" > bridge-version.json
+          cat bridge-version.json
+          gh release upload bridge bridge-version.json --clobber

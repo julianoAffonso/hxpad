@@ -29,18 +29,27 @@ import javax.crypto.spec.SecretKeySpec
  *                        app does with the cable; a read with a timeout is then a wait on what has arrived, and empty when
  *                        nothing did)
  *     either  PING       eight bytes, answered by PONG with the same eight; sent by an end that said nothing for a second
+ *     bridge  ABOUT      the bridge's version, the first frame after READY, and a line "update" when it can update
+ *                        itself; one that sends none there is older than this
  *     either  CLOSE      the end is leaving, with a sentence
  *     bridge  GONE       the unit stopped answering on USB, with what the USB side said
  *
- * A frame of a type an end does not know is passed over, so a later version can add to this one.
+ * A frame of a type an end does not know is passed over, so a later version can add to this one. What cannot be added that way
+ * is another [VERSION] (4 is the next: 2 and 3 are taken, below). A bridge refuses a version that is not its own, and its sentence says
+ * which it speaks, by which the app knows which of the two is the old one: that sentence is part of the protocol.
  *
  * An app that says version [VERSION_INSTALL] in its HELLO wants no unit but a firmware installed (RemoteInstall.kt): after the
  * same handshake the READY has a packet size of 0 and the frames are others. A bridge that does not install refuses that
  * version, as one that does not know it does.
+ *
+ * [VERSION_UPDATE] in the same way asks the bridge to put its newer version in its place: READY with 0, a PING each second while
+ * it works, then UPDATED with 1 (it closes and opens again, new) or with 0 and why not. It hangs on no other version, so an app
+ * and a bridge too far apart to talk about the unit still can about this.
  */
 object BridgeWire {
     const val VERSION = 1
     const val VERSION_INSTALL = 2
+    const val VERSION_UPDATE = 3
     const val PORT = 4246                   // the HX Stomp's USB product id, read as a decimal
     const val SERVICE = "_hxpad._tcp"       // what a bridge is announced as (DNS-SD)
     const val MAX = 0xFFFF
@@ -58,6 +67,7 @@ object BridgeWire {
     const val PONG = 0x13
     const val CLOSE = 0x14
     const val GONE = 0x15
+    const val ABOUT = 0x16
 
     // an install (RemoteInstall.kt)
     const val FILE = 0x20
@@ -65,6 +75,12 @@ object BridgeWire {
     const val START = 0x22
     const val STOP = 0x23
     const val STATE = 0x24
+    const val UPDATED = 0x25
+
+    /** What a bridge says to an app of another version; every bridge since the first says it so. */
+    fun versionSaid(version: Int) = "this bridge speaks version $version of the protocol: update the bridge or the app"
+    /** The version in that sentence; null when it is another. */
+    fun versionIn(said: String): Int? = Regex("speaks version (\\d{1,3})\\b").find(said)?.groupValues?.get(1)?.toInt()
 
     // why a bridge refuses
     const val NO_VERSION = 1
@@ -156,8 +172,12 @@ class BridgeException(val reason: Reason, message: String) : IOException(message
     enum class Reason {
         /** nothing answered at that address */
         UNREACHABLE,
-        /** something answered that is no bridge, or a bridge of a version this app cannot talk to */
+        /** something answered that is no bridge */
         NOT_A_BRIDGE,
+        /** the bridge speaks an earlier version of the protocol than this app: the bridge is to be updated */
+        BRIDGE_OLD,
+        /** the bridge speaks a later one: the app is to be updated */
+        APP_OLD,
         /** the pairing code is not this bridge's */
         CODE,
         /** another device is using the bridge */
@@ -166,6 +186,8 @@ class BridgeException(val reason: Reason, message: String) : IOException(message
         NO_UNIT,
         /** the bridge cannot install a firmware: it is an older one, or was told not to */
         NO_INSTALL,
+        /** the bridge cannot update itself: it is an older one, or a copy that is the person's to replace */
+        NO_UPDATE,
         /** the unit left the bridge's USB during the session */
         UNIT_GONE,
         /** the connection to the bridge dropped */

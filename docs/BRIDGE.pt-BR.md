@@ -43,7 +43,7 @@ Ele escolhe o pacote do seu sistema e processador, baixa do [release da
 ponte](https://github.com/julianoAffonso/hxpad/releases/tag/bridge), confere o SHA-256 com as somas publicadas e instala na
 sua pasta, sem `sudo`: no Mac em `~/Applications/HXpad Bridge.app`, no Linux em `~/.local/share/hxpad-bridge`, e nos dois o
 comando `~/.local/bin/hxpad-bridge`. No fim ele diz como abrir e, no Linux, o que só um administrador pode fazer (libusb,
-regra do udev, `avahi-utils`), sem fazer por você. Rode de novo para atualizar: a cópia nova só toma o lugar da antiga depois
+regra do udev, `avahi-utils`), sem fazer por você. Rode de novo para atualizar, ou use o [Atualizar](#atualizando) da própria ponte: a cópia nova só toma o lugar da antiga depois
 de inteira e funcionando, e uma atualização interrompida deixa a antiga. Uma ponte que estava aberta continua na versão
 antiga: feche e abra de novo. Para remover:
 
@@ -51,6 +51,22 @@ antiga: feche e abra de novo. Para remover:
 
 O código de pareamento fica em `~/.config/hxpad`, então uma nova instalação mantém os aparelhos pareados. O script é o
 [bridge.sh](bridge.sh): pode ler antes de rodar.
+
+### Atualizando
+
+Quando sai uma versão nova da ponte, a janela e o menu do ícone oferecem **Atualizar**, o programa de terminal diz isso numa
+linha, e o app avisa ao conectar numa ponte antiga. Uma cópia instalada pelo comando acima troca a si mesma, pela janela dela ou
+pelo app, que pode pedir porque tem o código de pareamento, e só consegue pôr a versão publicada: ela roda o mesmo script, que vai dentro do programa e confere o SHA-256, e abre de novo. Se o download falhar ou não conferir, nada é trocado.
+Qualquer outra cópia (Windows, o `.deb`, um zip aberto em outro lugar) abre a página de ajuda, e você troca à mão. A atualização
+nunca começa durante a instalação de um firmware, e nenhuma instalação começa durante a atualização.
+
+O aviso só vem quando a própria ponte mudou desde a última versão anunciada, e não a cada versão do app: do que ela é feita está
+em [bridge/sources.txt](../bridge/sources.txt). Para saber, a ponte lê um arquivo pequeno do GitHub ao abrir e uma vez por dia, e
+não envia nada. `--no-update-check` desliga isso. As pontes até a 0.1.343 não têm nada disso: atualize-as uma vez com o comando
+acima.
+
+Se um app e uma ponte ficarem distantes demais para trabalhar juntos, o app diz ao conectar qual dos dois é o antigo e oferece a
+atualização dele. Esse pedido não depende do resto do protocolo, então passa mesmo assim.
 
 ### macOS, à mão
 
@@ -199,7 +215,7 @@ acompanhar. Enquanto grava, a ponte não aceita outro aparelho, e o Ctrl-C esper
 
 ## Opções
 
-    hxpad-bridge [--terminal] [--port N] [--bind ENDEREÇO] [--name NOME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config PASTA] [--fake | --no-usb]
+    hxpad-bridge [--terminal] [--port N] [--bind ENDEREÇO] [--name NOME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--no-update-check] [--config PASTA] [--fake | --no-usb]
     hxpad-bridge code [--config PASTA]
     hxpad-bridge --check-libusb | --version
 
@@ -218,6 +234,7 @@ acompanhar. Enquanto grava, a ponte não aceita outro aparelho, e o Ctrl-C esper
 - `--config PASTA`: onde o código de pareamento fica guardado (`~/.config/hxpad` no Mac e no Linux, `%APPDATA%\hxpad` no
   Windows).
 - `--no-install`: nenhum firmware pode ser instalado por esta ponte.
+- `--no-update-check`: ela não pergunta ao GitHub se há versão mais nova.
 - `--fake`, `--no-usb`: veja acima. `--check-libusb`: diz qual arquivo da libusb foi carregado e a versão, sem tocar na USB.
 
 ## Quem pode o quê

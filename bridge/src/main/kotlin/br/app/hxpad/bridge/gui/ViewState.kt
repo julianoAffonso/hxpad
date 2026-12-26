@@ -24,6 +24,10 @@ data class ViewState(
     val installing: Boolean = false,
     /** `--hide-code`, until the person asks to see it */
     val hidden: Boolean = false,
+    /** a newer version that is out */
+    val newer: String? = null,
+    /** it is being put in this one's place */
+    val updating: Boolean = false,
 ) {
     /** A unit plugged in or pulled out: what failed before is no longer known. */
     fun presence(p: UnitPresence) = copy(unit = p, failure = if (p == unit) failure else null)
@@ -66,6 +70,7 @@ fun statusOf(s: ViewState, t: Texts, os: Os): Status {
         null -> {}
     }
     if (s.installing) return Status(t.installing, t.installingHelp, Tone.BUSY)
+    if (s.updating) return Status(t.updating, t.updatingHelp, Tone.BUSY)
     s.device?.let { return Status(t.connected(it), t.connectedHelp, Tone.GOOD) }
     s.failure?.let { return Status(t.problem(it.problem), t.problemHelp(it.problem, os, it.detail), if (it.problem == UnitProblem.ABSENT) Tone.WARNING else Tone.ERROR) }
     if (s.serving == null) return Status(t.starting, "", Tone.PLAIN)
@@ -81,12 +86,15 @@ fun statusOf(s: ViewState, t: Texts, os: Os): Status {
 }
 
 /** What choosing an entry of the menu does. */
-enum class Action { DISCONNECT, SHOW_CODE, START_WITH_COMPUTER, NEW_CODE, QUIT }
+enum class Action { DISCONNECT, SHOW_CODE, START_WITH_COMPUTER, NEW_CODE, UPDATE, QUIT }
 
 /** The menu of the icon in the bar, as data: a line that only says something has no [action]. */
 data class Entry(val text: String, val action: Action? = null, val checked: Boolean? = null, val separator: Boolean = false)
 
 private val SEPARATOR = Entry("", separator = true)
+
+/** Whether the person may ask for the newer version now: not over a firmware being installed. */
+val ViewState.canUpdate get() = newer != null && !installing && !updating
 
 fun menuOf(s: ViewState, t: Texts, os: Os, startsWithComputer: Boolean): List<Entry> = buildList {
     add(Entry(if (s.device != null && !s.installing) t.ready else statusOf(s, t, os).line))
@@ -97,7 +105,8 @@ fun menuOf(s: ViewState, t: Texts, os: Os, startsWithComputer: Boolean): List<En
     add(SEPARATOR)
     add(Entry(t.showCode, Action.SHOW_CODE))
     add(Entry(t.startWithComputer, Action.START_WITH_COMPUTER, checked = startsWithComputer))
-    if (!s.installing && s.serving != null) add(Entry(t.newCode, Action.NEW_CODE))
+    if (!s.installing && !s.updating && s.serving != null) add(Entry(t.newCode, Action.NEW_CODE))
+    if (s.canUpdate) add(Entry(t.updateTo(s.newer!!), Action.UPDATE))
     add(SEPARATOR)
     add(Entry(t.quit, Action.QUIT))
 }

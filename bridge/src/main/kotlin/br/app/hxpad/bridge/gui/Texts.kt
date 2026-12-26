@@ -88,6 +88,17 @@ class Texts(val portuguese: Boolean) {
     val stop = t("Stop the bridge", "Parar a ponte")
     val wait = t("A firmware is being installed. Wait for it to finish.", "Um firmware está sendo instalado. Espere terminar.")
     val open = t("Open", "Abrir")
+    fun newVersion(v: String) = t("New version $v", "Nova versão $v")
+    val update = t("Update", "Atualizar")
+    fun updateTo(v: String) = t("Update to $v…", "Atualizar para $v…")
+    val updating = t("Updating the bridge", "Atualizando a ponte")
+    val updatingHelp = t("It opens again by itself in a moment.", "Ela abre de novo sozinha em instantes.")
+    fun updateQuestion(v: String) = t("Update the bridge to version $v? The app loses the HX Stomp for a moment, while the bridge opens again. The pairing code stays the same.",
+        "Atualizar a ponte para a versão $v? O app perde o HX Stomp por um momento, enquanto a ponte abre de novo. O código de pareamento continua o mesmo.")
+    val updateFailed = t("The bridge was not updated: the new version could not be downloaded or installed. This version goes on working. Check the internet and try again.",
+        "A ponte não foi atualizada: não deu para baixar ou instalar a versão nova. Esta versão continua funcionando. Confira a internet e tente de novo.")
+    val updatePage = if (portuguese) br.app.hxpad.bridge.Updates.PAGE_PT else br.app.hxpad.bridge.Updates.PAGE_EN
+    val updateByHand = t("See how to update at:\n$updatePage", "Veja como atualizar em:\n$updatePage")
 
     companion object {
         fun system(locale: Locale = Locale.getDefault()) = Texts(locale.language == "pt")
