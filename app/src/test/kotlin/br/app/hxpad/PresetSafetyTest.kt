@@ -623,4 +623,23 @@ class PresetSafetyTest {
         vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); vm.undo(); rested()
         assertEquals(Mp.F32(0.25f), shown().values[0]); assertFalse(st.canUndo); assertEquals(4, st.snapshot)
     }
+
+    @Test fun `an edit followed at once by a footswitch to another bank is a step of the snapshot it was made in`() {
+        banked()
+        vm.stepPauseMs = 600
+        for ((from, to) in listOf(0 to 4, 4 to 0, 4 to 5)) {
+            vm.selectPreset(8); done(); vm.selectPreset(7); done()
+            if (from != 0) { vm.recallSnapshot(from); done() }
+            val was = shown().values[0]
+            vm.setValue(knob, 0, Mp.F32(0.77f)); done()
+            unit.chosen(to); until("followed") { st.snapshot == to }
+            done(); Thread.sleep(900); done()
+            val there = shown().values[0]
+            assertTrue("$from to $to", st.canUndo)
+            vm.undo(); done(); Thread.sleep(100); done()
+            assertEquals("$from to $to", from, st.snapshot); assertEquals(was, shown().values[0])
+            assertFalse("one step", st.canUndo)
+            vm.recallSnapshot(to); done(); assertEquals("the other is as it was", there, shown().values[0])
+        }
+    }
 }

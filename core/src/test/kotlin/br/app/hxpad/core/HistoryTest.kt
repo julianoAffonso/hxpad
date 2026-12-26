@@ -96,4 +96,14 @@ class HistoryTest {
         history.see(0, start.value(0.5f), onUnit = false); history.see(0, start.value(0.6f), onUnit = false)
         assertFalse("nor one made since", history.undo()!!.preset.saysSecondBank)
     }
+
+    @Test fun `a snapshot of another bank is never compared with the one before it, whoever asked`() {
+        for ((from, to) in listOf(0 to 4, 4 to 0, 4 to 5, 3 to 7)) {
+            history.clear(); history.on(7, from, start)
+            history.see(to, start.value(0.9f), onUnit = false)
+            assertFalse("$from to $to", history.canUndo)
+            history.see(to, start.value(0.8f), onUnit = false)
+            assertEquals(to to 0.9f, history.undo()!!.let { it.snapshot to it.preset.first() })
+        }
+    }
 }

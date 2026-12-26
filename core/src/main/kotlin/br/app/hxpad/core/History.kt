@@ -35,6 +35,14 @@ class History(private val limit: Int = 50) {
     /** The same preset under another number, after a save into another slot: its steps stay. */
     fun moved(preset: Int) { if (now != null) number = preset }
 
+    /** the snapshot the last reading was of */
+    val at get() = snapshot
+    /**
+     * Whether [to] is a snapshot whose preset is not to be compared with the last reading: of the snapshots after the third each
+     * is known only as it is heard, so a difference between one and another is the snapshots' own and no edit.
+     */
+    fun crosses(to: Int) = to != snapshot && (to >= 3 || snapshot >= 3)
+
     /** The edit buffer as it is now that is no edit: a snapshot recalled. */
     fun rebase(snapshot: Int, held: Preset) { this.snapshot = snapshot; now = now.lends(held) }
 
@@ -54,7 +62,7 @@ class History(private val limit: Int = 50) {
      */
     fun see(snapshot: Int, held: Preset, onUnit: Boolean) {
         val before = now ?: return
-        if (!(onUnit && snapshot != this.snapshot) && !same(before, held, onUnit)) {
+        if (!crosses(snapshot) && !(onUnit && snapshot != this.snapshot) && !same(before, held, onUnit)) {
             back.addLast(Step(before, onUnit, snapshot))
             while (back.size > limit) back.removeFirst()
             forward.clear()

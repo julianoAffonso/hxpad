@@ -637,11 +637,23 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         run.due = 0L; run.asked = false
         val raw = s.currentRaw()
         if (raw[108]?.long?.toInt() != _state.value.preset) return      // another preset: the screen's next reading starts over
+        if (crossed(run, s.banks?.let { s.snapBanks()?.current } ?: raw[92]?.long?.toInt(), asked)) { refresh(s, light = true); steps(run); return }
         // the second bank plays: no read (see refresh); the preset the screen follows is what is heard
         if (s.banks != null) s.snapBanks()?.takeIf { it.other }?.let { b -> shown?.let { run.history.see(b.current, it, onUnit = !asked) }; steps(run); return }
         val held = s.preset()
         run.history.see(raw[92]?.long?.toInt() ?: held.snapshot, held, onUnit = !asked)
         steps(run)
+    }
+
+    /**
+     * The unit went to a snapshot of another bank with a foot while a change made in the one before was not a step yet: it
+     * becomes one now, as that snapshot was last heard, and is not taken for the other's. True when that is so.
+     */
+    private fun crossed(run: Run, to: Int?, asked: Boolean): Boolean {
+        val h = run.history
+        if (to == null || !h.crosses(to)) return false
+        shown?.let { p -> h.see(h.at, p, onUnit = !asked) }
+        return true
     }
 
     private fun steps(run: Run) = _state.update { it.copy(canUndo = run.history.canUndo, canRedo = run.history.canRedo) }
@@ -883,8 +895,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val held = shown
         val follows = light && held != null && banks?.other == true && number == _state.value.preset && _state.value.link == Link.Connected && !renumbered &&
             said.all { it.map?.get(0x69)?.long?.toInt() in FOLLOWED }
+        // a snapshot of another bank came by itself: what was changed in the one left is a step of that one ([crossed])
+        val now = banks?.current ?: raw[92]?.long?.toInt()
+        val left = live?.takeIf { banks != null && number == _state.value.preset && !renumbered && crossed(it, now, it.asked) }
         val preset = if (follows) held!!.following(said) else s.preset(asPlayed = true)
         shown = preset
+        if (left != null) { left.history.rebase(now!!, preset); left.asked = false }
         val doc = preset.encode()
         sameAsLast = lastDoc?.contentEquals(doc) == true; lastDoc = doc; reads++
         val waiting = live?.latest
