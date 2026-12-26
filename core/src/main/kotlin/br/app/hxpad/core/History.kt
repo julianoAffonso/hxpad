@@ -84,6 +84,12 @@ class History(private val limit: Int = 50) {
     /** [step], from [undo], was written and the unit now holds [held]. Not called when the write failed: the step stays. */
     fun undone(step: Step, held: Preset) { forward.addLast(Step(across(step) ?: return, step.onUnit, step.snapshot)); back.removeLast(); rebase(held.snapshot, held) }
     fun redone(step: Step, held: Preset) { back.addLast(Step(across(step) ?: return, step.onUnit, step.snapshot)); forward.removeLast(); rebase(held.snapshot, held) }
+    /**
+     * The unit does not take the step that [undo] (or [redo]) gives: the one behind it is next, whole as they all are. The last
+     * one stays, to be tried again. True when there is another.
+     */
+    fun pass(back: Boolean): Boolean = (if (back) this.back else forward).let { l -> (l.size > 1).also { if (it) l.removeLast() } }
+
     /** The preset there was before [step] was written, for the way back; it says its snapshots 4 to 9 when the step did. */
     private fun across(step: Step): Preset? {
         val p = now ?: return null

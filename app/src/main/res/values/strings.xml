@@ -642,6 +642,8 @@
     <string name="not_applied">! The unit did not accept this change\n\nYour preset is as it was.\n\nThis happens when two blocks are in the same column or the two rows are in series.\n\n→ Move one of the two blocks to a free column and try again.</string>
     <string name="why_half_way">the change stopped halfway and the preset in use is not as it was. Nothing was saved. Choose the same preset again to load the saved one</string>
     <string name="later_values_lost">! Snapshots from 4 up may have changed\n\nTaking an assignment away moved the values of others, and the unit did not keep theirs in the snapshots from 4 up. This happens with Snapshot Edits on Discard in the Global Settings.\n\n→ Check the values in those snapshots before you save.</string>
+    <string name="undo_passed">Undo again goes to the step before this one.</string>
+    <string name="redo_passed">Redo again goes to the step after this one.</string>
     <string name="why_not_applied">the unit does not accept this change with two blocks in the same column or the rows in series</string>
     <string name="why_refused">the unit refused the command (%1$s, error %2$s)</string>
     <string name="why_silent">it did not answer in time</string>

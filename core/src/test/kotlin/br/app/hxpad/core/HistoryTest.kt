@@ -116,4 +116,11 @@ class HistoryTest {
             assertEquals(to to 0.9f, history.undo()!!.let { it.snapshot to it.preset.first() })
         }
     }
+
+    @Test fun `a step the unit does not take makes way for the one behind it, and the last one stays`() {
+        for (i in 1..2) history.see(0, start.value(i / 10f), onUnit = false)
+        assertTrue(history.pass(back = true))
+        assertEquals(start.first(), history.undo()!!.preset.first())
+        assertFalse(history.pass(back = true)); assertTrue(history.canUndo); assertFalse(history.pass(back = false))
+    }
 }

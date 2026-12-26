@@ -678,7 +678,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             step(run, s)      // what was done since the last reading, here or on the unit, is a step of its own first: nothing is lost unseen
             val h = run.history
             val to = (if (back) h.undo() else h.redo()) ?: return@edit
-            saying {
+            // the unit did not take the step: that is said, and the ones behind it are not kept waiting for it
+            fun refused() { if (h.pass(back)) getApplication<Application>().getString(if (back) R.string.undo_passed else R.string.redo_passed).let { m -> _state.update { it.copy(message = it.message + "\n\n" + m) } } }
+            try { saying {
                 val banks = if (s.banks != null) s.snapBanks() else null
                 val second = to.snapshot >= 3
                 if (second && banks?.has(to.snapshot) != true) { h.clear(); return@saying }      // the snapshot it was made in is no more
@@ -690,10 +692,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val bank = if (second) s.banks else null
                 fun go() = if (bank == null) { s.write(to.preset); s.preset() } else secondBankTo(s, to.preset.withoutOwnKeys())
                 val turns = _state.value.let { it.rowChoices.isNotEmpty() && it.rows != to.preset.rows }
-                val held = if (turns) rowsTo(to.preset.rows) { go() } ?: return@saying else go()
+                val held = if (turns) rowsTo(to.preset.rows) { go() } ?: return@saying refused() else go()
                 if (back) h.undone(to, held) else h.redone(to, held)
                 if (bank != null) h.rebase(bank.current, held)
                 if (back && to.onUnit) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.undone_unit)) }
+            } } catch (e: Exception) {
+                if (e !is RefusedException && e !is br.app.hxpad.core.NotAppliedException && e !is br.app.hxpad.core.NotTakenException) throw e
+                _state.update { it.copy(message = why(e)) }; refused()
             }
             refresh(s, light = true)
             steps(run)

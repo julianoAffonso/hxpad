@@ -103,8 +103,8 @@ class RowsTest {
         rested()
         assertTrue(held.contentEquals(unit.buffer.encode())); assertEquals(Preset.SERIAL, st.rows); assertEquals(listOf(1, 13), st.blocks.map { it.cell })
         vm.clearMessage()
-        vm.undo(); until("so is the step back") { st.message == refused(R.string.rows_unit_parallel) }; rested()
-        assertEquals(Preset.SERIAL, st.rows); assertTrue("the step is not lost", st.canUndo)
+        vm.undo(); until("so is the step back") { st.message == refused(R.string.rows_unit_parallel) + "\n\n" + text(R.string.undo_passed) }; rested()
+        assertEquals(Preset.SERIAL, st.rows); assertTrue("the ones before it are there", st.canUndo)
         unit.refuse.clear()
     }
 
@@ -214,5 +214,17 @@ class RowsTest {
         compose.waitForIdle()
         compose.onNodeWithText(now(R.string.rows_serial)).performClick()
         compose.onNodeWithText(text(R.string.rows_way_back)).assertDoesNotExist()
+    }
+
+    @Test fun `a step the unit does not take gives way to the one before it`() {
+        with(1, 13)
+        val was = st.blocks.first { it.cell == 1 }.values[0]
+        vm.setValue(1, 0, Mp.F32(0.75f)); rested()
+        turned(Preset.SERIAL)
+        unit.ignoreWrites = 1; unit.refuse[FakeUnit.EDITOR to 0x2b] = 2L to -3L
+        vm.undo(); until("told") { st.message == refused(R.string.rows_unit_parallel) + "\n\n" + text(R.string.undo_passed) }; rested()
+        assertEquals(Preset.SERIAL, st.rows); vm.clearMessage(); unit.refuse.clear()
+        vm.undo(); rested()
+        assertEquals("", st.message); assertEquals(Preset.PARALLEL, st.rows); assertEquals(was, st.blocks.first { it.cell == 1 }.values[0])
     }
 }
