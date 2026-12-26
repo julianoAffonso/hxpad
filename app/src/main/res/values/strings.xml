@@ -418,6 +418,9 @@
     <string name="net_code_hint">25 letters and digits, as the bridge shows them</string>
     <string name="net_go">Connect</string>
     <string name="net_offer">Connect to the HX Stomp through the bridge at %1$s? Accept only if the code is from your own bridge.</string>
+    <string name="net_offer_demo">You are trying the app without a unit. Connecting ends that.</string>
+    <string name="net_offer_session">The app is connected to an HX Stomp now. Connecting ends that connection first.</string>
+    <string name="net_offer_work">The app is working on the HX Stomp. Wait for it to finish, then you can connect through the bridge.</string>
     <string name="net_no_permission">HXpad has no access to the local network. Allow it in the app\'s permissions.</string>
     <string name="net_err_unreachable">No bridge answered at %1$s. Check that it is running and that both are on the same Wi-Fi.</string>
     <string name="net_err_not_bridge">%1$s is not an HXpad bridge, or its version does not work with this app.</string>

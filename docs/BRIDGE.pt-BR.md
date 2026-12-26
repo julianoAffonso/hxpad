@@ -234,7 +234,8 @@ Quem tem o código de pareamento pode mudar tudo no HX Stomp, como pelo cabo: pr
 - O código é tão seguro quanto o lugar em que está: na tela da ponte e no arquivo dela naquele computador, e no
   armazenamento próprio do app em cada aparelho pareado. Uma foto da tela da ponte entrega o código; `--new-code`
   resolve.
-- Um QR code ou link de outra pessoa pareia o app com a ponte *dela*, não com a sua: o app pergunta antes de seguir um.
+- Um QR code ou link de outra pessoa pareia o app com a ponte *dela*, não com a sua: o app pergunta antes de seguir um
+  e avisa quando isso encerraria a conexão que existe.
 
 Achou um jeito de contornar algo disto? Veja a [política de segurança](../SECURITY.pt-BR.md).
 

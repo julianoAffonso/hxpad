@@ -118,12 +118,23 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
 }
 
+/** What going through an offered bridge would end; over [Work] it is not offered: that has to finish first. */
+enum class OfferEnds { Nothing, Demo, Session, Work }
+
 /** A link asked to pair with a bridge (the bridge's QR code, read by the camera): asked first, as whoever made the link chose the bridge. */
 @Composable
-fun BridgeOffer(offer: Bridges.Bridge, onAccept: () -> Unit, onClose: () -> Unit) {
+fun BridgeOffer(offer: Bridges.Bridge, ends: OfferEnds = OfferEnds.Nothing, onAccept: () -> Unit, onClose: () -> Unit) {
     AppDialog(onDismissRequest = onClose,
         title = { Text(stringResource(R.string.net_connect)) },
-        text = { Text(stringResource(R.string.net_offer, offer.address)) },
-        confirmButton = { TextButton(onClick = onAccept) { Text(stringResource(R.string.net_go)) } },
+        text = {
+            val asked = stringResource(R.string.net_offer, offer.address)
+            Text(when (ends) {
+                OfferEnds.Nothing -> asked
+                OfferEnds.Demo -> asked + "\n\n" + stringResource(R.string.net_offer_demo)
+                OfferEnds.Session -> asked + "\n\n" + stringResource(R.string.net_offer_session)
+                OfferEnds.Work -> stringResource(R.string.net_offer_work)
+            })
+        },
+        confirmButton = { if (ends != OfferEnds.Work) TextButton(onClick = onAccept) { Text(stringResource(R.string.net_go)) } },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
 }

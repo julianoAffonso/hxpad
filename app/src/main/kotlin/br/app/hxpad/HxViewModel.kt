@@ -257,6 +257,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      */
     private class Run(/** until when one that began by itself, after a silence, is tried again; 0 for one the user asked for */ val until: Long = 0) {
         val jobs = LinkedBlockingQueue<(Session) -> Unit>()
+        /** how many of [jobs], the one being done included, are a backup, a restore or another that is not to be cut ([long]) */
+        val long = java.util.concurrent.atomic.AtomicInteger()
         /** how many of [jobs], the one being done included, the screen waits for */
         val awaited = java.util.concurrent.atomic.AtomicInteger()
         val latest = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Mp>()
@@ -308,10 +310,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun long(begin: (UiState) -> UiState = { it }, end: (UiState) -> UiState = { it }, keepAlive: Boolean = true, work: (Session) -> Unit) {
         val run = live
         if (run == null || _state.value.link != Link.Connected) return _state.update { it.copy(notice = getApplication<Application>().getString(R.string.not_connected)) }
+        run.long.incrementAndGet()
         _state.update(begin)
         run.jobs += { s ->
             if (keepAlive) UnitWork.begin(getApplication())
-            try { work(s) } finally { _state.update(end); if (keepAlive) UnitWork.end() }
+            try { work(s) } finally { run.long.decrementAndGet(); _state.update(end); if (keepAlive) UnitWork.end() }
         }
         if (live !== run) _state.update { it.idle() }        // the session ended just now: nobody is left to do it
     }
@@ -399,6 +402,24 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         demo = false
         bridge = b
         start { bridges.open(b, Build.MODEL) }
+    }
+
+    /**
+     * The bridge a link asked for ([bridgeOffer]), accepted by the user, who was told what it ends: the demonstration, or the
+     * session there is. False, and the question stays, while work that must not be cut is under way.
+     */
+    fun connectOffered(b: Bridges.Bridge): Boolean = synchronized(turn) {
+        val run = live
+        if (lent || gone || UnitWork.running.value > 0) return false
+        if (run != null) {
+            if (run.long.get() > 0 || run.awaited.get() > 0 || _state.value.working) return false
+            demo = false
+            live = null
+            _state.update { ended(Link.NoUnit) }
+        }
+        bridgeOffer.value = null
+        connectBridge(b)
+        true
     }
 
     /** The bridge a firmware install goes through: the one in use, unless an HX Stomp (running or in update mode) is on this device's own USB. */

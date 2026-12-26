@@ -2052,4 +2052,37 @@ class HxViewModelTest {
         assertEquals(emptySet<Int>(), unit.irs.keys)
     }
     private fun connect0() { unit.again(); connect() }
+
+    // --- a bridge's link opened over a session
+
+    @Test fun `a bridge's link accepted over a session ends it and connects, but never over long work`() {
+        val code = PairingCode.random()
+        val there = other()
+        val server = BridgeServer(code, { there.again(); there }, { })
+        try {
+            val b = Bridges.Bridge("made up", "127.0.0.1", server.listen(listOf(InetAddress.getLoopbackAddress()), 0), code.text)
+            connect()
+            val uri = Uri.parse("content://test/cab.wav"); from(uri, wav())
+            vm.selectPreset(7); until("the preset") { st.preset == 7 && !st.busy }
+            vm.importInto(st.blocks.first().cell, 0, "ir")
+            unit.slow[FakeUnit.LIBRARIAN to 0x00] = 700
+            unit.slow[FakeUnit.LIBRARIAN to 0x09] = 600
+            vm.bridgeOffer.value = b
+            vm.loadIrs()
+            vm.importPicked(uri)
+            until("waiting its turn") { st.importing.isNotEmpty() }
+            assertEquals("not begun yet", 0, UnitWork.running.value)
+            assertFalse("an IR is to go", vm.connectOffered(b))
+            until("on its way") { unit.commands(FakeUnit.LIBRARIAN).contains(0x09) }
+            assertFalse("an IR is on its way", vm.connectOffered(b))
+            assertEquals("the question stays", b, vm.bridgeOffer.value)
+            until("stored") { unit.irs.isNotEmpty() && st.importing.isEmpty() && UnitWork.running.value == 0 }
+            done()
+            assertTrue(vm.connectOffered(b))
+            assertNull(vm.bridgeOffer.value)
+            until("connected through the bridge") { st.link == Link.Connected && vm.bridge == b }
+            assertTrue("the first unit was let go", unit.closed)
+            vm.lend()
+        } finally { server.close() }
+    }
 }

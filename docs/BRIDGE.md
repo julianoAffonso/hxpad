@@ -226,7 +226,8 @@ Whoever has the pairing code can change everything on the unit, as with the cabl
   way: jam the Wi-Fi or flood the bridge with connections so that yours fails. They cannot read or change anything.
 - The code is as safe as where it is: on the bridge's screen and in its file on that computer, and in the app's own
   storage on each paired device. A photo of the bridge's screen gives the code away; `--new-code` ends that.
-- A QR code or link from somebody else pairs the app with *their* bridge, not yours: the app asks before it follows one.
+- A QR code or link from somebody else pairs the app with *their* bridge, not yours: the app asks before it follows one,
+  and says when following it would end the connection there is.
 
 Found a way around any of this? See the [security policy](../SECURITY.md).
 

@@ -417,6 +417,9 @@
     <string name="net_code_hint">25 letras e números, como aparecem na ponte</string>
     <string name="net_go">Conectar</string>
     <string name="net_offer">Conectar ao HX Stomp pela ponte em %1$s? Só aceite se o código for da sua própria ponte.</string>
+    <string name="net_offer_demo">Você está experimentando o app sem aparelho. Conectar encerra isso.</string>
+    <string name="net_offer_session">O app está conectado a um HX Stomp agora. Conectar encerra essa conexão antes.</string>
+    <string name="net_offer_work">O app está trabalhando no HX Stomp. Espere terminar e aí você pode conectar pela ponte.</string>
     <string name="net_no_permission">O HXpad não tem acesso à rede local. Libere nas permissões do app.</string>
     <string name="net_err_unreachable">Nenhuma ponte respondeu em %1$s. Confira se ela está aberta e se os dois estão no mesmo Wi-Fi.</string>
     <string name="net_err_not_bridge">O endereço %1$s não é de uma ponte do HXpad, ou a versão dela não é compatível com este app.</string>

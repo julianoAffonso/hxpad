@@ -70,4 +70,18 @@ class DemoTest {
         assertTrue(st.demo)
         assertFalse("nothing of the first visit is left", st.modified)
     }
+
+    @Test fun `a bridge's link accepted in the demonstration leaves it and connects`() {
+        val code = br.app.hxpad.core.PairingCode.random()
+        val unit = br.app.hxpad.core.FakeUnit()
+        val server = br.app.hxpad.core.BridgeServer(code, { unit.again(); unit }, { })
+        try {
+            val port = server.listen(listOf(java.net.InetAddress.getLoopbackAddress()), 0)
+            vm.connectDemo()
+            until("the demonstration") { st.link == Link.Connected && st.demo && !st.busy }
+            assertTrue(vm.connectOffered(Bridges.Bridge("made up", "127.0.0.1", port, code.text)))
+            until("the unit") { st.link == Link.Connected && !st.demo && st.names[0] != Demo.NAME }
+            vm.lend()
+        } finally { server.close() }
+    }
 }

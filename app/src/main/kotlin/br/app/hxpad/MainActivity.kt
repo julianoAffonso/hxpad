@@ -134,7 +134,12 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         dismissButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
     var net by remember { mutableStateOf(false) }             // "Connect over the network" is open
     val offer by model.bridgeOffer.collectAsStateWithLifecycle()
-    offer?.let { b -> BridgeOffer(b, onAccept = { model.bridgeOffer.value = null; model.connectBridge(b) }, onClose = { model.bridgeOffer.value = null }) }
+    offer?.let { b -> BridgeOffer(b, ends = when {
+        st.working || st.busy || unitWork > 0 -> OfferEnds.Work
+        st.link != Link.Connected -> OfferEnds.Nothing
+        st.demo -> OfferEnds.Demo
+        else -> OfferEnds.Session
+    }, onAccept = { model.connectOffered(b) }, onClose = { model.bridgeOffer.value = null }) }
     if (net && st.link != Link.Connected && st.link != Link.Connecting) NetConnect(model, onClose = { net = false })
     val demoFirst = stringResource(R.string.demo_leave_first)
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
