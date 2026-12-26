@@ -642,4 +642,22 @@ class PresetSafetyTest {
             vm.recallSnapshot(to); done(); assertEquals("the other is as it was", there, shown().values[0])
         }
     }
+
+    @Test fun `an edit undone after a file came keeps the name its snapshot 5 was given since`() {
+        banked(); vm.selectPreset(8); done()
+        open("six.hxp", six().encode()); rested()
+        vm.renameSnapshot(4, "Chorus"); rested()
+        vm.setSplitless(); rested(); vm.undo(); rested()
+        assertEquals("Chorus", st.secondBank?.get(1)); assertEquals(sample.inputSource, unit.buffer.inputSource)
+        vm.undo(); rested(); assertNull(st.secondBank)
+    }
+    private fun HxViewModel.setSplitless() = setInputSource(if (sample.inputSource == 4) 1 else 4)
+
+    @Test fun `the same preset loaded again starts its steps over, so a file's first three snapshots never meet the slot's 4 to 6`() {
+        banked()
+        open("other.hxp", unit.six(sample.withoutBlock(sample.blocks.last().cell), emptyMap(), mapOf(Triple(1, knob, 0) to Mp.F32(0.9f)), listOf("", "File", "")).encode()); rested()
+        assertTrue(st.canUndo); assertEquals("File", st.secondBank?.get(1))
+        vm.selectPreset(7); rested()
+        assertFalse(st.canUndo); assertEquals("Solo", st.secondBank?.get(1)); assertEquals(sample.blocks.size, st.blocks.size)
+    }
 }

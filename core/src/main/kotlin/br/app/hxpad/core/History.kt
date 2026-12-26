@@ -23,7 +23,7 @@ class History(private val limit: Int = 50) {
     val canUndo get() = back.isNotEmpty()
     val canRedo get() = forward.isNotEmpty()
 
-    fun clear() { back.clear(); forward.clear(); now = null; number = -1 }
+    fun clear() { back.clear(); forward.clear(); now = null; number = -1; with = null to null; coming = false }
 
     /** The unit is on a preset: another one than before starts over. The same one saved to another slot is told by [moved]. */
     fun on(preset: Int, snapshot: Int, held: Preset) {
@@ -44,16 +44,22 @@ class History(private val limit: Int = 50) {
     fun crosses(to: Int) = to != snapshot && (to >= 3 || snapshot >= 3)
 
     /** The edit buffer as it is now that is no edit: a snapshot recalled. */
-    fun rebase(snapshot: Int, held: Preset) { this.snapshot = snapshot; now = now.lends(held) }
+    fun rebase(snapshot: Int, held: Preset) { this.snapshot = snapshot; now = held }
+
+    /** the snapshots 4 to 9 this preset came with, as far as is known, and whether another preset is on its way into its place */
+    private var with: Pair<ByteArray?, ByteArray?> = null to null
+    private var coming = false
 
     /**
-     * Another preset came, or is about to come, in the place of this one, and with it other snapshots 4 to 9 ([SecondBank]) or
-     * none: a step on either side of that says which they are, since a write that does not keeps those of the other side.
+     * Another preset is about to come in the place of this one, and with it other snapshots 4 to 9 ([SecondBank]) or none:
+     * the step on either side of that says which they are ([came]), since a write that does not keeps those of the other
+     * side. No other step does: what was changed in them since, a name or a colour, is not the step's to take back.
      */
-    fun secondBank(second: ByteArray?, third: ByteArray? = null) { now = now?.withMoreBanks(second, third) }
-    /** They are what they were after all. */
-    fun sameSecondBank() { now = now?.withoutOwnKeys() }
-    private fun Preset?.lends(held: Preset) = if (this?.saysSecondBank == true && !held.saysSecondBank) held.withMoreBanks(secondBank, thirdBank) else held
+    fun secondBank(second: ByteArray?, third: ByteArray? = null) { with = second to third; coming = true }
+    /** It came with these. */
+    fun came(second: ByteArray?, third: ByteArray? = null) { with = second to third; coming = false }
+    /** It did not come. */
+    fun sameSecondBank() { coming = false }
 
     /**
      * The edit buffer as it is now. A difference a player would tell is a step; [onUnit] says nothing was asked for here since
@@ -62,11 +68,12 @@ class History(private val limit: Int = 50) {
      */
     fun see(snapshot: Int, held: Preset, onUnit: Boolean) {
         val before = now ?: return
-        if (!crosses(snapshot) && !(onUnit && snapshot != this.snapshot) && !same(before, held, onUnit)) {
-            back.addLast(Step(before, onUnit, snapshot))
+        // another preset is a step even when only its snapshots 4 to 9 are others
+        if (coming || !crosses(snapshot) && !(onUnit && snapshot != this.snapshot) && !same(before, held, onUnit)) {
+            back.addLast(Step(if (coming) before.withMoreBanks(with.first, with.second) else before, onUnit, snapshot))
+            coming = false
             while (back.size > limit) back.removeFirst()
             forward.clear()
-            now = null              // what is edited since may be of snapshots 4 to 6 too
         }
         rebase(snapshot, held)
     }
@@ -75,8 +82,14 @@ class History(private val limit: Int = 50) {
     fun redo(): Step? = forward.lastOrNull()
 
     /** [step], from [undo], was written and the unit now holds [held]. Not called when the write failed: the step stays. */
-    fun undone(step: Step, held: Preset) { forward.addLast(Step(now ?: return, step.onUnit, step.snapshot)); back.removeLast(); now = step.preset; rebase(held.snapshot, held) }
-    fun redone(step: Step, held: Preset) { back.addLast(Step(now ?: return, step.onUnit, step.snapshot)); forward.removeLast(); now = step.preset; rebase(held.snapshot, held) }
+    fun undone(step: Step, held: Preset) { forward.addLast(Step(across(step) ?: return, step.onUnit, step.snapshot)); back.removeLast(); rebase(held.snapshot, held) }
+    fun redone(step: Step, held: Preset) { back.addLast(Step(across(step) ?: return, step.onUnit, step.snapshot)); forward.removeLast(); rebase(held.snapshot, held) }
+    /** The preset there was before [step] was written, for the way back; it says its snapshots 4 to 9 when the step did. */
+    private fun across(step: Step): Preset? {
+        val p = now ?: return null
+        if (!step.preset.saysSecondBank) return p
+        return p.withMoreBanks(with.first, with.second).also { with = step.preset.secondBank to step.preset.thirdBank }
+    }
 
     private fun same(a: Preset, b: Preset, playing: Boolean): Boolean {
         val moved = if (!playing) emptySet() else (a.controllers + b.controllers).filter { !it.bypass }.map { Triple(it.cell, it.part, it.param) }.toSet()

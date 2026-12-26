@@ -1703,7 +1703,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         run.asked = true
         s.snapBanks()
         step(run, s)
-        h.secondBank(of?.secondBank, of?.thirdBank)
+        h.came(of?.secondBank, of?.thirdBank)
     }
 
     /** One of the unit's own documents that way; what the screen says once it is there. */
@@ -2473,10 +2473,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val ready = before(s)
                 val to = synchronized(run) { run.next.also { run.next = null } }
                 if (ready && to != null) {
-                    val second = s.banks?.other == true
+                    val second = s.banks?.more == true
                     s.select(to); touched = false
-                    // the same preset as it is stored: what was undone in a snapshot of the second bank is of the one let go
-                    if (to == _state.value.preset && (second || s.banks?.other == true)) run.history.clear()
+                    // the same preset as it is stored, its snapshots 4 to 9 too: a step of the one let go would put its first three beside these
+                    if (to == _state.value.preset && (second || s.banks?.more == true)) run.history.clear()
                 }
                 refresh(s)
             } finally { arrived(run) }

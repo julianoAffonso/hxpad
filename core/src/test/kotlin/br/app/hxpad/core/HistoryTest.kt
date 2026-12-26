@@ -87,7 +87,7 @@ class HistoryTest {
         history.see(0, start.value(0.1f), onUnit = false)
         history.secondBank(bank)
         history.see(0, start.withoutBlock(cell), onUnit = false)          // the other preset
-        history.secondBank(null)
+        history.came(null)
         history.rebase(1, start.withoutBlock(cell))                      // a snapshot of it recalled: still what it was
         assertArrayEquals(bank, history.undo()!!.preset.secondBank)
         history.undone(history.undo()!!, start.value(0.1f))
@@ -95,6 +95,16 @@ class HistoryTest {
         assertFalse("the edit before it is no such step", history.undo()!!.preset.saysSecondBank)
         history.see(0, start.value(0.5f), onUnit = false); history.see(0, start.value(0.6f), onUnit = false)
         assertFalse("nor one made since", history.undo()!!.preset.saysSecondBank)
+    }
+
+    @Test fun `an edit of the preset that came says nothing of its snapshots 4 to 9, which may have changed since`() {
+        val bank = ByteArray(SecondBank.SIZE).also { "HX6B".toByteArray().copyInto(it); it[4] = 1 }
+        history.secondBank(null); history.see(0, start.withoutBlock(cell), onUnit = false); history.came(bank)
+        history.see(0, start.withInputSource(4), onUnit = false)
+        assertFalse(back().preset.saysSecondBank)
+        assertTrue(back().preset.saysSecondBank)
+        assertArrayEquals("and forward again it is the one that came", bank, again().preset.secondBank)
+        assertFalse(again().preset.saysSecondBank)
     }
 
     @Test fun `a snapshot of another bank is never compared with the one before it, whoever asked`() {
