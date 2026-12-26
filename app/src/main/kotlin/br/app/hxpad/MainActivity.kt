@@ -110,6 +110,11 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     // how a backup ended is said also when the unit went away with it
     else if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
         onClose = { model.clearBackupResult() })
+    // a move that would lose what this firmware has no place for: asked before anything is written
+    else if (st.moveLoses != null && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = { model.answerMoveLoss(false) },
+        title = { Text(stringResource(R.string.move_loses_title)) }, text = { Text(stringResource(R.string.move_loses, st.moveLoses?.names.orEmpty())) },
+        dismissButton = { TextButton(onClick = { model.answerMoveLoss(false) }) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = { model.answerMoveLoss(true) }) { Text(stringResource(R.string.move_loses_go)) } })
     // presets half way to their new places: finished before anything else is done with them
     else if (st.unfinishedMove > 0 && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = {},
         title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(if (st.moveUnsure) R.string.move_unfinished_unsure else R.string.move_unfinished)) },

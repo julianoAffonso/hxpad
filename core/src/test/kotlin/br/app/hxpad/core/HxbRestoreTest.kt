@@ -52,6 +52,12 @@ class HxbRestoreTest {
         assertFalse(HxbRestore.same(more, file(a), models))
     }
 
+    @Test fun `rows in series are not the file's, and a preset built after such a one does not have them`() {
+        val a = entry(0, preset("Limpo", 0.25)); val unit = stored(preset("Limpo", 0.25)).withRows(Preset.SERIAL)
+        assertEquals(listOf("how the rows run"), HxbRestore.differences(unit, file(a), models))
+        assertEquals(Preset.PARALLEL, HxbRestore.stripped(unit, models).rows); assertEquals(Preset.PARALLEL, HxbRestore.blank(unit, models).rows)
+    }
+
     @Test fun `what differs is told in a few words`() {
         val unit = stored(preset("Limpo", 0.25))
         val said = HxbRestore.differences(unit, file(entry(0, preset("Limpo", 0.6, tempo = 120))), models)

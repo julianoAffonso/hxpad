@@ -118,7 +118,12 @@ class PresetSafetyTest {
         vm.lend()
         val stock = FakeUnit().also { it.store(7, "Six", six().withoutBlock(sample.blocks.last().cell)); it.store(8, "Three", sample) }
         connect(stock)
-        vm.carryPreset(7); vm.movePreset(8, swap = true); until("moved there", 60000) { !st.reordering && st.carried < 0 }
+        vm.carryPreset(7); vm.movePreset(8, swap = true); until("asked", 60000) { !st.reordering && st.moveLoses != null }; done()
+        assertTrue(st.moveLoses!!.names, "Six" in st.moveLoses!!.names && "Three" !in st.moveLoses!!.names)
+        vm.answerMoveLoss(false); done(); assertTrue("nothing is written unasked", stock.saves.isEmpty()); assertNotNull(Preset.decode(stock.stored[7]!!).secondBank)
+        vm.carryPreset(7); vm.movePreset(8, swap = true); until("asked again", 60000) { !st.reordering && st.moveLoses != null }; done()
+        assertTrue("no file is left behind", Reorder.files(app.filesDir).isEmpty())
+        vm.answerMoveLoss(true); until("moved there", 60000) { !st.reordering && stock.saves.size == 2 && st.backup == null }; done()
         assertEquals(0, st.unfinishedMove); assertEquals(sample.blocks.size - 1, Preset.decode(stock.stored[8]!!).blocks.size)
     }
 
@@ -512,7 +517,8 @@ class PresetSafetyTest {
         assertTrue(st.notice, "007" in st.notice && "009" in st.notice)
         restoreAll(zip); assertEquals("not again and again", 2, unit.saves.size); assertFalse(st.notice, "007" in st.notice)
         unit.store(7, "Nine", nine())
-        vm.carryPreset(7); vm.movePreset(8, swap = true); until("moved", 60000) { !st.reordering && st.carried < 0 }; done()
+        vm.carryPreset(7); vm.movePreset(8, swap = true); until("asked", 60000) { !st.reordering && st.moveLoses != null }; done()
+        vm.answerMoveLoss(true); until("moved", 60000) { !st.reordering && unit.saves.size == 4 && st.backup == null }; done()
         assertEquals(0, st.unfinishedMove); assertNotNull(stored(8).secondBank)
         open("nine2.hxp", nine().encode())
         assertTrue(st.notice, st.notice != app.getString(R.string.import_done) && "4" in st.notice)
@@ -524,5 +530,165 @@ class PresetSafetyTest {
         vm.clearNotice(); vm.exportPreset(9, hlx = true); vm.exportTo(uri); until("exported") { st.notice.isNotEmpty() }
         assertEquals(app.getString(R.string.export_done, 9) + "\n\n" + app.getString(R.string.export_no_second, "009"), st.notice)
         assertFalse(st.notice, " 6" in st.notice)
+    }
+
+    // --- presets that differ in little
+
+    /** the sample with a second row, one block under another */
+    private val paired: Preset by lazy { sample.blocks.first { it.row == 0 && it.values.isNotEmpty() }.let { x -> unit.buffer = sample; unit.hxtra(moreBlocks = true)
+        unit.edited { setModel(x.cell + 10, x.model) }; unit.buffer.withRoutingPosition(Preset.SPLIT, 1).withRoutingPosition(Preset.MERGE, 9) } }
+    /** what a player may set and nothing else tells */
+    private val oneThing: Map<String, Preset> by lazy { paired.controllers.first { it.source == 9 }.let { c -> mapOf(
+        "the rows" to paired.withRows(Preset.SERIAL),
+        "the split's place" to paired.withRoutingPosition(Preset.SPLIT, 2),
+        "the merge's place" to paired.withRoutingPosition(Preset.MERGE, 8),
+        "the input's gate" to paired.withEndValues(0, paired.endValues(0).toMutableList().also { it[0] = Mp.Bool(!(it[0] as Mp.Bool).value) }),
+        "the output's level" to paired.withEndValues(9, paired.endValues(9).toMutableList().also { it[1] = Mp.F32(-7f) }),
+        "the impedance" to paired.withInput(3, paired.inputPad), "the pad" to paired.withInput(paired.inputImpedance, !paired.inputPad),
+        "Snapshot Bypass" to paired.withSnapshotFollows(knob, !paired.snapshotFollows(knob)),
+        "a value in a snapshot" to paired.withSnapshotValue(1, c.index, Mp.F32(0.123f))) } }
+    private fun moved(from: Int, to: Int, swap: Boolean) { vm.clearNotice(); vm.carryPreset(from); vm.movePreset(to, swap); until("moved", 60000) { !st.reordering && st.carried < 0 && st.backup == null }; done() }
+    private fun alike(a: Preset, b: ByteArray?) = Backup.sameForAPlayer(b!!, a.encode())
+
+    @Test fun `two presets that differ in one thing are two presets`() {
+        assertTrue(paired.snapshots[1].valid)
+        for ((what, p) in oneThing) { assertFalse(what, alike(paired, p.encode())); assertFalse(what, alike(p, paired.encode())); assertTrue(what, alike(p, p.encode())) }
+        // what a unit makes its own way: the merge at the end in series; a firmware without More Blocks has no rows to tell apart
+        assertTrue(alike(paired.withRoutingPosition(Preset.MERGE, 7).withRows(Preset.SERIAL), oneThing.getValue("the rows").encode()))
+        assertTrue(Backup.sameForAPlayer(paired.encode(), oneThing.getValue("the rows").encode(), rows = false))
+    }
+
+    @Test fun `a preset moved past one that differs from it in little is not lost`() {
+        oneThing; connect()
+        for ((what, p) in oneThing) {
+            unit.store(1, "A", paired); unit.store(2, "A too", p); unit.store(3, "C", FakeUnit.empty())
+            moved(1, 3, swap = false)
+            assertEquals(what, "", st.notice); assertEquals(what, 0, st.unfinishedMove)
+            assertTrue(what, alike(p, unit.stored[1])); assertTrue(what, stored(2).blocks.isEmpty()); assertTrue(what, alike(paired, unit.stored[3]))
+            assertEquals(listOf("A too", "C", "A"), unit.names.subList(1, 4))
+        }
+        unit.store(1, "A", paired); unit.store(2, "B", oneThing.getValue("the rows"))
+        moved(1, 2, swap = true)
+        assertEquals(listOf(Preset.SERIAL, Preset.PARALLEL), listOf(stored(1).rows, stored(2).rows))
+    }
+
+    @Test fun `a restore brings back what differs in little, and writes nothing over an unchanged unit`() {
+        val all = oneThing.values.toList(); connect()
+        all.forEachIndexed { i, p -> unit.store(10 + i, "P$i", p) }
+        val zip = backedUp(); unit.saves.clear()
+        restoreAll(zip); assertEquals(0, unit.saves.size)
+        for (i in all.indices) unit.store(10 + i, "P$i", paired)
+        restoreAll(zip)
+        all.forEachIndexed { i, p -> assertTrue(oneThing.keys.elementAt(i), alike(p, unit.stored[10 + i])) }
+        val n = unit.saves.size; assertEquals(all.size, n)
+        restoreAll(zip); assertEquals("and once", n, unit.saves.size)
+    }
+
+    @Test fun `on Line 6's firmware a preset with its rows in series moves and is restored once`() {
+        oneThing; unit.extras = null; unit.guardsRows = false; for (id in listOf(210, 229, 244, 245, 253)) unit.globals.remove(id)
+        unit.dropsRows = true
+        unit.store(7, "Series", oneThing.getValue("the rows")); unit.store(8, "Three", sample)
+        connect(); val zip = backedUp()
+        moved(7, 8, swap = true)
+        assertEquals("the move ended", 0, st.unfinishedMove); assertEquals(paired.blocks, stored(8).blocks)
+        restoreAll(zip); unit.saves.clear(); restoreAll(zip)
+        assertEquals("not again and again", 0, unit.saves.size)
+    }
+
+    // --- the rows, and what HX Edit's files say of them
+
+    @Test fun `a preset built from HX Edit's files has its rows in parallel, whatever was there before`() {
+        val series = oneThing.getValue("the rows")
+        connect(); vm.selectPreset(7); done()
+        val drive = """{"schema": "L6Preset", "version": 6, "data": {"meta": {"name": "One"}, "device": 2162694, "tone": {"dsp0": {"block0": {"@model": "HD2_DistHorizonDrive", "@path": 0, "@position": 3, "@enabled": true, "@stereo": false, "@type": 0, "Drive": 0.5}}, "dsp1": {}, "global": {"@model": "@global_params"}}}}"""
+        unit.buffer = series
+        open("one.hlx", drive.toByteArray())
+        assertEquals(1, unit.buffer.blocks.size); assertEquals(Preset.PARALLEL, unit.buffer.rows)
+        unit.store(12, "Series", series); vm.selectPreset(12); done()
+        vm.erasePreset(12); until("emptied") { st.notice.isNotEmpty() }; done()
+        assertEquals(Preset.PARALLEL, stored(12).rows)
+    }
+
+    @Test fun `an export in HX Edit's format says that the rows in series do not go`() {
+        unit.store(9, "Series", sample.withRows(Preset.SERIAL)); connect()
+        val uri = Uri.parse("content://test/n.hlx"); into(uri)
+        vm.exportPreset(9, hlx = true); vm.exportTo(uri); until("exported") { st.notice.isNotEmpty() }
+        assertTrue(st.notice, st.notice.endsWith(app.getString(R.string.export_no_rows, "009")))
+        vm.clearNotice(); val all = Uri.parse("content://test/n.hls"); into(all)
+        vm.exportSetlist(); vm.exportTo(all); until("the setlist", 60000) { st.notice.isNotEmpty() }
+        assertTrue(st.notice, app.getString(R.string.export_no_rows, "009") in st.notice)
+    }
+
+    @Test fun `a file the unit does not take while snapshot 5 plays is no step to undo`() {
+        banked()
+        vm.recallSnapshot(4); done()
+        unit.ignoreWrites = 1
+        open("no.hxp", FakeUnit.empty().encode()); rested()
+        assertTrue(st.notice, st.notice.startsWith("!")); assertEquals(4, st.snapshot)
+        assertFalse("nothing was changed", st.canUndo); assertEquals(Mp.F32(0.25f), shown().values[0])
+        vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); vm.undo(); rested()
+        assertEquals(Mp.F32(0.25f), shown().values[0]); assertFalse(st.canUndo); assertEquals(4, st.snapshot)
+    }
+
+    @Test fun `an edit followed at once by a footswitch to another bank is a step of the snapshot it was made in`() {
+        banked()
+        vm.stepPauseMs = 600
+        for ((from, to) in listOf(0 to 4, 4 to 0, 4 to 5)) {
+            vm.selectPreset(8); done(); vm.selectPreset(7); done()
+            if (from != 0) { vm.recallSnapshot(from); done() }
+            val was = shown().values[0]
+            vm.setValue(knob, 0, Mp.F32(0.77f)); done()
+            unit.chosen(to); until("followed") { st.snapshot == to }
+            done(); Thread.sleep(900); done()
+            val there = shown().values[0]
+            assertTrue("$from to $to", st.canUndo)
+            vm.undo(); done(); Thread.sleep(100); done()
+            assertEquals("$from to $to", from, st.snapshot); assertEquals(was, shown().values[0])
+            assertFalse("one step", st.canUndo)
+            vm.recallSnapshot(to); done(); assertEquals("the other is as it was", there, shown().values[0])
+        }
+    }
+
+    @Test fun `an edit undone after a file came keeps the name its snapshot 5 was given since`() {
+        banked(); vm.selectPreset(8); done()
+        open("six.hxp", six().encode()); rested()
+        vm.renameSnapshot(4, "Chorus"); rested()
+        vm.setSplitless(); rested(); vm.undo(); rested()
+        assertEquals("Chorus", st.secondBank?.get(1)); assertEquals(sample.inputSource, unit.buffer.inputSource)
+        vm.undo(); rested(); assertNull(st.secondBank)
+    }
+    private fun HxViewModel.setSplitless() = setInputSource(if (sample.inputSource == 4) 1 else 4)
+
+    @Test fun `the same preset loaded again starts its steps over, so a file's first three snapshots never meet the slot's 4 to 6`() {
+        banked()
+        open("other.hxp", unit.six(sample.withoutBlock(sample.blocks.last().cell), emptyMap(), mapOf(Triple(1, knob, 0) to Mp.F32(0.9f)), listOf("", "File", "")).encode()); rested()
+        assertTrue(st.canUndo); assertEquals("File", st.secondBank?.get(1))
+        vm.selectPreset(7); rested()
+        assertFalse(st.canUndo); assertEquals("Solo", st.secondBank?.get(1)); assertEquals(sample.blocks.size, st.blocks.size)
+    }
+
+    @Test fun `a move cut short is not finished without the snapshots a firmware lacks before the user says so`() {
+        unit.store(11, "Six", six())
+        val file = File(app.filesDir, "preset-move.zip")
+        Reorder.keep(file, listOf(Reorder.Place(10, "Six", six().encode()), Reorder.Place(11, "Three", sample.encode())))
+        connect(); until("offered") { st.unfinishedMove == 2 }
+        vm.finishMove(); until("asked", 60000) { !st.reordering && st.moveLoses != null }; done()
+        assertTrue(unit.saves.isEmpty()); assertTrue(file.exists())
+        vm.answerMoveLoss(false); done(); assertEquals("it is still offered", 2, st.unfinishedMove)
+        vm.finishMove(); until("asked", 60000) { !st.reordering && st.moveLoses != null }; done()
+        vm.answerMoveLoss(true); until("finished", 60000) { !st.reordering && !file.exists() }; done()
+        assertEquals(sample.blocks, stored(10).blocks)
+    }
+
+    @Test fun `the split moved, and ends pasted, as the unit goes to another preset are not that one's`() {
+        val two = oneThing.getValue("the split's place")
+        for (n in 7..8) unit.store(n, "P$n", two)
+        connect(); vm.selectPreset(7); done()
+        vm.copyEnd(HxViewModel.OUT); done()
+        for (act in listOf({ vm.setRoutingPosition(HxViewModel.SPLIT, 1) }, { vm.pasteEnds(setOf(HxViewModel.OUT)) })) {
+            vm.selectPreset(7); done(); vm.clearNotice(); unit.calls.clear()
+            unit.current = 8; act(); done()
+            assertEquals(0, count(0x15) + count(0x2b)); assertEquals(app.getString(R.string.edit_elsewhere), st.notice)
+        }
     }
 }

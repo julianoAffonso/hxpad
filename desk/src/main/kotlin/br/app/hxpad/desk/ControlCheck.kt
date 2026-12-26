@@ -22,7 +22,7 @@ object ControlCheck {
         var bad = 0
         fun value(i: Int) = (s.preset().blocks.first { it.cell == 1 }.values[i] as Mp.F32).value
         fun heard(snapshot: Int): List<Float> { s.selectSnapshot(snapshot); return s.preset(asPlayed = true).blocks.first { it.cell == 1 }.values.map { (it as? Mp.F32)?.value ?: -1f } }
-        fun way(what: String, take: () -> Unit) {
+        fun way(what: String, from: Int = 0, take: () -> Unit) {
             if (only !in what) return
             s.select(SLOT); s.setModel(1, DRIVE)
             for (i in 0..2) s.assignController(1, i, 9)
@@ -32,7 +32,8 @@ object ControlCheck {
             val set = (0..5).all { n -> heard(n).let { h -> (0..2).all { i -> Math.abs(h[i] - (n / 10f + (1 + 2 * i) / 100f)) < 1e-3 } } }
             s.selectSnapshot(0); println("  $what: the six snapshots set as meant before: $set")
             if (!set) { bad++; return }
-            take()
+            if (from != 0) s.selectSnapshot(from)
+            val t = System.nanoTime(); take(); println("    ${(System.nanoTime() - t) / 1_000_000} ms; snapshot ${(s.snapBanks()?.current ?: -1) + 1} plays; values lost: ${s.laterLost()}")
             println("    controllers now ${s.preset().controllers.filter { !it.bypass }.map { it.index to it.param }}")
             for (n in 0..5) {
                 val h = heard(n); val want0 = n / 10f + 0.01f; val want2 = n / 10f + 0.05f
@@ -43,17 +44,7 @@ object ControlCheck {
         }
         try {
             way("by a whole write, as the app") { s.write(s.preset().withController(1, 1, 0, Mp.F32(0f), Mp.F32(1f), Mp.F32(value(1)), "")) }
-            way("whole write, the later snapshots' values given back") {
-                // what each snapshot of the other bank gives the values whose number the write changes, and after it the same again
-                val old = s.preset(); val new = old.withController(1, 1, 0, Mp.F32(0f), Mp.F32(1f), Mp.F32(value(1)), "")
-                val at = old.controllers.filter { !it.bypass }.associate { Triple(it.cell, it.part, it.param) to it.index }
-                val moved = new.controllers.filter { !it.bypass && at[Triple(it.cell, it.part, it.param)].let { i -> i != null && i != it.index } }
-                val t = System.nanoTime()
-                val kept = (3..5).associateWith { n -> s.selectSnapshot(n); s.preset(asPlayed = true).let { p -> moved.map { c -> c to p.blocks.first { it.cell == c.cell }.values[c.param] } } }
-                s.selectSnapshot(0); s.write(new)
-                for ((n, l) in kept) { s.selectSnapshot(n); for ((c, v) in l) s.setValue(c.cell, c.param, v, c.part); Thread.sleep(REST) }
-                s.selectSnapshot(0); println("    ${(System.nanoTime() - t) / 1_000_000} ms")
-            }
+            way("by a whole write with snapshot 5 playing", from = 4) { s.write(s.preset().withController(1, 1, 0, Mp.F32(0f), Mp.F32(1f), Mp.F32(value(1)), "")) }
             way("away, then EXP 1 to the middle one, then to the snapshots again") {
                 val w = Mp.F32(value(1)); s.write(s.preset().withController(1, 1, 0, Mp.F32(0f), Mp.F32(1f), w, "")); s.write(s.preset().withController(1, 1, 1, Mp.F32(0f), Mp.F32(1f), w, ""))
                 s.write(s.preset().withController(1, 1, 9, Mp.F32(0f), Mp.F32(1f), w, ""))

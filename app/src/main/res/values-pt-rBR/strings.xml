@@ -144,6 +144,9 @@
     <string name="move_swap">Trocar de lugar</string>
     <string name="move_running">Movendo os presets</string>
     <string name="move_stopped">! A mudança parou no meio\n\n%1$s\n\nNenhum preset se perdeu: todos estão guardados neste dispositivo.\n\n→ Reconecte o aparelho e toque em Terminar.</string>
+    <string name="move_loses_title">Mover sem os snapshots do 4 em diante?</string>
+    <string name="move_loses">Este firmware não guarda todos os snapshots destes presets. Ao mover, os do 4 em diante que ele não tem se perdem:\n\n%1$s\n\nNada foi movido ainda. Para não perder, faça um backup antes, ou mova os presets com o firmware que tem esses snapshots.</string>
+    <string name="move_loses_go">Mover sem eles</string>
     <string name="move_unfinished_title">Terminar de mover os presets?</string>
     <string name="move_unfinished">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo, e o app pode colocá-los no lugar agora.</string>
     <string name="move_unfinished_unsure">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo. As posições para onde eles vão estão vazias neste aparelho, e o app não sabe se a mudança foi feita nele.\n\n→ Termine só se o aparelho for este.</string>
@@ -196,6 +199,7 @@
     <string name="preset_export">Exportar para arquivo</string>
     <string name="preset_import">Abrir arquivo…</string>
     <string name="export_done">✓ Preset %1$03d exportado</string>
+    <string name="export_no_rows">As linhas do preset %1$s vão em paralelo neste arquivo: o formato do HX Edit não tem linhas em série. Um backup feito neste app guarda como elas estão.</string>
     <string name="export_no_second">Os snapshots do 4 em diante do preset %1$s não foram junto: o formato do HX Edit tem três. Um backup feito neste app guarda todos.</string>
     <string name="import_done">✓ Preset carregado do arquivo\n\n→ Salve para guardá-lo no aparelho.</string>
     <string name="import_no_second">Não entraram os snapshots do 4 em diante que este firmware não tem.</string>
@@ -638,6 +642,10 @@
     <string name="hold_virtual_by">← segurar %1$s</string>
     <string name="hold_virtual_free">livre</string>
     <string name="not_applied">! O aparelho não aceitou esta mudança\n\nSeu preset continua como estava.\n\nIsso acontece quando há dois blocos na mesma coluna ou quando as duas linhas estão em série.\n\n→ Mova um dos dois blocos para uma coluna livre e tente de novo.</string>
+    <string name="why_half_way">a mudança parou no meio e o preset em uso não está como estava. Nada foi salvo. Escolha o mesmo preset de novo para carregar o que está salvo</string>
+    <string name="later_values_lost">! Os snapshots do 4 em diante podem ter mudado\n\nTirar um controle mexeu nos valores de outros, e o aparelho não guardou os deles nos snapshots do 4 em diante. Isso acontece com Snapshot Edits em Discard nas configurações globais.\n\n→ Confira os valores nesses snapshots antes de salvar.</string>
+    <string name="undo_passed">Desfazer de novo vai ao passo anterior a este.</string>
+    <string name="redo_passed">Refazer de novo vai ao passo seguinte a este.</string>
     <string name="why_not_applied">o aparelho não aceita esta mudança com dois blocos na mesma coluna ou com as linhas em série</string>
     <string name="why_refused">o aparelho recusou o comando (%1$s, erro %2$s)</string>
     <string name="why_silent">o aparelho não respondeu a tempo</string>

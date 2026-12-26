@@ -164,7 +164,8 @@ object HxbRestore {
         q = q.withTempo(120f, q.snapshots.map { 97f }).withInput(0, false)
         q = q.withEndValues(0, listOf(Mp.Bool(false), Mp.F32(-48f), Mp.F32(0.5f))).withEndValues(9, listOf(Mp.F32(0.5f), Mp.F32(0f)))
         if (p.blocks.any { it.row == 1 }) q = q.withRoutingPosition(Preset.SPLIT, 1).withRoutingPosition(Preset.MERGE, 9)
-        return q
+        // HX Edit's files know the rows in parallel alone
+        return if (q.rows == Preset.PARALLEL) q else q.withRows(Preset.PARALLEL)
     }
 
     /** The name an empty position has on the unit. */
@@ -238,6 +239,7 @@ object HxbRestore {
         fun check(what: String, a: Any?, b: Any?) { if (a != b) out += what }
         check("a block's value kept past its knobs", unit.blocks, dressed.blocks)
         check("where the split and the merge sit", listOf(Preset.SPLIT, Preset.MERGE).map { unit.routingPosition(it) }, listOf(Preset.SPLIT, Preset.MERGE).map { dressed.routingPosition(it) })
+        check("how the rows run", unit.rows, dressed.rows)
         check("the tempo", unit.tempo, dressed.tempo)
         check("the snapshots", unit.snapshots, dressed.snapshots)
         check("the input", listOf(rounded(unit.endValues(0)), unit.inputImpedance, unit.inputPad, unit.inputSource), listOf(rounded(dressed.endValues(0)), dressed.inputImpedance, dressed.inputPad, dressed.inputSource))

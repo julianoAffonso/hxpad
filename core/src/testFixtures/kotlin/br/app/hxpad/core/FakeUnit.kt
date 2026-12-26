@@ -131,6 +131,20 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun moved(p: Preset) = p.controllers.filter { it.source == 9 && !it.bypass && it.part == 0 }
     private fun held(p: Preset, cell: Int, index: Int) = p.pathValues(cell).getOrNull(index)
 
+    /**
+     * The snapshots after the third keep each controller's value by its number, and a write does not touch them: after [was] a
+     * controller has there what the one with its number had (seen on a unit, 26/12/2026). One with a number none had starts as in the document.
+     */
+    private fun renumber(was: Preset) {
+        if (!secondBank && !thirdBank) return
+        val by = moved(was).associateBy { it.index }; val old = HashMap(secondValues)
+        for (c in moved(buffer)) { val o = by[c.index] ?: continue
+            if (o.cell == c.cell && o.param == c.param) continue
+            for (n in 0 until 6) if (made(n + 3)) (old[Triple(n, o.cell, o.param)] ?: held(was, o.cell, o.param))?.let { secondValues[Triple(n, c.cell, c.param)] = it } }
+        val left = moved(buffer).map { it.cell to it.param }.toSet()
+        secondValues.keys.removeAll { it.second to it.third !in left }
+    }
+
     /** The preset now in [buffer] gets the snapshots after the third of a document, or none. */
     private fun install(from: Preset?) {
         secondOn.clear(); secondValues.clear(); fresh.clear(); before.clear()
@@ -227,6 +241,11 @@ class FakeUnit(slots: Int = 126) : Link {
     var guardsColumns = false
     /** More Blocks since 23/12/2026: such a preset is taken when it has two blocks in one column itself, or its rows in series or with a tail */
     var guardsRows = false
+    /** a firmware that knows nothing of how the rows run (Line 6's): whatever it takes comes out with them in parallel */
+    var dropsRows = false
+    /** The edit buffer made ready for a test, by the unit's own commands. */
+    @Synchronized fun edited(change: Editing.() -> Unit) = Editing().change()
+    inner class Editing { fun setModel(cell: Int, model: Int) = this@FakeUnit.setModel(cell, model, -1) }
     private fun guarded(sent: Preset) = buffer.keepsOthersOut &&
         (guardsColumns || guardsRows && sent.rows == Preset.PARALLEL && sent.blocks.groupBy { it.column }.none { it.value.size > 1 })
     /**
@@ -234,6 +253,7 @@ class FakeUnit(slots: Int = 126) : Link {
      * with the split and the merge there and the merge after column 4 to 7, else the rows are in parallel.
      */
     private fun Preset.loaded(): Preset = when {
+        dropsRows -> withRows(Preset.PARALLEL)
         !guardsColumns && !guardsRows -> this
         rows == Preset.SERIAL && routingPosition(Preset.MERGE) != 9 -> withRoutingPosition(Preset.MERGE, 9)
         rows == Preset.TAIL && (routingPosition(Preset.MERGE) !in 5..8 || routing(Preset.SPLIT) == null) -> withRows(Preset.PARALLEL)
@@ -406,9 +426,11 @@ class FakeUnit(slots: Int = 126) : Link {
             val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
+            val was = buffer
             if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent.withoutOwnKeys().loaded(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
+            else renumber(was)
             modified = true
             Mp.Nil
         }
@@ -453,7 +475,7 @@ class FakeUnit(slots: Int = 126) : Link {
             modified = true
             Mp.Nil
         }
-        0x25 -> { assign(int(params, 0x62), int(params, 0x1c), int(params, 0x4a), int(params, 0x47)); Mp.Nil }
+        0x25 -> { val was = buffer; assign(int(params, 0x62), int(params, 0x1c), int(params, 0x4a), int(params, 0x47)); renumber(was); Mp.Nil }
         0x28 -> {
             val what = params.map?.get(0x64)?.map ?: no()
             setModel(int(params, 0x62), what[25]?.long?.toInt() ?: no(), if ((what[23] as? Mp.Bool)?.value == true) what[26]?.long?.toInt() ?: -1 else -1)
@@ -481,6 +503,7 @@ class FakeUnit(slots: Int = 126) : Link {
             val g = buffer.grid
             val a = g[from].map!!; val b = g[to].map!!
             grid { it[to] = b.with(19, a[19]!!).with(20, a[20]!!); it[from] = a.with(19, b[19]!!).with(20, b[20] ?: Mp.Nil) }
+            follow(from, to)
             modified = true
             Mp.Nil
         }
@@ -494,7 +517,7 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.Nil
         }
         0x36 -> extras ?: no(-45)
-        0x3f -> { bypassCc(int(params, 0x62), int(params, 0x4a), int(params, 0x47)); Mp.Nil }
+        0x3f -> { val was = buffer; bypassCc(int(params, 0x62), int(params, 0x4a), int(params, 0x47)); renumber(was); Mp.Nil }
         0x47 -> {
             val slot = int(params, PRESET)
             val name = name(params.map?.get(NAME))
@@ -567,7 +590,7 @@ class FakeUnit(slots: Int = 126) : Link {
         current = slot
         bufferName = names[slot]
         val held = stored[slot]?.let(Preset::decode)
-        buffer = held?.takeIf(takes)?.withoutOwnKeys() ?: empty()
+        buffer = held?.takeIf(takes)?.withoutOwnKeys()?.loaded() ?: empty()
         snapshot = buffer.snapshot
         liveBank = 0
         install(if (moreSnapshots) held?.takeIf(takes) else null)       // Line 6's firmware loads the preset as if it were not there
@@ -584,6 +607,22 @@ class FakeUnit(slots: Int = 126) : Link {
         val s0 = buffer.sections[0]!!.map!!
         val g = s0[22] as Mp.Arr
         buffer = Preset(buffer.magic, buffer.sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also(change)))))
+    }
+
+    /** What is assigned to a block goes where it goes: the footswitches, the controllers, and what each snapshot keeps for it. */
+    private fun follow(from: Int, to: Int) {
+        fun Mp.Map.moved(key: Long) = if (this[key]?.long == from.toLong()) with(key, Mp.Int(to.toLong())) else this
+        fun Mp.Arr.swapped() = copy(items = items.toMutableList().also { if (maxOf(from, to) in it.indices) { val x = it[from]; it[from] = it[to]; it[to] = x } })
+        val s3 = buffer.sections[3]!!.map!!; val s10 = buffer.sections[10]!!.map!!
+        val nodes = (s3[8] as Mp.Arr).let { ls -> ls.copy(items = ls.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.map { n ->
+            val look = n.map?.get(11)?.map; if (look == null || look[0]?.long == 3L) n else n.map!!.with(11, look.moved(8)) }) }) }
+        val lists = (buffer.sections[4] as Mp.Arr).let { ls -> ls.copy(items = ls.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.map { e ->
+            e.map?.get(1)?.map?.let { e.map!!.with(1, it.moved(5)) } ?: e }) }) }
+        val snaps = (s10[10] as Mp.Arr).let { l -> l.copy(items = l.items.map { r -> (r.map?.get(3) as? Mp.Arr)?.let { r.map!!.with(3, it.swapped()) } ?: r }) }
+        val flags = s10[13] as? Mp.Arr
+        buffer = Preset(buffer.magic, buffer.sections.with(3, s3.with(8, nodes)).with(4, lists).with(10, s10.with(10, snaps).let { if (flags == null) it else it.with(13, flags.swapped()) }))
+        for ((k, v) in secondOn.filterKeys { it.second == from }) { secondOn.remove(k); secondOn[k.copy(second = to)] = v }
+        for ((k, v) in secondValues.filterKeys { it.second == from }) { secondValues.remove(k); secondValues[k.copy(second = to)] = v }
     }
 
     private fun body(cell: Int, change: (Mp.Map) -> Mp.Map) {
