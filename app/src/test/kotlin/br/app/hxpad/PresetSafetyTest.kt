@@ -34,7 +34,7 @@ import java.io.File
 class PresetSafetyTest {
     private val app: Application = RuntimeEnvironment.getApplication()
     private val unit = FakeUnit()
-    private val vm = HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) }; it.stepPauseMs = 50 }
+    private val vm = HxViewModel(app).quick().also { it.stepPauseMs = 50 }
     private val st get() = vm.state.value
     /** the sample, with a knob the snapshots move */
     private val sample = FakeUnit.snapshotSample()
@@ -58,7 +58,7 @@ class PresetSafetyTest {
     }
     private fun connect(u: FakeUnit = unit) { vm.takeBack(); vm.connectTo { u }; until("connected") { st.link == Link.Connected } }
     private fun done() { val mark = "done-${System.nanoTime()}".take(16); val at = unit.names.lastIndex; vm.renamePresetAt(at, mark); until("the jobs before $mark") { st.names.getOrNull(at) == mark } }
-    private fun rested() { done(); Thread.sleep(250); done() }
+    private fun rested() { done(); Thread.sleep(120); done() }
     private fun count(command: Int) = unit.commands().count { it == command }
     private fun from(uri: Uri, bytes: ByteArray) = shadowOf(app.contentResolver).registerInputStream(uri, bytes.inputStream())
     private fun into(uri: Uri) = ByteArrayOutputStream().also { shadowOf(app.contentResolver).registerOutputStream(uri, it) }
@@ -289,7 +289,7 @@ class PresetSafetyTest {
 
     @Test fun `a snapshot of the first bank recalled reads the preset once, and is no step`() {
         unit.store(7, "Sample", sample); connect(); vm.selectPreset(7); rested()
-        vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); Thread.sleep(250); unit.calls.clear()
+        vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); Thread.sleep(100); unit.calls.clear()
         vm.recallSnapshot(1); until("recalled") { unit.snapshot == 1 && !st.busy }; Thread.sleep(500)
         assertEquals(1, count(0x16)); assertEquals(1, st.snapshot)
         vm.undo(); done()
@@ -696,14 +696,14 @@ class PresetSafetyTest {
 
     @Test fun `an edit followed at once by a footswitch to another bank is a step of the snapshot it was made in`() {
         banked()
-        vm.stepPauseMs = 600
+        vm.stepPauseMs = 300
         for ((from, to) in listOf(0 to 4, 4 to 0, 4 to 5)) {
             vm.selectPreset(8); done(); vm.selectPreset(7); done()
             if (from != 0) { vm.recallSnapshot(from); done() }
             val was = shown().values[0]
             vm.setValue(knob, 0, Mp.F32(0.77f)); done()
             unit.chosen(to); until("followed") { st.snapshot == to }
-            done(); Thread.sleep(900); done()
+            done(); Thread.sleep(450); done()
             val there = shown().values[0]
             assertTrue("$from to $to", st.canUndo)
             vm.undo(); done(); Thread.sleep(100); done()

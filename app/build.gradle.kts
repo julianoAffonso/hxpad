@@ -72,7 +72,7 @@ android {
         unitTests.all { test ->
             test.maxHeapSize = "2g"
             test.setForkEvery(12)              // what a class leaves in memory (each view model holds its catalogs) ends with its process
-            test.maxParallelForks = 2          // the pictures and the view model's tests take most of the time and share nothing
+            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)      // the classes share nothing; more than 3 is too much memory (2 GB each)
             test.systemProperty("roborazzi.test.record", "true")
             test.systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)
             test.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }

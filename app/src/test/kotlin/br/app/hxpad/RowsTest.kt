@@ -11,7 +11,6 @@ import br.app.hxpad.core.FakeUnit
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
-import br.app.hxpad.core.Session
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,7 +29,7 @@ class RowsTest {
     @get:Rule val compose = createComposeRule()
     private val app: Application = RuntimeEnvironment.getApplication()
     private val unit = FakeUnit()
-    private val vm = HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) }; it.stepPauseMs = 50 }
+    private val vm = HxViewModel(app).quick().also { it.stepPauseMs = 50 }
     private val st get() = vm.state.value
     private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
     private fun refused(how: Int) = text(R.string.rows_not_taken, text(how))
@@ -42,7 +41,7 @@ class RowsTest {
         while (!condition()) { if (System.currentTimeMillis() > end) fail("never happened: $what (rows ${st.rows}, message \"${st.message}\", notice \"${st.notice}\", error \"${st.error}\")"); Thread.sleep(10) }
     }
     private fun done() { val mark = "done-${System.nanoTime()}".take(16); val at = unit.names.lastIndex; vm.renamePresetAt(at, mark); until("the jobs before $mark") { st.names.getOrNull(at) == mark } }
-    private fun rested() { done(); Thread.sleep(250); done() }
+    private fun rested() { done(); Thread.sleep(120); done() }
     private fun writes() = unit.commands().count { it == 0x15 }
 
     /** a build with More Blocks, and the VOLUME knob it is read with */

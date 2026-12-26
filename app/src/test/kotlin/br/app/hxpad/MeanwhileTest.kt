@@ -36,7 +36,6 @@ import br.app.hxpad.core.FakeUnit
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.PairingCode
 import br.app.hxpad.core.Preset
-import br.app.hxpad.core.Session
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -68,7 +67,7 @@ class MeanwhileTest {
     private val vm = made()
     private val st get() = vm.state.value
 
-    private fun made(saved: SavedStateHandle = SavedStateHandle()) = HxViewModel(app, saved).also { it.newSession = { link -> Session(link, 3000, 20) } }
+    private fun made(saved: SavedStateHandle = SavedStateHandle()) = HxViewModel(app, saved).quick()
 
     init { stock(unit) }
     private fun stock(u: FakeUnit) {
@@ -361,7 +360,7 @@ class MeanwhileTest {
     @Test fun `the levels and the volume go on while a reading is owed, and the unit is not asked where it is again and again`() {
         unit.hxtra(); unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1)
         connect(); done()
-        val end = System.currentTimeMillis() + 8500
+        val end = System.currentTimeMillis() + 4500        // into the wait of four seconds, after those of a half, one and two (Calm)
         while (System.currentTimeMillis() < end) { unit.tell(); Thread.sleep(100) }      // it says something over and over, and nothing changed
         unit.globals[157] = Mp.F32(0.8f)
         Thread.sleep(300)

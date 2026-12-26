@@ -162,7 +162,7 @@ class UpdateTest {
     /** A session through a bridge that says this version of itself; the published one is 0.1.350. */
     private fun through(says: String, work: (HxViewModel) -> Unit) {
         server.createContext("/b.json") { x -> val b = """{"versionCode": 350, "versionName": "0.1.350", "notes": []}""".toByteArray(); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
-        val vm = HxViewModel(app)           // each is another start of the app
+        val vm = HxViewModel(app).quick()           // each is another start of the app
         vm.updater.versionUrl = "http://127.0.0.1:1/v.json"; vm.updater.bridgeUrl = "http://127.0.0.1:${server.address.port}/b.json"
         val unit = br.app.hxpad.core.FakeUnit()
         val code = br.app.hxpad.core.PairingCode.random()
@@ -179,10 +179,10 @@ class UpdateTest {
             until("told") { vm.state.value.bridgeUpdate?.let { it.running to it.published } == "0.1.343" to "0.1.350" }
             vm.closeBridgeUpdate()
         }
-        through("0.1.343") { vm -> Thread.sleep(1500); assertNull("already said today", vm.state.value.bridgeUpdate) }
+        through("0.1.343") { vm -> Thread.sleep(700); assertNull("already said today", vm.state.value.bridgeUpdate) }
         app.getSharedPreferences("update", 0).edit().clear().commit()
-        through("0.1.350") { vm -> Thread.sleep(1500); assertNull(vm.state.value.bridgeUpdate) }
-        through("development") { vm -> Thread.sleep(1500); assertNull(vm.state.value.bridgeUpdate) }
+        through("0.1.350") { vm -> Thread.sleep(700); assertNull(vm.state.value.bridgeUpdate) }
+        through("development") { vm -> Thread.sleep(700); assertNull(vm.state.value.bridgeUpdate) }
         through("") { vm -> until("an old one, by its silence") { vm.state.value.bridgeUpdate?.let { it.running to it.published } == "" to "0.1.350" } }
     }
 
@@ -220,7 +220,7 @@ class UpdateTest {
     /** A bridge that can be updated from the app: `new` is served on the same port once the old one is gone. */
     private fun updating(fails: String?, /** the link drops before it is told how it ended */ drops: Boolean = false): HxViewModel {
         server.createContext("/b.json") { x -> val b = """{"versionCode": 350, "versionName": "0.1.350", "notes": []}""".toByteArray(); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
-        val vm = HxViewModel(app)
+        val vm = HxViewModel(app).quick()
         vm.updater.versionUrl = "http://127.0.0.1:1/v.json"; vm.updater.bridgeUrl = "http://127.0.0.1:${server.address.port}/b.json"
         val unit = br.app.hxpad.core.FakeUnit(); val code = br.app.hxpad.core.PairingCode.random(); val here = listOf(InetAddress.getLoopbackAddress())
         val all = java.util.concurrent.CopyOnWriteArrayList<br.app.hxpad.core.BridgeServer>()

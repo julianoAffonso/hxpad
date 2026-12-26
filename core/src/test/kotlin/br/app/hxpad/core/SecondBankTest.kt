@@ -15,7 +15,7 @@ class SecondBankTest {
     private val plain = FakeUnit.snapshotSample()
     private val b = plain.blocks.first { it.values.firstOrNull() is Mp.F32 }
     private var opened: Session? = null
-    private fun open() = Session(unit, 3000, 20).also { opened = it; it.running() }
+    private fun open() = Session(unit, 3000, 1).also { opened = it; it.running() }
     /** snapshot 5 with its own on and off, value, name and colour */
     private fun six(live: Int = 0, value: Float = 0.25f, name: String = "Solo") =
         unit.six(plain, mapOf((1 to b.cell) to !b.on), mapOf(Triple(1, b.cell, 0) to Mp.F32(value)), listOf("", name, ""), listOf(0, 3, 0), live)

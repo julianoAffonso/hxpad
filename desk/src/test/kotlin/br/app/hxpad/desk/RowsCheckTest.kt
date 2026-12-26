@@ -19,13 +19,13 @@ class RowsCheckTest {
     }
 
     @Test fun theRowsRunEachWayAndNothingIsSaved() {
-        assertEquals(0, RowsCheck.run(Session(unit, 3000, 20)))
+        assertEquals(0, RowsCheck.run(Session(unit, 3000, 1)))
         assertTrue(unit.saves.isEmpty() && Preset.decode(unit.stored[125]!!).blocks.isEmpty())
     }
 
     @Test fun nothingIsDoneInAPresetWithSomething() {
         unit.buffer = FakeUnit.sample()
-        assertEquals(1, RowsCheck.run(Session(unit, 3000, 20)))
+        assertEquals(1, RowsCheck.run(Session(unit, 3000, 1)))
         assertTrue(unit.commands().none { it in setOf(0x14, 0x15) })
     }
 }

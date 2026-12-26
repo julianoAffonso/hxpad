@@ -6,7 +6,9 @@ import java.nio.ByteOrder
 /** One stream to a service of the unit, its select-service handshake done: requests as MessagePack maps, answers likewise. */
 class Channel(private val streams: Streams, local: Int, remote: Int, private val service: Int, private val timeoutMs: Long = 3000,
               /** asked before each command goes out; what it throws stops the command */
-              private val gate: (command: Int) -> Unit = {}) {
+              private val gate: (command: Int) -> Unit = {},
+              /** for a unit that is none, whose words are all here once it answered: [drain] ends when nothing came for this long. Null: by the clock */
+              private val quietMs: Int? = null) {
     private val stream = streams.stream(local, remote, timeoutMs)
     private var seq = 0
     /** the requests whose last answer had not come when the wait for it was over: it can still come, before the next one's */
@@ -114,12 +116,12 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
         return Mp.decode(readMessage(timeout).third)
     }
 
-    /** Every message that arrives within the time: the notify stream's. */
+    /** Every message that arrives within the time, or with [quietMs] until it is quiet: the notify stream's. */
     fun drain(ms: Long): List<Mp> {
         val got = ArrayList<Mp>()
         val end = System.nanoTime() / 1_000_000 + ms
-        while (System.nanoTime() / 1_000_000 < end) {
-            if (stream.buffered < 8) { streams.poll(50); continue }
+        while (quietMs != null || System.nanoTime() / 1_000_000 < end) {
+            if (stream.buffered < 8) { if (!streams.poll(quietMs ?: 50) && quietMs != null) break; continue }
             got += runCatching { Mp.decode(readMessage(timeoutMs).third) }.getOrDefault(Mp.Nil)
         }
         return got
@@ -184,13 +186,17 @@ class RefusedException(val command: Int, val status: Long?, val error: Long?) :
  * thirty preset writes when nobody reads its notifications) and, when asked for, the librarian.
  */
 class Session(link: Link, private val timeoutMs: Long = 3000,
-              /** how long the notify stream is read after a command that makes the unit talk; null: as long as each command asks, a second at least */
+              /** how long the notify stream is read after a command that makes the unit talk; null: as long as each command asks, a second at least.
+               *  More than 0 is for a unit that is none: every reading of that stream then ends once it was quiet for so long */
               private val settleMs: Long? = null,
               /** how long a save or a rename that did not say its end is looked for in its slot, and how long a deleted IR may stay listed */
-              private val endMs: Long = 15000, private val goneMs: Long = 15000) {
+              private val endMs: Long = 15000, private val goneMs: Long = 15000,
+              /** how long the last answer of a save or a rename is waited for after its acknowledgement; null: 4 s and 3 s, as each asks */
+              private val pendingMs: Long? = null) {
+    private val quietMs = settleMs?.takeIf { it > 0 }?.toInt()
     private val streams = Streams(link)
     private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
-    private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
+    private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs, quietMs = quietMs)
     private val librarian by lazy { Channel(streams, 0x1001, 0x03EF, 2, timeoutMs) }
     private var librarianOpen = false
 
@@ -775,7 +781,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun save(preset: Int, name: String, setlist: Int = current().setlist) {
         ways.remove(preset)
         val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
-            maxOf(timeoutMs, 10000), 4000)
+            maxOf(timeoutMs, 10000), pendingMs ?: 4000)
         if (ended == null) {
             val number = editor.number
             val buffer = preset()
@@ -973,7 +979,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun rename(preset: Int, name: String, setlist: Int = 0) {
         librarianOpen = true
         librarian.request(0x06, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
-            maxOf(timeoutMs, 8000), 3000)
+            maxOf(timeoutMs, 8000), pendingMs ?: 3000)
             ?: confirm(librarian, 0x06, librarian.number, "the new name") { named(preset, name, setlist) }
         settle(800)
     }
@@ -1110,7 +1116,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         runCatching { editor.close() }
         runCatching { notify.close() }
         // the last thing a unit that is gone may refuse; its link is closed all the same, or the next session finds it taken
-        try { streams.poll(200) } catch (e: Exception) { /* nothing more to hear */ } finally { streams.closeAll() }
+        try { streams.poll(quietMs ?: 200) } catch (e: Exception) { /* nothing more to hear */ } finally { streams.closeAll() }
     }
 
     private companion object {
