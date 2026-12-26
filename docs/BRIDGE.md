@@ -44,7 +44,8 @@ release](https://github.com/julianoAffonso/hxpad/releases/tag/bridge), checks it
 installs it under your home folder, with no `sudo`: on a Mac `~/Applications/HXpad Bridge.app`, on Linux
 `~/.local/share/hxpad-bridge`, and in both the command `~/.local/bin/hxpad-bridge`. It ends by saying how to start it and,
 on Linux, what only an administrator can do (libusb, the udev rule, `avahi-utils`), without doing it. Run it again to
-update. To remove it:
+update: the new copy takes the old one's place only once it is whole and runs, and an update that is cut short leaves the old
+one. To remove it:
 
     curl -fsSL https://hxpad.app.br/bridge.sh | sh -s -- --uninstall
 

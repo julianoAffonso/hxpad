@@ -43,7 +43,8 @@ Ele escolhe o pacote do seu sistema e processador, baixa do [release da
 ponte](https://github.com/julianoAffonso/hxpad/releases/tag/bridge), confere o SHA-256 com as somas publicadas e instala na
 sua pasta, sem `sudo`: no Mac em `~/Applications/HXpad Bridge.app`, no Linux em `~/.local/share/hxpad-bridge`, e nos dois o
 comando `~/.local/bin/hxpad-bridge`. No fim ele diz como abrir e, no Linux, o que só um administrador pode fazer (libusb,
-regra do udev, `avahi-utils`), sem fazer por você. Rode de novo para atualizar. Para remover:
+regra do udev, `avahi-utils`), sem fazer por você. Rode de novo para atualizar: a cópia nova só toma o lugar da antiga depois
+de inteira e funcionando, e uma atualização interrompida deixa a antiga. Para remover:
 
     curl -fsSL https://hxpad.app.br/bridge.sh | sh -s -- --uninstall
 
