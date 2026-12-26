@@ -137,4 +137,11 @@ class ErrorReportsTest {
         ErrorReports.setUp(dir, "an-address", "1", { true }) { true }
         assertEquals(listOf("1.txt", "3.jpg", "3.txt"), dir.list().orEmpty().sorted())
     }
+
+    @Test fun anErrorThatComesWhileAnotherIsOnItsWayGoesRightAfterIt() {
+        dir.mkdirs(); File(dir, "1.txt").writeText("one")
+        ErrorReports.post = { text, _ -> if (text == "one") File(dir, "2.txt").writeText("two"); sent += text; true }
+        ErrorReports.flush()
+        assertEquals(listOf("one", "two"), sent.toList()); assertEquals(0, waiting())
+    }
 }

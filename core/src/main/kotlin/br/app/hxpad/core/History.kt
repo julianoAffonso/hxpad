@@ -13,7 +13,11 @@ class History(private val limit: Int = 50) {
      */
     class Step(val preset: Preset, val onUnit: Boolean, val snapshot: Int = 0,
                /** the preset whose snapshots 4 to 9 [preset] says, when its assignments or blocks were edited since: those go by its own numbers and cells, so it is written first and [preset] over it, as an edit */
-               val base: Preset? = null)
+               val base: Preset? = null,
+               /** [preset] is one that came in the place of another and was not saved: what its slot has says nothing of it */
+               internal val guest: Guest? = null)
+    /** The document that came, or null for one built here, which has no snapshots after the third. */
+    class Guest(val doc: Preset?)
 
     private val back = ArrayDeque<Step>()
     private val forward = ArrayDeque<Step>()
@@ -49,7 +53,7 @@ class History(private val limit: Int = 50) {
     fun rebase(snapshot: Int, held: Preset) { this.snapshot = snapshot; now = held }
 
     /** the snapshots 4 to 9 this preset came with, as far as is known, and whether another preset is on its way into its place */
-    private class Banks(val second: ByteArray? = null, val third: ByteArray? = null, val base: Preset? = null)
+    private class Banks(val second: ByteArray? = null, val third: ByteArray? = null, val base: Preset? = null, val guest: Guest? = null)
     private var with = Banks()
     private var coming = false
 
@@ -58,9 +62,13 @@ class History(private val limit: Int = 50) {
      * the step on either side of that says which they are ([came]), since a write that does not keeps those of the other
      * side. No other step does: what was changed in them since, a name or a colour, is not the step's to take back.
      */
-    fun secondBank(second: ByteArray?, third: ByteArray? = null, base: Preset? = null) { with = Banks(second, third, base); coming = true }
+    fun secondBank(second: ByteArray?, third: ByteArray? = null, base: Preset? = null) { with = Banks(second, third, base, with.guest); coming = true }
     /** It came with these. */
-    fun came(second: ByteArray?, third: ByteArray? = null) { with = Banks(second, third); coming = false }
+    fun came(second: ByteArray?, third: ByteArray? = null, doc: Preset? = null) { with = Banks(second, third, guest = Guest(doc)); coming = false }
+    /** the preset in the edit buffer, when it came in the place of the slot's and is not saved */
+    val guest get() = with.guest
+    /** The edit buffer was saved: its slot has it now. */
+    fun saved() { with = Banks(with.second, with.third, with.base) }
     /** It did not come. */
     fun sameSecondBank() { coming = false }
 
@@ -73,7 +81,7 @@ class History(private val limit: Int = 50) {
         val before = now ?: return
         // another preset is a step even when only its snapshots 4 to 9 are others
         if (coming || !crosses(snapshot) && !(onUnit && snapshot != this.snapshot) && !same(before, held, onUnit)) {
-            back.addLast(Step(if (coming) before.withMoreBanks(with.second, with.third) else before, onUnit, snapshot, with.base.takeIf { coming }))
+            back.addLast(Step(if (coming) before.withMoreBanks(with.second, with.third) else before, onUnit, snapshot, with.base.takeIf { coming }, with.guest.takeIf { coming }))
             coming = false
             while (back.size > limit) back.removeFirst()
             forward.clear()
@@ -97,7 +105,7 @@ class History(private val limit: Int = 50) {
     private fun across(step: Step): Step? {
         val p = now ?: return null
         if (!step.preset.saysSecondBank) return Step(p, step.onUnit, step.snapshot)
-        return Step(p.withMoreBanks(with.second, with.third), step.onUnit, step.snapshot, with.base).also { with = Banks(step.preset.secondBank, step.preset.thirdBank, step.base) }
+        return Step(p.withMoreBanks(with.second, with.third), step.onUnit, step.snapshot, with.base, with.guest).also { with = Banks(step.preset.secondBank, step.preset.thirdBank, step.base, step.guest) }
     }
 
     private fun same(a: Preset, b: Preset, playing: Boolean): Boolean {

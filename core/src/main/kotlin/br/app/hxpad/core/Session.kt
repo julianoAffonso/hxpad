@@ -492,7 +492,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             val had = before.controllers.filter { it.recalled }.map(::key).toSet()
             fun wanted(n: Int, c: Preset.Controller) = (if (key(c) in had) held[n]?.let { value(it, c) } else if (returning) gone[key(c)]?.get(n) else null) ?: value(now, c)
             // it was there with values of its own, which nobody read before it went
-            if (returning && to.any { c -> key(c) !in had && gone[key(c)]?.isEmpty() == true }) lost = true
+            if (returning && to.any { c -> key(c) !in had && gone[key(c)].isNullOrEmpty() }) lost = true
             if (to.isNotEmpty()) {
                 for (n in later) {
                     play(n)
@@ -506,6 +506,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             }
             returned(now)
         } catch (e: RefusedException) { if (!written) throw e; lost = true
+        } catch (e: Exception) { if (written || e !is NotAppliedException) lost = true; throw e      // cut in the middle: some have their values, some not
         } finally {
             if (banks?.current != played) try { selectSnapshot(played) } catch (e: RefusedException) { }
             own.clear(); if (played >= 3) own.putAll(mine)
@@ -538,7 +539,11 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private fun renumbered(before: Preset, now: Preset): List<Preset.Controller> {
         val was = before.controllers.filter { !it.bypass }.associateBy { key(it) }
         val taken = before.controllers.map { it.index }.toSet()
-        return now.controllers.filter { c -> c.recalled && was[key(c)].let { w ->
+        fun at(p: Preset, cell: Int) = p.blocks.firstOrNull { it.cell == cell }?.let { it.model to it.secondModel }
+        // its block was moved, and it has gone with it under the number it had: the same one, with its own values
+        fun carried(c: Preset.Controller) = before.controllers.firstOrNull { !it.bypass && it.index == c.index && it.part == c.part && it.param == c.param && it.cell != c.cell &&
+            at(before, it.cell) != null && at(before, it.cell) == at(now, c.cell) && at(now, it.cell) != at(before, it.cell) && at(before, c.cell) != at(now, c.cell) }
+        return now.controllers.filter { c -> c.recalled && (was[key(c)] ?: carried(c)).let { w ->
             if (w == null) c.index in taken || old(c.index) && !kept(c) else w.index != c.index || !w.recalled && old(c.index) && !kept(c) } }
     }
 

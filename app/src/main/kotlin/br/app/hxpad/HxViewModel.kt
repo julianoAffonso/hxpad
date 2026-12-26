@@ -612,7 +612,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     runCatching { refresh(s) }
                 }
                 // a write that could not keep a snapshot's own values: said beside what the job itself had to say
-                if (job != null && s.laterLost()) getApplication<Application>().getString(R.string.later_values_lost).let { l -> _state.update { it.copy(notice = if (it.notice.isEmpty()) l else it.notice + "\n\n" + l) } }
+                if (job != null && s.laterLost()) laterLost()
                 if (job != null) { calm.asked(); if (run.settled) run.settled = false else { run.asked = true; read(run) } }
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
                 else if (news(s, run)) { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
@@ -625,6 +625,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val said = if (pulled) "" else bridges.said(e, bridge) ?: why(e)
             // work that was cut is told, also when the session comes back by itself; a restore or a move has already said where it stopped
             if (run.cut === e) _state.update { if (it.notice.isEmpty() && it.backupResult.isEmpty()) it.copy(notice = getApplication<Application>().getString(R.string.cut_off)) else it }
+            if (session?.laterLost() == true) laterLost()
             val wanted = synchronized(turn) {
                 if (live !== run) return@synchronized false
                 live = null
@@ -703,6 +704,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         return true
     }
 
+    /** Snapshots 4 to 9 may have values that are not theirs: said once, beside what there is to say. */
+    private fun laterLost() = getApplication<Application>().getString(R.string.later_values_lost).let { l -> _state.update { if (l in it.notice) it else it.copy(notice = if (it.notice.isEmpty()) l else it.notice + "\n\n" + l) } }
+
     private fun steps(run: Run) = _state.update { it.copy(canUndo = run.history.canUndo, canRedo = run.history.canRedo) }
 
     /** What is still waiting to be a step becomes one, before something that is not an edit takes the edit buffer elsewhere. */
@@ -732,7 +736,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     shown = s.preset(asPlayed = true).also { h.rebase(to.snapshot, it) }
                 }
                 val bank = if (second) s.banks else null
-                fun go() = if (bank == null) { to.base?.let { s.write(it, whole = true); s.write(to.preset.withoutOwnKeys()) } ?: s.write(to.preset, back = true); s.preset() } else secondBankTo(s, to.preset.withoutOwnKeys())
+                // the preset its snapshots 4 to 9 go by, and its own edits over that. An older HXtra takes no preset over one that has
+                // a block under another: then from where this began, with the edits whole and those snapshots' values not sure
+                fun overBase(base: Preset) { val began = s.preset(); try { s.write(base, whole = true); s.write(to.preset.withoutOwnKeys()) } catch (e: br.app.hxpad.core.NotAppliedException) {
+                    s.write(began.withoutOwnKeys(), whole = true); s.write(to.preset, back = true)
+                    laterLost()
+                } }
+                fun go() = if (bank == null) { to.base?.let(::overBase) ?: s.write(to.preset, back = true); s.preset() } else secondBankTo(s, to.preset.withoutOwnKeys())
                 val turns = _state.value.let { it.rowChoices.isNotEmpty() && it.rows != to.preset.rows }
                 val held = if (turns) rowsTo(to.preset.rows) { go() } ?: return@saying refused() else go()
                 if (back) h.undone(to, held) else h.redone(to, held)
@@ -1517,6 +1527,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             if (e !is ProtocolException && e !is RefusedException) throw e
             _state.update { it.copy(message = why(e)) }; return false
         }
+        live?.history?.saved()
         touched = false
         return true
     }
@@ -1802,7 +1813,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         fun has() = s.snapBanks()?.let { it.second to it.third }
         val had = has()
         if (s.banks?.other == true) s.preset().let { h.rebase(it.snapshot, it) }
-        val kept = if (s.banks?.more == true) s.stored(s.current().preset)?.let(Preset::decode)?.openingFirst() else null
+        // the slot's, or those of a preset that came here before and was not saved
+        val kept = if (s.banks?.more != true) null else h.guest.let { g -> if (g != null) g.doc else s.stored(s.current().preset)?.let(Preset::decode)?.openingFirst() }
         // those banks go by the numbers and the cells of the preset in the slot
         fun laid(p: Preset) = p.blocks.map { Triple(it.cell, it.model, it.secondModel) }.toSet() to p.controllers.map { listOf(it.index, it.cell, it.part, it.param, it.source) }.toSet()
         h.secondBank(kept?.secondBank, kept?.thirdBank, kept?.takeIf { laid(it) != laid(s.preset()) })
@@ -1814,7 +1826,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         run.asked = true
         s.snapBanks()
         step(run, s)
-        h.came(of?.secondBank, of?.thirdBank)
+        h.came(of?.secondBank, of?.thirdBank, of)
     }
 
     /** One of the unit's own documents that way; what the screen says once it is there. */
@@ -2090,6 +2102,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     BridgeException.Reason.LOST -> unknown = true
                     BridgeException.Reason.NO_UPDATE -> failed(R.string.bridge_update_cannot, able = false)
                     BridgeException.Reason.BUSY -> failed(R.string.bridge_update_busy)
+                    // nothing was asked of it: the connection tried next says what is wrong with the way there
+                    BridgeException.Reason.UNREACHABLE, BridgeException.Reason.CODE, BridgeException.Reason.NOT_A_BRIDGE -> step(null)
                     else -> failed()
                 }
             }

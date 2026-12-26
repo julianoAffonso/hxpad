@@ -176,6 +176,16 @@ class PresetSafetyTest {
         assertEquals(Mp.F32(0.77f), st.blocks.first { it.cell == at }.values[p])
     }
 
+    @Test fun `two imports in a row, and a step back gives the first with its own 4 to 6`() {
+        banked(); vm.selectPreset(9); done()
+        open("six.hxp", six().encode()); rested(); assertTrue(unit.secondBank)
+        open("plain.hxp", sample.withoutBlock(sample.blocks.last().cell).encode()); rested(); assertFalse(unit.secondBank)
+        vm.undo(); done()
+        assertTrue("those of the first import, not the slot's", unit.secondBank); assertEquals("Solo", unit.secondNames[1])
+        vm.undo(); done(); assertFalse(unit.secondBank)
+        vm.redo(); done(); assertTrue(unit.secondBank)
+    }
+
     @Test fun `a preset file with six snapshots brings them, and says so where the firmware has none`() {
         banked(); vm.selectPreset(8); done()
         open("six.hxp", six().encode())
@@ -574,6 +584,18 @@ class PresetSafetyTest {
         // what a unit makes its own way: the merge at the end in series; a firmware without More Blocks has no rows to tell apart
         assertTrue(alike(paired.withRoutingPosition(Preset.MERGE, 7).withRows(Preset.SERIAL), oneThing.getValue("the rows").encode()))
         assertTrue(Backup.sameForAPlayer(paired.encode(), oneThing.getValue("the rows").encode(), rows = false))
+    }
+
+    @Test fun `the same assignments under other numbers are not the same where snapshots 4 to 9 go by them`() {
+        val (x, two) = sample.blocks.firstNotNullOf { x -> x.values.indices.filter { i -> x.values[i] is Mp.F32 && sample.controllers.none { it.cell == x.cell && it.param == i } }.takeIf { it.size >= 2 }?.let { x to it.take(2) } }
+        fun with(order: List<Int>) = order.fold(sample) { p, i -> p.withController(x.cell, i, 9, Mp.F32(0f), Mp.F32(1f), x.values[i], "V") }
+        val a = with(two); val b = with(two.reversed())
+        fun numbers(p: Preset) = two.map { i -> p.controllers.first { it.cell == x.cell && it.param == i }.index }
+        assertEquals("each has the other's number", numbers(a), numbers(b).reversed())
+        assertTrue("with three snapshots nobody can tell", alike(a, b.encode()))
+        val bank = unit.six(a, emptyMap(), mapOf(Triple(1, x.cell, two[0]) to Mp.F32(0.11f), Triple(1, x.cell, two[1]) to Mp.F32(0.77f))).secondBank
+        val mine = a.withSecondBank(bank); val other = b.withSecondBank(bank)
+        assertTrue(alike(mine, mine.encode())); assertFalse("4 to 6 would play the one's value on the other", alike(mine, other.encode()))
     }
 
     @Test fun `a preset moved past one that differs from it in little is not lost`() {

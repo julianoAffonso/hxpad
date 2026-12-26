@@ -271,7 +271,10 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
         // a Mac's own ways to quit (Cmd-Q, the end of the session): without this Java ends the program at once, over an install
         // too. The system is answered before the window with the reason is shown, which waits for the person
         runCatching {
-            Desktop.getDesktop().setQuitHandler { _, answer -> leaving.ask { runCatching { answer.cancelQuit() }; ui { tell(texts.wait) } } }
+            Desktop.getDesktop().setQuitHandler { _, answer ->
+                if (state.updating) { runCatching { answer.cancelQuit() }; ui { tell(texts.updatingHelp) } }     // as [quit]
+                else leaving.ask { runCatching { answer.cancelQuit() }; ui { tell(texts.wait) } }
+            }
         }
     }
 

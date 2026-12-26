@@ -211,6 +211,34 @@ class SecondBankTest {
         for (n in 3..5) assertEquals(listOf(own(n, 0), own(n, 1)), heard(s, n).take(2))
     }
 
+    @Test fun `a block moved and put back by a step keeps its own values in the snapshots after the third`() {
+        val s = open()
+        for (until in listOf(6, 9)) {
+            three(s, until); val was = s.preset(); s.move(1, 3); val then = s.preset()
+            fun at(n: Int, cell: Int): List<Mp> { s.selectSnapshot(n); return s.preset(asPlayed = true).blocks.first { it.cell == cell }.values }
+            for ((step, cell) in listOf(was to 1, then to 3, was to 1)) {
+                s.selectSnapshot(0); s.write(step, back = true)
+                for (n in 3 until until) assertEquals("cell $cell, snapshot ${n + 1}", (0..2).map { own(n, it) }, at(n, cell))
+                assertFalse(s.laterLost())
+            }
+            // and an assignment taken away after that, and brought back
+            s.selectSnapshot(0); s.write(was.freed(0)); s.write(was, back = true)
+            for (n in 3 until until) assertEquals("again, snapshot ${n + 1}", (0..2).map { own(n, it) }, at(n, 1))
+        }
+    }
+
+    @Test fun `an answer lost while the values are put back is said`() {
+        three(open()); unit.again()
+        var silent = false; var late = false
+        val s = Session(object : Link by unit {
+            override fun write(data: ByteArray) { val n = unit.calls.size; unit.write(data); if (late && !silent && unit.calls.drop(n).any { it.command == 0x1e }) silent = true }
+            override fun read(timeoutMs: Int): ByteArray { if (silent) { Thread.sleep(minOf(timeoutMs, 10).toLong()); return ByteArray(0) }; return unit.read(timeoutMs) }
+        }, 300, 1)
+        s.running(); s.snapBanks(); val p = s.preset(); late = true
+        val e = runCatching { s.write(p.freed(0)) }.exceptionOrNull() as ProtocolException
+        assertEquals(ProtocolException.Limit.SILENT, e.limit); assertTrue(s.laterLost())
+    }
+
     @Test fun `with the unit dropping snapshot edits it is said, and nothing is played for it`() {
         val s = open(); three(s)
         unit.globals[73] = Mp.Int(1)

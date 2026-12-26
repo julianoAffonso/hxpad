@@ -130,6 +130,19 @@ class RowsTest {
         assertEquals(was.blocks, unit.buffer.blocks)
     }
 
+    @Test fun `a step back over an import ends on the preset as it was edited, on a build that takes nothing over a pair`() {
+        unit.moreSnapshots = true; with(1, 2, 11)
+        unit.store(20, "Pair", unit.six(unit.buffer.withoutBlock(2))); vm.selectPreset(21); rested(); vm.selectPreset(20); rested()
+        vm.setModel(2, unit.buffer.blocks.first().model); rested()
+        val was = unit.buffer.blocks.map { it.cell }; assertEquals(listOf(1, 2, 11), was.sorted())
+        unit.guardsColumns = true
+        val uri = android.net.Uri.parse("content://test/over.hxp")
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStream(uri, FakeUnit.sample().encode().inputStream())
+        vm.clearNotice(); vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() }; rested()
+        vm.clearNotice(); vm.undo(); rested()
+        assertEquals(st.message, was, unit.buffer.blocks.map { it.cell }); assertEquals(text(R.string.later_values_lost), st.notice)
+    }
+
     @Test fun `a build from before 23 December takes neither way over two blocks in one column`() {
         with(1, 11); unit.guardsColumns = true
         vm.setRows(Preset.SERIAL)

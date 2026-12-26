@@ -91,10 +91,12 @@ object ErrorReports {
         val d = dir ?: return
         if (relay.isEmpty() || !internetOn() || !online() || !sending.compareAndSet(false, true)) return
         try {
-            for (text in d.listFiles { f -> f.name.endsWith(TEXT) }?.sortedBy { it.name }.orEmpty()) {
+            // asked again after each: another error may have come while one was on its way
+            while (true) {
+                val text = d.listFiles { f -> f.name.endsWith(TEXT) }?.minByOrNull { it.name } ?: break
                 val image = File(d, text.name.removeSuffix(TEXT) + IMAGE).takeIf { it.isFile }
                 if (!post(text.readText(), image)) return   // still offline, or the service refused: the rest waits too
-                text.delete(); image?.delete()
+                image?.delete(); if (!text.delete()) return
             }
         } catch (_: Throwable) {
         } finally { sending.set(false) }

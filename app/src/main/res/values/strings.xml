@@ -55,7 +55,7 @@
     <string name="about_what">An editor for the HX Stomp over USB: presets, blocks, controls, snapshots and Global Settings. With customised firmware, its extra features too.</string>
     <string name="about_free">HXpad is free and has no ads. If it helps your rehearsals and gigs, you can buy me a coffee.</string>
     <string name="donate">Buy me a coffee</string>
-    <string name="about_privacy">No account, no ads, no tracking.\n\nThe app talks to the HX Stomp over USB, or through a bridge on your own network.\n\nIt uses the internet to:\n• find tones on TONE3000, when you ask, with your own account\n• check GitHub for a new version of the app and of the bridge\n• send a short report when the app fails: the error, the screen, the device model and the app and firmware versions\n\nYour presets, IRs and settings are never sent.\n\nThe camera opens only to read a bridge\'s QR code. The picture stays on the device and is not kept.</string>
+    <string name="about_privacy">No account, no ads, no tracking.\n\nThe app talks to the HX Stomp over USB, or through a bridge on your own network.\n\nIt uses the internet to:\n• find tones on TONE3000, when you ask, with your own account\n• check GitHub for a new version of the app and of the bridge\n• send a short report when the app fails: the error, the time, the device model, the Android, app and firmware versions, and a small picture of the app\'s own screen\n\nThat picture may show a preset\'s name and values. No preset, IR or setting is ever sent as a file.\n\nThe camera opens only to read a bridge\'s QR code. The picture stays on the device and is not kept.</string>
     <string name="about_stagebook">Same maker: Stagebook, for lyrics and chords on stage</string>
     <string name="about_disclaimer">HXpad is an independent project. It is not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. HX Stomp, HX Edit, Helix and Line 6 are trademarks of their owners, used here only to say what the app works with.</string>
     <string name="input">Input</string>
@@ -667,7 +667,7 @@
     <string name="hold_virtual_free">free</string>
     <string name="not_applied">! The unit did not accept this change\n\nYour preset is as it was.\n\nThis happens when two blocks are in the same column or the two rows are in series.\n\n→ Move one of the two blocks to a free column and try again.</string>
     <string name="why_half_way">the change stopped halfway and the preset in use is not as it was. Nothing was saved. Choose the same preset again to load the saved one</string>
-    <string name="later_values_lost">! Snapshots from 4 up may have changed\n\nTaking an assignment away moved the values of others, and the unit did not keep theirs in the snapshots from 4 up. This happens with Snapshot Edits on Discard in the Global Settings.\n\n→ Check the values in those snapshots before you save.</string>
+    <string name="later_values_lost">! Snapshots from 4 up may have changed\n\nThe unit did not keep the values of all the assignments in the snapshots from 4 up. This can happen with Snapshot Edits on Discard in the Global Settings, with an older HXtra, or when an answer does not come.\n\n→ Check the values in those snapshots before you save.</string>
     <string name="undo_passed">Undo again goes to the step before this one.</string>
     <string name="redo_passed">Redo again goes to the step after this one.</string>
     <string name="why_not_applied">the unit does not accept this change with two blocks in the same column or the rows in series</string>
