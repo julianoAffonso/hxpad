@@ -378,7 +378,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     val bridgeOffer = MutableStateFlow<Bridges.Bridge?>(null)
     /** the bridge the session goes through, or last went through; null with the cable */
     @Volatile var bridge: Bridges.Bridge? = null
-        private set
+        private set(b) {
+            field = b
+            // for the app started again after Android ended it: which one, never its code, which stays with the paired bridges
+            val keep = { saved[BRIDGE] = bridge?.id?.takeIf { it.isNotEmpty() } }
+            val main = android.os.Looper.getMainLooper()
+            if (main.isCurrentThread) keep() else android.os.Handler(main).post { keep() }
+        }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -450,11 +456,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** The unit on a computer's USB, through the bridge running there (core's Bridge.kt). Remembered once its code was proved. */
-    fun connectBridge(b: Bridges.Bridge) {
+    fun connectBridge(b: Bridges.Bridge) = connectBridge(b, until = 0)
+    private fun connectBridge(b: Bridges.Bridge, until: Long) {
         if (busy) return
         demo = false
         bridge = b
-        start { bridges.open(b, Build.MODEL) }
+        start(until) { bridges.open(b, Build.MODEL) }
     }
 
     /**
@@ -2567,7 +2574,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(receiver, filter)
         // read ahead of the screens that will ask for them
         thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser; synchronized(naming) { _state.update { it.copy(learned = learned.what) } } }
-        connect()
+        // the bridge that was in use when Android ended the app, if it is still among the paired ones; the cable goes first, as always
+        val last = saved.get<String>(BRIDGE)?.let { id -> bridges.saved.value.firstOrNull { it.id == id } }
+        // it may not have noticed yet that the last session is over, nor the Wi-Fi be back: tried for a while, as after a silence
+        if (last != null && AndroidLink.find(usb) == null) connectBridge(last, System.currentTimeMillis() + AGAIN_MS) else connect()
         // a screen made while an install ran in another's name has waited for its end
         viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }
     }
@@ -2585,6 +2595,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     companion object {
         private const val TARGET = "importTarget"
+        private const val BRIDGE = "bridge"
         private const val EXPORT = "export"
         /** how long a slot chosen before the app was ended waits for the unit to be connected again */
         private const val THERE_MS = 30_000L

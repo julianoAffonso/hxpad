@@ -59,6 +59,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | The bridge installed and updated from a terminal, and an update cut short | `docs/bridge.sh` | – | `bridge/package/test-install.sh` | – | – | – | Logic only |
 | Lend the USB to a firmware run from RAM and take it back | `HxViewModel.lend`/`takeBack` | – | used by every `HxViewModelTest` to end its session | – | never | edits | Logic only |
 | A bridge's QR link accepted while the Global Settings are being read, or after an install that stopped: it connects; and when it cannot yet, the reason shows | `connectOffered`, `loadSettings` | – | `MeanwhileTest` "a bridge's link is followed while the settings are read…" | – | never | edits | Logic only |
+| The app started again after Android ended it behind another one: the bridge that was in use is connected again (which one is kept with the screen's state, its code only with the paired bridges); one left or forgotten is not | `bridge`, `init` | – | `MeanwhileTest` "the bridge that was in use is found again…" | – | never | edits | Logic only |
 
 ### Presets
 

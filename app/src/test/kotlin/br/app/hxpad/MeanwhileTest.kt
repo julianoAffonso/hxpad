@@ -310,6 +310,27 @@ class MeanwhileTest {
         late(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })) { vm2 -> vm2.exportTo(uri); until("told", of = vm2) { vm2.state.value.notice == text(R.string.export_again) }; assertEquals(0, out.size()) }
     }
 
+    @Test fun `the bridge that was in use is found again, and its code is not among what Android keeps`() {
+        val code = PairingCode.random()
+        val server = BridgeServer(code, { unit.again(); unit }, { })
+        val saved = SavedStateHandle()
+        val first = made(saved)
+        try {
+            val b = Bridges.Bridge("made up", "127.0.0.1", server.listen(listOf(InetAddress.getLoopbackAddress()), 0), code.text)
+            first.connectBridge(b); until("connected", of = first) { first.state.value.link == Link.Connected }
+            first.lend()
+            val kept = saved.keys().associateWith { saved.get<Any>(it) }
+            assertFalse("$kept", code.text in kept.toString())
+            val second = made(SavedStateHandle(kept))
+            try { until("back through the bridge", of = second) { second.state.value.link == Link.Connected && second.bridge == b } } finally { second.lend() }
+            // one the user left, or forgot, is not looked for
+            first.takeBack(); until("again", of = first) { if (first.state.value.link == Link.Failed) first.retry(); first.state.value.link == Link.Connected }
+            first.leaveBridge()
+            val third = made(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }))
+            try { assertEquals(null, third.bridge); assertEquals(Link.NoUnit, third.state.value.link) } finally { third.lend() }
+        } finally { first.lend(); server.close() }
+    }
+
     // --- a bridge's code read while the app is at something small
 
     @Test fun `a bridge's link is followed while the settings are read, and after an install that stopped`() {
