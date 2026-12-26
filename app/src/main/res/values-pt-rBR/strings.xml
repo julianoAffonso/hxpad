@@ -315,6 +315,10 @@
     <string name="learn_choose_other">Escolher outro arquivo</string>
     <string name="learn_reading">Lendo o arquivo…</string>
     <string name="learn_done">Em uso: %1$s · %2$d modelos, %3$d ajustes</string>
+    <string name="learn_kept">%1$s está guardado. Conecte o aparelho para ver se é o firmware que ele roda.</string>
+    <string name="learn_kept_line6">%1$s está guardado, mas não em uso. Este aparelho responde como o firmware original da Line 6, e esses nomes o HXpad já tem. Uma versão que não diz que é outra é tratada como a da Line 6.</string>
+    <string name="learn_kept_build">%1$s está guardado, mas não em uso. Não é o firmware que este aparelho roda, então o HXpad usa os nomes dele. Escolha o arquivo do firmware que o aparelho roda.</string>
+    <string name="learn_kept_unit">%1$s está guardado, mas não em uso. É de outro modelo de aparelho, não do que está conectado.</string>
     <string name="learn_no_settings">Os Ajustes Globais deste arquivo não puderam ser lidos: o HXpad mantém a lista dele para eles.</string>
     <string name="learn_left_out">%1$d ajustes deste arquivo não puderam ser lidos e ficaram de fora.</string>
     <string name="snapshots_hide">Ocultar os snapshots</string>

@@ -1,8 +1,10 @@
 package br.app.hxpad
 
 import android.content.Context
+import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.FirmwareCatalog
 import br.app.hxpad.core.FirmwareSettings
+import br.app.hxpad.core.RamImage
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -20,7 +22,7 @@ import java.util.zip.ZipOutputStream
  * and the file itself is not kept.
  *
  * What is kept is of one file, and is one file here, put in the last one's place in a single step: whatever stops the app,
- * the old names are there whole or the new ones are.
+ * the old names are there whole or the new ones are. For which unit they are used is [Kept.place]'s to say.
  */
 class Learned(context: Context) {
     /** What was read, for the screen: the file's name, how many models and settings, the settings left out, and when. */
@@ -28,8 +30,46 @@ class Learned(context: Context) {
                     /** the unit the file is for (a key of core's `RamImage.PRODUCTS`); 0 for one read before this was kept */
                     val product: Int = 0)
 
+    /** Whether a file is of the build a unit runs. */
+    enum class Place(/** its names are used for that unit */ val used: Boolean) {
+        OURS(true),
+        /** the unit does not say what it has: the names are used, and nothing else is taken from them */
+        PERHAPS(true),
+        /** the unit answers as Line 6's own firmware, whose names the app has */
+        LINE_6(false),
+        OTHER_BUILD(false),
+        /** the file of an HX Stomp XL on an HX Stomp, or the other way round */
+        OTHER_UNIT(false),
+    }
+
+    /** What the unit in the session has of the file: how many models and settings are shown from it. */
+    data class Use(val place: Place, val models: Int, val settings: Int)
+
     /** What is kept, ready for use. [settings]: null when the file's could not be read (a build that moved its menu): the app's own list stays then. */
-    class Kept(val what: What, val catalog: Catalog, val settings: List<Settings.Def>?)
+    class Kept(val what: What, val catalog: Catalog, val settings: List<Settings.Def>?) {
+        /**
+         * Whether this file is of the build that unit runs, as far as the two can be compared: the features the build names
+         * against the knobs, blocks and settings the file has. What the app does not know, on either side, is no difference:
+         * a fork is told by nothing else.
+         */
+        fun place(unit: Firmware, stock: Catalog, custom: Catalog, stockSettings: List<Settings.Def>, customSettings: List<Settings.Def>): Place {
+            if (what.product != 0 && unit.device.isNotEmpty() && (what.product == RamImage.HX_STOMP) != (unit.device == Firmware.KNOWN_DEVICE)) return Place.OTHER_UNIT
+            if (!unit.customised) return Place.LINE_6
+            val line6 = stockSettings.map { it.id }.toSet()
+            if (catalog.same(stock) && settings.orEmpty().all { it.id in line6 }) return Place.OTHER_BUILD
+            if (unit.kind == Firmware.Kind.HXTRA_UNTOLD || unit.features.isEmpty()) return Place.PERHAPS
+            val marks = catalog.marks(stock, custom).toMutableMap()
+            // an HXtra that has the block may not name it: that it is in the file alone tells nothing
+            if (marks[Firmware.BASSIST] == true) marks -= Firmware.BASSIST
+            if (settings != null) {
+                val ids = settings.map { it.id }.toSet()
+                for ((f, own) in customSettings.groupBy({ Settings.feature(it.id) }, { it.id })) if (f != null) {
+                    if (own.any { it in ids }) marks[f] = true else if (what.leftOut == 0) marks[f] = false
+                }
+            }
+            return if (catalog.hasNam == unit.nam && marks.all { (f, there) -> unit.has(f) == there }) Place.OURS else Place.OTHER_BUILD
+        }
+    }
 
     /** A file read and not kept yet. */
     class Fresh internal constructor(internal val kept: Kept, internal val catalog: String, internal val settings: String?)

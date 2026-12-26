@@ -94,6 +94,8 @@ object Settings {
     /** [parse] with the Global EQ, which every firmware has. */
     fun learned(json: String): List<Def> = parse(json) + GLOBAL_EQ
 
+    fun isGlobalEq(id: Int) = id in 190..203
+
     /**
      * The Global EQ, which the unit keeps in settings of its own (190..203) and shows on a screen apart from Global Settings.
      * Each is a value of the unit's stereo parametric EQ: the store's keys at 0x28e3ec68 + 4 * (id - 0x96) name them, and the

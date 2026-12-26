@@ -2,10 +2,14 @@ package br.app.hxpad
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import br.app.hxpad.core.FakeUnit
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
+import br.app.hxpad.core.RamImage
 import br.app.hxpad.core.Session
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,6 +20,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,6 +41,7 @@ import kotlin.concurrent.thread
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class LearnedUseTest {
+    @get:Rule val compose = createComposeRule()
     private val app: Application = RuntimeEnvironment.getApplication()
     private val unit = FakeUnit()
     private val vm by lazy { HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) } } }
@@ -86,6 +92,128 @@ class LearnedUseTest {
         vm.carryPreset(from); vm.movePreset(to, true)
         until("moved", 60000) { !st.reordering && st.carried < 0 && st.backup == null && unit.saves.size >= 2 }
     }
+
+    // --- no preset loses a value over a file that is another build's
+
+    /** A move on a unit whose build has the gate's sidechain: the value set there is in the preset at its new place. */
+    private fun movesWhole() {
+        val p = gated(Mp.Bool(false))
+        val on = p.withValue(p.blocks.single().row, p.blocks.single().column, p.blocks.single().values.lastIndex, Mp.Bool(true))
+        unit.store(10, "Gated", on); unit.store(11, "Other", FakeUnit.sample())
+        unit.tells(Firmware.GATE_SIDECHAIN)
+        connect()
+        move(10, 11)
+        assertEquals("the sidechain is still on", Mp.Bool(true), storedGate(11).last())
+        assertEquals(values(gate).size + 1, storedGate(11).size)
+    }
+
+    @Test fun `Line 6's own file read, a preset moved on an HXtra unit keeps HXtra's values`() { kept(); movesWhole() }
+
+    @Test fun `the file of a build without a knob the unit's build has takes nothing from a preset`() {
+        val loop = stock.browser.first { it.first == "fxloop" }.second.first().first
+        kept(build(loop to listOf("NoiseGate", "GateThreshold", "GateDecay")))
+        movesWhole()
+    }
+
+    @Test fun `on a build that does not say what it has, no value is taken over the file`() {
+        val p = gated(Mp.Bool(true))
+        kept(build { r -> r.put("$metronome", JSONObject().put("symbol", "HD2_ClickMetronomeMono").put("name", "Metronome").put("category", "synth").put("cost", 1).put("knobs", JSONArray())) })
+        unit.hxtra(); connect()
+        assertEquals(Firmware.Kind.HXTRA_UNTOLD, st.runs.kind)
+        assertTrue(p === vm.catalog.fit(p))
+    }
+
+    @Test fun `on an HXtra unit Line 6's file hides none of HXtra's blocks and settings`() {
+        kept(); unit.tells(Firmware.METRONOME, Firmware.MORE_BLOCKS); unit.globals[245] = Mp.Int(0)
+        connect()
+        assertEquals("Metronome", vm.catalog[metronome]?.name)
+        assertTrue(vm.settingDefs.any { it.id == 245 })
+    }
+
+    @Test fun `a fork's own knob keeps its name, whether or not the build says what it has`() {
+        kept(build(gate to listOf("Bite")), file = "fork.hxf")
+        val p = gated(Mp.F32(0.5f))
+        for (say in listOf<FakeUnit.() -> Unit>({ hxtra() }, { tells() }, { tells("edit_keep", "bite") })) {
+            unit.extras = null; unit.buildInfo = null; unit.say()
+            connect()
+            val b = p.blocks.single()
+            assertEquals("Bite", vm.catalog.knobs(gate, b.kind, b.values).last().name)
+            assertTrue(p === vm.catalog.fit(p))
+            vm.lend(); vm.takeBack()
+        }
+    }
+
+    @Test fun `a firmware run from RAM is judged by itself, not by the file of the one installed`() {
+        kept(); connect()
+        assertEquals(Firmware.Kind.STOCK, st.runs.kind); assertEquals(Learned.Place.LINE_6, st.learnedUse?.place)
+        vm.lend()                                                   // as the RAM trial does
+        vm.takeBack()
+        connect(unit.tells(Firmware.METRONOME))
+        assertEquals("Metronome", vm.catalog[metronome]?.name); assertEquals(Learned.Place.OTHER_BUILD, st.learnedUse?.place)
+    }
+
+    @Test fun `the file of the unit's own build is in use, and what the build lacks is still cut from another's preset`() {
+        val p = gated(Mp.Bool(true))
+        val drive = stock.browser.first { it.first == "distortion" }.second.first().first
+        kept(build(drive to listOf("Bite")))
+        unit.tells("edit_keep"); connect()
+        assertEquals(Learned.Place.OURS, st.learnedUse?.place)
+        assertEquals("Bite", vm.catalog[drive]!!.knobs.last().name)
+        assertEquals(values(gate).size, vm.catalog.fit(p).blocks.single().values.size)
+    }
+
+    private fun file(catalog: String, settings: List<Settings.Def>? = Settings.load(app), product: Int = RamImage.HX_STOMP) =
+        Learned.Kept(Learned.What("a.hxf", 1, 1, 0, 1L, product), Catalog.parse(catalog), settings)
+    private fun runs(vararg features: String, nam: Int = 0, kind: Firmware.Kind = Firmware.Kind.HXTRA, device: String = Firmware.KNOWN_DEVICE) =
+        Firmware(kind, features.toSet(), nam, Firmware.KNOWN_VERSION, device)
+
+    @Test fun `for which unit a file is used`() {
+        val custom = Catalog.load(app, Catalog.CUSTOM); val ownSettings = Settings.load(app, Settings.CUSTOM)
+        fun place(f: Learned.Kept, unit: Firmware) = f.place(unit, stock, custom, Settings.load(app), ownSettings)
+        val line6 = file(asset(Catalog.STOCK))
+        assertEquals(Learned.Place.LINE_6, place(line6, runs(kind = Firmware.Kind.STOCK)))
+        assertEquals(Learned.Place.OTHER_BUILD, place(line6, runs(Firmware.REAL_COSTS)))
+        assertEquals(Learned.Place.OTHER_BUILD, place(line6, runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
+        // HXtra with everything, and that build less one thing
+        val all = file(asset(Catalog.CUSTOM), ownSettings)
+        val has = arrayOf(Firmware.FX_GATE, Firmware.GATE_SIDECHAIN, Firmware.DIST_XOVER, Firmware.GR, Firmware.DI_BLEND, Firmware.BASSIST, Firmware.METRONOME, Firmware.MIDI_BLOCK,
+            Firmware.PHONES_BLOCK, Firmware.HOLD_SUSTAIN, Firmware.LONG_PRESS, Firmware.IO_METER, Firmware.MORE_BLOCKS, Firmware.VOLUME_OFF, "dsp_meter")
+        assertEquals(Learned.Place.OURS, place(all, runs(*has, "splash", "a feature of tomorrow", nam = 2)))
+        assertEquals("no captures on the unit", Learned.Place.OTHER_BUILD, place(all, runs(*has)))
+        for (f in has) assertEquals(f, if (f == Firmware.BASSIST) Learned.Place.OURS else Learned.Place.OTHER_BUILD, place(all, runs(*(has.toList() - f).toTypedArray(), nam = 2)))
+        // the unit has what the file has nothing of
+        val plain = file(build(gate to listOf("Bite")))
+        assertEquals(Learned.Place.OURS, place(plain, runs("splash")))
+        for (f in has.toList() - Firmware.GATE_SIDECHAIN) assertEquals(f, Learned.Place.OTHER_BUILD, place(plain, runs(f)))
+        assertEquals("the gate has a knob the app does not know: it may be the feature's", Learned.Place.OURS, place(plain, runs(Firmware.GATE_SIDECHAIN)))
+        assertEquals("no settings could be read: they say nothing", Learned.Place.OURS, place(file(build(gate to listOf("Bite")), null), runs(Firmware.MORE_BLOCKS)))
+        // a unit that does not say
+        assertEquals(Learned.Place.PERHAPS, place(plain, runs())); assertEquals(Learned.Place.PERHAPS, place(plain, runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
+        // the bigger unit's file, and this one's there; one kept before that was told goes by the rest
+        val xl = file(build(gate to listOf("Bite")), null, RamImage.HX_STOMP_XL)
+        assertEquals(Learned.Place.OTHER_UNIT, place(xl, runs("splash"))); assertEquals(Learned.Place.OTHER_UNIT, place(xl, runs(kind = Firmware.Kind.STOCK)))
+        assertEquals(Learned.Place.OURS, place(xl, runs("splash", device = "P34"))); assertEquals(Learned.Place.OTHER_UNIT, place(plain, runs("splash", device = "P34")))
+        assertEquals(Learned.Place.OURS, place(file(build(gate to listOf("Bite")), null, 0), runs("splash")))
+    }
+
+    @Test fun `the window says whether the file is in use, with what is shown from it, and why not`() {
+        val own = JSONArray(asset(Settings.STOCK)).put(setting(230, "Snapshot BankSel"))
+        kept(build(gate to listOf("Bite")), own.toString())
+        unit.tells("more_snapshots"); connect()
+        val shown = mutableStateOf(st)
+        compose.setContent { LearnDialog(shown.value, vm) {} }
+        val eq = Settings.learned("[]").size
+        assertEquals(vm.settingDefs.size - eq, st.learnedUse!!.settings); assertEquals(38, st.learnedUse!!.settings)
+        compose.onNodeWithText(text(R.string.learn_done, "mine.hxf", vm.catalog.size, 38)).assertExists()
+        for ((place, id) in listOf(Learned.Place.LINE_6 to R.string.learn_kept_line6, Learned.Place.OTHER_BUILD to R.string.learn_kept_build, Learned.Place.OTHER_UNIT to R.string.learn_kept_unit)) {
+            shown.value = st.copy(learnedUse = Learned.Use(place, 823, 0))
+            compose.onNodeWithText(text(id, "mine.hxf")).assertExists()
+            compose.onNodeWithText(text(R.string.learn_no_settings)).assertDoesNotExist()
+        }
+        shown.value = st.copy(learnedUse = null)        // no unit there yet
+        compose.onNodeWithText(text(R.string.learn_kept, "mine.hxf")).assertExists()
+    }
+    private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
 
     // --- a reading while the unit comes and goes
 
@@ -159,4 +287,5 @@ class LearnedUseTest {
         // also where the unit takes its own settings over USB: the app writes only the ones it knows
         assertTrue(Settings.locked(d, takesOwn = true)); assertTrue(Settings.locked(d.copy(id = 245), takesOwn = false)); assertFalse(Settings.locked(d.copy(id = 245), takesOwn = true))
     }
+
 }

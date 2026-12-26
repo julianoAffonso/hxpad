@@ -156,6 +156,8 @@ data class UiState(
     val otherBank: Boolean = false,
     /** the names read from the user's own firmware file (see [Learned]), the reading under way, and why one failed */
     val learned: Learned.What? = null,
+    /** what the unit in the session has of it; null before one is there */
+    val learnedUse: Learned.Use? = null,
     val learning: Boolean = false,
     val learnError: String = "",
     /** what the footswitches do in this preset */
@@ -225,10 +227,17 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The catalogs of a unit on that firmware, with what is kept of the user's file; under [naming]. */
     private fun nameFor(firmware: Firmware) {
+        val plain = stockCatalog.on(firmware, customCatalog)
         // a customised firmware whose own file was read (Learned): its models and settings are that build's own
-        val own = if (firmware.customised) learned.catalog() else null
-        itsCatalog = own?.learnedFor(firmware, listOf(stockCatalog, customCatalog)) ?: stockCatalog.on(firmware, customCatalog)
-        itsSettings = Settings.on(firmware, stockSettings, (if (own != null) learned.settings() else null) ?: customSettings)
+        val kept = learned.kept()
+        val place = kept?.place(firmware, stockCatalog, customCatalog, stockSettings, customSettings)
+        val own = kept?.takeIf { place!!.used }
+        val models = own?.catalog?.learnedFor(firmware, listOf(stockCatalog, customCatalog), plain.takeIf { place == Learned.Place.OURS }) ?: plain
+        val settings = Settings.on(firmware, stockSettings, own?.settings ?: customSettings)
+        itsCatalog = models; itsSettings = settings
+        // counted as the screens have them, without the Global EQ, which is the app's own list
+        val use = place?.let { Learned.Use(it, models.size, if (own?.settings == null) 0 else settings.count { d -> !Settings.isGlobalEq(d.id) }) }
+        _state.update { it.copy(learned = kept?.what, learnedUse = use) }
         // the copied block as the new catalog reads it: one of a model this unit lacks stays stored and is not offered
         _clip.value = blockPrefs.clip?.let { Blocks.decodeClip(it, catalog::id, ::knobKeys) }
     }
