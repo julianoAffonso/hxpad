@@ -48,6 +48,25 @@ class ErrorReportsTest {
         assertEquals("sent, it is deleted", 0, waiting())
     }
 
+    @Test fun anErrorOffTheScreensThreadCarriesThePictureOfTheScreen() {
+        val a = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().visible().get()
+        a.window.decorView.layout(0, 0, 1000, 2000)
+        val images = CopyOnWriteArrayList<ByteArray?>(); val copy = ErrorReports.copy
+        ErrorReports.post = { text, image -> images += image?.readBytes(); sent += text; true }
+        ErrorReports.inFront(a)
+        try {
+            ErrorReports.copy = { _, b, _, done -> assertEquals(640, b.height); done(true) }
+            kotlin.concurrent.thread { ErrorReports.background(IllegalStateException("with")) }.join()
+            until { images.size == 1 }
+            assertTrue("a picture", (images[0]?.size ?: 0) > 0)
+            // one that cannot be had never holds the text
+            ErrorReports.copy = { _, _, _, _ -> error("no surface") }
+            kotlin.concurrent.thread { ErrorReports.background(IllegalStateException("without")) }.join()
+            until { images.size == 2 }
+            assertEquals(null, images[1]); until { waiting() == 0 }; assertEquals(0, dir.listFiles().orEmpty().size)
+        } finally { ErrorReports.copy = copy; ErrorReports.inFront(null) }
+    }
+
     @Test fun theSameErrorIsReportedOnceASession() {
         val e = IllegalStateException("again")
         repeat(5) { ErrorReports.background(e) }

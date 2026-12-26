@@ -345,7 +345,11 @@ class FakeUnit(slots: Int = 126) : Link {
     /** How many streams are open now. */
     val openStreams: Int @Synchronized get() = ports.size
 
+    /** the cable pulled, or the unit switched off, before the system has said so */
+    @Volatile var pulled = false
+
     @Synchronized override fun write(data: ByteArray) {
+        if (pulled) throw ProtocolException("bulk OUT failed (-1 of ${data.size})", ProtocolException.Limit.GONE)
         if (closed) throw ProtocolException("the unit is gone")
         for (m in Wire.parse(data)) {
             val flags = m.flags ?: continue

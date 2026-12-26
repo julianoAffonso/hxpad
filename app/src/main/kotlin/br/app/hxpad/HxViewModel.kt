@@ -619,7 +619,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
             }
         } catch (e: Exception) {
-            val said = bridges.said(e, bridge) ?: why(e)
+            val pulled = (e as? ProtocolException)?.limit == ProtocolException.Limit.GONE
+            val said = if (pulled) "" else bridges.said(e, bridge) ?: why(e)
             val wanted = synchronized(turn) {
                 if (live !== run) return@synchronized false
                 live = null
@@ -632,7 +633,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 else if (since == 0L && now < run.until && (silent || (e as? BridgeException)?.reason in COMING_BACK)) again = run.until
                 if (again > 0) { _state.update { it.idle().copy(link = Link.Connecting, error = "") }; return@synchronized false }
                 // a session through a bridge that ends by the unit or the network going away is the cable pulled
-                _state.update { if (bridges.gone(e) && it.link == Link.Connected) ended(Link.NoUnit).copy(error = said) else it.idle().copy(link = Link.Failed, error = said) }
+                _state.update { if (pulled) ended(Link.NoUnit) else if (bridges.gone(e) && it.link == Link.Connected) ended(Link.NoUnit).copy(error = said) else it.idle().copy(link = Link.Failed, error = said) }
                 true
             }
             // the app and the bridge do not understand each other: whichever is old, its update is put in front of the user
@@ -642,7 +643,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 else -> Unit
             }
             // a cable pulled is not news; anything else that ends the session is
-            if (wanted && e !is java.io.IOException) ErrorReports.background(e)
+            if (wanted && !pulled && e !is java.io.IOException) ErrorReports.background(e)
         } finally {
             synchronized(turn) { if (live === run) live = null }
             _state.update { it.idle() }

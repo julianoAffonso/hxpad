@@ -59,6 +59,7 @@ class UpdatesTest {
     }
 
     @Test fun theNewOneInheritsNothingOfThisLauncher() {
+        org.junit.Assume.assumeTrue("the marks are Linux's", File.separatorChar == '/')
         val env = mutableMapOf("_JPACKAGE_LAUNCHER" to "x", "PATH" to "/bin", "LD_LIBRARY_PATH" to "/h/hxpad-bridge/lib/app:/usr/mine")
         updates().clean(env, File("/h/hxpad-bridge/bin/hxpad-bridge"))
         assertEquals(mapOf("PATH" to "/bin", "LD_LIBRARY_PATH" to "/usr/mine"), env)

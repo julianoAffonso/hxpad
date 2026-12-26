@@ -316,6 +316,26 @@ class HxViewModelTest {
         override fun read(timeoutMs: Int) = if (quiet) { Thread.sleep(timeoutMs.toLong()); ByteArray(0) } else unit.read(timeoutMs)
     }
 
+    @Test fun `a cable pulled ends the session with no error and no report`() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>(); val dir = java.nio.file.Files.createTempDirectory("reports").toFile()
+        val post = ErrorReports.post
+        ErrorReports.post = { t, _ -> sent += t; true }; ErrorReports.setUp(dir, "a-topic", "1", { true }) { true }
+        try {
+            vm.steadyMs = 0
+            vm.connectTo { unit }; until("connected") { st.link == Link.Connected }
+            unit.pulled = true
+            until("over") { st.link == Link.NoUnit }
+            Thread.sleep(300)
+            assertEquals("", st.error); assertEquals("", st.message); assertEquals(Link.NoUnit, st.link); assertEquals(emptyList<String>(), sent.toList())
+        } finally { ErrorReports.setUp(dir, "", "", { false }) { false }; ErrorReports.post = post; dir.deleteRecursively() }
+    }
+
+    @Test fun `a transfer that failed is a cable pulled only when the unit leaves the bus`() {
+        var looks = 0
+        assertEquals(br.app.hxpad.core.ProtocolException.Limit.GONE, AndroidLink.lost("x", 2000) { looks++ < 3 }.limit)
+        assertEquals(br.app.hxpad.core.ProtocolException.Limit.SILENT, AndroidLink.lost("x", 120) { true }.limit)
+    }
+
     @Test fun `an answer that does not come is tried again once, by itself, and then told`() {
         vm.newSession = { Session(it, 300, 20) }
         val links = java.util.concurrent.CopyOnWriteArrayList<Quiet>()

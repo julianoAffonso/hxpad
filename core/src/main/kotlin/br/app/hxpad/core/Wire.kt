@@ -86,8 +86,9 @@ object Wire {
 }
 
 /** What the protocol or a preset's document could not do. [limit] marks the ones a user can run into, for the app to say in their language; [number] is what it counts. */
+/** [Limit.GONE]: the unit left the cable (pulled, or switched off). */
 open class ProtocolException(message: String, val limit: Limit = Limit.NONE, val number: Int = 0) : Exception(message) {
-    enum class Limit { NONE, SILENT, SWITCH_FULL, CONTROLLERS_FULL, COMMANDS_FULL, IR_NOT_SHOWN, BANK_KEPT, NO_SECOND_BANK, HALF_WAY }
+    enum class Limit { NONE, SILENT, GONE, SWITCH_FULL, CONTROLLERS_FULL, COMMANDS_FULL, IR_NOT_SHOWN, BANK_KEPT, NO_SECOND_BANK, HALF_WAY }
 }
 
 /** The unit's bulk endpoints, whatever carries them: Android's USB host, libusb on a computer, a wireless bridge. */

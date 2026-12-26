@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** The unit's vendor interface (interface 0: one bulk OUT and one bulk IN endpoint) through Android's USB host. */
-class AndroidLink(manager: UsbManager, device: UsbDevice) : Link {
+class AndroidLink(private val manager: UsbManager, private val device: UsbDevice) : Link {
     private val connection: UsbDeviceConnection
     private val iface: UsbInterface
     private val input: UsbEndpoint
@@ -71,13 +71,15 @@ class AndroidLink(manager: UsbManager, device: UsbDevice) : Link {
 
     override fun write(data: ByteArray) {
         val n = connection.bulkTransfer(output, data, data.size, 5000)
-        if (n != data.size) throw ProtocolException("bulk OUT failed ($n of ${data.size})")
+        if (n != data.size) throw lost("bulk OUT failed ($n of ${data.size})")
     }
 
     override fun read(timeoutMs: Int): ByteArray {
-        if (failed && inbound.isEmpty()) throw ProtocolException("the unit stopped answering on USB")
+        if (failed && inbound.isEmpty()) throw lost("the unit stopped answering on USB")
         return inbound.poll(maxOf(timeoutMs, 1).toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
     }
+
+    private fun lost(what: String) = lost(what) { manager.deviceList.containsKey(device.deviceName) }
 
     override fun close() {
         closed = true
@@ -88,6 +90,16 @@ class AndroidLink(manager: UsbManager, device: UsbDevice) : Link {
     companion object {
         const val LINE6 = 0x0E41
         val UNITS = setOf(0x4246, 0x4253)       // HX Stomp, HX Stomp XL
+
+        /**
+         * A transfer that failed: with the unit off the cable it is gone, and Android's own word of that may come a moment after the
+         * failure; with it still there it did not answer, which is worth one more try.
+         */
+        internal fun lost(what: String, waitMs: Long = 1500, there: () -> Boolean): ProtocolException {
+            val end = System.currentTimeMillis() + waitMs
+            while (there()) { if (System.currentTimeMillis() >= end) return ProtocolException(what, ProtocolException.Limit.SILENT); Thread.sleep(50) }
+            return ProtocolException(what, ProtocolException.Limit.GONE)
+        }
 
         fun find(manager: UsbManager): UsbDevice? = manager.deviceList.values.firstOrNull { it.vendorId == LINE6 && it.productId in UNITS }
     }

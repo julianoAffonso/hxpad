@@ -4,10 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Build
 import android.os.Bundle
-import android.os.Looper
 import java.io.File
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
@@ -15,6 +13,8 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * queue keeps the last MAX_KEPT only.
  *
  * Nothing leaves without the topic (a build made without it) or offline. The text carries the error, the screen's name, the
- * device, the app's version and the unit's firmware: never a preset, an IR or a setting.
+ * device, the app's version and the unit's firmware; the picture shows what was on that screen, a preset's name and values with it.
+ * No preset, IR or setting is sent as a file.
  */
 object ErrorReports {
     /** The screen in view, as the navigation names it (set by the nav host). */
@@ -95,7 +96,6 @@ object ErrorReports {
 
     // writes the report to the queue; false when this error was already reported in this session
     @androidx.annotation.AnyThread
-    @android.annotation.SuppressLint("ThreadConstraint", "WrongThread")      // the window is drawn only when this is the main thread: checked below
     private fun record(error: Throwable, crash: Boolean): Boolean {
         val d = dir ?: return false
         val trace = error.stackTraceToString().lineSequence().take(TRACE_LINES).joinToString("\n")
@@ -113,8 +113,8 @@ object ErrorReports {
             append(trace)
         }.take(TEXT_CHARS)
         File(d, name + TEXT).writeText(text)
-        // the window as it was, when it can still be drawn: on the main thread only, and never after running out of memory
-        if (error !is OutOfMemoryError && Looper.myLooper() == Looper.getMainLooper()) runCatching { capture(File(d, name + IMAGE)) }
+        // the window as it was, when it can still be had; never after running out of memory
+        if (error !is OutOfMemoryError) runCatching { capture(File(d, name + IMAGE)) }
         // only the newest stay: a weak tablet must not fill up with reports nobody got
         d.listFiles { f -> f.name.endsWith(TEXT) }?.sortedBy { it.name }?.dropLast(MAX_KEPT)?.forEach { old ->
             old.delete(); File(d, old.name.removeSuffix(TEXT) + IMAGE).delete()
@@ -122,32 +122,34 @@ object ErrorReports {
         return true
     }
 
-    // the app's own window, drawn small into a JPEG (no permission: it is the app drawing itself). Whatever fails, there
-    // is no picture and the text goes alone
-    @androidx.annotation.MainThread
+    // the app's own window, small, in a JPEG (no permission: it is the app's own; a dialog over it is another window and is not in
+    // it). From any thread: most errors are caught away from the screen's. Whatever fails, there is no picture and the text goes alone
+    @androidx.annotation.AnyThread
     private fun capture(to: File) {
-        val view = front?.get()?.window?.decorView ?: return
+        val window = front?.get()?.window ?: return
+        val view = window.peekDecorView() ?: return
         if (view.width <= 0 || view.height <= 0) return
-        val scale = IMAGE_SIDE.toFloat() / maxOf(view.width, view.height)
-        val bitmap = Bitmap.createBitmap((view.width * scale).toInt().coerceAtLeast(1), (view.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.RGB_565)
+        val scale = minOf(1f, IMAGE_SIDE.toFloat() / maxOf(view.width, view.height))
+        val bitmap = Bitmap.createBitmap((view.width * scale).toInt().coerceAtLeast(1), (view.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val thread = android.os.HandlerThread("error-report-image").also { it.start() }
         try {
-            Canvas(bitmap).apply { scale(scale, scale) }.let(view::draw)
-        } catch (e: Throwable) {
-            bitmap.recycle()
-            return
-        }
-        // drawn on the screen's thread, written off it, and waited for a moment: after a crash nothing runs later
-        val writer = Thread({ compress(bitmap, to) }, "error-report-image")
-        writer.start()
-        writer.join(IMAGE_WAIT_MS)
+            val done = CountDownLatch(1); val taken = AtomicBoolean(false)
+            copy(window, bitmap, android.os.Handler(thread.looper)) { ok -> if (ok) { compress(bitmap, to); taken.set(to.isFile) }; done.countDown() }
+            // waited for a moment: after a crash nothing runs later
+            if (!done.await(IMAGE_WAIT_MS, TimeUnit.MILLISECONDS) || !taken.get()) to.delete()
+        } finally { thread.quitSafely() }
     }
+    /** what Android has on the screen for the window, scaled to the bitmap; the tests take its place */
+    internal var copy: (android.view.Window, Bitmap, android.os.Handler, (Boolean) -> Unit) -> Unit = { w, b, h, done ->
+        android.view.PixelCopy.request(w, b, { done(it == android.view.PixelCopy.SUCCESS) }, h) }
+    internal fun inFront(a: Activity?) { front = a?.let(::WeakReference) }
 
     private fun compress(bitmap: Bitmap, to: File) {
         try {
             to.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, IMAGE_QUALITY, it) }
         } catch (e: Throwable) {
             to.delete()
-        } finally { bitmap.recycle() }
+        }
     }
 
     // one message on the topic: the text alone, or the picture as its attachment with the text in the headers

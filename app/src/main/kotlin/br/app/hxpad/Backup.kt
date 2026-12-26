@@ -94,7 +94,7 @@ object Backup {
      */
     private fun refusal(e: Exception) = when (e) {
         is RefusedException, is NotTakenException, is NotAppliedException, is LackingBlockException -> true
-        is ProtocolException -> e.limit != ProtocolException.Limit.SILENT && e.limit != ProtocolException.Limit.NONE
+        is ProtocolException -> e.limit != ProtocolException.Limit.SILENT && e.limit != ProtocolException.Limit.GONE && e.limit != ProtocolException.Limit.NONE
         else -> false
     }
 

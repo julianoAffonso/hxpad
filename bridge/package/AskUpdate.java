@@ -10,7 +10,7 @@ class AskUpdate {
         int port = Integer.parseInt(a[0]);
         PairingCode code = PairingCode.Companion.parse(Files.readString(Path.of(a[1])).trim());
         if (!a[2].equals("answers")) {
-        String why = new RemoteUpdate("127.0.0.1", port, code, "test", 4000, 10000, 8000).run();
+        String why = new RemoteUpdate("127.0.0.1", port, code, "test", 4000, 10000, 8000, 120000).run();
         System.out.println(why == null ? "updated" : "not updated: " + why);
         if ((why == null) != a[2].equals("done")) System.exit(1);
         }
