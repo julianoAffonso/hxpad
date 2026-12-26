@@ -225,4 +225,31 @@ class PresetSafetyTest {
     }
 
     // --- the ends, the split and the merge in snapshot 5
+
+    @Test fun `a value of the output turned while snapshot 5 plays stays on the screen and is undone`() {
+        banked(); vm.recallSnapshot(4); done()
+        val was = unit.buffer.endValues(9); val i = was.indexOfFirst { it is Mp.F32 }
+        val merge = unit.buffer.routing(Preset.MERGE)!!.values; val m = merge.indexOfFirst { it is Mp.F32 }
+        vm.setEndValue(HxViewModel.OUT, i, Mp.F32(0.31f)); rested()
+        assertEquals(Mp.F32(0.31f), st.output[i]); assertTrue(st.canUndo)
+        val split = st.merge != null
+        if (split) { vm.setEndValue(4, m, Mp.F32(0.32f)); rested(); assertEquals(Mp.F32(0.32f), st.merge!!.values[m]); vm.undo(); done(); assertEquals(merge[m], unit.buffer.routing(Preset.MERGE)!!.values[m]) }
+        vm.undo(); done()
+        assertEquals(was, unit.buffer.endValues(9)); assertEquals(was[i], st.output[i]); assertEquals(4, st.snapshot)
+    }
+
+    @Test fun `a cab's value turned while snapshot 5 plays is a step`() {
+        banked()
+        val other = sample.blocks.first { it.cell != knob }.cell
+        vm.setCab(other, vm.catalog.browser.first { it.first == "cab" }.second.first { (_, m) -> m.knobs.any { it.type == "float" } }.first); done()
+        vm.recallSnapshot(4); done()
+        val pair = shown(other)
+        val i = pair.second.indexOfFirst { it is Mp.F32 }
+        vm.setSecondValue(pair.cell, i, Mp.F32(0.31f)); rested()
+        assertEquals(Mp.F32(0.31f), shown(pair.cell).second[i]); assertTrue(st.canUndo)
+        vm.undo(); done()
+        assertEquals(pair.second[i], unit.buffer.blocks.first { it.cell == pair.cell }.second[i])
+    }
+
+    // --- copying and recalling
 }

@@ -752,7 +752,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 else -> st.copy(modified = true, merge = st.merge?.let { it.copy(values = it.values.put()) })
             }
         }
-        send((ENDS + cell) to index, value) { s, last -> s.setValue(cell, index, last) }
+        send((ENDS + cell) to index, value) { s, last -> s.setValue(cell, index, last); played(s) { it.withPathValue(cell, index, last) } }
     }
 
     private fun List<Mp>.with(index: Int, value: Mp) = if (index in indices) toMutableList().also { it[index] = value } else this
@@ -860,6 +860,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             b.values.forEachIndexed { i, v -> if (c.values.getOrNull(i).let { it != null && it != v && it::class == v::class }) s.setValue(b.cell, i, v) }
             b.second.forEachIndexed { i, v -> if (c.second.getOrNull(i).let { it != null && it != v && it::class == v::class }) s.setValue(b.cell, i, v, 1) }
         }
+        for (c in listOf(0, 9, Preset.SPLIT, Preset.MERGE)) if (got.routing(c)?.model == want.routing(c)?.model) want.pathValues(c).forEachIndexed { i, v ->
+            if (got.pathValues(c).getOrNull(i).let { it != null && it != v && it::class == v::class }) s.setValue(c, i, v) }
         return got.withPlayOf(want).also { shown = it }
     }
 
@@ -1021,7 +1023,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun setSecondValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
         if (elsewhere(of) || _state.value.blocks.none { it.cell == cell && index in it.second.indices }) return
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (b.cell == cell) b.copy(second = b.second.with(index, value)) else b }) }
-        send((SECOND + cell) to index, value) { s, last -> s.setValue(cell, index, last, 1) }
+        send((SECOND + cell) to index, value) { s, last -> s.setValue(cell, index, last, 1); played(s) { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last, 1) } } }
     }
 
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
