@@ -253,6 +253,27 @@ class PresetSafetyTest {
 
     // --- copying and recalling
 
+    @Test fun `a block copied while snapshot 5 plays is copied as it is heard`() {
+        banked(); vm.recallSnapshot(4); done()
+        val on = shown().on; vm.setOn(knob, !on); done()
+        vm.copyBlock(knob); done()
+        val clip = vm.clip.value!!
+        assertEquals(Mp.F32(0.25f), clip.values[0]); assertEquals(!on, clip.on)
+        assertEquals("the first bank's snapshots are not touched by it", sample.snapshots.indices.map { if (sample.snapshots[it].valid) sample.snapshotStates(it)[knob] else null }.drop(1), clip.states.drop(1))
+    }
+
+    @Test fun `a snapshot of the first bank recalled reads the preset once, and is no step`() {
+        unit.store(7, "Sample", sample); connect(); vm.selectPreset(7); rested()
+        vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); Thread.sleep(250); unit.calls.clear()
+        vm.recallSnapshot(1); until("recalled") { unit.snapshot == 1 && !st.busy }; Thread.sleep(500)
+        assertEquals(1, count(0x16)); assertEquals(1, st.snapshot)
+        vm.undo(); done()
+        assertEquals("the step before the recall is the one undone", b.values[0], unit.buffer.value())
+        assertFalse(st.canUndo)
+    }
+
+    // --- exports
+
     @Test fun `an export in HX Edit's format says that snapshots 4 to 6 do not go`() {
         banked()
         for (i in unit.stored.indices) if (unit.stored[i] == null) unit.store(i, unit.names[i], FakeUnit.empty())

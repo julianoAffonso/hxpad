@@ -264,6 +264,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         /** when the edit buffer is to be read for a step (0: nothing to read), and whether something asked for here came before it */
         var due = 0L
         var asked = false
+        /** the job just done left the history as the edit buffer is: nothing of it is a step, and no reading is due */
+        var settled = false
     }
 
     /** the session that is wanted; one that is no longer this ends as soon as what it is doing is done */
@@ -515,7 +517,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(message = why(e), moving = 0) }
                     runCatching { refresh(s) }
                 }
-                if (job != null) { run.asked = true; calm.asked(); read(run) }
+                if (job != null) { calm.asked(); if (run.settled) run.settled = false else { run.asked = true; read(run) } }
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
                 else if ((s.notifications(150).isNotEmpty() || calm.owed) && run.jobs.isEmpty()) {     // something changed on the unit
                     if (calm.waits() && s.current().preset == _state.value.preset) calm.owed = true      // another preset is never the same reading again
@@ -1082,8 +1084,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         blockPrefs.clip = clip?.let { Blocks.encodeClip(it, { id -> catalog[id]?.symbol }, ::knobKeys) }
     }
 
-    /** The snapshot that is loaded, as the unit says it now. */
-    private fun snapshotNow(s: Session, p: Preset) = s.currentRaw()[92]?.long?.toInt() ?: p.snapshot
+    /** The snapshot that is loaded, as the unit says it now; -1, none of the document's, while one of 4 to 6 plays. */
+    private fun snapshotNow(s: Session, p: Preset) = if (s.banks?.other == true) -1 else s.currentRaw()[92]?.long?.toInt() ?: p.snapshot
 
     /** Sets values one by one, as a turned knob does; returns the names of those the unit refused. */
     private fun setEach(s: Session, cell: Int, model: Int, part: Int, changes: List<Pair<Int, Mp>>): List<String> = changes.filter { catalog[model]?.knobs?.getOrNull(it.first)?.hidden != true }.mapNotNull { (i, v) ->
@@ -1122,7 +1124,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         keep(bare)
         val run = live ?: return
         run.jobs += { s ->
-            val p = s.preset()
+            val p = s.preset(asPlayed = true)
             // unless another block was copied, or the copy let go, in the meantime
             Blocks.copy(p, cell, snapshotNow(s, p))?.let { if (_clip.value === bare) keep(it) }
         }
@@ -2192,9 +2194,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             flush(s)
             if (s.banks != null && (index >= 3 || s.snapBanks()?.other == true)) { s.selectSnapshot(index); refresh(s, light = true) }
             else { s.recallSnapshot(index); refresh(s) }
-            // another snapshot is no edit: undo does not go back to the one left (of the second bank the preset the screen follows is the one heard)
-            if (s.banks?.other != true) live?.history?.let { h -> val raw = s.currentRaw(); val held = s.preset(); h.rebase(raw[92]?.long?.toInt() ?: held.snapshot, held) }
-            else shown?.let { live?.history?.rebase(s.banks!!.current, it) }
+            // another snapshot is no edit: undo does not go back to the one left. The preset the screen was just given is the one there now
+            shown?.let { p -> live?.let { it.history.rebase(_state.value.snapshot, p); it.settled = true } }
         }
     }
 
