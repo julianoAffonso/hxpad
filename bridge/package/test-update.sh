@@ -34,6 +34,7 @@ ask() { "$java" -cp "$work/jars/*" "$here/AskUpdate.java" "$port" "$work/cfg/bri
 
 "$program" --fake --bind 127.0.0.1 --port $port --no-announce --in-bar --config "$work/cfg" > "$work/log" 2>&1 &
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -s "$work/cfg/bridge-code" ] && break; sleep 1; done
+[ -s "$work/cfg/bridge-code" ] || fail "the bridge did not begin to serve within 20 s"
 sleep 3
 first=$(inode); old=$(pids)
 
