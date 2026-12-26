@@ -138,7 +138,8 @@ open (it can be minimised); closing it asks before it stops the bridge.
 That another program has the HX Stomp is found out when the app connects, since only then is the unit opened.
 
 **Start with the computer** uses a LaunchAgent on a Mac (`~/Library/LaunchAgents/br.app.hxpad.bridge.plist`), an entry in
-`~/.config/autostart` on Linux and the user's `Run` key in the registry on Windows.
+`~/.config/autostart` on Linux and the user's `Run` key in the registry on Windows. Move the program and it shows as off: turn
+it on again from the new place.
 
 With no screen (a server, SSH into a Mac, a Raspberry Pi with no desktop) it runs in the terminal by itself; `--terminal`
 asks for that.

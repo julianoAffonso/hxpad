@@ -143,7 +143,8 @@ comum: deixe aberta (pode minimizar); ao fechar, ela pergunta antes de parar a p
 Que outro programa está com o HX Stomp só se descobre quando o app conecta, pois só aí o aparelho é aberto.
 
 **Abrir junto com o computador** usa um LaunchAgent no Mac (`~/Library/LaunchAgents/br.app.hxpad.bridge.plist`), uma entrada
-em `~/.config/autostart` no Linux e a chave `Run` do usuário no registro do Windows.
+em `~/.config/autostart` no Linux e a chave `Run` do usuário no registro do Windows. Se você mudar o programa de lugar, a opção aparece desligada: ligue de
+novo a partir do lugar novo.
 
 Sem tela (um servidor, SSH num Mac, um Raspberry Pi sem área de trabalho) ela roda no terminal sozinha; `--terminal` pede
 isso.
