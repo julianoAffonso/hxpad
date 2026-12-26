@@ -354,6 +354,23 @@ class MeanwhileTest {
         } finally { server.close() }
     }
 
+    // --- the levels while a reading is owed
+
+    @Test fun `the levels and the volume go on while a reading is owed, and the unit is not asked where it is again and again`() {
+        unit.hxtra(); unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1)
+        connect(); done()
+        val end = System.currentTimeMillis() + 8500
+        while (System.currentTimeMillis() < end) { unit.tell(); Thread.sleep(100) }      // it says something over and over, and nothing changed
+        unit.globals[157] = Mp.F32(0.8f)
+        Thread.sleep(300)
+        val levels = count(0x36); val where = count(0x17)
+        Thread.sleep(1500)
+        assertTrue("the levels: ${count(0x36) - levels}", count(0x36) - levels >= 3)
+        assertEquals(0.8f, st.volume)
+        assertTrue("where it is: ${count(0x17) - where}", count(0x17) - where <= 2)
+        unitGoesTo(20); until("another preset is seen at once", 1000) { st.preset == 20 }
+    }
+
     // --- the snapshots' bar, the lists of one choice, the list of a slot opened again
 
     private fun nine(n: Int) = UiState(link = Link.Connected, preset = 7, name = "Sample", snapshots = sample.snapshots, snapshot = n, secondBank = List(3) { "" }, thirdBank = List(3) { "" })

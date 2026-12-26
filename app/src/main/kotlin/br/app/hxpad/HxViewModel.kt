@@ -603,10 +603,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 }
                 if (job != null) { calm.asked(); if (run.settled) run.settled = false else { run.asked = true; read(run) } }
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
-                else if ((s.notifications(150).isNotEmpty() || calm.owed) && run.jobs.isEmpty()) {     // something changed on the unit
-                    if (calm.waits() && s.current().preset == _state.value.preset) calm.owed = true      // another preset is never the same reading again
-                    else { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
-                }
+                else if (news(s, run)) { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
                 else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
                 else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
@@ -638,6 +635,19 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             if (session == null) runCatching { link?.close() }      // a link whose session never opened: a bridge would stay taken
             if (again > 0) start(again, open)
         }
+    }
+
+    /**
+     * Whether the edit buffer is to be read now for something that changed on the unit. While [calm] waits the reading is owed, and
+     * the levels and the knob go on being asked for. Another preset is never the same reading again and is read at once: where the
+     * unit is, is asked only when it said something, for over a bridge every question takes its time.
+     */
+    private fun news(s: Session, run: Run): Boolean {
+        val said = s.notifications(150).isNotEmpty()
+        if (!said && !calm.owed || run.jobs.isNotEmpty()) return false
+        if (!calm.waits() || said && s.current().preset != _state.value.preset) return true
+        calm.owed = true
+        return false
     }
 
     /** How long after the last thing done the edit buffer is read for a step: a knob dragged is one step, not one a value. */
