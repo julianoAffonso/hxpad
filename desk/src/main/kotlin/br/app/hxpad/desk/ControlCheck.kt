@@ -22,7 +22,7 @@ object ControlCheck {
         var bad = 0
         fun value(i: Int) = (s.preset().blocks.first { it.cell == 1 }.values[i] as Mp.F32).value
         fun heard(snapshot: Int): List<Float> { s.selectSnapshot(snapshot); return s.preset(asPlayed = true).blocks.first { it.cell == 1 }.values.map { (it as? Mp.F32)?.value ?: -1f } }
-        fun way(what: String, from: Int = 0, take: () -> Unit) {
+        fun way(what: String, from: Int = 0, middle: Boolean = false, take: () -> Unit) {
             if (only !in what) return
             s.select(SLOT); s.setModel(1, DRIVE)
             for (i in 0..2) s.assignController(1, i, 9)
@@ -37,7 +37,7 @@ object ControlCheck {
             println("    controllers now ${s.preset().controllers.filter { !it.bypass }.map { it.index to it.param }}")
             for (n in 0..5) {
                 val h = heard(n); val want0 = n / 10f + 0.01f; val want2 = n / 10f + 0.05f
-                val right = Math.abs(h[0] - want0) < 1e-3 && Math.abs(h[2] - want2) < 1e-3
+                val right = Math.abs(h[0] - want0) < 1e-3 && Math.abs(h[2] - want2) < 1e-3 && (!middle || Math.abs(h[1] - 0.03f) < 1e-3)
                 if (!right) bad++
                 println("    ${if (right) "ok   " else "WRONG"} snapshot ${n + 1}: $h, first and last meant ${want0}, ${want2}")
             }
@@ -45,7 +45,7 @@ object ControlCheck {
         try {
             way("by a whole write, as the app") { s.write(s.preset().withController(1, 1, 0, Mp.F32(0f), Mp.F32(1f), Mp.F32(value(1)), "")) }
             way("by a whole write with snapshot 5 playing", from = 4) { s.write(s.preset().withController(1, 1, 0, Mp.F32(0f), Mp.F32(1f), Mp.F32(value(1)), "")) }
-            way("away, then EXP 1 to the middle one, then to the snapshots again") {
+            way("away, then EXP 1 to the middle one, then to the snapshots again", middle = true) {
                 val w = Mp.F32(value(1)); s.write(s.preset().withController(1, 1, 0, Mp.F32(0f), Mp.F32(1f), w, "")); s.write(s.preset().withController(1, 1, 1, Mp.F32(0f), Mp.F32(1f), w, ""))
                 s.write(s.preset().withController(1, 1, 9, Mp.F32(0f), Mp.F32(1f), w, ""))
             }
