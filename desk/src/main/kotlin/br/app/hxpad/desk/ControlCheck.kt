@@ -49,7 +49,13 @@ object ControlCheck {
                 val w = Mp.F32(value(1)); s.write(s.preset().withController(1, 1, 0, Mp.F32(0f), Mp.F32(1f), w, "")); s.write(s.preset().withController(1, 1, 1, Mp.F32(0f), Mp.F32(1f), w, ""))
                 s.write(s.preset().withController(1, 1, 9, Mp.F32(0f), Mp.F32(1f), w, ""))
             }
+            way("away, then a MIDI CC on the middle one", middle = true) { s.assignController(1, 1, 0); s.assignController(1, 1, 8, 20) }
             way("by the unit's own command") { s.assignController(1, 1, 0) }
+            // nothing old anywhere, and snapshots 4 to 6 there: an assignment is only the command
+            if (only in "a first one") {
+                s.select(SLOT); s.setModel(1, DRIVE); s.selectSnapshot(3); s.selectSnapshot(0)
+                println("  a first one: " + (0..2).map { i -> val t = System.nanoTime(); s.assignController(1, i, 9); (System.nanoTime() - t) / 1_000_000 } + " ms")
+            }
         } catch (e: Exception) { bad++; println("  WRONG ${e.javaClass.simpleName}: ${e.message}") } finally { s.select(SLOT); println("  preset $SLOT empty again: ${s.preset().blocks.isEmpty()}") }
         return bad
     }
