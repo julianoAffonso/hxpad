@@ -159,7 +159,7 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onP
         }
 
         // a block held and carried: which one, how far the finger went, and where the strip was rolled to when it was picked up
-        val carry = remember { Carry() }
+        val carry = remember(st.preset) { Carry() }
         var picked by remember { mutableIntStateOf(0) }
         val shape = rememberUpdatedState(strip)
         val drop = rememberUpdatedState(onDrop)

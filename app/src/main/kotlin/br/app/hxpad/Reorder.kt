@@ -37,8 +37,9 @@ object Reorder {
     }
 
     /**
-     * The positions made as they are to be, the ones that already are left alone, each read back before the next. The first that
-     * goes wrong ends it.
+     * The positions made as they are to be, each read back before the next. One is left alone only when it holds that very
+     * document: two presets that differ in little are still two, and the one passed over would be nowhere. The first that goes
+     * wrong ends it.
      */
     fun apply(s: Session, places: List<Place>, fit: (Preset) -> Preset, progress: (done: Int, of: Int) -> Unit) {
         val names = s.presetNames()
@@ -46,20 +47,30 @@ object Reorder {
             progress(i, places.size)
             val read = Preset.decode(p.doc); val fitted = fit(read)
             val doc = if (fitted === read) p.doc else fitted.encode()
-            if (s.stored(p.slot)?.let { Backup.sameForAPlayer(it, doc) } != true) {
+            if (s.stored(p.slot)?.contentEquals(doc) != true) {
                 s.restore(p.slot, p.name, doc)
-                if (s.stored(p.slot)?.let { Backup.sameForAPlayer(it, doc) } != true) throw ProtocolException("position ${p.slot} is not as it was written")
+                if (!Backup.arrived(s, p.slot, doc)) throw ProtocolException("position ${p.slot} is not as it was written")
             } else if (names.getOrNull(p.slot).orEmpty().trim() != p.name) s.rename(p.slot, p.name)
         }
         progress(places.size, places.size)
     }
 
+    /** Whose an interrupted move is, as far as a unit's positions tell. */
+    enum class Whose { THIS, UNSURE, ANOTHER }
+
     /**
      * Whether the unit is the one an interrupted move belongs to: every position of it holds one of the presets being moved, or
-     * nothing. Another unit's presets are never written over.
+     * nothing. Another unit's presets are never written over. Where not one of the positions holds a preset with something in it
+     * the unit may be any with those positions empty, or the right one, emptied since: the user is the one who knows.
      */
-    fun belongs(s: Session, places: List<Place>): Boolean = places.all { p ->
-        s.stored(p.slot)?.let { now -> places.any { Backup.sameForAPlayer(now, it.doc) } } ?: true
+    fun belongs(s: Session, places: List<Place>): Whose {
+        var found = false
+        for (p in places) {
+            val now = s.stored(p.slot) ?: continue
+            if (places.none { Backup.recognised(s, now, it.doc) }) return Whose.ANOTHER
+            if (Preset.decode(now).blocks.isNotEmpty()) found = true
+        }
+        return if (found) Whose.THIS else Whose.UNSURE
     }
 
     fun keep(file: File, places: List<Place>) {

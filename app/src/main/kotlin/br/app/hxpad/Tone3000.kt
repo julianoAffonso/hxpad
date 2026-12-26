@@ -32,6 +32,8 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
     class Failed(why: String) : Exception(why)
     /** The user closed TONE3000's page without picking anything. */
     class Canceled : Exception()
+    /** The page ended without a tone, for a reason of its own. */
+    class Declined : Exception()
 
     private val prefs = context.getSharedPreferences("tone3000", Context.MODE_PRIVATE)
     val available get() = BuildConfig.TONE3000_CLIENT_ID.isNotEmpty()
@@ -125,17 +127,30 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
             (if (format == "nam") "&architecture=2" else ""))
     }
 
-    /** What came back from the browser: the tone the user picked, with its models. Network: never on the main thread. */
+    /** The page was opened from here and has not answered yet. */
+    val awaiting get() = !prefs.getString("state", null).isNullOrEmpty()
+
+    /**
+     * What came back from the browser: the tone the user picked, with its models. Network: never on the main thread. Any page or app
+     * can open such a link: only the one that carries the number given to the page is looked at, and it is good for one answer.
+     */
     fun finish(callback: Uri): Tone {
-        callback.getQueryParameter("error")?.let { throw Failed(it) }
-        if (callback.getQueryParameter("canceled") == "true") throw Canceled()
-        if (callback.getQueryParameter("state") != prefs.getString("state", null)) throw Failed("the answer is not to this app's request")
+        val canceled = callback.getQueryParameter("canceled") == "true"
+        val said = callback.getQueryParameter("state")
+        val verifier = synchronized(prefs) {
+            val asked = prefs.getString("state", null).orEmpty()
+            if (asked.isEmpty() || (said != null && said != asked)) throw Failed(NOT_ASKED)
+            // a page closed without a pick may not say the number: it changes nothing, and what was asked still waits
+            if (said == null) throw if (canceled) Canceled() else Failed(NOT_ASKED)
+            prefs.getString("verifier", "")!!.also { prefs.edit().remove("verifier").remove("state").apply() }
+        }
+        if (callback.getQueryParameter("error") != null) throw Declined()
+        if (canceled) throw Canceled()
         val code = callback.getQueryParameter("code") ?: throw Failed("no code in the answer")
         val toneId = callback.getQueryParameter("tone_id") ?: throw Failed("no tone was picked")
-        val t = JSONObject(post("$base/oauth/token", "grant_type=authorization_code&code=${enc(code)}&code_verifier=${enc(prefs.getString("verifier", "")!!)}" +
+        val t = JSONObject(post("$base/oauth/token", "grant_type=authorization_code&code=${enc(code)}&code_verifier=${enc(verifier)}" +
             "&redirect_uri=${enc(REDIRECT)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}"))
         keep(t)
-        prefs.edit().remove("verifier").remove("state").apply()
         return tone(toneId)
     }
 
@@ -159,7 +174,8 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
             if (prefs.getString("access", null) == used) {
                 val refresh = prefs.getString("refresh", null)?.takeIf { it.isNotEmpty() } ?: throw Failed("sign in to TONE3000 again")
                 val (code, body) = raw("$base/oauth/token", "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
-                if (code == 400 || code == 401) { signOut(); throw Failed("sign in to TONE3000 again") }
+                // what a page still open is waited for with stays: it signs in again by itself when it comes back
+                if (code == 400 || code == 401) { prefs.edit().remove("access").remove("refresh").apply(); throw Failed("sign in to TONE3000 again") }
                 if (code !in 200..299) throw Failed("TONE3000 answered $code")
                 keep(JSONObject(body))
             }
@@ -196,6 +212,7 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
         /** a capture of the Lite size is some hundred KB, an IR a few MB at most */
         private const val MODEL_MAX = 32 * 1024 * 1024
         private const val BASE = "https://www.tone3000.com/api/v1"
+        private const val NOT_ASKED = "the answer is not to this app's request"
         const val REDIRECT = "hxpad://tone3000"
     }
 }

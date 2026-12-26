@@ -95,4 +95,60 @@ class BridgeListenerTest {
         assertTrue(BridgeCommand.parse(listOf("--terminal", "--fake")).terminal)
         assertFalse(BridgeCommand.parse(listOf("--fake")).terminal)
     }
+
+    @Test fun whatTheBridgeStartsEndsWithTheProgram() {
+        if (Os.current() == Os.WINDOWS) return
+        fun children(p: Process) = p.descendants().toList()
+        // the program closed by force: all that happens is that the system closes its end of the pipe
+        val left = BridgeCommand.tied(listOf("sleep", "60"))
+        waitFor("the command") { children(left).any { it.info().command().orElse("").endsWith("sleep") } }
+        val started = children(left)
+        left.outputStream.close()
+        waitFor("its end") { !left.isAlive && started.none { it.isAlive } }
+        // stopped as Running.close does
+        val stopped = BridgeCommand.tied(listOf("sleep", "60"))
+        waitFor("the command") { children(stopped).any { it.info().command().orElse("").endsWith("sleep") } }
+        val those = children(stopped)
+        stopped.outputStream.close(); stopped.destroy()
+        waitFor("its end") { !stopped.isAlive && those.none { it.isAlive } }
+        // one that ends by itself is seen to have ended, and one that is not here is said at once
+        val short = BridgeCommand.tied(listOf("sleep", "0"))
+        waitFor("it over") { !short.isAlive }
+        short.outputStream.close()
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) { BridgeCommand.tied(listOf("no-such-command-of-hxpad")) }
+    }
+
+    /** What a terminal does on Ctrl-C, and as its window is closed: the signal goes to everything that was started from it. */
+    private fun interrupted(started: List<ProcessHandle>) {
+        for (signal in listOf("-INT", "-HUP")) for (h in started) ProcessBuilder("/bin/kill", signal, h.pid().toString()).redirectErrorStream(true).start().waitFor()
+        Thread.sleep(700)
+    }
+
+    @Test fun aCtrlCInTheTerminalLeavesWhatWasStartedToTheProgram() {
+        if (Os.current() == Os.WINDOWS) return
+        val p = BridgeCommand.tied(listOf("sleep", "60"))
+        waitFor("the command") { p.descendants().anyMatch { it.info().command().orElse("").endsWith("sleep") } }
+        val started = p.descendants().toList()
+        interrupted(listOf(p.toHandle()) + started)
+        assertTrue("it goes on, for the program is still at work", p.isAlive && started.any { it.isAlive && it.info().command().orElse("").endsWith("sleep") })
+        p.outputStream.close()              // the program is gone, however it ended
+        waitFor("its end") { !p.isAlive && started.none { it.isAlive } }
+    }
+
+    @Test fun aMacStaysAwakeOverACtrlCWhileAnInstallGoesOn() {
+        if (Os.current() != Os.MAC) return
+        fun keepers() = ProcessHandle.current().descendants().toList().filter { it.info().command().orElse("").endsWith("caffeinate") }
+        var held = emptyList<ProcessHandle>()
+        BridgeCommand.awake {
+            waitFor("caffeinate") { keepers().isNotEmpty() }
+            held = keepers()
+            interrupted(ProcessHandle.current().descendants().toList())
+            assertTrue("the Mac could go to sleep over the install", held.all { it.isAlive })
+        }
+        waitFor("its end") { held.none { it.isAlive } }
+    }
+
+    @Test fun aMacIsKeptAwakeOnlyWhileThisProgramLives() {
+        assertEquals(listOf("caffeinate", "-is", "-w", ProcessHandle.current().pid().toString()), BridgeCommand.awakeCommand())
+    }
 }

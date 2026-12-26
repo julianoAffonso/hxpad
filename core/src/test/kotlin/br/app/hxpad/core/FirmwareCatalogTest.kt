@@ -3,6 +3,7 @@ package br.app.hxpad.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -89,7 +90,7 @@ class FirmwareCatalogTest {
     }
 
     /** Entry 0: seven segments as the Stomp's application has them placed, small, with a table of two rows (the second names no model). */
-    private fun application(last: Long = 0x28d8fa80L): ByteArray {
+    private fun application(last: Long = 0x28d8fa80L, holds: ByteArray = ByteArray(0)): ByteArray {
         val code = ByteArray(0x72400)                       // from the last segment's address past the movw
         val b = ByteBuffer.wrap(code).order(ByteOrder.LITTLE_ENDIAN)
         val table = 0x28d8fa80L + 0x100
@@ -98,6 +99,7 @@ class FirmwareCatalogTest {
         b.position(0x100)
         b.putInt(0).putShort(555).putShort(0).putInt(1234)
         b.putInt(99).putShort(556).putShort(0).putInt(1)
+        holds.copyInto(code, 0x2001)                        // at no even place, as a module's data may be
         val body = ByteArrayOutputStream()
         for (i in 0 until 6) body.write(RamFixtures.le(4, 0x10000000L + 16 * i, 0, 0))
         body.write(RamFixtures.le(code.size.toLong(), last, 0)); body.write(code)
@@ -116,6 +118,43 @@ class FirmwareCatalogTest {
         assertEquals(Json.parse(expected), Json.parse(FirmwareCatalog.json(firmware())))
     }
 
+    // --- what the build says it has
+
+    private fun str(s: String) = (s + "\u0000").toByteArray().let { (if (it.size < 32) byteArrayOf((0xa0 or it.size).toByte()) else byteArrayOf(0xd9.toByte(), it.size.toByte())) + it }
+    private fun count(n: Int, fix: Int, x16: Int) = if (n < 16) byteArrayOf((fix or n).toByte()) else byteArrayOf(x16.toByte(), (n shr 8).toByte(), n.toByte())
+    /** As HXtra's tools/features/build_info.py packs it. */
+    private fun reply(features: List<String>, slots: Int = 0, settings: List<String> = emptyList()): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(byteArrayOf(0x84.toByte(), 0, 1, 1)); out.write(count(features.size, 0x90, 0xdc)); features.forEach { out.write(str(it)) }
+        out.write(byteArrayOf(2, slots.toByte(), 3)); out.write(count(settings.size, 0x80, 0xde))
+        settings.forEach { out.write(str(it)); out.write(byteArrayOf(0xce.toByte(), 0, 0, 0, 0)) }
+        return out.toByteArray()
+    }
+
+    @Test fun aBuildsOwnListIsReadOutOfItsFile() {
+        fun found(holds: ByteArray) = FirmwareCatalog.read(firmware(application(holds = holds)).inputStream()).build
+        val few = listOf("build_info", "real_costs"); val many = (1..40).map { "feature_of_a_longer_name_than_31_$it" }
+        val one = found(reply(few, 2, listOf("setlists.enabled")))!!
+        assertEquals(few, one.features); assertEquals(2, one.namSlots); assertEquals(1, one.settings.size)
+        val more = found(reply(many, 0, (1..20).map { "f.setting_$it" }))!!
+        assertEquals(many, more.features); assertEquals(20, more.settings.size)
+        assertEquals(null, found(ByteArray(0)))
+        // what only begins like it, before the real one
+        val head = byteArrayOf(0x84.toByte(), 0, 1, 1)
+        val decoys = listOf(head + byteArrayOf(0x92.toByte(), 1, 2), head + byteArrayOf(0xdc.toByte(), -1, -1), head + byteArrayOf(0x91.toByte(), 0xdd.toByte(), 0x7f, -1, -1, -1),
+            head + byteArrayOf(0x91.toByte(), 0xc1.toByte()), reply(emptyList()), reply(listOf("Not A Name")), reply(few, 0x7f), reply(few).copyOf(12))
+        for (d in decoys) { assertEquals(null, found(d)); assertEquals(few, found(d + ByteArray(9) + reply(few))?.features) }
+        // two that both read: the file does not say which
+        assertEquals(null, found(reply(few) + reply(listOf("build_info"))))
+        // cut by the end of the application
+        for (n in 1 until reply(few).size) assertEquals(null, FirmwareCatalog.buildInfo(reply(few).copyOf(n)))
+        // lists in lists, all through an application's size
+        val nest = ByteArray(4_000_000) { i -> when (i % 8) { 0 -> 0x84.toByte(); 1 -> 0; 2, 3 -> 1; 4 -> 0xdc.toByte(); 5 -> 0x20; else -> 0x91.toByte() } }
+        val from = System.nanoTime()
+        assertEquals(null, FirmwareCatalog.buildInfo(nest))
+        assertTrue("bounded", System.nanoTime() - from < 5_000_000_000)
+    }
+
     @Test fun whatIsNoFirmwareItKnowsIsRefused() {
         fun refused(file: ByteArray) = assertThrows(CatalogException::class.java) { FirmwareCatalog.json(file) }.message!!
         refused(ByteArray(100))
@@ -123,5 +162,34 @@ class FirmwareCatalogTest {
         refused(firmware(application(last = 0x28d00000L)))
         refused(firmware(database = ByteArray(64)))
         refused(firmware(database = database().copyOf(0x60)))
+    }
+
+    private fun ByteArray.word(at: Int, to: Int) = copyOf().also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(at, to) }
+    private fun ByteArray.word(at: Int) = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).getInt(at)
+
+    /** Damage, or a file made for it: what does not fit where it is, or says one record thousands of times over, is refused before it is held. */
+    @Test fun whatIsTooMuchIsRefusedBeforeItIsHeld() {
+        fun why(file: ByteArray) = assertThrows(CatalogException::class.java) { FirmwareCatalog.json(file) }.message!!
+        val tooLong = why(firmware(database = database().copyOf(0x809 * 512)))        // one sector more than entry 3's partition holds
+        assertTrue(tooLong, "partition" in tooLong)
+        val d = database(); val model = d.word(24)
+        // the same two knobs' records and the same named values, by thousands of models
+        val many = ByteArray(56 * 9000).also { m -> for (i in 0 until 9000) d.copyInto(m, 56 * i, model, model + 56) }
+        val flood = (d + many).word(24, d.size).word(28, 9000).word(d.size + 28, 2)
+        assertEquals("9,000 models of two knobs are no flood", 1, (Json.parse(FirmwareCatalog.json(firmware(database = flood))) as Map<*, *>).size)
+        val knobs = d.word(model + 44)
+        val wide = d + ByteArray(32 * 9000) { d[knobs + it % 64] }
+        val models = ByteArray(56 * 9000).also { m -> for (i in 0 until 9000) wide.copyInto(m, 56 * i, model, model + 56) }
+        var big = wide + models
+        big = big.word(24, wide.size).word(28, 9000)
+        val b = ByteBuffer.wrap(big).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until 9000) { b.putInt(wide.size + 56 * i + 28, 9000); b.putInt(wide.size + 56 * i + 44, d.size) }
+        val said = why(firmware(database = big))
+        assertTrue(said, "too many" in said)
+        // strings laid over one another
+        val at = d.word(12)
+        val over = d + ByteArray(4000)
+        val long = (0 until 13).fold(over) { x, i -> x.word(at + 8 + 12 * i, 0).word(at + 8 + 12 * i + 8, 3000) }
+        assertTrue(why(firmware(database = long)), "too long" in why(firmware(database = long)))
     }
 }

@@ -59,7 +59,9 @@ class QrReader {
     /** The text of the code in the picture, drawn dark on light or light on dark (a terminal's window); null when none is seen. */
     fun read(picture: LuminanceSource): String? = one(picture) ?: one(picture.invert())
 
-    private fun one(picture: LuminanceSource) = try { reader.decodeWithState(BinaryBitmap(HybridBinarizer(picture))).text } catch (e: ReaderException) { null } finally { reader.reset() }
+    private fun one(picture: LuminanceSource) = try { reader.decodeWithState(BinaryBitmap(HybridBinarizer(picture))).text }
+        // besides saying it found none, the reader trips over some pictures (an index out of bounds): one of the camera's many, and the next may do
+        catch (e: ReaderException) { null } catch (e: RuntimeException) { null } finally { reader.reset() }
 }
 
 /**

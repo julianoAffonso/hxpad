@@ -1,0 +1,230 @@
+package br.app.hxpad
+
+import android.app.Application
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import br.app.hxpad.core.FakeUnit
+import br.app.hxpad.core.Firmware
+import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Preset
+import br.app.hxpad.core.Session
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** How HXtra's More Blocks runs the two rows, chosen in the output's panel: what is sent, what the firmware keeps out, and where it is not offered. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w800dp-h1280dp-mdpi", application = Application::class)
+class RowsTest {
+    @get:Rule val compose = createComposeRule()
+    private val app: Application = RuntimeEnvironment.getApplication()
+    private val unit = FakeUnit()
+    private val vm = HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) }; it.stepPauseMs = 50 }
+    private val st get() = vm.state.value
+    private fun text(id: Int, vararg args: Any) = app.getString(id, *args)
+    private fun refused(how: Int) = text(R.string.rows_not_taken, text(how))
+
+    @After fun end() { vm.lend(); assertEquals("what a unit must never be sent", emptyList<String>(), unit.violations.toList()) }
+
+    private fun until(what: String, ms: Long = 20000, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (!condition()) { if (System.currentTimeMillis() > end) fail("never happened: $what (rows ${st.rows}, message \"${st.message}\", notice \"${st.notice}\", error \"${st.error}\")"); Thread.sleep(10) }
+    }
+    private fun done() { val mark = "done-${System.nanoTime()}".take(16); val at = unit.names.lastIndex; vm.renamePresetAt(at, mark); until("the jobs before $mark") { st.names.getOrNull(at) == mark } }
+    private fun rested() { done(); Thread.sleep(250); done() }
+    private fun writes() = unit.commands().count { it == 0x15 }
+
+    /** a build with More Blocks, and the VOLUME knob it is read with */
+    private fun FakeUnit.plays() = hxtra(moreBlocks = true).also { it.globals[157] = Mp.F32(0.5f); it.globals[156] = Mp.Int(1) }
+
+    /** A unit with More Blocks and a preset with blocks on those cells, the mixer where it is asked. */
+    private fun with(vararg cells: Int, merge: Int = 9, split: Int = 1) {
+        unit.models[FakeUnit.PAN] = listOf(Mp.F32(0.5f))
+        unit.plays()
+        vm.takeBack(); vm.connectTo { unit }; until("connected") { st.link == Link.Connected && st.maxBlocks == 16 }
+        vm.selectPreset(20); done()
+        for (c in cells) vm.setModel(c, FakeUnit.PAN)
+        done()
+        if (cells.any { it > 10 }) unit.buffer = unit.buffer.withRoutingPosition(Preset.SPLIT, split).withRoutingPosition(Preset.MERGE, merge)
+        vm.setValue(cells[0], 0, Mp.F32(0.25f)); vm.setModel(cells[0], FakeUnit.PAN); rested()
+        assertEquals(cells.toList().sorted(), st.blocks.map { it.cell }.sorted()); assertEquals(Preset.PARALLEL, st.rows)
+        unit.calls.clear(); vm.clearMessage()
+    }
+    private fun turned(rows: Int) { vm.setRows(rows); rested(); assertEquals("", st.message); assertEquals(rows, unit.buffer.rows); assertEquals(rows, st.rows) }
+
+    @Test fun `with the lower row empty the rows go in series and back, each one write and one step`() {
+        with(1, 2)
+        assertEquals(listOf(Preset.PARALLEL, Preset.SERIAL), st.rowChoices)
+        turned(Preset.SERIAL); assertEquals(1, writes()); assertTrue(st.modified)
+        turned(Preset.PARALLEL); assertEquals(2, writes())
+        vm.setRows(Preset.PARALLEL); rested(); assertEquals("nothing to change, nothing sent", 2, writes())
+        vm.undo(); rested(); assertEquals(Preset.SERIAL, st.rows)
+        vm.undo(); rested(); assertEquals(Preset.PARALLEL, st.rows)
+        vm.redo(); rested(); assertEquals(Preset.SERIAL, unit.buffer.rows)
+        assertEquals(listOf(1, 2), unit.buffer.blocks.map { it.cell })
+    }
+
+    @Test fun `with two blocks in one column both ways are taken, and the mixer goes to the end`() {
+        with(1, 11, 13, merge = 5)
+        val blocks = unit.buffer.blocks
+        turned(Preset.SERIAL); assertEquals(9, st.mergeAt)
+        turned(Preset.PARALLEL); assertEquals("it stays there, as on the unit", 9, st.mergeAt)
+        assertEquals(blocks, unit.buffer.blocks)
+        vm.undo(); rested(); vm.undo(); rested()
+        assertEquals(Preset.PARALLEL, unit.buffer.rows); assertEquals(5, st.mergeAt)
+    }
+
+    @Test fun `in series with one block a column the rows go back in parallel, and so does a step`() {
+        with(1, 13)
+        turned(Preset.SERIAL)
+        turned(Preset.PARALLEL); assertEquals(listOf(1, 13), st.blocks.map { it.cell }); assertEquals(1, st.splitAt)
+        vm.undo(); rested(); assertEquals(Preset.SERIAL, st.rows)
+        vm.undo(); rested(); assertEquals("", st.message); assertEquals(Preset.PARALLEL, unit.buffer.rows); assertEquals(listOf(1, 13), unit.buffer.blocks.map { it.cell })
+    }
+
+    @Test fun `where no way round is taken the preset stays, and the user is told how to do it on the unit`() {
+        with(1, 13)
+        turned(Preset.SERIAL)
+        val held = unit.buffer.encode()
+        unit.refuse[FakeUnit.EDITOR to 0x2b] = 2L to -3L
+        vm.setRows(Preset.PARALLEL)
+        until("told") { st.message == refused(R.string.rows_unit_parallel) }
+        rested()
+        assertTrue(held.contentEquals(unit.buffer.encode())); assertEquals(Preset.SERIAL, st.rows); assertEquals(listOf(1, 13), st.blocks.map { it.cell })
+        vm.clearMessage()
+        vm.undo(); until("so is the step back") { st.message == refused(R.string.rows_unit_parallel) + "\n\n" + text(R.string.undo_passed) }; rested()
+        assertEquals(Preset.SERIAL, st.rows); assertTrue("the ones before it are there", st.canUndo)
+        unit.refuse.clear()
+    }
+
+    @Test fun `all blocks are cleared over a pair and over rows in series, and one step brings them back`() {
+        with(1, 11, 13, merge = 7)
+        for (rows in listOf(Preset.PARALLEL, Preset.SERIAL)) {
+            if (rows != st.rows) turned(rows)
+            val was = unit.buffer
+            vm.clearBlocks(); rested()
+            assertEquals("", st.message); assertEquals(emptyList<Int>(), st.blocks.map { it.cell }); assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
+            vm.undo(); rested()
+            assertEquals(was.blocks, unit.buffer.blocks); assertEquals(rows, unit.buffer.rows); assertEquals(was.routingPosition(Preset.MERGE), unit.buffer.routingPosition(Preset.MERGE))
+        }
+    }
+
+    @Test fun `a preset file opens over a pair, and one step brings the preset back`() {
+        with(1, 11)
+        val was = unit.buffer
+        val uri = android.net.Uri.parse("content://test/one.hxp")
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStream(uri, FakeUnit.sample().encode().inputStream())
+        vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() }; rested()
+        assertEquals(text(R.string.import_done), st.notice); assertEquals(FakeUnit.sample().blocks, unit.buffer.blocks); assertEquals(20, unit.current)
+        vm.undo(); rested()
+        assertEquals(was.blocks, unit.buffer.blocks)
+    }
+
+    @Test fun `a build from before 23 December takes neither way over two blocks in one column`() {
+        with(1, 11); unit.guardsColumns = true
+        vm.setRows(Preset.SERIAL)
+        until("told") { st.message == refused(R.string.rows_unit_serial) }; rested()
+        assertEquals(Preset.PARALLEL, unit.buffer.rows); assertEquals(Preset.PARALLEL, st.rows)
+        vm.clearMessage(); unit.guardsColumns = false
+        unit.refuse[FakeUnit.EDITOR to 0x15] = 2L to -304L
+        vm.setRows(Preset.SERIAL)
+        until("a refusal said at once is told the same") { st.message == refused(R.string.rows_unit_serial) }; rested()
+        assertEquals(Preset.PARALLEL, st.rows)
+        unit.refuse.clear()
+    }
+
+    @Test fun `a tail is offered where the unit has it, and its blocks are between split and mixer when it ends`() {
+        with(1, 11, 7, 12, merge = 5)
+        assertEquals(listOf(Preset.PARALLEL, Preset.SERIAL, Preset.TAIL), st.rowChoices)
+        turned(Preset.TAIL); assertEquals(5, st.mergeAt)
+        vm.setModel(16, FakeUnit.PAN); rested()
+        turned(Preset.PARALLEL); assertEquals(9, st.mergeAt)
+        assertEquals("not with the mixer at the end", listOf(Preset.PARALLEL, Preset.SERIAL), st.rowChoices)
+        val before = writes(); vm.setRows(Preset.TAIL); rested(); assertEquals(before, writes())
+    }
+
+    @Test fun `blocks put before the split in series are after it in parallel`() {
+        with(1, 13, split = 3)
+        turned(Preset.SERIAL)
+        vm.setModel(11, FakeUnit.PAN); rested()
+        turned(Preset.PARALLEL); assertEquals(1, st.splitAt)
+    }
+
+    @Test fun `the unit gone to another preset meanwhile is not written over`() {
+        with(1, 2)
+        unit.current = 30
+        vm.setRows(Preset.SERIAL); rested()
+        assertEquals(0, writes()); assertEquals(text(R.string.edit_elsewhere), st.notice)
+    }
+
+    @Test fun `while snapshot 5 plays the rows change, and 4 to 6 stay`() {
+        unit.moreSnapshots = true
+        with(1, 11)
+        unit.chosen(4); until("snapshot 5 followed") { st.otherBank && st.snapshot == 4 }; rested()      // made on the unit: the app asks for no snapshot a preset does not have
+        vm.renameSnapshot(4, "Solo"); vm.setOn(1, false); rested()
+        assertEquals("Solo", st.secondBank?.get(1))
+        turned(Preset.SERIAL)
+        assertEquals(4, st.snapshot); assertTrue(st.otherBank); assertEquals("Solo", st.secondBank?.get(1))
+        assertEquals("off in 5 alone, as before", false, st.blocks.first { it.cell == 1 }.on); assertTrue(unit.buffer.blocks.first { it.cell == 1 }.on)
+        vm.undo(); rested(); assertEquals(Preset.PARALLEL, unit.buffer.rows); assertEquals(4, st.snapshot)
+    }
+
+    @Test fun `it is not there on Line 6's firmware nor on a build without More Blocks`() {
+        vm.connectTo { unit }; until("connected") { st.link == Link.Connected }; done()
+        assertEquals(emptyList<Int>(), st.rowChoices)
+        vm.setRows(Preset.SERIAL); done(); assertEquals(0, writes())
+        val told = Firmware(Firmware.Kind.HXTRA, setOf("real_costs"))
+        assertEquals(emptyList<Int>(), UiState(runs = told).rowChoices)
+        assertEquals(2, UiState(runs = told.copy(features = setOf(Firmware.MORE_BLOCKS))).rowChoices.size)
+        // one that does not name its features has it when it answers for the setting
+        assertEquals(emptyList<Int>(), UiState(runs = Firmware(Firmware.Kind.HXTRA_UNTOLD)).rowChoices)
+        assertEquals(2, UiState(runs = Firmware(Firmware.Kind.HXTRA_UNTOLD), moreBlocks = true).rowChoices.size)
+    }
+
+    @Test fun `the demonstration's unit takes it when it plays a build with More Blocks`() {
+        val demo = Demo.unit(vm.catalog, vm.settingDefs).plays()
+        vm.connectTo { demo }; until("connected") { st.link == Link.Connected && st.rowChoices.isNotEmpty() }; done()
+        vm.setRows(Preset.SERIAL); rested()
+        assertEquals("", st.message); assertEquals(Preset.SERIAL, st.rows)
+    }
+
+    @Test fun `the output's panel says how the rows run and changes it`() {
+        with(1, 13)
+        vm.selectEnd(HxViewModel.OUT)
+        compose.setContent { val s by vm.state.collectAsState(); Editor(s, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        fun now(name: Int) = text(R.string.rows_now, text(name).replaceFirstChar { it.lowercase() })
+        compose.onNodeWithText(now(R.string.rows_parallel)).performClick()
+        compose.onNodeWithText(text(R.string.rows_parallel_how)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.rows_way_back)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.rows_tail)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.rows_serial)).performClick()
+        assertTrue("the working sign, until it is done", st.busy || st.rows == Preset.SERIAL)
+        until("in series") { st.rows == Preset.SERIAL && !st.busy }
+        compose.waitForIdle()
+        compose.onNodeWithText(now(R.string.rows_serial)).performClick()
+        compose.onNodeWithText(text(R.string.rows_way_back)).assertDoesNotExist()
+    }
+
+    @Test fun `a step the unit does not take gives way to the one before it`() {
+        with(1, 13)
+        val was = st.blocks.first { it.cell == 1 }.values[0]
+        vm.setValue(1, 0, Mp.F32(0.75f)); rested()
+        turned(Preset.SERIAL)
+        unit.ignoreWrites = 1; unit.refuse[FakeUnit.EDITOR to 0x2b] = 2L to -3L
+        vm.undo(); until("told") { st.message == refused(R.string.rows_unit_parallel) + "\n\n" + text(R.string.undo_passed) }; rested()
+        assertEquals(Preset.SERIAL, st.rows); vm.clearMessage(); unit.refuse.clear()
+        vm.undo(); rested()
+        assertEquals("", st.message); assertEquals(Preset.PARALLEL, st.rows); assertEquals(was, st.blocks.first { it.cell == 1 }.values[0])
+    }
+}

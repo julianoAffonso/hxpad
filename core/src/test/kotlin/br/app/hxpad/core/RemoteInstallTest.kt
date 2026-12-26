@@ -334,4 +334,105 @@ class RemoteInstallTest {
         assertEquals(BridgeException.Reason.UNREACHABLE, why { app(free).go() })
         assertEquals(0, unit.runs.get())
     }
+
+    @Test fun `a bridge about to be stopped by hand lets no install begin, and does not stop over one`() {
+        val busy = Unit().apply { go = CountDownLatch(1) }
+        val (server, port) = bridge(busy)
+        var end: RemoteState? = null
+        val phone = thread { end = app(port).go() }
+        assertTrue(busy.writing.await(20, TimeUnit.SECONDS))
+        assertFalse(server.holdInstalls())
+        busy.go.countDown(); phone.join(20_000)
+        assertEquals("nothing changed for the one that ran", InstallPhase.INSTALLED, end?.phase)
+        app(port).go()                      // the made-up updater takes one install, so how this one ends is not looked at
+        assertEquals("the refusal left the next free to begin", 2, busy.runs.get())
+        assertTrue(server.holdInstalls())
+        var late: RemoteState? = null
+        val other = thread { late = runCatching { app(port, seekMs = 200).go() }.getOrNull() }
+        other.join(20_000)
+        assertEquals("none begins after that", 2, busy.runs.get())
+        assertEquals("and the one that asks is told", "NOT_BEGUN", late?.kind)
+        server.close()
+        nothingLeft()
+    }
+
+    /** The app's connection, held from the moment the bridge says the file is ready: the START comes when the test says. */
+    private fun readyLine(port: Int): Pair<Paired, java.util.concurrent.BlockingQueue<RemoteState>> {
+        val p = Paired("127.0.0.1", port, code, "test", 4000, 20_000, BridgeWire.VERSION_INSTALL).also { closers += AutoCloseable { it.socket.close() } }
+        val told = LinkedBlockingQueue<RemoteState>()
+        thread(isDaemon = true) { runCatching { while (true) { val f = BridgeWire.read(p.input); if (f.type == BridgeWire.STATE) told += RemoteState.decode(f.data)!! } } }
+        val sum = java.security.MessageDigest.getInstance("SHA-256").digest(file)
+        synchronized(p.out) {
+            BridgeWire.write(p.out, BridgeWire.FILE, java.nio.ByteBuffer.allocate(48).putLong(7).putLong(file.size.toLong()).put(sum).array() + "x.hxf".toByteArray())
+            for (at in file.indices step 32768) BridgeWire.write(p.out, BridgeWire.PART, file.copyOfRange(at, minOf(at + 32768, file.size)))
+        }
+        while (true) { val s = told.poll(20, TimeUnit.SECONDS) ?: throw AssertionError("not ready"); if (s.token == 7L && s.phase == InstallPhase.READY) return p to told }
+    }
+    private fun java.util.concurrent.BlockingQueue<RemoteState>.end(): RemoteState? = generateSequence { poll(5, TimeUnit.SECONDS) }.firstOrNull { it.phase.ended }
+
+    @Test fun `a start that comes as the bridge is being stopped is told that nothing began`() {
+        val unit = Unit()
+        val (server, port) = bridge(unit)
+        val (line, told) = readyLine(port)
+        assertTrue(server.holdInstalls())
+        BridgeWire.write(line.out, BridgeWire.START, byteArrayOf(1))
+        val end = told.end()
+        assertEquals(InstallPhase.FAILED, end?.phase); assertEquals("NOT_BEGUN", end?.kind); assertFalse(end!!.wrote)
+        assertEquals(0, unit.runs.get())
+        nothingLeft()
+    }
+
+    @Test fun `a bridge that stops with a file ready says so before it goes`() {
+        for (i in 0 until 20) {             // it is a race: the last word against the closing of the line
+            val unit = Unit()
+            val (server, port) = bridge(unit)
+            val (_, told) = readyLine(port)
+            server.close()
+            assertEquals("time $i", "NOT_BEGUN", told.end()?.kind)
+            assertEquals(0, unit.runs.get())
+        }
+        nothingLeft()
+    }
+
+    @Test fun `a bridge that stops as an install ends says how it ended before it goes`() {
+        val unit = Unit().apply { go = CountDownLatch(1) }
+        val (server, port) = bridge(unit)
+        var end: RemoteState? = null
+        val phone = thread { end = runCatching { app(port, seekMs = 500).go() }.getOrNull() }
+        assertTrue(unit.writing.await(20, TimeUnit.SECONDS))
+        val stopping = thread { server.close() }
+        Thread.sleep(200); unit.go.countDown()
+        stopping.join(20_000); phone.join(20_000)
+        assertEquals(InstallPhase.INSTALLED, end?.phase)
+    }
+
+    @Test fun `a file that is being read through as the bridge is stopped is not ready afterwards`() {
+        val reading = CountDownLatch(1)
+        val hold = CountDownLatch(1)
+        val unit = Unit()
+        val jobs = InstallJobs(folder.root, unit)
+        val plain = jobs.read
+        jobs.read = { f, name -> reading.countDown(); hold.await(20, TimeUnit.SECONDS); plain(f, name) }
+        val (server, port) = bridgeOf(jobs)
+        val seen = java.util.Collections.synchronizedList(ArrayList<InstallPhase>())
+        var end: RemoteState? = null
+        val phone = thread { end = runCatching { app(port).go { seen += it.phase } }.getOrNull() }
+        assertTrue(reading.await(20, TimeUnit.SECONDS))
+        assertTrue(server.holdInstalls()); hold.countDown()
+        phone.join(20_000)
+        assertEquals("NOT_BEGUN", end?.kind); assertEquals(listOf(InstallPhase.FAILED), seen.toList())
+        assertEquals(0, unit.runs.get())
+        nothingLeft()
+    }
+
+    @Test fun `a second start while one is written changes nothing`() {
+        val unit = Unit().apply { go = CountDownLatch(1) }
+        val (line, told) = readyLine(bridge(unit).second)
+        BridgeWire.write(line.out, BridgeWire.START, byteArrayOf(1))
+        assertTrue(unit.writing.await(20, TimeUnit.SECONDS))
+        BridgeWire.write(line.out, BridgeWire.START, byteArrayOf(1)); Thread.sleep(200)
+        unit.go.countDown()
+        assertEquals(InstallPhase.INSTALLED, told.end()?.phase)
+        assertEquals(1, unit.runs.get())
+    }
 }

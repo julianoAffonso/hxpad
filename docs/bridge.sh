@@ -45,6 +45,7 @@ main() {
     fi
     entry=$data/applications/hxpad-bridge.desktop
 
+    tidy
     if [ "$action" = uninstall ]; then uninstall; else install_bridge; fi
 }
 
@@ -54,12 +55,67 @@ die() { say "bridge: $1" "ponte: $2" >&2; exit 1; }
 # whether a command of ours is at the place of the command: nothing of anybody else's is replaced or removed
 ours() { [ -f "$command" ] && grep -q '^# hxpad-bridge, installed by bridge.sh$' "$command" 2>/dev/null; }
 
-# whether the folder at the place of the program is this program: the same rule
-program_there() { [ -f "$dest/Contents/app/bridge.jar" ] || [ -f "$dest/bin/hxpad-bridge" ]; }
+# whether the folder at the place of the program is this program, whole or cut in half: the same rule
+program_there() {
+    for f in Contents/app/bridge.jar "Contents/app/HXpad Bridge.cfg" "Contents/MacOS/HXpad Bridge" bin/hxpad-bridge lib/app/bridge.jar lib/app/hxpad-bridge.cfg; do
+        if [ -f "$dest/$f" ]; then return 0; fi
+    done
+    return 1
+}
+
+# The new copy is made whole in a folder beside the program's place, so that taking the place is a rename. This says that such a
+# folder is ours; the line after it is the process that made it.
+made="hxpad-bridge, being installed by bridge.sh"
+
+# what a run that was killed left behind: the program an install had set aside goes back to its place when that is empty, and
+# what a removal had begun to delete is deleted
+tidy() {
+    for left in "$(dirname "$dest")"/.hxpad-bridge.*; do
+        if [ ! -d "$left" ] || [ -L "$left" ] || [ ! -f "$left/made-by" ]; then continue; fi
+        if [ "$(sed -n 1p "$left/made-by")" != "$made" ]; then continue; fi
+        pid=$(sed -n 2p "$left/made-by")
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then continue; fi       # still at work
+        if [ -e "$left/old" ] && [ ! -e "$dest" ]; then mv "$left/old" "$dest" || continue; fi
+        rm -rf "${left:?}"
+    done
+}
+
+# how every install ends. One that did not get to its end is undone: the old copy goes back, or nothing is left
+settle() {
+    code=$?
+    trap '' INT TERM HUP
+    set +e
+    if [ -n "$stage" ]; then
+        if [ "$finished" = no ] && [ "$moving" = yes ]; then
+            if [ ! -e "$new" ] && [ -e "$dest" ]; then mv "$dest" "$stage/undone"; fi
+            if [ -e "$stage/old" ]; then
+                if [ -e "$dest" ] || ! mv "$stage/old" "$dest"; then
+                    say "bridge: the copy that was there is in $stage/old" "ponte: a cópia que estava lá ficou em $stage/old" >&2
+                    stage=
+                fi
+            elif [ ! -e "$dest" ]; then
+                if ours; then rm -f "$command"; fi
+                if [ -f "$entry" ] && grep -qF "$dest" "$entry"; then rm -f "$entry"; fi
+            fi
+        fi
+        if [ -n "$stage" ]; then rm -rf "$stage"; fi
+    fi
+    rm -rf "${tmp:?}"
+    exit "$code"
+}
 
 uninstall() {
     say "Quit the bridge first, if it is open." "Feche a ponte antes, se estiver aberta."
-    if program_there; then rm -rf "${dest:?}"; say "removed $dest" "apagado $dest"; fi
+    if program_there; then
+        # out of its place first, in one step, to a folder the next run knows as ours: cut part way, the rest is not in the way of
+        # anything, and tidy takes it
+        stage=$(mktemp -d "$(dirname "$dest")/.hxpad-bridge.XXXXXX")
+        printf '%s\n%s\n' "$made" "$$" > "$stage/made-by"
+        mv "$dest" "$stage/removed" || { rm -rf "${stage:?}"; die "could not remove $dest" "não deu para apagar $dest"; }
+        rm -rf "${stage:?}/removed"
+        rm -rf "${stage:?}"
+        say "removed $dest" "apagado $dest"
+    fi
     if ours; then rm -f "$command"; say "removed $command" "apagado $command"; fi
     # only what starts or lists this copy: another install (the .deb) may have its own
     for f in "$autostart" "$entry"; do
@@ -92,8 +148,9 @@ install_bridge() {
 
     file=hxpad-bridge-$os-$arch.tar.gz
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/hxpad-bridge.XXXXXX")
-    trap 'rm -rf "${tmp:?}"' EXIT
-    trap 'exit 130' INT TERM
+    stage='' finished=no moving=no
+    trap settle EXIT
+    trap 'exit 130' INT TERM HUP
 
     say "downloading $file" "baixando $file"
     curl -fsSL -o "$tmp/$file" "$base/$file" || die "could not download $base/$file" "não deu para baixar $base/$file"
@@ -103,30 +160,40 @@ install_bridge() {
     got=$($sum "$tmp/$file" | awk '{ print $1 }')
     [ "$want" = "$got" ] || die "the download does not match the published SHA-256: nothing was installed" "o arquivo baixado não confere com o SHA-256 publicado: nada foi instalado"
 
-    mkdir "$tmp/unpacked"
-    tar -xzf "$tmp/$file" -C "$tmp/unpacked"
-    if [ "$os" = mac ]; then new=$(find "$tmp/unpacked" -maxdepth 2 -type d -name 'HXpad Bridge.app' | head -n 1)
-    else new=$(find "$tmp/unpacked" -maxdepth 2 -type d -name hxpad-bridge | head -n 1); fi
+    mkdir -p "$(dirname "$dest")" "$(dirname "$command")"
+    stage=$(mktemp -d "$(dirname "$dest")/.hxpad-bridge.XXXXXX")
+    printf '%s\n%s\n' "$made" "$$" > "$stage/made-by"
+    mkdir "$stage/unpacked"
+    tar -xzf "$tmp/$file" -C "$stage/unpacked"
+    if [ "$os" = mac ]; then new=$(find "$stage/unpacked" -maxdepth 2 -type d -name 'HXpad Bridge.app' | head -n 1)
+    else new=$(find "$stage/unpacked" -maxdepth 2 -type d -name hxpad-bridge | head -n 1); fi
     [ -n "$new" ] || die "the package does not hold the program" "o pacote não traz o programa"
     if [ "$os" = linux ]; then cp "$(dirname "$new")/60-hxpad-bridge.rules" "$new/"; fi
     # tried before it takes the place of what is there
     if [ "$os" = mac ]; then tried="$new/Contents/MacOS/HXpad Bridge"; else tried=$new/bin/hxpad-bridge; fi
     version=$("$tried" --version) || die "the program does not run on this computer" "o programa não roda neste computador"
 
-    mkdir -p "$(dirname "$dest")" "$(dirname "$command")"
-    old=$tmp/old
-    if [ -e "$dest" ]; then mv "$dest" "$old"; fi
+    moving=yes
+    if [ -e "$dest" ]; then mv "$dest" "$stage/old"; fi
+    if [ -e "$dest" ]; then die "$dest was put there meanwhile" "$dest foi criado nesse meio-tempo"; fi     # mv would go inside it
     mv "$new" "$dest"
-    printf '#!/bin/sh\n# hxpad-bridge, installed by bridge.sh\nexec "%s" "$@"\n' "$program" > "$command"
-    chmod 755 "$command"
+    printf '#!/bin/sh\n# hxpad-bridge, installed by bridge.sh\nexec "%s" "$@"\n' "$program" > "$stage/command"
+    chmod 755 "$stage/command"
+    mv -f "$stage/command" "$command"
     if [ "$os" = linux ]; then
         mkdir -p "$(dirname "$entry")"
         printf '[Desktop Entry]\nType=Application\nName=HXpad Bridge\nExec="%s"\nIcon=%s\nTerminal=false\nCategories=Audio;AudioVideo;\n' \
-            "$program" "$dest/lib/app/linux/hxpad-bridge.png" > "$entry"
+            "$program" "$dest/lib/app/linux/hxpad-bridge.png" > "$stage/entry"
+        mv -f "$stage/entry" "$entry"
     fi
+    finished=yes
 
     say "installed $version in $dest" "instalado: $version em $dest"
     say "and the command $command" "e o comando $command"
+    if [ -e "$stage/old" ]; then
+        say "If the bridge is open, it is still the old version: quit it and open it again (not while it installs a firmware)." \
+            "Se a ponte estiver aberta, ela ainda é a versão antiga: feche e abra de novo (não durante a instalação de um firmware)."
+    fi
     echo
     name=hxpad-bridge
     case ":${PATH:-}:" in *":$HOME/.local/bin:"*) ;; *) name=$command ;; esac

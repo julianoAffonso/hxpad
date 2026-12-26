@@ -53,7 +53,7 @@ run() {
     system=$1 cpu=$2
     shift 2
     env -i HOME="$home" PATH="$work/stubs:$PATH" TMPDIR="$work" LANG="${LANG_TRIED:-C}" FAKE_OS="$system" FAKE_ARCH="$cpu" \
-        HXPAD_BRIDGE_URL="file://$work/release" sh -s -- "$@" < "${FROM:-$script}" > "$work/out" 2>&1
+        MV_AT="${CUT_AT:-}" MV_DO="${CUT_DO:-}" MV_COUNT="$work/count" RM_CUT="${RM_AT:-}" HXPAD_BRIDGE_URL="${URL_TRIED:-file://$work/release}" sh -s -- "$@" < "${FROM:-$script}" > "$work/out" 2>&1
 }
 
 for pair in "Darwin arm64 mac-arm64" "Darwin x86_64 mac-x64" "Linux x86_64 linux-x64" "Linux aarch64 linux-arm64"; do
@@ -90,6 +90,106 @@ mkdir -p "$home/.local/share/hxpad-bridge"; echo mine > "$home/.local/share/hxpa
 if run Linux x86_64; then fail "another folder was replaced"; fi
 check run Linux x86_64 --uninstall
 check test "$(files)" = "$home/.local/share/hxpad-bridge/notes"
+
+# an update cut short at any of its moves, by a failure or by a signal, leaves the program that was there; a first install, nothing
+cat > "$work/stubs/mv" <<'STUB'
+#!/bin/sh
+if [ -n "${MV_AT:-}" ]; then
+    n=$(($(cat "$MV_COUNT" 2>/dev/null || echo 0) + 1)); echo "$n" > "$MV_COUNT"
+    if [ "$n" = "$MV_AT" ]; then [ "$MV_DO" = fail ] || kill -s "$MV_DO" "$PPID"; exit 1; fi
+fi
+exec /bin/mv "$@"
+STUB
+chmod 755 "$work/stubs/mv"
+leftovers() { find "$home" -name '.hxpad-bridge.*' | grep -q .; }
+older() { grep -q '^# older$' "$program"; }
+for system in Linux Darwin; do
+    if [ $system = Linux ]; then place=.local/share/hxpad-bridge inside=bin/hxpad-bridge moves="1 2 3 4"
+    else place="Applications/HXpad Bridge.app" inside="Contents/MacOS/HXpad Bridge" moves="1 2 3"; fi
+    for how in fail TERM HUP KILL; do
+        for at in $moves; do
+            new_home; program="$home/$place/$inside"
+            check run $system x86_64
+            echo '# older' >> "$program"
+            rm -f "$work/count"
+            if (CUT_AT=$at CUT_DO=$how; run $system x86_64); then fail "an update cut at move $at ($how) said it was done"; fi
+            if [ $how = KILL ]; then
+                # nothing could be put back then: the next run does it first, though it gets no further than the download
+                check leftovers
+                if (URL_TRIED=file://$work/nowhere; run $system x86_64); then fail "installed from nowhere"; fi
+                check test -x "$program"
+                [ "$at" -gt 2 ] || check older
+            else check older; fi
+            check test "$("$home/.local/bin/hxpad-bridge")" = "$("$program")"
+            if leftovers; then fail "left behind: $system, move $at, $how"; fi
+            check run $system x86_64
+            if older; then fail "not updated after an update that was cut ($system, $at, $how)"; fi
+            if leftovers; then fail "left behind by an update: $system"; fi
+
+            [ $how != KILL ] || continue
+            [ "$at" != "${moves##* }" ] || continue         # a first install has one move less
+            new_home; rm -f "$work/count"
+            if (CUT_AT=$at CUT_DO=$how; run $system x86_64); then fail "an install cut at move $at ($how) said it was done"; fi
+            check test -z "$(files)"
+        done
+    done
+done
+
+# what looks like a leftover and was not made by the script is left alone, by an install and by a removal
+new_home
+mkdir -p "$home/.local/share/.hxpad-bridge.notes/old" "$home/elsewhere/old"
+echo mine > "$home/.local/share/.hxpad-bridge.notes/old/x"; echo mine > "$home/elsewhere/old/x"
+printf 'hxpad-bridge, being installed by bridge.sh\n1\n' > "$home/elsewhere/made-by"
+ln -s "$home/elsewhere" "$home/.local/share/.hxpad-bridge.link"
+check run Linux x86_64
+check run Linux x86_64 --uninstall
+check test "$(cat "$home/.local/share/.hxpad-bridge.notes/old/x" "$home/elsewhere/old/x" | grep -c mine)" = 2
+
+# a copy that an earlier version of the script left cut in half is the bridge too, not somebody else's folder
+new_home
+mkdir -p "$home/.local/share/hxpad-bridge/lib/app"; : > "$home/.local/share/hxpad-bridge/lib/app/bridge.jar"
+check run Linux x86_64
+check test -x "$home/.local/share/hxpad-bridge/bin/hxpad-bridge"
+rm "$work/stubs/mv"
+
+# a removal killed part way, with the files that tell the program gone and the rest there: the next one ends it, and an install goes on
+cat > "$work/stubs/rm" <<'STUB'
+#!/bin/sh
+if [ -n "${RM_CUT:-}" ]; then
+    for last in "$@"; do :; done
+    if [ -n "$(find "$last" -name cut-here 2>/dev/null)" ]; then
+        find "$last" -type f ! -name cut-here -exec /bin/rm -f {} +
+        kill -s "$RM_CUT" "$PPID"; exit 1
+    fi
+fi
+exec /bin/rm "$@"
+STUB
+chmod 755 "$work/stubs/rm"
+for system in Linux Darwin; do
+    if [ $system = Linux ]; then program=.local/share/hxpad-bridge; else program="Applications/HXpad Bridge.app"; fi
+    for how in KILL TERM; do
+        for then in --uninstall ""; do
+            new_home
+            check run $system x86_64
+            : > "$home/$program/cut-here"
+            if (RM_AT=$how; run $system x86_64 --uninstall); then fail "a removal that was cut ($system, $how) said it was done"; fi
+            # shellcheck disable=SC2086
+            check run $system x86_64 $then
+            if [ -n "$then" ]; then check test -z "$(files)"; else check test -x "$home/.local/bin/hxpad-bridge"; fi
+            if leftovers; then fail "left behind by a removal: $system, $how"; fi
+        done
+    done
+done
+rm "$work/stubs/rm"
+
+# an update says that the copy that is open is the old one still; a first install has none
+new_home
+check run Linux x86_64
+if says "quit it and open it again"; then fail "a first install speaks of a bridge that is open"; fi
+check run Linux x86_64
+check says "quit it and open it again"
+(LANG_TRIED=pt_BR.UTF-8; run Darwin arm64; run Darwin arm64) || fail "an update in Portuguese"
+check says "feche e abra de novo"
 
 # other systems are turned away, in the system's language
 new_home

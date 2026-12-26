@@ -35,9 +35,19 @@ fun LearnDialog(st: UiState, model: HxViewModel, onClose: () -> Unit) {
                 else {
                     if (st.learnError.isNotEmpty()) Text(stringResource(R.string.learn_failed, st.learnError), color = MaterialTheme.colorScheme.error)
                     if (had != null) {
-                        Text(stringResource(R.string.learn_done, had.file, had.models, had.settings), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        if (had.settings == 0) Text(stringResource(R.string.learn_no_settings))
-                        else if (had.leftOut > 0) Text(stringResource(R.string.learn_left_out, had.leftOut))
+                        val use = st.learnedUse
+                        when (use?.place) {
+                            Learned.Place.OURS, Learned.Place.PERHAPS -> {
+                                Text(stringResource(R.string.learn_done, had.file, use.models, use.settings), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                if (use.settings == 0) Text(stringResource(R.string.learn_no_settings))
+                                else if (had.leftOut > 0) Text(stringResource(R.string.learn_left_out, had.leftOut))
+                            }
+                            Learned.Place.LINE_6 -> Text(stringResource(R.string.learn_kept_line6, had.file))
+                            Learned.Place.OTHER_BUILD -> Text(stringResource(R.string.learn_kept_build, had.file))
+                            Learned.Place.PLAIN -> Text(stringResource(R.string.learn_kept_plain, had.file))
+                            Learned.Place.OTHER_UNIT -> Text(stringResource(R.string.learn_kept_unit, had.file))
+                            null -> Text(stringResource(R.string.learn_kept, had.file))
+                        }
                     }
                     Button(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (had == null) R.string.learn_choose else R.string.learn_choose_other))

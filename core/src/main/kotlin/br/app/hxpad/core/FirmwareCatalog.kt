@@ -36,25 +36,70 @@ object FirmwareCatalog {
     private const val MODEL_RECORD = 56
     private const val PARAM_RECORD = 32
     private const val ROW = 12
+    private const val META_RECORD = 12
     /** the meta type of a value that is an index into the strings */
     private const val META_STRING = 7L
 
+    /** The longest text of a real database has 36 characters. */
+    private const val TEXT_MAX = 256
+
+    /** The catalog as JSON, the product the file is for (a key of [RamImage.PRODUCTS]), and what the build says it has ([buildInfo]). */
+    class Read(val json: String, val product: Int, val build: BuildInfo? = null)
+
     fun json(hxf: ByteArray): String = json(ByteArrayInputStream(hxf))
 
-    /** As [json] of the bytes, without holding the file whole (it is some 45 MB). The caller's stream is closed. */
-    fun json(hxf: InputStream): String = try {
+    fun json(hxf: InputStream): String = read(hxf).json
+
+    /** Without holding the file whole (it is some 45 MB). The caller's stream is closed. */
+    fun read(hxf: InputStream): Read = try {
+        var product = 0
         val (app, database) = RamImage.Hxf(hxf, "the firmware").use { f ->
+            product = f.product
             val app = f.entry(true)!!
             f.entry(false); f.entry(false)
             app to f.entry(true)!!
         }
-        Json.write(catalog(app, database(database).models.associateBy { it.nameIndex }))
+        Read(Json.write(catalog(app, database(database).models.associateBy { it.nameIndex }, Budget(database.size))), product, buildInfo(app))
     } catch (e: RamRunException) {
         throw CatalogException(e.message!!)
     } catch (e: IndexOutOfBoundsException) {
         throw CatalogException("the firmware's model database is not laid out as expected (${e.message})")
     } finally {
         runCatching { hxf.close() }
+    }
+
+    /** far more than a real reply takes: some 40 features and as many settings are 2 KB */
+    private const val REPLY_MAX = 0x4000
+    private const val HEADS_MAX = 64
+    private val FEATURE = Regex("[a-z0-9_]{1,64}")
+
+    /**
+     * What a build of HXtra answers to command 0x50 ([BuildInfo]): it holds the reply ready in its application (HXtra's
+     * tools/features/build_info.py packs it), so the file says it as the unit does. Looked for by its first bytes, a map
+     * from 0 to the version and from 1 to a list, and taken only when all of it reads as that reply. Null when there is
+     * none, or more than one: then the file does not say.
+     */
+    internal fun buildInfo(e0: ByteArray): BuildInfo? {
+        var found: BuildInfo? = null
+        var heads = 0
+        for (at in 0..e0.size - 5) {
+            // a later version may have more in its map than these four
+            if (e0[at].toInt() and 0xFF !in 0x84..0x8f || e0[at + 1].toInt() != 0 || e0[at + 2] < 1 || e0[at + 3].toInt() != 1) continue
+            val list = e0[at + 4].toInt() and 0xFF
+            if (list !in 0x91..0x9f && list != 0xdc) continue
+            if (++heads > HEADS_MAX) return null
+            val info = try { BuildInfo.parse(Mp.read(e0.copyOfRange(at, minOf(at + REPLY_MAX, e0.size))).first.takeIf(::isReply)) } catch (e: ProtocolException) { null }
+            if (info == null || info.namSlots !in 0..16 || !info.features.all(FEATURE::matches)) continue
+            if (found != null) return null
+            found = info
+        }
+        return found
+    }
+
+    /** Whether a map has a list, a count and a map of numbers where the reply has them: what [BuildInfo.parse] passes over is no reply here. */
+    private fun isReply(v: Mp): Boolean {
+        val m = v.map ?: return false
+        return !m[1]?.list.isNullOrEmpty() && m[2]?.long != null && m[3]?.map?.entries?.all { (k, x) -> k is Mp.Str && x.long != null } == true
     }
 
     /** A knob's record: its own name (the key), 1 for an on/off, 2 for a whole number, else a float; the three values as their bits. */
@@ -75,6 +120,19 @@ object FirmwareCatalog {
         fun word(at: Long): Long = int(at).toLong() and 0xFFFFFFFFL
     }
 
+    /**
+     * How many records may be read out of a database of that size. In a real one they fill a third of it: four times what
+     * could lie in it side by side is a file that names the same ones over and over.
+     */
+    private class Budget(size: Int) {
+        private var knobs = 4L * size / PARAM_RECORD
+        private var named = 4L * size / META_RECORD
+        fun take(knobs: Long, named: Long) {
+            this.knobs -= knobs; this.named -= named
+            if (this.knobs < 0 || this.named < 0) throw CatalogException("the firmware's model database has too many knobs")
+        }
+    }
+
     /** Entry 3 read; a model's [Model.nameIndex], its symbol's place in the strings, is the number the application's table names it by. */
     internal fun database(e3: ByteArray): Database {
         val w = Words(e3)
@@ -84,15 +142,18 @@ object FirmwareCatalog {
         // every string has a 12-byte record, so a count that cannot fit is damage, not a reason to make a huge list
         if (stringCount > e3.size / 12) throw IndexOutOfBoundsException("$stringCount strings")
         val data = strAt + 8 + 12 * stringCount
+        val budget = Budget(e3.size)
         val strings = List(stringCount.toInt()) { i ->
             val from = data + w.word(strAt + 8 + 12L * i)
             val length = w.word(strAt + 8 + 12L * i + 8)
             if (from + length > e3.size) throw IndexOutOfBoundsException("string $i")
+            if (length > TEXT_MAX) throw CatalogException("a text of the firmware's model database is too long ($length)")
             String(e3, from.toInt(), length.toInt(), Charsets.ISO_8859_1)
         }
         fun string(i: Long): String = strings[if (i < strings.size) i.toInt() else throw IndexOutOfBoundsException("string $i")]
         /** A record's named values: a text (String), or the word as it is (Long). */
         fun meta(at: Long, count: Long): Map<String, Any> {
+            budget.take(0, count)
             val m = HashMap<String, Any>()
             for (k in 0 until count) {
                 val p = at + 12 * k
@@ -106,6 +167,7 @@ object FirmwareCatalog {
             val at = modelsAt + MODEL_RECORD * i
             fun field(n: Int) = w.word(at + 4L * n)
             val paramsAt = field(11)
+            budget.take(field(7), 0)
             val params = ArrayList<Param>()
             for (p in 0 until field(7)) {
                 val r = paramsAt + PARAM_RECORD * p
@@ -117,7 +179,7 @@ object FirmwareCatalog {
     }
 
     /** The catalog: the rows of the application's table (name, preset ID, DSP cost) that the database has a model for. */
-    private fun catalog(e0: ByteArray, byName: Map<Long, Model>): Map<Int, Any> {
+    private fun catalog(e0: ByteArray, byName: Map<Long, Model>, budget: Budget): Map<Int, Any> {
         val (segments, _) = RamImage.appSegments(e0, "the firmware")
         val device = segments.takeIf { it.size == SEGMENTS }?.let { DEVICES[it.last().addr] }
             ?: throw CatalogException("the firmware's application is neither the HX Stomp's nor the HX Stomp XL's 3.80 (${segments.size} segments, the last at 0x%x)".format(segments.lastOrNull()?.addr ?: 0L))
@@ -134,6 +196,7 @@ object FirmwareCatalog {
         for (k in 0 until count) {
             val row = read(table + ROW * k, ROW)
             val model = byName[row.word(0)] ?: continue
+            budget.take(model.params.size.toLong(), 0)
             out[(row.word(4) and 0xFFFF).toInt()] = entry(model, row.word(8))
         }
         return out

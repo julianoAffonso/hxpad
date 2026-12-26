@@ -13,7 +13,9 @@ import org.json.JSONObject
  */
 class Catalog(private val models: Map<Int, Model>,
               /** the same model numbers as other catalogs have them (Line 6's, a customised firmware's): what a block may turn out to be */
-              private val others: List<Map<Int, Model>> = emptyList()) {
+              private val others: List<Map<Int, Model>> = emptyList(),
+              /** which values of a block the unit has no knob for, when that is not this catalog's to say ([learnedFor]) */
+              private val cut: ((id: Int, kind: Int, sent: List<Mp>, second: Boolean) -> IntRange?)? = null) {
     data class Knob(val name: String, val type: String, val min: Float, val max: Float, val display: String, val default: Float = 0f,
                     /** the knob's own name in the firmware, the one a preset file of HX Edit calls it by */
                     val id: String = "",
@@ -72,20 +74,58 @@ class Catalog(private val models: Map<Int, Model>,
      * A preset from a file or a backup as this unit takes it: without the values of knobs only another build has, for which
      * the unit would leave the whole preset empty (core's `Preset.fitted`).
      */
-    fun fit(p: Preset): Preset = p.fitted { id, kind, sent, second ->
-        val m = models[id] ?: return@fitted null
-        others.firstNotNullOfOrNull { l -> l[id]?.takeIf { it.symbol == m.symbol }?.let { f ->
+    fun fit(p: Preset): Preset = p.fitted(cut ?: ::lacking)
+
+    private fun lacking(id: Int, kind: Int, sent: List<Mp>, second: Boolean): IntRange? {
+        val m = models[id] ?: return null
+        return others.firstNotNullOfOrNull { l -> l[id]?.takeIf { it.symbol == m.symbol }?.let { f ->
             Firmware.extra(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, f.knobs.map { it.id }, f.knobs.map { it.type }, kind, sent, second) } }
     }
 
     /**
      * This catalog, read from the firmware file of the unit's own build (core's `FirmwareCatalog`), as that unit has it: all
-     * of it, since it is that build's, less a block of HXtra's that the build says it has not (a file of another build than
-     * the unit's). The catalogs the app ships stay behind it for a block whose values are not this catalog's.
+     * of it, since it is that build's, less a block of HXtra's own that such a unit has not (`Firmware.offers`: the file is of
+     * another build than the unit's). The catalogs the app ships stay behind it for a block whose values are not this catalog's.
+     *
+     * It names, and takes no value out of a preset ([fit]) by itself: only what the shipped catalogs say the build's features
+     * lack ([plain], the catalog the unit has without the file) and the file does not have either is cut. With [plain] null,
+     * when it is not certain that the file is this build's, nothing is.
      */
-    fun learnedFor(firmware: Firmware, shipped: List<Catalog>): Catalog =
-        Catalog(models.filter { (_, m) -> Firmware.OWN_BLOCKS.none { it.symbol == m.symbol } || firmware.kind != Firmware.Kind.HXTRA || firmware.offers(m.symbol) },
-            shipped.map { it.models })
+    fun learnedFor(firmware: Firmware, shipped: List<Catalog>, plain: Catalog? = null): Catalog =
+        Catalog(models.filter { (_, m) -> Firmware.OWN_BLOCKS.none { it.symbol == m.symbol } || firmware.offers(m.symbol) },
+            shipped.map { it.models }) { id, kind, sent, second ->
+            val m = models[id]
+            if (plain == null || (m != null && Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second))) null
+            else plain.lacking(id, kind, sent, second)
+        }
+
+    /** Whether it has the very models the other has. */
+    fun same(other: Catalog) = models == other.models
+
+    /**
+     * Which features of HXtra this catalog, read from a firmware file, shows: true for one whose knobs or block it has, false
+     * for one it has nothing of where it would be; one that cannot be told is left out. [stock] and [custom]: the shipped ones.
+     */
+    fun marks(stock: Catalog, custom: Catalog): Map<String, Boolean> {
+        val seen = HashMap<String, Boolean>()
+        val as6 = HashMap<String, Int>()        // of a feature's models, those just as Line 6 has them, less those with other knobs
+        for ((id, c) in custom.models) {
+            val s = stock.models[id]?.takeIf { it.symbol == c.symbol } ?: continue
+            val plain = s.knobs.map { it.id }
+            val features = c.knobs.map { it.id }.minus(plain.toSet()).mapNotNull { k -> Firmware.ADDED_KNOBS[k]?.let { k to it } }
+            val m = models[id]?.takeIf { it.symbol == s.symbol } ?: continue
+            val more = m.knobs.map { it.id }.minus(plain.toSet())
+            for ((_, f) in features.filter { (knob, _) -> knob in more }) seen[f] = true
+            for (f in features.map { it.second }.distinct()) as6.merge(f, if (more.isEmpty()) 1 else -1, Int::plus)
+        }
+        // knobs none of which the app knows there may be the feature's in a newer HXtra: where they are the rule, they say nothing
+        for ((f, n) in as6) if (n > 0) seen.putIfAbsent(f, false)
+        for (b in Firmware.OWN_BLOCKS) if (models[b.id]?.symbol == b.symbol) seen[b.feature] = true else if (models[b.id] == null) seen[b.feature] = false
+        return seen
+    }
+
+    /** Whether the capture player is in it. */
+    val hasNam: Boolean get() = models.values.any { it.symbol.contains("NAM") }
 
     val size get() = models.size
 

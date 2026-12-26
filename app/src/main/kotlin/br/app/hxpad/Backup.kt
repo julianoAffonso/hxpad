@@ -7,7 +7,10 @@ import br.app.hxpad.core.NotTakenException
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
+import br.app.hxpad.core.SecondBank
 import br.app.hxpad.core.Session
+import br.app.hxpad.core.secondBank
+import br.app.hxpad.core.thirdBank
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
@@ -183,7 +186,8 @@ object Backup {
                 val now = s.stored(p.slot)
                 val name = p.name.ifEmpty { names.getOrNull(p.slot).orEmpty() }
                 when {
-                    now == null || !sameForAPlayer(now, doc) -> { s.restore(p.slot, name, doc); written++ }
+                    now == null || !same(s, now, doc) -> { s.restore(p.slot, name, doc); written++
+                        if (lacks(s, Preset.decode(doc))) refused += "$what: ${why(ProtocolException("no second bank", ProtocolException.Limit.NO_SECOND_BANK))}" }
                     name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }
                     else -> same++
                 }
@@ -209,12 +213,22 @@ object Backup {
 
     /**
      * Whether a stored document is the backup's in everything a player set. Byte for byte it rarely is: the unit rewrites a
-     * footswitch's default label, the visited mark of snapshots, and adds the values of knobs its firmware gives a model.
+     * footswitch's default label, the visited mark of snapshots, and adds the values of knobs its firmware gives a model; in
+     * series it has the merge at the end. What the snapshot the preset opens on keeps for itself is the blocks' own, which are
+     * compared; one never visited says nothing, and what a pedal moves stands where the pedal does.
+     * Snapshots 4 to 6 count ([SecondBank]) where [six] says that the firmware has them, and 7 to 9 where [nine] does: any
+     * other drops them on a save. How the rows run counts where [rows] says that the firmware knows it.
      */
-    fun sameForAPlayer(stored: ByteArray, backup: ByteArray): Boolean {
+    fun sameForAPlayer(stored: ByteArray, backup: ByteArray, six: Boolean = true, nine: Boolean = six, rows: Boolean = true): Boolean {
         if (stored.contentEquals(backup)) return true
         val got = runCatching { Preset.decode(stored) }.getOrNull() ?: return false
         val want = runCatching { Preset.decode(backup) }.getOrNull() ?: return false
+        return alike(got, want) && (!six || SecondBank.same(want, got.secondBank, want.secondBank)) && (!nine || SecondBank.same(want, got.thirdBank, want.thirdBank)) &&
+            ends(got) == ends(want) && routes(got, rows) == routes(want, rows) && follows(got) == follows(want) &&
+            (0 until minOf(got.snapshots.size, want.snapshots.size)).all { n -> n == want.snapshot || !want.snapshots[n].valid || keeps(got, n) == keeps(want, n) }
+    }
+    /** The blocks with all that is assigned to them, the commands, the snapshots' looks and what they turn on. */
+    private fun alike(got: Preset, want: Preset): Boolean {
         fun same(a: Preset.Block, b: Preset.Block) = a.row == b.row && a.column == b.column && a.model == b.model && a.secondModel == b.secondModel &&
             a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
         return got.blocks.size == want.blocks.size && got.blocks.zip(want.blocks).all { same(it.first, it.second) } &&
@@ -225,4 +239,37 @@ object Backup {
             got.inputSource == want.inputSource && got.tempo == want.tempo &&
             listOf(Preset.SPLIT, Preset.MERGE).all { got.routing(it) == want.routing(it) }
     }
+    private fun ends(p: Preset) = listOf(p.endValues(0), p.endValues(9), p.inputImpedance, p.inputPad)
+    /** How the rows run and where the second one leaves the first and comes back, as a unit that knows of it holds them once loaded. */
+    private fun routes(p: Preset, known: Boolean): List<Int> {
+        val lower = p.blocks.any { it.row == 1 }
+        val merge = p.routingPosition(Preset.MERGE)
+        val rows = when { !known -> Preset.PARALLEL; p.rows == Preset.TAIL && (merge !in 5..8 || p.routing(Preset.SPLIT) == null) -> Preset.PARALLEL; else -> p.rows }
+        return if (!lower) listOf(rows) else listOf(rows, p.routingPosition(Preset.SPLIT), if (rows == Preset.SERIAL) 9 else merge)
+    }
+    private fun follows(p: Preset) = (p.blocks.map { it.cell } + if (p.blocks.any { it.row == 1 }) listOf(Preset.SPLIT, Preset.MERGE) else emptyList()).map { p.snapshotFollows(it) }
+    /** What a snapshot keeps of its own for the values something moves, and for the commands. */
+    private fun keeps(p: Preset, snapshot: Int) = p.controllers.filter { !it.bypass && it.source != 1 && it.source != 2 }.map { Triple(it.cell, it.part, it.param) to p.snapshotValue(snapshot, it.index) }.toSet() to
+        p.commands.filter { it.type != 0 }.map { p.snapshotCommand(snapshot, it.slot) }
+
+    /** That, by what the firmware of this unit has. */
+    fun same(s: Session, stored: ByteArray, backup: ByteArray) = sameForAPlayer(stored, backup, s.banks != null, s.banks?.nine == true, s.runsRows)
+    /**
+     * Whether what is stored is [wanted] as this unit makes it: the same for a player or, where a firmware rewrites on a load
+     * something not known here, the same as the edit buffer it was saved from, with the blocks and all on them as wanted.
+     */
+    fun arrived(s: Session, slot: Int, wanted: ByteArray): Boolean {
+        val stored = s.stored(slot) ?: return false
+        if (same(s, stored, wanted)) return true
+        val got = runCatching { Preset.decode(stored) }.getOrNull() ?: return false; val want = Preset.decode(wanted)
+        return alike(got, want) && (s.banks == null || SecondBank.same(want, got.secondBank, want.secondBank)) && (s.banks?.nine != true || SecondBank.same(want, got.thirdBank, want.thirdBank)) &&
+            s.banks?.other != true && sameForAPlayer(stored, s.preset().withTempo(got.tempo).encode(), six = false)
+    }
+    /** Whether a stored document is one of a move's, however another firmware may have rewritten the details since. */
+    fun recognised(s: Session, stored: ByteArray, one: ByteArray): Boolean {
+        val got = runCatching { Preset.decode(stored) }.getOrNull() ?: return false; val p = runCatching { Preset.decode(one) }.getOrNull() ?: return false
+        return alike(got, p) && (s.banks == null || SecondBank.same(p, got.secondBank, p.secondBank)) && (s.banks?.nine != true || SecondBank.same(p, got.thirdBank, p.thirdBank))
+    }
+    /** Whether the document has snapshots that the firmware of this unit has not. */
+    fun lacks(s: Session, p: Preset) = s.banks == null && p.secondBank != null || s.banks?.nine != true && p.thirdBank != null
 }

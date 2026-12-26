@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.io.Closeable
 import java.util.UUID
 
 /**
@@ -63,6 +64,14 @@ class CcReader(private val other: () -> Unit = {}, private val heard: (channel: 
 }
 
 /**
+ * A pedal that is listened to. Android does not close a USB device's ports with the device: one left open goes on being read,
+ * on a thread of its own, for as long as the app lives. The ports go first, then the device.
+ */
+internal class OpenPedal(val id: Int, val name: String, private val ports: List<Closeable>, private val device: Closeable) : Closeable {
+    override fun close() = (ports + device).forEach { runCatching { it.close() } }
+}
+
+/**
  * The MIDI pedals of this device, by USB or Bluetooth, listened to while a CC is being learned and let go after. A pedal may
  * come through a USB MIDI interface, a sound card with MIDI too; only the unit's own port is left alone, for the app is using
  * that device. From real pedals, by way of the Stagebook app: a Bluetooth one may come with no name. All on the main thread.
@@ -73,7 +82,7 @@ class MidiEars(private val context: Context) {
     private val midi = if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_MIDI)) context.getSystemService(MidiManager::class.java) else null
     private val bluetooth = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val main = Handler(Looper.getMainLooper())
-    private val open = ArrayList<MidiDevice>()
+    private val open = ArrayList<OpenPedal>()
     private var listening = false
     private var chosen = ""
     /** the names of the pedals listened to */
@@ -90,7 +99,7 @@ class MidiEars(private val context: Context) {
     private val coming = object : MidiManager.DeviceCallback() {
         override fun onDeviceAdded(device: MidiDeviceInfo) { listen(device) }
         override fun onDeviceRemoved(device: MidiDeviceInfo) {
-            open.filter { it.info.id == device.id }.forEach { runCatching { it.close() }; open -= it }
+            open.filter { it.id == device.id }.forEach { it.close(); open -= it }
             told()
         }
     }
@@ -117,7 +126,7 @@ class MidiEars(private val context: Context) {
         if (!listening) return
         listening = false
         midi?.unregisterDeviceCallback(coming)
-        open.forEach { runCatching { it.close() } }
+        open.forEach { it.close() }
         open.clear()
         found = emptyList()
         told()
@@ -160,11 +169,11 @@ class MidiEars(private val context: Context) {
 
     private fun name(i: MidiDeviceInfo) = i.properties.getString(MidiDeviceInfo.PROPERTY_NAME)?.takeIf { it.isNotBlank() }
         ?: chosen.takeIf { it.isNotEmpty() && i.type == MidiDeviceInfo.TYPE_BLUETOOTH } ?: "MIDI"
-    private fun told() { names = open.map { name(it.info) }.distinct() }
+    private fun told() { names = open.map { it.name }.distinct() }
 
     /** A USB pedal is opened as it is found; a Bluetooth one comes by [connect], and other apps' own devices are none. */
     private fun listen(info: MidiDeviceInfo) {
-        if (info.type != MidiDeviceInfo.TYPE_USB || info.outputPortCount == 0 || open.any { it.info.id == info.id }) return
+        if (info.type != MidiDeviceInfo.TYPE_USB || info.outputPortCount == 0 || open.any { it.id == info.id }) return
         @Suppress("DEPRECATION")
         val usb = info.properties.getParcelable<UsbDevice>(MidiDeviceInfo.PROPERTY_USB_DEVICE)
         if (usb != null && isUnit(usb.vendorId)) return
@@ -173,15 +182,15 @@ class MidiEars(private val context: Context) {
 
     private fun attach(device: MidiDevice) {
         val info = device.info
-        if (!listening || open.any { it.info.id == info.id }) { runCatching { device.close() }; return }
-        open += device
-        told()
-        for (port in info.ports.filter { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }) {
+        if (!listening || open.any { it.id == info.id }) { runCatching { device.close() }; return }
+        val ports = info.ports.filter { it.type == MidiDeviceInfo.PortInfo.TYPE_OUTPUT }.mapNotNull { port ->
             val reader = CcReader({ main.post { if (listening) otherKind = true } }) { channel, cc, _ -> main.post { if (listening && cc in 1..127) heard = Heard(channel, cc, name(info)) } }
-            device.openOutputPort(port.portNumber)?.connect(object : MidiReceiver() {
+            device.openOutputPort(port.portNumber)?.also { it.connect(object : MidiReceiver() {
                 override fun onSend(msg: ByteArray, offset: Int, count: Int, timestamp: Long) = reader.read(msg, offset, count)
-            })
+            }) }
         }
+        open += OpenPedal(info.id, name(info), ports, device)
+        told()
     }
 
     companion object {
