@@ -6,7 +6,9 @@ import java.nio.ByteOrder
 /** One stream to a service of the unit, its select-service handshake done: requests as MessagePack maps, answers likewise. */
 class Channel(private val streams: Streams, local: Int, remote: Int, private val service: Int, private val timeoutMs: Long = 3000,
               /** asked before each command goes out; what it throws stops the command */
-              private val gate: (command: Int) -> Unit = {}) {
+              private val gate: (command: Int) -> Unit = {},
+              /** for a unit that is none, whose words are all here once it answered: [drain] ends when nothing came for this long. Null: by the clock */
+              private val quietMs: Int? = null) {
     private val stream = streams.stream(local, remote, timeoutMs)
     private var seq = 0
     /** the requests whose last answer had not come when the wait for it was over: it can still come, before the next one's */
@@ -114,12 +116,12 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
         return Mp.decode(readMessage(timeout).third)
     }
 
-    /** Every message that arrives within the time: the notify stream's. */
+    /** Every message that arrives within the time, or with [quietMs] until it is quiet: the notify stream's. */
     fun drain(ms: Long): List<Mp> {
         val got = ArrayList<Mp>()
         val end = System.nanoTime() / 1_000_000 + ms
-        while (System.nanoTime() / 1_000_000 < end) {
-            if (stream.buffered < 8) { streams.poll(50); continue }
+        while (quietMs != null || System.nanoTime() / 1_000_000 < end) {
+            if (stream.buffered < 8) { if (!streams.poll(quietMs ?: 50) && quietMs != null) break; continue }
             got += runCatching { Mp.decode(readMessage(timeoutMs).third) }.getOrDefault(Mp.Nil)
         }
         return got
@@ -184,13 +186,17 @@ class RefusedException(val command: Int, val status: Long?, val error: Long?) :
  * thirty preset writes when nobody reads its notifications) and, when asked for, the librarian.
  */
 class Session(link: Link, private val timeoutMs: Long = 3000,
-              /** how long the notify stream is read after a command that makes the unit talk; null: as long as each command asks, a second at least */
+              /** how long the notify stream is read after a command that makes the unit talk; null: as long as each command asks, a second at least.
+               *  More than 0 is for a unit that is none: every reading of that stream then ends once it was quiet for so long */
               private val settleMs: Long? = null,
               /** how long a save or a rename that did not say its end is looked for in its slot, and how long a deleted IR may stay listed */
-              private val endMs: Long = 15000, private val goneMs: Long = 15000) {
+              private val endMs: Long = 15000, private val goneMs: Long = 15000,
+              /** how long the last answer of a save or a rename is waited for after its acknowledgement; null: 4 s and 3 s, as each asks */
+              private val pendingMs: Long? = null) {
+    private val quietMs = settleMs?.takeIf { it > 0 }?.toInt()
     private val streams = Streams(link)
     private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
-    private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs)
+    private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs, quietMs = quietMs)
     private val librarian by lazy { Channel(streams, 0x1001, 0x03EF, 2, timeoutMs) }
     private var librarianOpen = false
 
@@ -276,7 +282,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         editor.request(0x14, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000))
         if (banks != null) snapBanks()                 // a loaded preset starts in its first bank
         own.clear()
-        left.clear(); leftAt = null; leftRead = false
+        forget(); leftAt = null
         done { current().preset == preset }
         return current()
     }
@@ -342,12 +348,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** What the unit last said of its banks; null on a firmware without them, and before it was asked. */
     @Volatile var banks: SnapBanks? = null
         private set
+    /** whether it was asked, so that a firmware that has no such command is not asked again */
+    private var banksAsked = false
 
     private fun banks(answer: Mp?): SnapBanks? = answer?.map?.let { r ->
         SnapBanks((r[0] as? Mp.Bool)?.value ?: false, r[1]?.long?.toInt() ?: 0, r[2]?.long?.toInt() ?: 0,
             r[3]?.list.orEmpty().map { (it as? Mp.Str)?.text?.substringBefore('\u0000') ?: "" }, r[4]?.list.orEmpty().map { it.long?.toInt() ?: 0 },
             (r[4] as? Mp.Bool ?: r[5] as? Mp.Bool)?.value ?: false)
-    }.also { banks = it }
+    }.also { banks = it; banksAsked = true }
 
     /** The banks as they are now; null, and never asked again by [select], on a firmware that refuses the command. */
     fun snapBanks(): SnapBanks? = banks(try { editor.request(0x65) } catch (e: RefusedException) { null })
@@ -384,9 +392,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      */
     fun makeWay() {
         val shut = preset().keepsOthersOut
-        if (!shut && snapBanks()?.more != true) return
+        if (!shut && (banksAsked && banks == null || snapBanks()?.more != true)) return
         val here = current().preset
-        fun look(n: Int) = runCatching { stored(n)?.let(Preset::decode).let { Way(it?.keepsOthersOut == true, it?.hasMoreSnapshots == true) } }.getOrElse { if (it is ProtocolException && it.limit == ProtocolException.Limit.SILENT) throw it; Way(true, true) }
+        fun look(n: Int) = runCatching { stored(n)?.let(Preset::decode).let { Way(it?.keepsOthersOut == true, it?.hasMoreSnapshots == true) } }.getOrElse { if (it is ProtocolException && (it.limit == ProtocolException.Limit.SILENT || it.limit == ProtocolException.Limit.GONE)) throw it; Way(true, true) }
         // a position once found in the way is not read again until it is written; one that was free is looked at before it is used
         fun free(fits: (Way) -> Boolean) = (0 until 126).map { (lastWay + it) % 126 }.firstOrNull { n -> n != here && ways[n].let { it == null || fits(it) } && look(n).also { ways[n] = it }.let(fits) }
         val to = free { !it.shut && !it.more } ?: (if (shut) free { !it.shut } else null) ?: return
@@ -422,8 +430,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * own or none ([SecondBank]). By the firmware's sources a document that says so loses the bank the unit had; the unit is asked
      * after, and where it kept it the preset that was there is put back and this throws. A document that says itself what its
      * second bank is always goes this way.
+     *
+     * [back]: an edit that is a step back or forward, to a document that was there before.
      */
-    fun write(preset: Preset, whole: Boolean = false) {
+    fun write(preset: Preset, whole: Boolean = false, back: Boolean = false) {
+        returning = back
+        try { written(preset, whole) } finally { returning = false }
+    }
+    private fun written(preset: Preset, whole: Boolean) {
         // a document that has the snapshots after the third says their values by the numbers it has
         val sent = if (preset.hasMoreSnapshots) preset else preset.dense()
         if (whole || sent.saysSecondBank) return replace(sent)
@@ -447,7 +461,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val without = sent.controllers.filter { it.cell in Preset.ROW_A + Preset.ROW_B && it.cell !in blocks }.sortedByDescending { it.index }.fold(sent) { p, c -> p.without(c) }
         val had = before.controllers.filter { it.recalled }.map(::key).toSet()
         val moved = (renumbered(before, sent) + renumbered(before, without)).map(::key).toSet()
-        if (moved.isEmpty()) { edited(sent, before); return leaving(before, without) }
+        if (moved.isEmpty()) { edited(sent, before); leaving(before, without); return returned(without) }
         inLater(before, moved.any { it in had }) { edited(sent) }
     }
 
@@ -464,7 +478,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         var written = false
         try {
             val held = LinkedHashMap<Int, Preset>()
-            if (read) for (n in later) { play(n); held[n] = preset(asPlayed = true) }
+            if (read) for (n in later) { play(n); held[n] = settled() }
             play(played)
             if (played >= 3) own.putAll(mine)
             changed = emptySet()
@@ -474,8 +488,11 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             val now = preset()
             val to = renumbered(before, now)
             leaving(before, now)
+            for (c in before.controllers) if (c.recalled && gone.containsKey(key(c)) && held.isNotEmpty()) gone[key(c)] = held.mapNotNull { (n, p) -> value(p, c)?.let { n to it } }.toMap()
             val had = before.controllers.filter { it.recalled }.map(::key).toSet()
-            fun wanted(n: Int, c: Preset.Controller) = (if (key(c) in had) held[n]?.let { value(it, c) } else null) ?: value(now, c)
+            fun wanted(n: Int, c: Preset.Controller) = (if (key(c) in had) held[n]?.let { value(it, c) } else if (returning) gone[key(c)]?.get(n) else null) ?: value(now, c)
+            // it was there with values of its own, which nobody read before it went
+            if (returning && to.any { c -> key(c) !in had && gone[key(c)].isNullOrEmpty() }) lost = true
             if (to.isNotEmpty()) {
                 for (n in later) {
                     play(n)
@@ -485,14 +502,30 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
                 val first = later.first()
                 play(first)
                 if (preset(asPlayed = true).let { p -> to.any { c -> wanted(first, c).let { v -> v != null && value(p, c) != v } } }) lost = true
-                else left -= to.map { it.index }.toSet()
+                else for (c in to) { left -= c.index; whose -= c.index }
             }
+            returned(now)
         } catch (e: RefusedException) { if (!written) throw e; lost = true
+        } catch (e: Exception) { if (written || e !is NotAppliedException) lost = true; throw e      // cut in the middle: some have their values, some not
         } finally {
             if (banks?.current != played) try { selectSnapshot(played) } catch (e: RefusedException) { }
             own.clear(); if (played >= 3) own.putAll(mine)
             said.clear()              // what the others were given is not the preset's that plays
         }
+    }
+    /**
+     * The snapshot just played, as it is heard, when its values are to be written: they come after the read, and over a Wi-Fi that
+     * stood still may be late. Another question answered says that all that was sent before it is here.
+     */
+    private fun settled(): Preset {
+        val p = preset(asPlayed = true)
+        snapBanks()
+        val late = notify.drain(settleMs ?: LATE_MS)
+        return if (late.isEmpty()) p else p.following(late)
+    }
+    /** What came back is there again: its number is its own. */
+    private fun returned(now: Preset) {
+        for (c in now.controllers) if (c.recalled) { gone -= key(c); if (whose[c.index] == key(c)) { whose -= c.index; left -= c.index } }
     }
     private fun play(n: Int) { if (banks?.current != n) selectSnapshot(n) }
     private fun key(c: Preset.Controller) = Triple(c.cell, c.part, c.param)
@@ -506,8 +539,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private fun renumbered(before: Preset, now: Preset): List<Preset.Controller> {
         val was = before.controllers.filter { !it.bypass }.associateBy { key(it) }
         val taken = before.controllers.map { it.index }.toSet()
-        return now.controllers.filter { c -> c.recalled && was[key(c)].let { w ->
-            if (w == null) c.index in taken || old(c.index) else w.index != c.index || !w.recalled && old(c.index) } }
+        fun at(p: Preset, cell: Int) = p.blocks.firstOrNull { it.cell == cell }?.let { it.model to it.secondModel }
+        // its block was moved, and it has gone with it under the number it had: the same one, with its own values
+        fun carried(c: Preset.Controller) = before.controllers.firstOrNull { !it.bypass && it.index == c.index && it.part == c.part && it.param == c.param && it.cell != c.cell &&
+            at(before, it.cell) != null && at(before, it.cell) == at(now, c.cell) && at(now, it.cell) != at(before, it.cell) && at(before, c.cell) != at(now, c.cell) }
+        return now.controllers.filter { c -> c.recalled && (was[key(c)] ?: carried(c)).let { w ->
+            if (w == null) c.index in taken || old(c.index) && !kept(c) else w.index != c.index || !w.recalled && old(c.index) && !kept(c) } }
     }
 
     /**
@@ -517,10 +554,19 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * read from the stored preset, once and only when one is asked about. One too many costs time and no more.
      */
     private val left = HashSet<Int>()
+    /** whose value each of those is, of the ones left free since the preset was loaded */
+    private val whose = HashMap<Int, Triple<Int, Int, Int>>()
+    /** the controllers taken away or gone to a pedal since then, with the values they had in each of the snapshots 4 to 9 where those were read; for a step back ([returning]) */
+    private val gone = HashMap<Triple<Int, Int, Int>, Map<Int, Mp>>()
+    /** the document written is one that was there before: what comes back in it comes back with its own values */
+    private var returning = false
+    private fun forget() { left.clear(); whose.clear(); gone.clear(); leftRead = false }
+    /** the firmware still has, under this number, this controller's own values */
+    private fun kept(c: Preset.Controller) = returning && whose[c.index] == key(c)
     /** the position they are of; null: whichever is loaded */
     private var leftAt: Int? = null
     private var leftRead = false
-    private fun here() = current().also { c -> if (leftAt != null && leftAt != c.preset) { left.clear(); leftRead = false }; leftAt = c.preset }
+    private fun here() = current().also { c -> if (leftAt != null && leftAt != c.preset) forget(); leftAt = c.preset }
     private fun old(number: Int): Boolean {
         val at = here()
         if (!leftRead) {
@@ -533,8 +579,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private fun leaving(before: Preset, now: Preset) {
         val has = now.controllers.filter { it.recalled }.map { key(it) to it.index }.toSet()
         val still = now.controllers.filter { !it.bypass }.map { key(it) to it.index }.toSet()
-        val free = before.controllers.filter { c -> (key(c) to c.index).let { if (c.recalled) it !in has else c.bypass || it !in still } }.map { it.index }
-        if (free.isNotEmpty()) { here(); left += free }
+        val free = before.controllers.filter { c -> (key(c) to c.index).let { if (c.recalled) it !in has else c.bypass || it !in still } }
+        if (free.isEmpty()) return
+        here()
+        for (c in free) { left += c.index; if (c.recalled) whose[c.index] = key(c) else whose -= c.index }
+        val keys = now.controllers.filter { it.recalled }.map(::key).toSet()
+        for (c in free) if (c.recalled && key(c) !in keys) gone[key(c)] = emptyMap()
     }
     private var lost = false
     /** Whether, since it was last asked, a write left snapshots 4 to 9 with values that are not their own ([carrying]). */
@@ -566,7 +616,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             if (played != null && snapBanks()?.let { it.current != played && it.has(played) } == true) selectSnapshot(played)
             own.putAll(mine); kept { }; throw e
         } finally { replaced = emptySet() }
-        left.clear(); leftAt = null; leftRead = false; came(sent)
+        forget(); leftAt = null; came(sent)
         if (banks == null) return
         val now = snapBanks()
         if (was == null || !(now?.second == true && preset.secondBank == null || now?.third == true && preset.thirdBank == null)) return
@@ -656,6 +706,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     private fun send(preset: Preset, was: Preset? = null) {
         val before = was ?: preset()
+        // Line 6's firmware runs the rows in parallel whatever the document says: that alone is nothing that did not take
+        val asked = if (runsRows || preset.rows == before.rows) preset else preset.withRows(before.rows)
         val blob = preset.encode()
         fun out() {
             // HX Edit sends the blob as a MessagePack string, not a bin
@@ -666,9 +718,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         var held = preset()
         if (emptied(preset, held)) { settle(1000); held = preset() }        // the same: it is not sent again before it had its time
         if (!emptied(preset, held)) {
-            if (!ignored(before, preset, held)) { replaced = gone(before, preset); return }
+            if (!ignored(before, asked, held)) { replaced = gone(before, preset); return }
             settle(1000)                 // a unit that answers before it is done has had its time
-            if (ignored(before, preset, preset())) throw NotAppliedException()
+            if (ignored(before, asked, preset())) throw NotAppliedException()
             replaced = gone(before, preset)
             return
         }
@@ -734,7 +786,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun save(preset: Int, name: String, setlist: Int = current().setlist) {
         ways.remove(preset)
         val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
-            maxOf(timeoutMs, 10000), 4000)
+            maxOf(timeoutMs, 10000), pendingMs ?: 4000)
         if (ended == null) {
             val number = editor.number
             val buffer = preset()
@@ -932,7 +984,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun rename(preset: Int, name: String, setlist: Int = 0) {
         librarianOpen = true
         librarian.request(0x06, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
-            maxOf(timeoutMs, 8000), 3000)
+            maxOf(timeoutMs, 8000), pendingMs ?: 3000)
             ?: confirm(librarian, 0x06, librarian.number, "the new name") { named(preset, name, setlist) }
         settle(800)
     }
@@ -1069,7 +1121,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         runCatching { editor.close() }
         runCatching { notify.close() }
         // the last thing a unit that is gone may refuse; its link is closed all the same, or the next session finds it taken
-        try { streams.poll(200) } catch (e: Exception) { /* nothing more to hear */ } finally { streams.closeAll() }
+        try { streams.poll(quietMs ?: 200) } catch (e: Exception) { /* nothing more to hear */ } finally { streams.closeAll() }
     }
 
     private companion object {
@@ -1077,6 +1129,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         const val HEARD_MS = 60L
         /** how long after a value another snapshot may be asked for: sooner, the value is not in the one left (seen on a unit, 26/12/2026) */
         private const val KEPT_MS = 200L
+        private const val LATE_MS = 60L
         /** the banks command's key for a snapshot's LED colour */
         const val SNAP_COLOUR = 0x5dL
         /** the Global Setting Snapshot Edits: 0 Recall, 1 Discard */

@@ -93,6 +93,51 @@ fun UpdateDialog(offer: UpdateOffer, onUpdate: () -> Unit, onLater: () -> Unit, 
     )
 }
 
+/** The bridge in use and the one that is out. [running] is empty for a bridge from before they told their version. */
+data class BridgeUpdate(
+    val running: String, val published: String,
+    /** the app could not connect to it for that */
+    val needed: Boolean = false,
+    /** it can be done from here; of a bridge that did not let the app in that is only known by asking */
+    val able: Boolean = needed,
+    val step: Step = Step.OFFER,
+    /** the one it is about */
+    val bridge: Bridges.Bridge? = null,
+    /** what the window says when it failed */
+    val why: Int = R.string.bridge_update_failed,
+) { enum class Step { OFFER, WORKING, FAILED } }
+
+/** A newer Bridge is out: updated from here when it can be, else the page that shows how is offered. */
+@Composable
+fun BridgeUpdateDialog(update: BridgeUpdate, onUpdate: () -> Unit, onHow: () -> Unit, onClose: () -> Unit) {
+    val working = update.step == BridgeUpdate.Step.WORKING
+    val failed = update.step == BridgeUpdate.Step.FAILED
+    val here = update.able
+    AppDialog(
+        onDismissRequest = { if (!working) onClose() },
+        title = { Text(stringResource(when { working -> R.string.bridge_update_working_title; failed -> R.string.bridge_update_failed_title; update.needed -> R.string.bridge_update_needed_title; else -> R.string.bridge_update_title })) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(when {
+                    working -> stringResource(R.string.bridge_update_working)
+                    failed -> stringResource(update.why)
+                    update.needed -> stringResource(R.string.bridge_update_needed)
+                    update.running.isEmpty() -> stringResource(R.string.bridge_update_old, update.published)
+                    else -> stringResource(R.string.bridge_update_versions, update.published, update.running)
+                }, style = MaterialTheme.typography.bodyLarge)
+                if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (failed) { if (here) TextButton(onClick = onHow) { Text(stringResource(R.string.bridge_update_how)) } }
+                else {
+                    Text(stringResource(if (here && update.needed) R.string.bridge_update_try else if (here) R.string.bridge_update_here else R.string.bridge_update_there), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.bridge_update_keeps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = { if (!working) TextButton(onClick = if (here) onUpdate else onHow) { Text(stringResource(if (here && failed) R.string.bridge_update_again else if (here) R.string.bridge_update_go else R.string.bridge_update_how)) } },
+        dismissButton = { if (!working) TextButton(onClick = onClose) { Text(stringResource(R.string.update_offer_later)) } },
+    )
+}
+
 /** What's new, in the app's language: one version under "What's new", several under their numbers. */
 @Composable
 fun ReleaseNotes(notes: List<VersionNotes>, modifier: Modifier = Modifier) {

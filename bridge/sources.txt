@@ -1,0 +1,21 @@
+# What the Bridge is made of, one path a line. tools/bridge_version.py says that a new version of the Bridge is out only when one of
+# these changed, so that a new version of the app alone asks nobody to update it. SourcesTest.kt checks the files of core against
+# what the program's classes really use.
+bridge/src/main
+bridge/build.gradle.kts
+bridge/package/linux
+bridge/package/macos
+bridge/package/windows
+docs/bridge.sh
+core/src/main/kotlin/br/app/hxpad/core/Bridge.kt
+core/src/main/kotlin/br/app/hxpad/core/BridgeServer.kt
+core/src/main/kotlin/br/app/hxpad/core/BridgeTls.kt
+core/src/main/kotlin/br/app/hxpad/core/HxfContainer.kt
+core/src/main/kotlin/br/app/hxpad/core/Installer.kt
+core/src/main/kotlin/br/app/hxpad/core/Json.kt
+core/src/main/kotlin/br/app/hxpad/core/RamImage.kt
+core/src/main/kotlin/br/app/hxpad/core/RamRun.kt
+core/src/main/kotlin/br/app/hxpad/core/RemoteInstall.kt
+core/src/main/kotlin/br/app/hxpad/core/Streams.kt
+core/src/main/kotlin/br/app/hxpad/core/Versions.kt
+core/src/main/kotlin/br/app/hxpad/core/Wire.kt

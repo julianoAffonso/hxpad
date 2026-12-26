@@ -51,6 +51,7 @@ class AppUpdater(private val context: Context) {
     // fixed file addresses (tests swap them for a local server)
     internal var apkUrl = APK_URL
     internal var versionUrl = VERSION_URL
+    internal var bridgeUrl = br.app.hxpad.core.BridgeVersion.URL
 
     // waits before each new try after a server error or a network failure
     internal var retryDelaysMs = longArrayOf(1000, 3000, 6000)
@@ -69,6 +70,10 @@ class AppUpdater(private val context: Context) {
             .getOrNull()
             ?.also { last.set(SystemClock.elapsedRealtime() to it) }
     }
+
+    /** The Bridge's published version, or null when it cannot be known now. Never on the main thread. */
+    fun publishedBridge(): String? = runCatching { PublishedVersion.parse(get(bridgeUrl) { input, _ -> input.bufferedReader().readText() }).versionName }
+        .onFailure { Log.w(TAG, "couldn't read the bridge's published version", it) }.getOrNull()
 
     /**
      * Downloads the published APK and checks it's HXpad and newer than the installed one. `progress` goes from 0 to 100.
@@ -161,6 +166,10 @@ class AppUpdater(private val context: Context) {
     private fun today() = System.currentTimeMillis() / 86_400_000L
     fun declinedToday(code: Long) = prefs.getLong("declined", 0) == code && prefs.getLong("day", 0) == today()
     fun decline(code: Long) = prefs.edit().putLong("declined", code).putLong("day", today()).apply()
+
+    // the same for the bridge's, which has a name for a version and no number
+    fun bridgeDeclinedToday(version: String) = prefs.getString("bridge", "") == version && prefs.getLong("bridgeDay", 0) == today()
+    fun declineBridge(version: String) = prefs.edit().putString("bridge", version).putLong("bridgeDay", today()).apply()
 
     /**
      * Reads `url`, trying again after a server error (5xx) or a network failure, waiting longer each time. A client error

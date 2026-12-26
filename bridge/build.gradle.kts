@@ -23,6 +23,9 @@ application {
     mainClass.set("br.app.hxpad.bridge.MainKt")
 }
 
+// the installer of the site goes in the program, which updates itself with it (Updates.kt)
+tasks.processResources { from(rootProject.file("docs/bridge.sh")) }
+
 // ---- the package: a program that needs no Java on the computer it runs on -------------------------------------------------
 //
 // jpackage makes the program with its own trimmed Java runtime, for the system it runs on (it cannot build for another:

@@ -20,6 +20,7 @@ object Why {
         is br.app.hxpad.core.Nam.NotLite -> context.getString(R.string.why_not_lite)
         is RefusedException -> if (e.noDsp) context.getString(R.string.why_no_dsp) else context.getString(R.string.why_refused, "0x%02x".format(e.command), (e.error ?: e.status ?: 0).toString())
         is ProtocolException -> when (e.limit) {
+            ProtocolException.Limit.GONE -> context.getString(R.string.why_gone)
             ProtocolException.Limit.SILENT -> context.getString(R.string.why_silent)
             ProtocolException.Limit.SWITCH_FULL -> context.getString(R.string.why_switch_full, e.number)
             ProtocolException.Limit.CONTROLLERS_FULL -> context.getString(R.string.why_controllers_full, e.number)

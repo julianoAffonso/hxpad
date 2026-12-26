@@ -9,6 +9,7 @@ import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
 import br.app.hxpad.core.SecondBank
 import br.app.hxpad.core.Session
+import br.app.hxpad.core.hasMoreSnapshots
 import br.app.hxpad.core.secondBank
 import br.app.hxpad.core.thirdBank
 import org.json.JSONArray
@@ -94,7 +95,7 @@ object Backup {
      */
     private fun refusal(e: Exception) = when (e) {
         is RefusedException, is NotTakenException, is NotAppliedException, is LackingBlockException -> true
-        is ProtocolException -> e.limit != ProtocolException.Limit.SILENT && e.limit != ProtocolException.Limit.NONE
+        is ProtocolException -> e.limit != ProtocolException.Limit.SILENT && e.limit != ProtocolException.Limit.GONE && e.limit != ProtocolException.Limit.NONE
         else -> false
     }
 
@@ -233,12 +234,17 @@ object Backup {
             a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
         return got.blocks.size == want.blocks.size && got.blocks.zip(want.blocks).all { same(it.first, it.second) } &&
             got.switches.map { it.copy(label = "") } == want.switches.map { it.copy(label = "") } &&
-            got.controllers.toSet() == want.controllers.toSet() && got.commands == want.commands &&
+            (got.hasMoreSnapshots && want.hasMoreSnapshots).let { assigned(got, it) == assigned(want, it) } && got.commands == want.commands &&
             got.snapshots.map { it.name to it.colour } == want.snapshots.map { it.name to it.colour } &&
             want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshotStates(it) == want.snapshotStates(it) } &&
             got.inputSource == want.inputSource && got.tempo == want.tempo &&
             listOf(Preset.SPLIT, Preset.MERGE).all { got.routing(it) == want.routing(it) }
     }
+    /**
+     * What is assigned. The number is the unit's bookkeeping, and a write closes a gap in them ([Preset.dense]); but snapshots 4 to 9 keep
+     * their values by it, so where both presets have some ([byNumber]) the same value under another number is another's value.
+     */
+    private fun assigned(p: Preset, byNumber: Boolean) = p.controllers.map { if (byNumber) it else it.copy(index = 0) }.toSet()
     private fun ends(p: Preset) = listOf(p.endValues(0), p.endValues(9), p.inputImpedance, p.inputPad)
     /** How the rows run and where the second one leaves the first and comes back, as a unit that knows of it holds them once loaded. */
     private fun routes(p: Preset, known: Boolean): List<Int> {

@@ -13,7 +13,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** The app's own error reports: what one says, that it is said once, and that nothing leaves without a topic or offline. */
+/** The app's own error reports: what one says, that it is said once, and that nothing leaves without the relay's address or offline. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class ErrorReportsTest {
@@ -22,16 +22,18 @@ class ErrorReportsTest {
     @Volatile private var online = true
     @Volatile private var accepts = true
 
+    private val send = ErrorReports.post
+
     @Before fun start() {
         ErrorReports.post = { text, _ -> if (accepts) sent += text; accepts }
-        ErrorReports.setUp(dir, "a-topic", "0.1.7 (abc)", { true }) { online }
+        ErrorReports.setUp(dir, "an-address", "0.1.7 (abc)", { true }) { online }
         ErrorReports.screen = "editor"; ErrorReports.unit = "HXtra editor extras 1"
     }
 
-    // no topic again, so nothing a later test does goes anywhere
+    // no address again, so nothing a later test does goes anywhere
     @After fun end() {
         ErrorReports.setUp(dir, "", "", { false }) { false }
-        ErrorReports.post = { _, _ -> false }
+        ErrorReports.post = send
         dir.deleteRecursively()
     }
 
@@ -46,6 +48,25 @@ class ErrorReportsTest {
         assertTrue(text.length <= 3000)
         until { waiting() == 0 }
         assertEquals("sent, it is deleted", 0, waiting())
+    }
+
+    @Test fun anErrorOffTheScreensThreadCarriesThePictureOfTheScreen() {
+        val a = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().visible().get()
+        a.window.decorView.layout(0, 0, 1000, 2000)
+        val images = CopyOnWriteArrayList<ByteArray?>(); val copy = ErrorReports.copy
+        ErrorReports.post = { text, image -> images += image?.readBytes(); sent += text; true }
+        ErrorReports.inFront(a)
+        try {
+            ErrorReports.copy = { _, b, _, done -> assertEquals(640, b.height); done(true) }
+            kotlin.concurrent.thread { ErrorReports.background(IllegalStateException("with")) }.join()
+            until { images.size == 1 }
+            assertTrue("a picture", (images[0]?.size ?: 0) > 0)
+            // one that cannot be had never holds the text
+            ErrorReports.copy = { _, _, _, _ -> error("no surface") }
+            kotlin.concurrent.thread { ErrorReports.background(IllegalStateException("without")) }.join()
+            until { images.size == 2 }
+            assertEquals(null, images[1]); until { waiting() == 0 }; assertEquals(0, dir.listFiles().orEmpty().size)
+        } finally { ErrorReports.copy = copy; ErrorReports.inFront(null) }
     }
 
     @Test fun theSameErrorIsReportedOnceASession() {
@@ -81,15 +102,46 @@ class ErrorReportsTest {
         assertEquals(ErrorReports.MAX_KEPT, waiting())
     }
 
-    @Test fun withoutATopicNothingIsSent() {
+    @Test fun withoutTheAddressNothingIsSent() {
         ErrorReports.setUp(dir, "", "0.1.7", { true }) { true }
-        ErrorReports.background(IllegalStateException("no topic"))
+        ErrorReports.background(IllegalStateException("no address"))
         Thread.sleep(200)
         assertTrue(sent.isEmpty())
     }
 
-    @Test fun aHeaderIsPlainAsciiOrEncoded() {
-        assertEquals("HXpad: plain", ErrorReports.header("HXpad: plain"))
-        assertFalse(ErrorReports.header("Versão").any { it.code !in 32..126 })
+
+    @Test fun aReportGoesInTheFormTheRelayTakesAndOneItNeverTakesHoldsNoOther() {
+        val got = CopyOnWriteArrayList<org.json.JSONObject>(); var answer = 429
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/report") { x ->
+            assertTrue("the relay wants the length", x.requestHeaders.getFirst("Content-Length").toInt() > 0)
+            got += org.json.JSONObject(x.requestBody.readBytes().decodeToString()); x.sendResponseHeaders(answer, -1); x.close()
+        }
+        server.start()
+        try {
+            ErrorReports.setUp(dir, "http://127.0.0.1:${server.address.port}/report", "1", { true }) { true }
+            ErrorReports.post = send
+            File(dir, "1.txt").writeText("ação"); File(dir, "1.jpg").writeBytes(byteArrayOf(-1, -40, -1))
+            File(dir, "2.txt").writeText("two")
+            ErrorReports.flush(); assertEquals("enough for today: all wait", 2, waiting()); assertEquals(1, got.size)
+            assertEquals("ação", got[0].getString("text")); assertEquals("/9j/", got[0].getString("image"))
+            answer = 503; ErrorReports.flush(); assertEquals(2, waiting())
+            answer = 400; ErrorReports.flush(); assertEquals(0, dir.listFiles().orEmpty().size)
+            assertFalse("no picture, no field", got.last().has("image"))
+        } finally { server.stop(0) }
+    }
+
+    @Test fun whatAnAppClosedInTheMiddleOfAReportLeftIsPutRight() {
+        dir.mkdirs(); File(dir, "1.new").writeText("whole"); File(dir, "1.part").writeText("half"); File(dir, "2.jpg").writeText("alone")
+        File(dir, "3.txt").writeText("three"); File(dir, "3.jpg").writeText("its own")
+        ErrorReports.setUp(dir, "an-address", "1", { true }) { true }
+        assertEquals(listOf("1.txt", "3.jpg", "3.txt"), dir.list().orEmpty().sorted())
+    }
+
+    @Test fun anErrorThatComesWhileAnotherIsOnItsWayGoesRightAfterIt() {
+        dir.mkdirs(); File(dir, "1.txt").writeText("one")
+        ErrorReports.post = { text, _ -> if (text == "one") File(dir, "2.txt").writeText("two"); sent += text; true }
+        ErrorReports.flush()
+        assertEquals(listOf("one", "two"), sent.toList()); assertEquals(0, waiting())
     }
 }

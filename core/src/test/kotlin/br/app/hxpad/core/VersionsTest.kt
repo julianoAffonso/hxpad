@@ -1,6 +1,7 @@
 package br.app.hxpad.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,5 +43,14 @@ class VersionsTest {
         assertEquals(InstallPlan.SESSION, InstallPlan.choose(31, canInstall = true))
         assertEquals(InstallPlan.SCREEN, InstallPlan.choose(30, canInstall = true))
         assertEquals(InstallPlan.SCREEN, InstallPlan.choose(34, canInstall = true, sessionFailed = true))
+    }
+
+    @Test fun `a bridge is older by its numbers, and one that never told its version is older than any`() {
+        assertTrue(BridgeVersion.newer("0.1.350", "0.1.343"))
+        assertTrue("as numbers, not as text", BridgeVersion.newer("0.1.1000", "0.1.999"))
+        assertTrue(BridgeVersion.newer("0.2.1", "0.1.999"))
+        assertTrue(BridgeVersion.newer("0.1.350", ""))
+        for (same in listOf("0.1.350", "0.1.351", "1.0.0", "development")) assertFalse(same, BridgeVersion.newer("0.1.350", same))
+        for (none in listOf("", "latest", "<html>", "0.1.x")) { assertFalse(none, BridgeVersion.newer(none, "0.1.1")); assertFalse(none, BridgeVersion.newer(none, "")) }
     }
 }

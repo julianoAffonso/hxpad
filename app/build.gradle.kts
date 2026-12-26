@@ -22,9 +22,9 @@ if (releaseKeyFile.exists()) releaseKeyFile.inputStream().use { releaseKey.load(
 val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 val tone3000ClientId: String = localProps.getProperty("tone3000.clientId") ?: System.getenv("HXPAD_TONE3000_CLIENT_ID") ?: ""
 
-// The ntfy topic the app's own errors go to (ErrorReports): in local.properties or the environment, never in the repository.
+// Where the app's own errors go (ErrorReports; the relay is tools/error-relay): in local.properties or the environment.
 // A build without it reports nothing.
-val errorTopic: String = localProps.getProperty("errors.topic") ?: System.getenv("HXPAD_ERROR_TOPIC") ?: ""
+val errorRelay: String = localProps.getProperty("errors.relay") ?: System.getenv("HXPAD_ERROR_RELAY") ?: ""
 
 android {
     namespace = "br.app.hxpad"
@@ -37,7 +37,7 @@ android {
         versionCode = commits
         versionName = "0.1.$commits ($commit)"
         buildConfigField("String", "TONE3000_CLIENT_ID", "\"$tone3000ClientId\"")
-        manifestPlaceholders["errorTopic"] = errorTopic
+        manifestPlaceholders["errorRelay"] = errorRelay
     }
 
     signingConfigs {
@@ -71,7 +71,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.maxHeapSize = "2g"
-            test.maxParallelForks = 2          // the pictures and the view model's tests take most of the time and share nothing
+            test.setForkEvery(12)              // what a class leaves in memory (each view model holds its catalogs) ends with its process
+            test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)      // the classes share nothing; more than 3 is too much memory (2 GB each)
             test.systemProperty("roborazzi.test.record", "true")
             test.systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)
             test.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }

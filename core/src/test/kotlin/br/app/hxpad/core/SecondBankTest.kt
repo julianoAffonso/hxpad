@@ -15,7 +15,7 @@ class SecondBankTest {
     private val plain = FakeUnit.snapshotSample()
     private val b = plain.blocks.first { it.values.firstOrNull() is Mp.F32 }
     private var opened: Session? = null
-    private fun open() = Session(unit, 3000, 20).also { opened = it; it.running() }
+    private fun open() = Session(unit, 3000, 1).also { opened = it; it.running() }
     /** snapshot 5 with its own on and off, value, name and colour */
     private fun six(live: Int = 0, value: Float = 0.25f, name: String = "Solo") =
         unit.six(plain, mapOf((1 to b.cell) to !b.on), mapOf(Triple(1, b.cell, 0) to Mp.F32(value)), listOf("", name, ""), listOf(0, 3, 0), live)
@@ -194,6 +194,51 @@ class SecondBankTest {
         for (n in 3..5) assertEquals(listOf(own(n, 0), all.blocks.first().values[1], own(n, 2)), heard(s, n))
     }
 
+    @Test fun `a step back brings an assignment back with its own values in the snapshots after the third`() {
+        val s = open()
+        for (until in listOf(6, 9)) for (param in 0..2) {
+            three(s, until); val all = s.preset()
+            s.write(all.freed(param)); s.write(all, back = true)
+            for (n in 3 until until) assertEquals("value $param, snapshot ${n + 1}", (0..2).map { own(n, it) }, heard(s, n))
+            assertFalse(s.laterLost())
+            s.selectSnapshot(0); s.write(all.freed(param), back = true); s.write(all, back = true)      // forward and back once more
+            for (n in 3 until until) assertEquals("again, value $param, snapshot ${n + 1}", (0..2).map { own(n, it) }, heard(s, n))
+        }
+        // another took its number, and what it had was never read: that is said
+        s.selectSnapshot(0); three(s); val all = s.preset(); val without = all.freed(2)
+        s.write(without); s.write(without.withController(2, 0, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "V")); s.laterLost()
+        s.write(all, back = true); assertTrue(s.laterLost())
+        for (n in 3..5) assertEquals(listOf(own(n, 0), own(n, 1)), heard(s, n).take(2))
+    }
+
+    @Test fun `a block moved and put back by a step keeps its own values in the snapshots after the third`() {
+        val s = open()
+        for (until in listOf(6, 9)) {
+            three(s, until); val was = s.preset(); s.move(1, 3); val then = s.preset()
+            fun at(n: Int, cell: Int): List<Mp> { s.selectSnapshot(n); return s.preset(asPlayed = true).blocks.first { it.cell == cell }.values }
+            for ((step, cell) in listOf(was to 1, then to 3, was to 1)) {
+                s.selectSnapshot(0); s.write(step, back = true)
+                for (n in 3 until until) assertEquals("cell $cell, snapshot ${n + 1}", (0..2).map { own(n, it) }, at(n, cell))
+                assertFalse(s.laterLost())
+            }
+            // and an assignment taken away after that, and brought back
+            s.selectSnapshot(0); s.write(was.freed(0)); s.write(was, back = true)
+            for (n in 3 until until) assertEquals("again, snapshot ${n + 1}", (0..2).map { own(n, it) }, at(n, 1))
+        }
+    }
+
+    @Test fun `an answer lost while the values are put back is said`() {
+        three(open()); unit.again()
+        var silent = false; var late = false
+        val s = Session(object : Link by unit {
+            override fun write(data: ByteArray) { val n = unit.calls.size; unit.write(data); if (late && !silent && unit.calls.drop(n).any { it.command == 0x1e }) silent = true }
+            override fun read(timeoutMs: Int): ByteArray { if (silent) { Thread.sleep(minOf(timeoutMs, 10).toLong()); return ByteArray(0) }; return unit.read(timeoutMs) }
+        }, 300, 1)
+        s.running(); s.snapBanks(); val p = s.preset(); late = true
+        val e = runCatching { s.write(p.freed(0)) }.exceptionOrNull() as ProtocolException
+        assertEquals(ProtocolException.Limit.SILENT, e.limit); assertTrue(s.laterLost())
+    }
+
     @Test fun `with the unit dropping snapshot edits it is said, and nothing is played for it`() {
         val s = open(); three(s)
         unit.globals[73] = Mp.Int(1)
@@ -245,6 +290,13 @@ class SecondBankTest {
         val held = s.preset().value(2)
         s.write(s.preset().to(2, 1)); s.write(s.preset().to(2, 9))
         for (n in 3..5) assertEquals(listOf(own(n, 0), own(n, 1), held), heard(s, n))
+    }
+
+    @Test fun `a step back from a pedal brings the snapshots' own values back`() {
+        val s = open(); three(s); val all = s.preset()
+        s.write(all.to(1, 1)); s.write(all, back = true)
+        for (n in 3..5) assertEquals((0..2).map { own(n, it) }, heard(s, n))
+        assertFalse(s.laterLost())
     }
 
     @Test fun `the unit's own command that takes a number left free starts it as in the document`() {

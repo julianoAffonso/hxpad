@@ -128,4 +128,13 @@ class ViewStateTest {
         assertTrue(Theme.systemIsDark(Os.LINUX) { "'prefer-dark'\n" })
         assertFalse(Theme.systemIsDark(Os.LINUX) { "'default'\n" })
     }
+
+    @Test fun aNewerVersionIsOfferedButNeverOverAnInstall() {
+        val newer = ready.copy(newer = "0.1.350")
+        assertTrue("Update to 0.1.350…" in labels(newer))
+        assertEquals(Action.UPDATE, menuOf(newer, en, Os.MAC, false).first { it.text == "Update to 0.1.350…" }.action)
+        for (s in listOf(ready, newer.copy(installing = true), newer.copy(updating = true))) assertFalse(labels(s).any { it.startsWith("Update") })
+        assertEquals("Installing firmware", statusOf(newer.copy(installing = true, updating = true), en, Os.MAC).line)
+        assertEquals("Updating the bridge", statusOf(newer.copy(updating = true), en, Os.MAC).line)
+    }
 }

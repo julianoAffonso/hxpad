@@ -62,9 +62,9 @@ jobs:
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$HOME/.android/hxpad-release.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" \
             > ~/.android/hxpad-release.properties
-      # the topic the app's own errors go to and TONE3000's client id: out of the repository, like the key
+      # TONE3000's client id is out of the repository, like the key; where the app's errors go is no secret (tools/error-relay)
       - env:
-          HXPAD_ERROR_TOPIC: ${{ secrets.HXPAD_ERROR_TOPIC }}
+          HXPAD_ERROR_RELAY: https://errors.hxpad.app.br/report
           HXPAD_TONE3000_CLIENT_ID: ${{ secrets.HXPAD_TONE3000_CLIENT_ID }}
         run: ./gradlew --build-cache :core:test :app:lintDebug :app:assembleRelease
       - name: Check signature and version

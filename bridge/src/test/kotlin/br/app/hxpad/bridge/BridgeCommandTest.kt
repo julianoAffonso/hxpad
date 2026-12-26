@@ -12,6 +12,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -42,6 +43,26 @@ class BridgeCommandTest {
         links.forEach { runCatching { it.close() } }
         running.forEach { it.close() }
         dir.deleteRecursively()
+    }
+
+    /** The Mac with an Intel processor of the packages' trial took more than 10 s to look its own name up, and the bridge served nobody until then. */
+    @Test fun startingAsksTheNetworkForNoName() {
+        Lookups.asked.clear()
+        start(options().copy(name = null))
+        assertEquals(emptyList<String>(), Lookups.asked.toList())
+        assertTrue(said().contains("HXpad bridge \"${BridgeCommand.computerName()}\""))
+        // and the lookups are really seen
+        runCatching { java.net.InetAddress.getByName("nobody.invalid") }
+        assertEquals(listOf("nobody.invalid"), Lookups.asked.toList())
+    }
+
+    @Test fun aComputerThatDoesNotSayItsNameHoldsNothingUp() {
+        assumeFalse(Os.current() == Os.WINDOWS)
+        assertEquals("stage", BridgeCommand.computerName(listOf("echo", "stage.local")))
+        val began = System.nanoTime()
+        assertFalse(BridgeCommand.computerName(listOf("sleep", "20"), 200).isEmpty())
+        assertFalse(BridgeCommand.computerName(listOf("no-such-command-here")).isEmpty())
+        assertTrue((System.nanoTime() - began) / 1_000_000 < 10_000)
     }
 
     @Test fun anAppPairsAndTalksToTheSimulatedUnitAndTheBridgeSaysSo() {

@@ -87,7 +87,7 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
-        <!-- the topic the app's own errors go to (ErrorReports); empty in a build made without it -->
-        <meta-data android:name="br.app.hxpad.ERROR_TOPIC" android:value="${errorTopic}" />
+        <!-- where the app's own errors go (ErrorReports); empty in a build made without it -->
+        <meta-data android:name="br.app.hxpad.ERROR_RELAY" android:value="${errorRelay}" />
     </application>
 </manifest>

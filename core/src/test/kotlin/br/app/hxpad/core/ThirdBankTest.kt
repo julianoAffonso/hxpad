@@ -15,7 +15,7 @@ class ThirdBankTest {
     private val plain = FakeUnit.snapshotSample()
     private val b = plain.blocks.first { it.values.firstOrNull() is Mp.F32 }
     private var opened: Session? = null
-    private fun open() = Session(unit, 3000, 20).also { opened = it; it.running() }
+    private fun open() = Session(unit, 3000, 1).also { opened = it; it.running() }
     /** snapshot 5 at 0.25, and 8 at [value] and named */
     private fun nine(live: Int = 0, value: Float = 0.75f, name: String = "Outro", second: Boolean = true) =
         unit.nine(plain, mapOf((4 to b.cell) to !b.on), mapOf(Triple(1, b.cell, 0) to Mp.F32(0.25f), Triple(4, b.cell, 0) to Mp.F32(value)), listOf("", "Solo", "", "", name, ""), live = live, second = second)

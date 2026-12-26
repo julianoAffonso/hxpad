@@ -98,6 +98,9 @@ class InstallJobs(
         true
     }
 
+    /** Installs may begin again: what [hold] was for did not come to be. */
+    fun allow() = synchronized(lock) { closing = false }
+
     /** A file that is ready is not going to be installed, whether its START is on the way or not: said, so that nobody waits for it. */
     private fun refuse() = synchronized(lock) {
         if (state.phase != InstallPhase.READY) return@synchronized

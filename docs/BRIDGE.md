@@ -44,13 +44,29 @@ release](https://github.com/julianoAffonso/hxpad/releases/tag/bridge), checks it
 installs it under your home folder, with no `sudo`: on a Mac `~/Applications/HXpad Bridge.app`, on Linux
 `~/.local/share/hxpad-bridge`, and in both the command `~/.local/bin/hxpad-bridge`. It ends by saying how to start it and,
 on Linux, what only an administrator can do (libusb, the udev rule, `avahi-utils`), without doing it. Run it again to
-update: the new copy takes the old one's place only once it is whole and runs, and an update that is cut short leaves the old
+update, or use the bridge's own [Update](#updating): the new copy takes the old one's place only once it is whole and runs, and an update that is cut short leaves the old
 one. A bridge that was open goes on as the old version: quit it and open it again. To remove it:
 
     curl -fsSL https://hxpad.app.br/bridge.sh | sh -s -- --uninstall
 
 The pairing code stays in `~/.config/hxpad`, so a later install keeps your devices paired. The script is
 [bridge.sh](bridge.sh): read it before you run it, if you like.
+
+### Updating
+
+When a new version of the bridge is out, the window and the icon's menu offer **Update**, the terminal program says so in a
+line, and the app tells you when it connects to an old one. A copy put there by the command above replaces itself, from its own
+window or from the app, which can ask for it because it holds the pairing code, and gets nothing but the published version in: it runs the same script, which is packed in the program and checks the SHA-256, and opens again. If the download fails or
+does not match, nothing is replaced. Any other copy (Windows, the `.deb`, a zip opened elsewhere) opens the help page, and you
+replace it by hand. An update never starts while a firmware is being installed, and no install starts during an update.
+
+You are only told when the bridge itself changed since the version last announced, not at each version of the app: what it is
+made of is listed in [bridge/sources.txt](../bridge/sources.txt). To know it, the bridge reads one small file from GitHub when
+it opens and once a day, and sends nothing. `--no-update-check` turns that off. Bridges up to 0.1.343 have none of this: update
+them once with the command above.
+
+If an app and a bridge are too far apart to work together, the app says as it connects which of the two is the old one, and
+offers its update. That request does not depend on the rest of the protocol, so it goes through all the same.
 
 ### macOS, by hand
 
@@ -192,7 +208,7 @@ the app comes back to it. While it writes, the bridge takes no other device, and
 
 ## Options
 
-    hxpad-bridge [--terminal] [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--config DIR] [--fake | --no-usb]
+    hxpad-bridge [--terminal] [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--no-update-check] [--config DIR] [--fake | --no-usb]
     hxpad-bridge code [--config DIR]
     hxpad-bridge --check-libusb | --version
 
@@ -210,6 +226,7 @@ the app comes back to it. While it writes, the bridge takes no other device, and
   in the program, `hxpad-bridge code` in a terminal.
 - `--config DIR`: where the pairing code is kept (`~/.config/hxpad` on a Mac or Linux, `%APPDATA%\hxpad` on Windows).
 - `--no-install`: no firmware can be installed through this bridge.
+- `--no-update-check`: it does not ask GitHub whether there is a newer version, and does not update itself when the app asks.
 - `--fake`, `--no-usb`: see above. `--check-libusb`: says which libusb file is loaded and its version, without touching USB.
 
 ## Who can do what

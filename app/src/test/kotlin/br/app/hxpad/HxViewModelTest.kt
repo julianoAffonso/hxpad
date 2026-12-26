@@ -39,7 +39,7 @@ import java.net.InetAddress
 class HxViewModelTest {
     private val app: Application = RuntimeEnvironment.getApplication()
     private val unit = FakeUnit()
-    private val vm = HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) } }
+    private val vm = HxViewModel(app).quick()
     private val st get() = vm.state.value
     private val sample = FakeUnit.sample()
 
@@ -91,7 +91,7 @@ class HxViewModelTest {
         vm.setValue(cell, 0, Mp.F32(to))
         until("$to sent") { first(cell) == to }
         until("the step") { st.canUndo }
-        Thread.sleep(150)
+        Thread.sleep(100)
     }
 
     @Test fun `each edit is undone and redone on its own`() {
@@ -126,7 +126,7 @@ class HxViewModelTest {
         unit.buffer = unit.buffer.withoutBlock(sample.blocks.last().cell)
         unit.tell()
         until("the unit's edit on the screen") { st.blocks.size == sample.blocks.size - 1 }
-        Thread.sleep(250)
+        Thread.sleep(100)
         vm.undo()
         until("the unit's edit undone, the app's kept") { cells() == sample.blocks.map { it.cell } && first(cell) == 0.11f }
         until("and said") { st.notice == text(R.string.undone_unit) }
@@ -316,6 +316,39 @@ class HxViewModelTest {
         override fun read(timeoutMs: Int) = if (quiet) { Thread.sleep(timeoutMs.toLong()); ByteArray(0) } else unit.read(timeoutMs)
     }
 
+    @Test fun `a cable pulled ends the session with no error and no report`() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>(); val dir = java.nio.file.Files.createTempDirectory("reports").toFile()
+        val post = ErrorReports.post
+        ErrorReports.post = { t, _ -> sent += t; true }; ErrorReports.setUp(dir, "a-topic", "1", { true }) { true }
+        try {
+            vm.steadyMs = 0
+            vm.connectTo { unit }; until("connected") { st.link == Link.Connected }
+            unit.pulled = true
+            until("over") { st.link == Link.NoUnit }
+            Thread.sleep(300)
+            assertEquals("", st.error); assertEquals("", st.message); assertEquals(Link.NoUnit, st.link); assertEquals(emptyList<String>(), sent.toList())
+        } finally { ErrorReports.setUp(dir, "", "", { false }) { false }; ErrorReports.post = post; dir.deleteRecursively() }
+    }
+
+    @Test fun `a cable pulled in the middle of long work says that it stopped, and never that nothing was done`() {
+        connect()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        vm.setModel(1, id); done()
+        val uri = Uri.parse("content://test/cab.wav")
+        val pulls = object : java.io.ByteArrayInputStream(wav()) { override fun read(b: ByteArray, off: Int, len: Int): Int { unit.pulled = true; return super.read(b, off, len) } }
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStream(uri, pulls)
+        vm.importInto(1, m.knobs.indexOfFirst { it.display == "dynamicList" }, "ir"); vm.importPicked(uri)
+        until("over") { st.link == Link.NoUnit && st.notice.isNotEmpty() }
+        assertEquals(text(R.string.cut_off), st.notice)
+        assertFalse(text(R.string.why_gone).contains(text(R.string.not_connected)))
+    }
+
+    @Test fun `a transfer that failed is a cable pulled only when the unit leaves the bus`() {
+        var looks = 0
+        assertEquals(br.app.hxpad.core.ProtocolException.Limit.GONE, AndroidLink.lost("x", 2000) { looks++ < 3 }.limit)
+        assertEquals(br.app.hxpad.core.ProtocolException.Limit.SILENT, AndroidLink.lost("x", 120) { true }.limit)
+    }
+
     @Test fun `an answer that does not come is tried again once, by itself, and then told`() {
         vm.newSession = { Session(it, 300, 20) }
         val links = java.util.concurrent.CopyOnWriteArrayList<Quiet>()
@@ -374,7 +407,7 @@ class HxViewModelTest {
         // undo and redo of a value go by the block's own command, into the snapshot that plays
         vm.setValue(cell, 0, Mp.F32(0.5f)); done()
         until("the step") { st.canUndo && shown().values[0] == Mp.F32(0.5f) }
-        Thread.sleep(150)
+        Thread.sleep(100)
         unit.calls.clear()
         vm.undo(); done()
         assertEquals("message '${st.message}', sent ${unit.commands().map { "%02x".format(it) }}", Mp.F32(0.123f), unit.secondValues[Triple(1, cell, 0)]); assertEquals(Mp.F32(0.123f), shown().values[0])
@@ -390,7 +423,7 @@ class HxViewModelTest {
         assertEquals("", st.message)
         // the block comes back by undo, and the snapshot still plays its own values
         until("the step") { st.canUndo }
-        Thread.sleep(150)
+        Thread.sleep(100)
         vm.undo(); done()
         assertTrue(other in cells()); assertEquals(4, st.snapshot); assertEquals(1, unit.liveBank)
         assertEquals(Mp.F32(0.123f), unit.secondValues[Triple(1, cell, 0)]); assertEquals(!on, unit.secondOn[1 to cell])
@@ -948,7 +981,7 @@ class HxViewModelTest {
     /** A preset as HXtra saves it, its Noise Gate with one value more than Line 6's; [moved]: a pedal moves that value. */
     private fun gated(moved: Boolean = false): Preset {
         val other = FakeUnit().hxtra().also { it.models[gate] = unit.models.getValue(gate) + Mp.Bool(false) }
-        val s = Session(other, 3000, 20)
+        val s = Session(other, 3000, 5)
         try {
             s.setModel(1, gate)
             return s.preset().let { if (moved) it.withController(1, it.blocks.single().values.lastIndex, 1, Mp.Bool(false), Mp.Bool(true), Mp.Bool(false), "SC") else it }
@@ -1177,7 +1210,7 @@ class HxViewModelTest {
     /** A preset holding a Bassist block, as a unit that has it makes one. */
     private fun withBassist(): Preset {
         val other = FakeUnit().also { it.models[bass] = bassValues }
-        val s = Session(other, 3000, 20)
+        val s = Session(other, 3000, 5)
         s.setModel(1, bass)
         return s.preset()
     }
@@ -2024,7 +2057,7 @@ class HxViewModelTest {
 
     /** The app as Android begins it again, with what it had saved. */
     private fun again(saved: androidx.lifecycle.SavedStateHandle, work: (HxViewModel) -> Unit) {
-        val vm2 = HxViewModel(app, androidx.lifecycle.SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })).also { it.newSession = { link -> Session(link, 3000, 20) } }
+        val vm2 = HxViewModel(app, androidx.lifecycle.SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })).quick()
         try { work(vm2) } finally { vm2.lend() }
     }
 
@@ -2034,7 +2067,7 @@ class HxViewModelTest {
         val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
         val index = m.knobs.indexOfFirst { it.display == "dynamicList" }
         again(saved) { /* nothing was saved yet */ }
-        val first = HxViewModel(app, saved).also { it.newSession = { link -> Session(link, 3000, 20) } }
+        val first = HxViewModel(app, saved).quick()
         first.connectTo { unit }; until("connected") { first.state.value.link == Link.Connected }
         first.setModel(1, id); until("the block") { first.state.value.blocks.any { it.model == id } && !first.state.value.busy }
         first.importInto(1, index, "ir")
@@ -2085,7 +2118,7 @@ class HxViewModelTest {
             val uri = Uri.parse("content://test/cab.wav"); from(uri, wav())
             vm.selectPreset(7); until("the preset") { st.preset == 7 && !st.busy }
             vm.importInto(st.blocks.first().cell, 0, "ir")
-            unit.slow[FakeUnit.LIBRARIAN to 0x00] = 700
+            unit.slow[FakeUnit.LIBRARIAN to 0x0d] = 700             // the list the import waits behind
             unit.slow[FakeUnit.LIBRARIAN to 0x09] = 600
             vm.bridgeOffer.value = b
             vm.loadIrs()
