@@ -138,7 +138,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | A MIDI CC's two ends | `Preset.withControllerRange`, `Blocks.ranged` | 0x15 | `BlocksTest` | – | walk 23/12 | sound | Covered |
 | A held footswitch steps a value, of a block or of an end (FS6..FS10 through CC 20..24) | `setHeldController`, `Holds.heldBy` | 0x25, 0x15 | `HxViewModelTest` "the split pushes path B's block ahead of it, and a held footswitch steps a value of it" | – | app 25/12: hold of FS2 on the Mixer's B Level, with its two ends, read back; never held by a foot | sound | Covered |
 | Controllers on a value of the split, the merge, the input, the output | `setController`, `valuesAt`, `endCell` | 0x15 | `HxViewModelTest` "a footswitch on the mixer shows, changes its ends and goes, as one on a block" | – | app 25/12: FS1 on the Mixer's B Level, with a name and a colour, read back; FS3 on the split, FS1 on the output, EXP 1 on the input's threshold, read back; never stepped on | sound | Covered |
-| MIDI learn: the CC of a pedal on the Android device, by USB, a MIDI interface or Bluetooth | `MidiEars`, `LearnPanel` | – | `MidiLearnTest`; `DialogPictures` learnCc | controller dialog | **never** with a real pedal | – | Logic only |
+| MIDI learn: the CC of a pedal on the Android device, by USB, a MIDI interface or Bluetooth | `MidiEars`, `LearnPanel` | – | `MidiLearnTest` (with the order a pedal is closed in); `DialogPictures` learnCc | controller dialog | **never** with a real pedal | – | Logic only |
 
 ### Snapshots
 
