@@ -53,7 +53,7 @@ run() {
     system=$1 cpu=$2
     shift 2
     env -i HOME="$home" PATH="$work/stubs:$PATH" TMPDIR="$work" LANG="${LANG_TRIED:-C}" FAKE_OS="$system" FAKE_ARCH="$cpu" \
-        MV_AT="${CUT_AT:-}" MV_DO="${CUT_DO:-}" MV_COUNT="$work/count" HXPAD_BRIDGE_URL="${URL_TRIED:-file://$work/release}" sh -s -- "$@" < "${FROM:-$script}" > "$work/out" 2>&1
+        MV_AT="${CUT_AT:-}" MV_DO="${CUT_DO:-}" MV_COUNT="$work/count" RM_CUT="${RM_AT:-}" HXPAD_BRIDGE_URL="${URL_TRIED:-file://$work/release}" sh -s -- "$@" < "${FROM:-$script}" > "$work/out" 2>&1
 }
 
 for pair in "Darwin arm64 mac-arm64" "Darwin x86_64 mac-x64" "Linux x86_64 linux-x64" "Linux aarch64 linux-arm64"; do
@@ -151,6 +151,36 @@ mkdir -p "$home/.local/share/hxpad-bridge/lib/app"; : > "$home/.local/share/hxpa
 check run Linux x86_64
 check test -x "$home/.local/share/hxpad-bridge/bin/hxpad-bridge"
 rm "$work/stubs/mv"
+
+# a removal killed part way, with the files that tell the program gone and the rest there: the next one ends it, and an install goes on
+cat > "$work/stubs/rm" <<'STUB'
+#!/bin/sh
+if [ -n "${RM_CUT:-}" ]; then
+    for last in "$@"; do :; done
+    if [ -n "$(find "$last" -name cut-here 2>/dev/null)" ]; then
+        find "$last" -type f ! -name cut-here -exec /bin/rm -f {} +
+        kill -s "$RM_CUT" "$PPID"; exit 1
+    fi
+fi
+exec /bin/rm "$@"
+STUB
+chmod 755 "$work/stubs/rm"
+for system in Linux Darwin; do
+    if [ $system = Linux ]; then program=.local/share/hxpad-bridge; else program="Applications/HXpad Bridge.app"; fi
+    for how in KILL TERM; do
+        for then in --uninstall ""; do
+            new_home
+            check run $system x86_64
+            : > "$home/$program/cut-here"
+            if (RM_AT=$how; run $system x86_64 --uninstall); then fail "a removal that was cut ($system, $how) said it was done"; fi
+            # shellcheck disable=SC2086
+            check run $system x86_64 $then
+            if [ -n "$then" ]; then check test -z "$(files)"; else check test -x "$home/.local/bin/hxpad-bridge"; fi
+            if leftovers; then fail "left behind by a removal: $system, $how"; fi
+        done
+    done
+done
+rm "$work/stubs/rm"
 
 # other systems are turned away, in the system's language
 new_home
