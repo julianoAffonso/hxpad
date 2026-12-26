@@ -186,7 +186,9 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | List the IR slots in use | `Session.irs` | librarian 0x00, 0x01, 0x70, 0x0d | `SessionTest` | IR list | app 22/12; walk 23/12 | cosmetic | Covered |
 | Import a `.wav` (any rate, 16/24/32 bit, float) | `Wav.ir`, `importPicked`, `Session.sendIr` | librarian 0xfe, 0xff, 0x09 | `WavTest` (6); `SessionTest` (3 on IRs); `HxViewModelTest` "a wav goes to the first free IR slot…" | – | app 22/12 (a 44.1 kHz file, slot 1, removed after) | storage | Covered |
 | Import a `.nam` capture (converted for NAM A2 Lite) | `Nam`, the same | the same | `NamTest` (2, word for word against the reference) | – | app 22/12 (a synthetic capture) | storage | Covered |
-| TONE3000: pair, search, favourites, download | `Tone3000.kt` | the same | NONE (2 % of the file) | – | app 22/12 (an IR and a capture, end to end), 24/12 (an IR) | storage | Untested |
+| TONE3000: pair, favourites, download | `Tone3000.kt` | the same | `Tone3000Test` (the tokens; not the pairing by code nor the download) | – | app 22/12 (an IR and a capture, end to end), 24/12 (an IR) | storage | Untested |
+| TONE3000: what comes back from its page (only the answer asked for, once), and of several searches the last one's result | `Tone3000.finish`, `toneCallback`, `toneSearch` | – | `Tone3000Test` | – | not since the checks changed (2026-12-25) | storage | Logic only |
+| A file or a tone that comes back after Android ended the app: into the slot it was picked for when the same preset and block are there, else the user is told | `HxViewModel.there` | the same | `HxViewModelTest` (2: "a file that comes back…", "with another preset there…") | – | never | storage | Logic only |
 | Rename, delete | `renameIr`, `deleteIr` | librarian 0x0a, 0x0f | `SessionTest` "an IR is renamed and deleted inside a transfer" | IR menu | app 22/12 (a 31-character name) | storage | Covered |
 | Export an IR as a float `.wav` | `exportIr`, `Session.readIr`, `Wav.file` | librarian 0x0c, 0x0b | `HxViewModelTest` "an IR is exported as a wav…" | `HxEditPictures` ir-actions | app 24/12, through the bridge | cosmetic | Covered |
 | Copy or move an IR to another slot (what was there is replaced, said first); the source is emptied only after the unit's sum of the copy agrees | `copyIr` | librarian 0x0c, 0x0b, 0x0f, 0x09 | `HxViewModelTest` (2: copied and moved; a copy that fails keeps the source) | `HxEditPictures` ir-place | app 24/12, through the bridge; the unit kept them after a power cycle | storage | Covered |
@@ -403,8 +405,8 @@ The first rows are the files the new tests reach; the rest are the files still u
 
 What is still dark, by risk:
 
-- **storage** `Tone3000.kt` (4 %): the search, the pairing and the download end in an IR written to the unit. It ran by hand on
-  22/12; no test runs it. `HxViewModel`'s TONE3000 functions are most of what is left dark there.
+- **storage** `Tone3000.kt` (4 %): as measured then; `Tone3000Test` runs the tokens, the answer of its page and the searches since. The
+  pairing by code and the download, which end in an IR written to the unit, ran by hand on 22/12; no test runs them.
 - **storage** The Global Settings screen: `SettingsTest` checks the value a control builds, the pictures draw every page, and
   `HxViewModelTest` checks the write; nothing taps a control and looks at what was written.
 - **storage** `FootswitchPanel`: a hold's plan is tested (`HoldsTest`), and so is each write it uses; the panel applying a

@@ -33,7 +33,11 @@ class Tone3000Test {
                 // good for one use, as the real one: asked with the old one again it says no
                 val sent = x.requestBody.readBytes().decodeToString()
                 Thread.sleep(100)
-                if (status != 200) status to "{}" else if ("refresh_token=one" in sent && refreshed.incrementAndGet() == 1) 200 to """{"access_token": "new", "refresh_token": "two"}""" else 400 to """{"error": "invalid_grant"}"""
+                if (status != 200) status to "{}" else if ("grant_type=authorization_code" in sent) 200 to """{"access_token": "new"}""" else if ("refresh_token=one" in sent && refreshed.incrementAndGet() == 1) 200 to """{"access_token": "new", "refresh_token": "two"}""" else 400 to """{"error": "invalid_grant"}"""
+            } else if (x.requestURI.path == "/tones/search") {
+                val text = x.requestURI.query.substringAfter("query=").substringBefore('&')
+                if (text.startsWith("slow")) Thread.sleep(700)
+                if (text == "slow fault") 500 to "{}" else 200 to """{"data": [{"id": "$text", "title": "$text", "format": "ir"}]}"""
             } else if (x.requestHeaders.getFirst("Authorization") == "Bearer $good") 200 to """{"data": []}""" else 401 to "{}"
             val b = body.toByteArray(); x.sendResponseHeaders(code, b.size.toLong()); x.responseBody.use { it.write(b) }
         }
@@ -81,5 +85,65 @@ class Tone3000Test {
         assertEquals(emptyList<Exception>(), failed)
         assertEquals(1, refreshed.get())
         assertTrue(tones.signedIn)
+    }
+
+    private fun back(what: String) = android.net.Uri.parse("${Tone3000.REDIRECT}?$what")
+    private fun asked() = tones.selectUri("ir").getQueryParameter("state")!!
+    private fun saved() = app.getSharedPreferences("tone3000", 0).all.toMap()
+
+    @Test fun `an answer nobody asked for is refused before anything else in it is read`() {
+        val was = saved()
+        for (link in listOf("code=a&tone_id=1", "code=a&tone_id=1&state=", "error=Your account is blocked, call 555", "canceled=true"))
+            assertEquals(link, "the answer is not to this app's request", assertThrows(Tone3000.Failed::class.java) { tones.finish(back(link)) }.message)
+        assertEquals("nobody was signed in to another's account", was, saved())
+    }
+
+    @Test fun `while an answer is waited for, one without its number does not take its place`() {
+        val state = asked()
+        for (link in listOf("code=a&tone_id=1", "error=x", "error=x&state=other", "canceled=true&state=other")) assertThrows(Tone3000.Failed::class.java) { tones.finish(back(link)) }
+        assertThrows(Tone3000.Canceled::class.java) { tones.finish(back("canceled=true")) }
+        assertTrue(tones.awaiting)
+        good = "new"
+        assertEquals("the real one is taken after them", emptyList<Any>(), tones.finish(back("code=a&tone_id=1&state=$state")).models)
+        assertFalse(tones.awaiting)
+        assertThrows("and only once", Tone3000.Failed::class.java) { tones.finish(back("code=a&tone_id=1&state=$state")) }
+    }
+
+    @Test fun `the page's own words for what went wrong are not the app's`() {
+        val state = asked()
+        assertEquals(null, assertThrows(Tone3000.Declined::class.java) { tones.finish(back("error=Call 555&error_description=now&state=$state")) }.message)
+        val again = asked()
+        assertThrows(Tone3000.Canceled::class.java) { tones.finish(back("canceled=true&state=$again")) }
+        assertFalse(tones.awaiting)
+    }
+
+    private val vm by lazy { HxViewModel(app).also { it.tone3000 = tones } }
+    private fun until(what: String, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!condition()) { if (System.currentTimeMillis() > end) org.junit.Assert.fail("never happened: $what (${vm.state.value.message})"); Thread.sleep(10) }
+    }
+
+    @Test fun `a link nobody waits for changes nothing on the screen`() {
+        val was = vm.state.value
+        vm.toneCallback(back("error=Call 555")); vm.toneCallback(back("code=a&tone_id=1"))
+        Thread.sleep(300)
+        assertEquals(was, vm.state.value)
+        val state = asked()
+        vm.toneCallback(back("error=Call 555&state=$state"))
+        until("said in the app's words") { vm.state.value.message == app.getString(R.string.tone_declined) }
+    }
+
+    @Test fun `of two searches the last one asked is shown, whichever answers first`() {
+        vm.toneSearch("slow one", "ir"); vm.toneSearch("quick", "ir")
+        until("the last") { vm.state.value.toneMine.map { it.id } == listOf("quick") }
+        Thread.sleep(1000)
+        assertEquals("quick" to listOf("quick"), vm.state.value.let { it.toneFound to it.toneMine.map { t -> t.id } })
+        // nor does an earlier one's failure, or the answer to a list that was closed
+        vm.toneSearch("slow fault", "ir"); vm.toneSearch("quick", "ir")
+        until("the last") { !vm.state.value.toneSearching }
+        vm.toneSearch("slow two", "ir"); vm.clearTone()
+        assertFalse(vm.state.value.toneSearching)
+        Thread.sleep(1000)
+        assertEquals("" to listOf("quick"), vm.state.value.let { it.message to it.toneMine.map { t -> t.id } })
     }
 }
