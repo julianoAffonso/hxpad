@@ -96,7 +96,7 @@ class RowsTest {
         with(1, 13)
         turned(Preset.SERIAL)
         val held = unit.buffer.encode()
-        unit.refuse[FakeUnit.EDITOR to 0x2b] = 2L to -3L
+        unit.refuse[FakeUnit.EDITOR to 0x2b] = 2L to -3L; unit.ignoreWrites = 1000
         vm.setRows(Preset.PARALLEL)
         until("told") { st.message == refused(R.string.rows_unit_parallel) }
         rested()
@@ -104,7 +104,18 @@ class RowsTest {
         vm.clearMessage()
         vm.undo(); until("so is the step back") { st.message == refused(R.string.rows_unit_parallel) + "\n\n" + text(R.string.undo_passed) }; rested()
         assertEquals(Preset.SERIAL, st.rows); assertTrue("the ones before it are there", st.canUndo)
-        unit.refuse.clear()
+        unit.refuse.clear(); unit.ignoreWrites = 0
+    }
+
+    @Test fun `a block goes out of a full first row with another under it, and one step brings it back`() {
+        with(1, 2, 3, 4, 5, 6, 7, 8, 13, 11)
+        val was = unit.buffer
+        for (out in listOf(13, 4)) {
+            vm.remove(out); rested()
+            assertEquals("", st.message); assertEquals(was.blocks.map { it.cell } - out, st.blocks.map { it.cell })
+            vm.undo(); rested()
+            assertEquals("", st.message); assertEquals(was.blocks, unit.buffer.blocks); assertEquals(was.blocks.map { it.cell }, st.blocks.map { it.cell })
+        }
     }
 
     @Test fun `all blocks are cleared over a pair and over rows in series, and one step brings them back`() {
@@ -233,9 +244,9 @@ class RowsTest {
         val was = st.blocks.first { it.cell == 1 }.values[0]
         vm.setValue(1, 0, Mp.F32(0.75f)); rested()
         turned(Preset.SERIAL)
-        unit.ignoreWrites = 1; unit.refuse[FakeUnit.EDITOR to 0x2b] = 2L to -3L
+        unit.ignoreWrites = 1000; unit.refuse[FakeUnit.EDITOR to 0x2b] = 2L to -3L
         vm.undo(); until("told") { st.message == refused(R.string.rows_unit_parallel) + "\n\n" + text(R.string.undo_passed) }; rested()
-        assertEquals(Preset.SERIAL, st.rows); vm.clearMessage(); unit.refuse.clear()
+        assertEquals(Preset.SERIAL, st.rows); vm.clearMessage(); unit.refuse.clear(); unit.ignoreWrites = 0
         vm.undo(); rested()
         assertEquals("", st.message); assertEquals(Preset.PARALLEL, st.rows); assertEquals(was, st.blocks.first { it.cell == 1 }.values[0])
     }

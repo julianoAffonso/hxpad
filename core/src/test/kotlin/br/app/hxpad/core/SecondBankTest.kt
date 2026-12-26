@@ -164,7 +164,7 @@ class SecondBankTest {
         for (until in listOf(6, 9)) for (from in listOf(0, 1, 4)) {
             three(s, until); s.selectSnapshot(from)
             s.write(s.preset().freed(1))
-            assertEquals("the one that played plays", from, s.snapBanks()!!.current)
+            assertEquals("the one that played plays", from, s.snapBanks()?.current)
             for (n in 3 until until) assertEquals("$from: snapshot ${n + 1}", listOf(own(n, 0), own(n, 2)), heard(s, n).let { listOf(it[0], it[2]) })
             assertFalse(s.laterLost())
         }
@@ -227,6 +227,28 @@ class SecondBankTest {
         }
     }
 
+    @Test fun `a block turned off after the preset was read is still off once the snapshot is left`() {
+        val s = open()
+        for (n in listOf(4, 7)) for (asPlayed in listOf(true, false)) {
+            three(s, 9); s.selectSnapshot(n)
+            fun on() = s.preset(asPlayed = true).blocks.first { it.cell == 1 }.on
+            s.preset(asPlayed); s.setOn(1, false); assertFalse(on())
+            s.selectSnapshot(0); assertTrue(on()); s.selectSnapshot(n); assertFalse("snapshot ${n + 1}", on())
+        }
+    }
+
+    @Test fun `a moved block is off in the snapshots after the third it was off in, and the one that played plays`() {
+        val s = open()
+        for (until in listOf(6, 9)) for (from in listOf(0, 4)) {
+            three(s, until); s.selectSnapshot(4); s.setOn(1, false); s.selectSnapshot(from)
+            fun on(cell: Int) = (0 until until).map { n -> s.selectSnapshot(n); s.preset(asPlayed = true).blocks.first { it.cell == cell }.on }.also { s.selectSnapshot(from) }
+            val want = (0 until until).map { it != 4 }
+            assertEquals(want, on(1))
+            s.move(1, 3); assertEquals("the one that played", from, s.snapBanks()?.current); assertEquals(want, on(3))
+            s.move(3, 5); s.move(5, 1); assertEquals(want, on(1)); assertFalse(s.laterLost())
+        }
+    }
+
     @Test fun `an answer lost while the values are put back is said`() {
         three(open()); unit.again()
         var silent = false; var late = false
@@ -251,7 +273,7 @@ class SecondBankTest {
         val s = open(); three(s); s.selectSnapshot(4)
         unit.refuse[FakeUnit.EDITOR to 0x1e] = 2L to -3L
         s.write(s.preset().freed(1))
-        assertTrue(s.laterLost()); assertEquals(4, s.snapBanks()!!.current)
+        assertTrue(s.laterLost()); assertEquals(4, s.snapBanks()?.current)
         unit.refuse.clear()
     }
 
@@ -280,7 +302,7 @@ class SecondBankTest {
             val own1 = s.preset().value(1)
             s.write(s.preset().to(1, 0)); if (pedal) s.write(s.preset().to(1, 1))
             s.write(s.preset().to(1, 9))
-            assertEquals(from, s.snapBanks()!!.current); assertFalse(s.laterLost())
+            assertEquals(from, s.snapBanks()?.current); assertFalse(s.laterLost())
             for (n in 3 until until) assertEquals("$until $from $pedal: snapshot ${n + 1}", listOf(own(n, 0), own1, own(n, 2)), heard(s, n))
         }
     }
@@ -307,7 +329,7 @@ class SecondBankTest {
         three(s); s.selectSnapshot(4)
         val middle = s.preset().value(1)
         s.assignController(1, 1, Preset.MIDI_CC, 30)
-        assertEquals(4, s.snapBanks()!!.current)
+        assertEquals(4, s.snapBanks()?.current)
         for (n in 3..5) assertEquals(listOf(own(n, 0), middle, own(n, 2)), heard(s, n))
     }
 
