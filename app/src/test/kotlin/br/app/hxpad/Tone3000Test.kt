@@ -146,4 +146,15 @@ class Tone3000Test {
         Thread.sleep(1000)
         assertEquals("" to listOf("quick"), vm.state.value.let { it.message to it.toneMine.map { t -> t.id } })
     }
+
+    @Test fun `a sign-in that ran out does not take with it the pick that is waited for`() {
+        val state = asked()
+        status = 400
+        assertThrows(Tone3000.Failed::class.java) { tones.trending("ir") }
+        assertFalse(tones.signedIn)
+        assertTrue("the page is still open", tones.awaiting)
+        status = 200
+        assertEquals(emptyList<Any>(), tones.finish(back("code=a&tone_id=1&state=$state")).models)
+        assertTrue("and it signs in", tones.signedIn)
+    }
 }

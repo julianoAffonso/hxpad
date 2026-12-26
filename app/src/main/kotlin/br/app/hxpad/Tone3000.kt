@@ -174,7 +174,8 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
             if (prefs.getString("access", null) == used) {
                 val refresh = prefs.getString("refresh", null)?.takeIf { it.isNotEmpty() } ?: throw Failed("sign in to TONE3000 again")
                 val (code, body) = raw("$base/oauth/token", "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
-                if (code == 400 || code == 401) { signOut(); throw Failed("sign in to TONE3000 again") }
+                // what a page still open is waited for with stays: it signs in again by itself when it comes back
+                if (code == 400 || code == 401) { prefs.edit().remove("access").remove("refresh").apply(); throw Failed("sign in to TONE3000 again") }
                 if (code !in 200..299) throw Failed("TONE3000 answered $code")
                 keep(JSONObject(body))
             }
