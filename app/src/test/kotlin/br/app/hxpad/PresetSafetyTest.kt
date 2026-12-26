@@ -204,4 +204,25 @@ class PresetSafetyTest {
 
     /** The unit goes to preset 8, and has not said so. */
     private fun elsewhere() { unit.current = 8; unit.buffer = sample.at(0.44f); unit.bufferName = "Next door" }
+
+    @Test fun `an edit is not made to a preset the unit went to unnoticed`() {
+        unit.store(7, "Sample", sample); connect(); vm.selectPreset(7); done()
+        for (what in listOf({ vm.undo() }, { vm.remove(knob) }, { vm.clearBlocks() }, { vm.setSnapshotFollows(knob, false) }, { vm.setInputSource(3) })) {
+            vm.selectPreset(7); done(); vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); assertTrue(st.canUndo)
+            vm.clearNotice(); unit.calls.clear(); elsewhere()
+            what(); done()
+            assertEquals("nothing is written", 0, count(0x15)); assertEquals(Mp.F32(0.44f), unit.buffer.value())
+            assertEquals(8, st.preset); assertTrue(st.notice, st.notice.startsWith("!"))
+        }
+    }
+
+    @Test fun `another preset on the unit is noticed at once while the readings wait`() {
+        unit.store(7, "Sample", sample); connect(); vm.selectPreset(7); rested()
+        val end = System.currentTimeMillis() + 3500
+        while (System.currentTimeMillis() < end) { unit.tell(); Thread.sleep(40) }        // readings that bring nothing new: the next ones wait longer and longer
+        elsewhere(); unit.tell()
+        until("the other preset on the screen", 1500) { st.preset == 8 }
+    }
+
+    // --- the ends, the split and the merge in snapshot 5
 }

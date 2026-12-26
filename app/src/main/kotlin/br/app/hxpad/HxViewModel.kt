@@ -518,7 +518,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 if (job != null) { run.asked = true; calm.asked(); read(run) }
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
                 else if ((s.notifications(150).isNotEmpty() || calm.owed) && run.jobs.isEmpty()) {     // something changed on the unit
-                    if (calm.waits()) calm.owed = true
+                    if (calm.waits() && s.current().preset == _state.value.preset) calm.owed = true      // another preset is never the same reading again
                     else { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
                 }
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
@@ -582,8 +582,10 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun redo() = travel(back = false)
 
     private fun travel(back: Boolean) {
+        val on = visits
         edit { s ->
             val run = live ?: return@edit
+            if (!still(s, on)) return@edit
             step(run, s)      // what was done since the last reading, here or on the unit, is a step of its own first: nothing is lost unseen
             val h = run.history
             val to = (if (back) h.undo() else h.redo()) ?: return@edit
@@ -758,6 +760,20 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     /** An edit from a screen that was drawn for the preset [of]: with another there now, or on its way, it is nobody's. */
     private fun elsewhere(of: Int) = changing || of != _state.value.preset
 
+    /** counts the presets the screen has been on: an edit asked for on one is not made to the next */
+    @Volatile private var visits = 0
+
+    /**
+     * Whether the unit is still on the preset the user saw ([on]: [visits] then). It may have left it by a footswitch a moment ago,
+     * and the preset there now is another's to write over: the screen goes there, and the user is told nothing was done.
+     */
+    private fun still(s: Session, on: Int): Boolean {
+        if (on == visits && s.current().preset == _state.value.preset) return true
+        refresh(s)
+        _state.update { it.copy(notice = getApplication<Application>().getString(R.string.edit_elsewhere)) }
+        return false
+    }
+
     /** What was asked while the unit was on another preset was not done, and the user is told. */
     fun presetChanged() = _state.update { it.copy(notice = getApplication<Application>().getString(R.string.preset_changed)) }
 
@@ -785,7 +801,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val waiting = live?.latest
         val another = number != _state.value.preset && !renumbered
         if (another) {
-            touched = false
+            touched = false; visits++
             waiting?.keys?.removeAll { it.first >= 0 }
             if (_state.value.pendingPreset >= 0) { _state.update { it.copy(pendingPreset = -1) }; presetChanged() }
         }
@@ -867,14 +883,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     fun remove(cell: Int) {
         if (changing) return
         _state.update { it.copy(selected = 0, moving = 0) }
-        jobs += { s -> s.write(s.preset().withoutBlock(cell)); refresh(s) }
+        val on = visits
+        jobs += { s -> if (still(s, on)) { s.write(s.preset().withoutBlock(cell)); refresh(s) } }
     }
 
     /** Every block out, in one write: the split, the ends and the snapshots' names stay. One undo brings them all back. */
     fun clearBlocks() {
         if (changing) return
         _state.update { it.copy(selected = 0, moving = 0) }
-        jobs += { s -> s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell).withSnapshotFollows(b.cell, true) } }); refresh(s) }
+        val on = visits
+        jobs += { s -> if (still(s, on)) { s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell).withSnapshotFollows(b.cell, true) } }); refresh(s) } }
     }
 
     /** The block's on and off given to a footswitch (0..4), or to none (-1). The whole preset is written back. */
@@ -932,7 +950,9 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The preset the unit holds, changed and written back whole; what the change refuses is said on the screen. */
     private fun rewrite(change: (Preset) -> Preset) {
+        val on = visits
         edit { s ->
+            if (!still(s, on)) return@edit
             saying { s.write(change(s.preset())) }
             refresh(s)
         }
