@@ -123,6 +123,7 @@ fun main(args: Array<String>) {
                 step("EXP 1 moves block 3's first value", { p -> p.withController(3, 0, 1, br.app.hxpad.core.Mp.F32(0f), br.app.hxpad.core.Mp.F32(1f), p.blocks.first { it.cell == 3 }.values[0], "Gain") }) { p -> p.controllers.any { it.cell == 3 && it.param == 0 && it.source == 1 } }
                 step("rows in series again", { it.withRows(1) }) { it.rows == 1 }
             }
+            "importcheck" -> ImportCheck.run(s).let { if (it != 0) { s.close(); System.exit(1) } }     // importcheck: snapshots 4 to 6 through imports, saves and restores; slot 125 only, which ends as it was
             "discardcheck" -> {     // discardcheck: in snapshot 5, block 1 turned the other way, then a read and a whole write, in one session; the edit buffer alone
                 println("Snapshot Edits (0 Recall, 1 Discard): ${s.global(73)}")
                 s.snapBanks(); s.selectSnapshot(4)
