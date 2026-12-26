@@ -87,7 +87,15 @@ class FakeUnit(slots: Int = 126) : Link {
     private val fresh = HashSet<Any>()
     private val before = HashMap<Any, Any?>()
     private fun changed(key: Any, was: Any?) { if (fresh.add(key)) before[key] = was }
+    /**
+     * After a read of the edit buffer with a later bank playing, until a snapshot is asked for again, a block turned on or off is
+     * heard and told but not kept: it is as it was once the snapshot is left, or read again. A value is kept (seen on a unit, 26/12/2026).
+     */
+    private var readSince = false
+    private val unkept = HashMap<Pair<Int, Int>, Boolean?>()
     private fun leaves() {
+        for ((k, was) in unkept) if (was == null) secondOn.remove(k) else secondOn[k] = was
+        unkept.clear()
         if ((globals[73] as? Mp.Int)?.value == 1L) for (key in fresh) {
             @Suppress("UNCHECKED_CAST")
             if (key is Pair<*, *>) { val k = key as Pair<Int, Int>; (before[key] as Boolean?)?.let { secondOn[k] = it } ?: secondOn.remove(k) }
@@ -201,6 +209,7 @@ class FakeUnit(slots: Int = 126) : Link {
         if (liveBank == 0) firstSnapshot = snapshot
         liveBank = n / 3
         if (liveBank == 0) recall(n % 3) else snapshot = n % 3
+        readSince = false
         sayWay(was)
     }
     /** A snapshot chosen on the unit itself, by a footswitch or MIDI: the editor is told as the firmware tells it. */
@@ -260,6 +269,8 @@ class FakeUnit(slots: Int = 126) : Link {
     /** The edit buffer made ready for a test, by the unit's own commands. */
     @Synchronized fun edited(change: Editing.() -> Unit) = Editing().change()
     inner class Editing { fun setModel(cell: Int, model: Int) = this@FakeUnit.setModel(cell, model, -1) }
+    /** More Blocks empties the edit buffer for a preset that says the split is on with nothing on the second row, but for one with the first row full (seen on a unit, 26/12/2026) */
+    private fun openRow(sent: Preset) = (guardsColumns || guardsRows) && sent.withRowClosed() !== sent && sent.blocks.size < 8
     private fun guarded(sent: Preset) = buffer.keepsOthersOut &&
         (guardsColumns || guardsRows && sent.rows == Preset.PARALLEL && sent.blocks.groupBy { it.column }.none { it.value.size > 1 })
     /**
@@ -445,14 +456,14 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             val was = buffer
-            if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
             modified = true
             Mp.Nil
         }
-        0x16 -> { if (moreSnapshots && liveBank != 0) { flips++; tell(); val heard = apart(); leaves(); val played = apart(); val first = emptyMap<Int, Boolean>() to emptyMap<Pair<Int, Int>, Mp>(); sayWay(heard, first); sayWay(first, played) }; doc(buffer.encode()) }
+        0x16 -> { if (moreSnapshots && liveBank != 0) { flips++; tell(); val heard = apart(); leaves(); val played = apart(); val first = emptyMap<Int, Boolean>() to emptyMap<Pair<Int, Int>, Mp>(); sayWay(heard, first); sayWay(first, played); readSince = true }; doc(buffer.encode()) }
         0x17 -> Mp.map(SETLIST to Mp.Int(0), PRESET to Mp.Int(current.toLong()), NAME to text(bufferName), 117L to Mp.Bool(modified),
             83L to Mp.Arr(listOf(Mp.Int((cost?.invoke(buffer) ?: dsp).toLong()))), 92L to Mp.Int(snapshot.toLong()))
         0x18 -> Mp.map(0x77L to (globals[int(params, 0x76)] ?: no()))
@@ -505,7 +516,8 @@ class FakeUnit(slots: Int = 126) : Link {
             if (moreSnapshots && liveBank != 0) {
                 val cell = int(params, 0x62)
                 if (buffer.blocks.none { it.cell == cell }) no()
-                changed(beyond to cell, secondOn[beyond to cell])
+                if (readSince) { if (beyond to cell !in unkept) unkept[beyond to cell] = secondOn[beyond to cell] }
+                else changed(beyond to cell, secondOn[beyond to cell])
                 secondOn[beyond to cell] = on.value
                 saidOn(cell, on.value)
                 modified = true
@@ -639,7 +651,7 @@ class FakeUnit(slots: Int = 126) : Link {
         val snaps = (s10[10] as Mp.Arr).let { l -> l.copy(items = l.items.map { r -> (r.map?.get(3) as? Mp.Arr)?.let { r.map!!.with(3, it.swapped()) } ?: r }) }
         val flags = s10[13] as? Mp.Arr
         buffer = Preset(buffer.magic, buffer.sections.with(3, s3.with(8, nodes)).with(4, lists).with(10, s10.with(10, snaps).let { if (flags == null) it else it.with(13, flags.swapped()) }))
-        for ((k, v) in secondOn.filterKeys { it.second == from }) { secondOn.remove(k); secondOn[k.copy(second = to)] = v }
+        // whether it is on in the snapshots after the third is kept by the cell and does not go with it (seen on a unit, 26/12/2026)
         for ((k, v) in secondValues.filterKeys { it.second == from }) { secondValues.remove(k); secondValues[k.copy(second = to)] = v }
     }
 

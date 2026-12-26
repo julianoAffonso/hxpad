@@ -210,6 +210,29 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     }
 
     /**
+     * This preset with the split and the merge off and at the ends when nothing is on the second row, as a unit leaves them. One that
+     * says they are on with no block there is taken by nobody: HXtra with More Blocks says yes and empties its edit buffer (seen on a
+     * unit, 26/12/2026: the last block of the second row taken out, with a cell free on the first).
+     */
+    fun withRowClosed(): Preset {
+        if (blocks.any { it.row == 1 }) return this
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        val items = g.items.toMutableList()
+        var open = false
+        for (c in listOf(SPLIT, MERGE)) {
+            val e = items.getOrNull(c)?.map ?: continue
+            val body = e[20]?.map ?: continue
+            if ((body[18] as? Mp.Bool)?.value != true) continue
+            val key = if (c == SPLIT) 15L else 17L
+            val part = body[key]?.map ?: continue
+            items[c] = e.with(20, body.with(key, part.with(13, Mp.Int(0))).with(18, Mp.Bool(false)))
+            open = true
+        }
+        return if (open) Preset(magic, sections.with(0, s0.with(22, g.copy(items = items)))) else this
+    }
+
+    /**
      * The split (cell 10) or the merge (cell 19): its model and values. They matter while the second row holds a block; the
      * cell's own flag (key 18) is not that: a unit leaves it false in a preset just given its first block there.
      */

@@ -315,6 +315,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             val r = editor.request(0x16, timeout = maxOf(timeoutMs, 5000))
             val bytes = (r as? Mp.Str)?.bytes ?: (r as? Mp.Bin)?.bytes ?: throw ProtocolException("the edit buffer did not come")
             val p = Preset.decode(bytes)
+            if (other) again()
             if (!other || !asPlayed) return@kept p
             val back = ArrayList<Mp>()
             var got = notify.drain(settleMs ?: BANK_BACK_MS)
@@ -356,6 +357,17 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             r[3]?.list.orEmpty().map { (it as? Mp.Str)?.text?.substringBefore('\u0000') ?: "" }, r[4]?.list.orEmpty().map { it.long?.toInt() ?: 0 },
             (r[4] as? Mp.Bool ?: r[5] as? Mp.Bool)?.value ?: false)
     }.also { banks = it; banksAsked = true }
+
+    /**
+     * The snapshot that plays asked for again, after a read that made the unit leave its bank and come back ([preset]). Without it a
+     * block turned on or off from then on, here or with a footswitch, is heard but not in the snapshot once it is left; a value is
+     * (seen on a unit, 26/12/2026).
+     */
+    private fun again() {
+        // asked first which it is: a whole preset may just have taken the banks away, and a snapshot of one that is gone would be made
+        val now = snapBanks()?.takeIf { it.other } ?: return
+        banks(editor.request(0x65, Mp.map(0x5cL to Mp.Int(now.current.toLong())), maxOf(timeoutMs, 5000)))
+    }
 
     /** The banks as they are now; null, and never asked again by [select], on a firmware that refuses the command. */
     fun snapBanks(): SnapBanks? = banks(try { editor.request(0x65) } catch (e: RefusedException) { null })
@@ -634,7 +646,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * what it does take. Another preset, or one with no second row, goes in two writes, the first without that row and marked
      * as in series, which is a thing the firmware takes; a build that takes nothing at all has the blocks moved to free cells
      * of the first row instead, where there are any. An [edit] that leaves blocks on the second row always goes by moves, and
-     * they are moved back: so the blocks keep what is assigned to them, in the snapshots after the third too. The unit stays on
+     * they are moved back: so the blocks keep what is assigned to them, in the snapshots after the third too. With no free cell on
+     * the first row to move them to, it goes in the two writes as well, and the later snapshots are put back after ([carrying]). The unit stays on
      * its slot and nothing is saved. False when there is no such way; the preset that was there is then there again.
      */
     private fun around(sent: Preset, edit: Boolean): Boolean {
@@ -642,7 +655,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (!before.keepsOthersOut || sent.keepsOthersOut) return false
         fun same(a: Preset.Block, b: Preset.Block) = a.cell == b.cell && a.model == b.model && a.secondModel == b.secondModel
         val stays = edit && sent.blocks.any { it.row == 1 } && sent.blocks.all { b -> before.blocks.any { same(it, b) } }
-        for (way in if (stays) listOf(::lifted) else listOf(::flagged, ::cleared)) try {
+        for (way in if (stays) listOf(::lifted, ::flagged) else listOf(::flagged, ::cleared)) try {
             if (way(before, sent)) { replaced = gone(before, sent); return true }
         } catch (e: Exception) {
             if (e !is NotAppliedException && e !is NotTakenException && e !is RefusedException) throw e
@@ -673,7 +686,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             val mid = before.blocks.map { it.cell }.filter { it !in stay }.fold(held) { p, c -> p.withoutBlock(to[c] ?: c) }.withRows(sent.rows)
             if (differs(held, mid)) send(mid)
         }
-        for ((from, now) in moves) if (from in stay) move(now, from)
+        for ((from, now) in moves) if (from in stay) moved(now, from)
         if (differs(preset(), sent)) send(sent)
         return true
     }
@@ -692,8 +705,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** [work] with those moves made; when it does not come to its end they are taken back. */
     private fun moving(moves: List<Pair<Int, Int>>, work: () -> Unit) {
         val made = ArrayList<Pair<Int, Int>>()
-        try { for (m in moves) { move(m.first, m.second); made += m }; work() } catch (e: Exception) {
-            if (e is NotAppliedException || e is RefusedException) for ((from, now) in made.reversed()) try { move(now, from) } catch (x: RefusedException) { }
+        try { for (m in moves) { moved(m.first, m.second); made += m }; work() } catch (e: Exception) {
+            if (e is NotAppliedException || e is RefusedException) for ((from, now) in made.reversed()) try { moved(now, from) } catch (x: RefusedException) { }
             throw e
         }
     }
@@ -704,7 +717,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         } catch (e: NotTakenException) { throw ProtocolException("the preset that was there did not come back", ProtocolException.Limit.HALF_WAY) }
     }
 
-    private fun send(preset: Preset, was: Preset? = null) {
+    private fun send(wanted: Preset, was: Preset? = null) {
+        val preset = wanted.withRowClosed()
         val before = was ?: preset()
         // Line 6's firmware runs the rows in parallel whatever the document says: that alone is nothing that did not take
         val asked = if (runsRows || preset.rows == before.rows) preset else preset.withRows(before.rows)
@@ -759,8 +773,38 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** What the unit reported on its notify stream within the time, e.g. a knob turned on the unit itself. */
     fun notifications(ms: Long): List<Mp> = hear(ms)
 
-    /** Moves a block between grid cells, as a drag to a free cell does in HX Edit. */
+    /**
+     * Moves a block between grid cells, as a drag to a free cell does in HX Edit. Its values go with it into every snapshot, but
+     * the snapshots 4 to 9 keep whether it is on by the cell and not by the block (seen on a unit, 26/12/2026): each is
+     * played before and after, and where it is not as it was it is set again.
+     */
     fun move(from: Int, to: Int) {
+        if (banks?.more != true) return moved(from, to)
+        if ((global(SNAPSHOT_EDITS) as? Mp.Int)?.value == 1L) { moved(from, to); lost = true; return }
+        fun on(cell: Int) = settled().blocks.firstOrNull { it.cell == cell }?.on
+        val played = banks!!.current
+        val later = (3 until 9).filter { banks!!.has(it) }.sortedBy { it == played }
+        val was = HashMap<Int, Boolean>()
+        var done = false
+        try {
+            for (n in later) { play(n); on(from)?.let { was[n] = it } }
+            play(played)
+            moved(from, to)
+            done = true
+            val mine = LinkedHashMap(own)
+            for (n in later) {
+                play(n)
+                val w = was[n] ?: continue
+                if (on(to) != w) { setOn(to, w); notify.drain(settleMs ?: KEPT_MS) }
+            }
+            play(played)
+            own.clear(); if (played >= 3) own.putAll(mine)
+        } catch (e: Exception) {
+            if (done) lost = true
+            throw e
+        } finally { if (banks?.current != played) runCatching { selectSnapshot(played) } }
+    }
+    private fun moved(from: Int, to: Int) {
         editor.request(0x2b, Mp.map(0x4bL to Mp.Int(from.toLong()), 0x4cL to Mp.Int(to.toLong())), maxOf(timeoutMs, 10000))
         // what was changed in the block is the block's, wherever it is
         own.filterKeys { it.first == from }.forEach { (key, value) -> own.remove(key); own[key.copy(first = to)] = value }

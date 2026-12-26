@@ -225,6 +225,27 @@ class SessionTest {
         }
     }
 
+    @Test fun `the last block of the second row is taken out, and the split goes off with it`() {
+        guarded(); val s = open()
+        for (cells in listOf(intArrayOf(1, 13), intArrayOf(1, 11), intArrayOf(1, 2, 3, 4, 5, 6, 7, 11), intArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 11))) {
+            val was = rows(s, *cells); assertEquals(1, unit.buffer.routingPosition(Preset.SPLIT))
+            s.write(was.withoutBlock(cells.last()))
+            assertEquals(cells.dropLast(1), unit.buffer.blocks.map { it.cell }); assertEquals(0, unit.buffer.routingPosition(Preset.SPLIT))
+            s.write(was, back = true)
+            assertEquals(was.blocks, unit.buffer.blocks); assertEquals(1, unit.buffer.routingPosition(Preset.SPLIT))
+        }
+    }
+
+    @Test fun `a block goes out of a preset with no cell free on the first row, and comes back`() {
+        guarded(); val s = open()
+        val was = rows(s, 1, 2, 3, 4, 5, 6, 7, 8, 13, 11)
+        for (out in listOf(13, 4)) {
+            s.write(was.withoutBlock(out)); assertEquals(was.blocks.map { it.cell } - out, unit.buffer.blocks.map { it.cell })
+            assertEquals("what is assigned to the other is still there", 11, unit.buffer.controllers.single().cell)
+            s.write(was, back = true); assertEquals(was.blocks, unit.buffer.blocks)
+        }
+    }
+
     @Test fun `a way round that is cut short puts the preset back`() {
         guarded(); val s = open()
         val was = rows(s, 1, 11)
