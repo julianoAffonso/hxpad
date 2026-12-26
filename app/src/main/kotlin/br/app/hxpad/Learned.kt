@@ -53,15 +53,16 @@ class Learned(context: Context) {
     /** What is kept, ready for use. [settings]: null when the file's could not be read (a build that moved its menu): the app's own list stays then. */
     class Kept(val what: What, val catalog: Catalog, val settings: List<Settings.Def>?) {
         /**
-         * Whether this file is of the build that unit runs. Where both name their features, that alone says it. For a file
+         * Whether this file is of the build that unit runs. Where the file names its features, that alone says it. For one
          * that does not, as far as the two can be compared: the features the unit names against the knobs, blocks and
          * settings the file has. What the app does not know, on either side, is no difference: a fork is told by nothing else.
          */
         fun place(unit: Firmware, stock: Catalog, custom: Catalog, stockSettings: List<Settings.Def>, customSettings: List<Settings.Def>): Place {
             if (what.product != 0 && unit.device.isNotEmpty() && (what.product == RamImage.HX_STOMP) != (unit.device == Firmware.KNOWN_DEVICE)) return Place.OTHER_UNIT
             if (!unit.customised) return Place.LINE_6
-            if (what.features != null && unit.kind == Firmware.Kind.HXTRA)
-                return if (what.features == unit.features && what.namSlots == unit.namSlots) Place.OURS else Place.OTHER_BUILD
+            // a build that names its features names them to whoever asks: a unit that was asked and named none does not run it
+            if (what.features != null)
+                return if (unit.kind == Firmware.Kind.HXTRA && what.features == unit.features && what.namSlots == unit.namSlots) Place.OURS else Place.OTHER_BUILD
             val line6 = stockSettings.map { it.id }.toSet()
             if (catalog.same(stock) && settings.orEmpty().all { it.id in line6 }) return Place.PLAIN
             if (unit.kind == Firmware.Kind.HXTRA_UNTOLD || unit.features.isEmpty()) return Place.PERHAPS

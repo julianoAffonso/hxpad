@@ -48,7 +48,7 @@ class LearnedTest {
         val untold = file.learnedFor(Firmware(Firmware.Kind.HXTRA_UNTOLD), listOf(shipped))
         assertEquals(listOf("Gain", "Bite"), untold.knobs(7, 1, listOf(Mp.F32(1f), Mp.F32(300f))).map { it.name })
         assertEquals(1000f, untold.knobs(7, 1, listOf(Mp.F32(1f), Mp.F32(300f)))[1].max, 0f)
-        assertNotNull(untold[383])
+        assertNull("a build that does not say what it has is older than HXtra's own blocks", untold[383])
         // the unit's block with the shipped catalog's count: the file was another build's, and the shipped names hold
         assertEquals(listOf("Gain"), untold.knobs(7, 1, listOf(Mp.F32(1f))).map { it.name })
         assertEquals("a model only the shipped catalog has is still named", "Y Drive", untold.named(8)?.name)

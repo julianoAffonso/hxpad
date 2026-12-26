@@ -123,6 +123,16 @@ class LearnedUseTest {
         assertTrue(p === vm.catalog.fit(p))
     }
 
+    @Test fun `a unit that names no features is offered no block of HXtra's own, whatever file was read`() {
+        val block = JSONObject().put("symbol", "HD2_ClickMetronomeMono").put("name", "Metronome").put("category", "synth").put("cost", 1).put("knobs", JSONArray())
+        kept(build { r -> r.put("$metronome", block) })
+        unit.hxtra(); connect()
+        assertEquals("the file is in use", Learned.Place.PERHAPS, st.learnedUse?.place)
+        assertNull(vm.catalog[metronome])
+        assertTrue(vm.catalog.browser.none { (_, l) -> l.any { it.first == metronome } })
+        assertEquals("one the unit holds all the same is still named", "Metronome", vm.catalog.named(metronome)?.name)
+    }
+
     @Test fun `on an HXtra unit Line 6's file hides none of HXtra's blocks and settings`() {
         kept(); unit.tells(Firmware.METRONOME, Firmware.MORE_BLOCKS); unit.globals[245] = Mp.Int(0)
         connect()
@@ -211,9 +221,8 @@ class LearnedUseTest {
             assertEquals(Learned.Place.LINE_6, place(f.says("build_info"), runs(kind = Firmware.Kind.STOCK)))
             assertEquals(Learned.Place.OTHER_UNIT, place(f.says("build_info"), runs("build_info", device = "P34")))
         }
-        // the unit does not say
-        assertEquals(Learned.Place.PERHAPS, place(all.says("build_info"), runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
-        assertEquals("Line 6's names would hide HXtra's", Learned.Place.PLAIN, place(line6.says("build_info"), runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
+        // the unit was asked for the same reply and has none: it does not run a build that holds one
+        for (f in listOf(line6, all)) assertEquals(Learned.Place.OTHER_BUILD, place(f.says("build_info"), runs(kind = Firmware.Kind.HXTRA_UNTOLD)))
     }
 
     @Test fun `the file of a build that changes no name is in use on it`() {
