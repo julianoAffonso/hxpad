@@ -311,12 +311,12 @@ SECTIONS = [
         ], fig("preset_move", "Mover ou trocar de lugar", "Move here or swap places")),
         topic("files", "Arquivos e HX Edit", "Files and HX Edit", [
             "- **Exportar para arquivo** guarda o preset em `.hxp`, no formato do próprio aparelho.",
-            "- **Exportar para o HX Edit** guarda em `.hlx`. Esse formato só tem os snapshots 1 a 3: se o preset tiver do 4 em diante, o app avisa que eles não vão junto.",
+            "- **Exportar para o HX Edit** guarda em `.hlx`. Esse formato só tem os snapshots 1 a 3: se o preset tiver do 4 em diante, o app avisa que eles não vão junto. As duas linhas em série também não vão: no arquivo elas ficam em paralelo, e o app avisa.",
             "- **Menu ⋮ → Abrir arquivo…** abre um preset (`.hxp`, `.hlx`), um backup do HXpad (`.zip`) ou do HX Edit (`.hxb`), e [setlists e bundles](#setlists) do HX Edit (`.hls`, `.hlb`).",
             "Um preset avulso abre no lugar do que você está editando, mas nada é gravado. Ouça e, se gostar, salve. Se alguma coisa do arquivo não couber no HX Stomp, o app lista o que ficou de fora. Os snapshots do 4 em diante passam a ser os do arquivo, ou nenhum.",
         ], [
             "- **Export to a file** saves the preset as `.hxp`, the unit's own format.",
-            "- **Export for HX Edit** saves it as `.hlx`. That format only has snapshots 1 to 3: if the preset has any from 4 up, the app says they are not included.",
+            "- **Export for HX Edit** saves it as `.hlx`. That format only has snapshots 1 to 3: if the preset has any from 4 up, the app says they are not included. Rows in series don't go either: in the file they are in parallel, and the app says so.",
             "- **Menu ⋮ → Open a file…** opens a preset (`.hxp`, `.hlx`), a backup from HXpad (`.zip`) or HX Edit (`.hxb`), and HX Edit's [setlists and bundles](#setlists) (`.hls`, `.hlb`).",
             "A single preset opens in place of the one you're editing, but isn't saved, so you can listen before deciding. If something in the file isn't supported on the HX Stomp, the app lists what was left out. The snapshots from 4 up become the ones in the file, or none.",
         ]),

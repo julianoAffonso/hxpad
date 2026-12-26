@@ -588,4 +588,28 @@ class PresetSafetyTest {
         restoreAll(zip); unit.saves.clear(); restoreAll(zip)
         assertEquals("not again and again", 0, unit.saves.size)
     }
+
+    // --- the rows, and what HX Edit's files say of them
+
+    @Test fun `a preset built from HX Edit's files has its rows in parallel, whatever was there before`() {
+        val series = oneThing.getValue("the rows")
+        connect(); vm.selectPreset(7); done()
+        val drive = """{"schema": "L6Preset", "version": 6, "data": {"meta": {"name": "One"}, "device": 2162694, "tone": {"dsp0": {"block0": {"@model": "HD2_DistHorizonDrive", "@path": 0, "@position": 3, "@enabled": true, "@stereo": false, "@type": 0, "Drive": 0.5}}, "dsp1": {}, "global": {"@model": "@global_params"}}}}"""
+        unit.buffer = series
+        open("one.hlx", drive.toByteArray())
+        assertEquals(1, unit.buffer.blocks.size); assertEquals(Preset.PARALLEL, unit.buffer.rows)
+        unit.store(12, "Series", series); vm.selectPreset(12); done()
+        vm.erasePreset(12); until("emptied") { st.notice.isNotEmpty() }; done()
+        assertEquals(Preset.PARALLEL, stored(12).rows)
+    }
+
+    @Test fun `an export in HX Edit's format says that the rows in series do not go`() {
+        unit.store(9, "Series", sample.withRows(Preset.SERIAL)); connect()
+        val uri = Uri.parse("content://test/n.hlx"); into(uri)
+        vm.exportPreset(9, hlx = true); vm.exportTo(uri); until("exported") { st.notice.isNotEmpty() }
+        assertTrue(st.notice, st.notice.endsWith(app.getString(R.string.export_no_rows, "009")))
+        vm.clearNotice(); val all = Uri.parse("content://test/n.hls"); into(all)
+        vm.exportSetlist(); vm.exportTo(all); until("the setlist", 60000) { st.notice.isNotEmpty() }
+        assertTrue(st.notice, app.getString(R.string.export_no_rows, "009") in st.notice)
+    }
 }

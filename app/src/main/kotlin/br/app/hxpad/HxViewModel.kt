@@ -1494,7 +1494,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 } }
                 val text = Hls.write("HXpad", data, bundle)
                 val back = if (data.all { it == null }) emptyList() else Hls.open(text)!!.backup.presets.associateBy { it.slot }.let { read ->
-                    presets.indices.filter { i -> data[i] != null && (read[i]?.let { e -> HxbRestore.item(e, { docs[i] }, names, hlxModels) }?.let { it.file == null || it.need == HxbRestore.Need.WRITE } != false) }
+                    presets.indices.filter { i -> data[i] != null && (read[i]?.let { e -> HxbRestore.item(e, { presets[i]?.withRows(Preset.PARALLEL)?.encode() }, names, hlxModels) }?.let { it.file == null || it.need == HxbRestore.Need.WRITE } != false) }
                 }
                 val bad = (wrong + back).sorted()
                 if (bad.isNotEmpty()) app.getString(R.string.setlist_not_same, bad.size, bad.take(8).joinToString("\n• ") { "%03d %s".format(it, names[it]) })
@@ -1502,7 +1502,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(text.toByteArray(Charsets.UTF_8)) }
                     written = true
                     val own = presets.flatMap { it?.blocks.orEmpty() }.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
-                    app.getString(R.string.setlist_done, data.count { it != null }) + withoutMore(presets.indices.filter { presets[it]?.hasMoreSnapshots == true }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
+                    app.getString(R.string.setlist_done, data.count { it != null }) + withoutMore(presets.indices.filter { presets[it]?.hasMoreSnapshots == true }) + withoutRows(presets.indices.filter { presets[it]?.playsInSeries == true }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             // the picker made the file before anything was known: an empty one is not left behind
@@ -1515,6 +1515,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** HX Edit's formats have three snapshots: what is said of presets that have six. */
     private fun withoutMore(slots: List<Int>): String = if (slots.isEmpty()) "" else "\n\n" + getApplication<Application>().getString(R.string.export_no_second, slots.joinToString { "%03d".format(it) })
+
+    /** Nor do they say that the rows run in series or with a tail. */
+    private fun withoutRows(slots: List<Int>): String = if (slots.isEmpty()) "" else "\n\n" + getApplication<Application>().getString(R.string.export_no_rows, slots.joinToString { "%03d".format(it) })
+    private val Preset.playsInSeries get() = rows != Preset.PARALLEL && blocks.any { it.row == 1 }
 
     fun exportTo(uri: android.net.Uri?) {
         val slot = exporting
@@ -1531,7 +1535,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(bytes) }
                 // HX Edit's definitions have no block of HXtra's own
                 val own = if (!exportingHlx) emptyList() else preset.blocks.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
-                app.getString(R.string.export_done, slot) + withoutMore(listOf(slot).filter { exportingHlx && preset.hasMoreSnapshots }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
+                app.getString(R.string.export_done, slot) + withoutMore(listOf(slot).filter { exportingHlx && preset.hasMoreSnapshots }) + withoutRows(listOf(slot).filter { exportingHlx && preset.playsInSeries }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said) }
         }
@@ -1601,6 +1605,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val left = (file.left + plan.left).toMutableList()
         var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels) else it }
         for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { it.cell == c }) p = p.withoutBlock(c)
+        p = p.withRows(Preset.PARALLEL)         // what such a file means, whatever the preset before it had
         s.write(p, whole = true)          // in the first bank from here on, whatever played, and with no snapshots 4 to 6
         val placed = HashMap<Pair<Int, Int>, Int>()
         for (b in plan.blocks) {
