@@ -74,4 +74,48 @@ class AutostartTest {
         assertEquals(listOf(File("/j", "bin/java").path, "--enable-native-access=ALL-UNNAMED", "-cp", "a.jar:b.jar", "br.app.hxpad.bridge.MainKt", "--in-bar"),
             Autostart.command(emptyList(), plain::get, Os.LINUX))
     }
+
+    @Test fun anEntryOfACopyThatMovedIsOffAndIsWrittenAgain() {
+        for ((os, was, now) in listOf(
+            Triple(Os.MAC, "/Users/x/Downloads/HXpad Bridge.app/Contents/MacOS/HXpad Bridge", "/Applications/HXpad Bridge.app/Contents/MacOS/HXpad Bridge"),
+            Triple(Os.LINUX, "/home/x/my downloads/hxpad-bridge", "/home/x/my downloads/hxpad-bridge-2"))) {
+            assertTrue(autostart(os, listOf(was, "--in-bar")).set(true))
+            val moved = autostart(os, listOf(now, "--in-bar"))
+            assertFalse("$os", moved.enabled())
+            assertTrue(moved.set(true))
+            assertTrue("$os", moved.enabled())
+            assertFalse(autostart(os, listOf(was, "--in-bar")).enabled())
+            assertTrue("other options, the same program", autostart(os, listOf(now, "--port", "5000", "--in-bar")).enabled())
+            // an entry of another copy goes too when this is turned off
+            assertTrue(autostart(os, listOf(was)).set(false))
+            assertFalse(moved.file!!.exists())
+        }
+    }
+
+    @Test fun startedWithJavaTheProgramIsItsClassesToo() {
+        fun java(jar: String) = autostart(Os.LINUX, listOf("/j/bin/java", "--enable-native-access=ALL-UNNAMED", "-cp", jar, "br.app.hxpad.bridge.MainKt", "--in-bar"))
+        assertTrue(java("a.jar").set(true))
+        assertTrue(java("a.jar").enabled())
+        assertFalse(java("b.jar").enabled())
+    }
+
+    @Test fun windowsLooksAtWhatTheValueNames() {
+        var value: String? = null
+        fun at(path: String) = autostart(Os.WINDOWS, listOf(path, "--in-bar")) { c ->
+            when (c[1]) {
+                "query" -> value != null
+                "export" -> value?.let { File(c[3]).writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + it.toByteArray(Charsets.UTF_16LE)) } != null
+                "import" -> { value = File(c[2]).readBytes().let { String(it, 2, it.size - 2, Charsets.UTF_16LE) }; true }
+                "delete" -> { value = null; true }
+                else -> false
+            }
+        }
+        val old = at("""C:\Users\João\Downloads\hxpad-bridge.exe""")
+        val new = at("""C:\Apps\hxpad-bridge.exe""")
+        assertFalse(old.enabled())
+        assertTrue(old.set(true)); assertTrue(old.enabled()); assertFalse(new.enabled())
+        assertTrue("the same path in capitals", at("""c:\users\joão\downloads\HXPAD-BRIDGE.EXE""").enabled())
+        assertTrue(new.set(true)); assertTrue(new.enabled()); assertFalse(old.enabled())
+        assertTrue(old.set(false)); assertNull(value)
+    }
 }

@@ -43,7 +43,8 @@ Ele escolhe o pacote do seu sistema e processador, baixa do [release da
 ponte](https://github.com/julianoAffonso/hxpad/releases/tag/bridge), confere o SHA-256 com as somas publicadas e instala na
 sua pasta, sem `sudo`: no Mac em `~/Applications/HXpad Bridge.app`, no Linux em `~/.local/share/hxpad-bridge`, e nos dois o
 comando `~/.local/bin/hxpad-bridge`. No fim ele diz como abrir e, no Linux, o que só um administrador pode fazer (libusb,
-regra do udev, `avahi-utils`), sem fazer por você. Rode de novo para atualizar. Para remover:
+regra do udev, `avahi-utils`), sem fazer por você. Rode de novo para atualizar: a cópia nova só toma o lugar da antiga depois
+de inteira e funcionando, e uma atualização interrompida deixa a antiga. Para remover:
 
     curl -fsSL https://hxpad.app.br/bridge.sh | sh -s -- --uninstall
 
@@ -131,7 +132,8 @@ Ele fala inglês ou português do Brasil, conforme o idioma do sistema, e fica c
 O ícone na barra (barra de menus no Mac, perto do relógio no Windows e no Linux) mostra o estado: bloco vazio é pronta,
 bloco cheio é um aparelho conectado, bloco riscado é sem HX Stomp, e ponto de exclamação é um problema. O menu tem o
 estado, quem está conectado e **Desconectar**, **Mostrar código**, **Abrir junto com o computador**, **Novo código…** e
-**Sair**.
+**Sair**. Enquanto um firmware é instalado a ponte não fecha, seja qual for o jeito de pedir (no Mac, também Cmd-Q e
+encerrar a sessão): ela avisa e continua.
 
 A janela mostra o QR code, o código de pareamento com **Copiar**, o endereço, o estado do HX Stomp, quem está conectado e o
 que está errado quando algo está: sem HX Stomp, outro programa está com ele (HX Edit), a porta está em uso, sem rede local,
@@ -143,7 +145,8 @@ comum: deixe aberta (pode minimizar); ao fechar, ela pergunta antes de parar a p
 Que outro programa está com o HX Stomp só se descobre quando o app conecta, pois só aí o aparelho é aberto.
 
 **Abrir junto com o computador** usa um LaunchAgent no Mac (`~/Library/LaunchAgents/br.app.hxpad.bridge.plist`), uma entrada
-em `~/.config/autostart` no Linux e a chave `Run` do usuário no registro do Windows.
+em `~/.config/autostart` no Linux e a chave `Run` do usuário no registro do Windows. Se você mudar o programa de lugar, a opção aparece desligada: ligue de
+novo a partir do lugar novo.
 
 Sem tela (um servidor, SSH num Mac, um Raspberry Pi sem área de trabalho) ela roda no terminal sozinha; `--terminal` pede
 isso.
@@ -231,7 +234,8 @@ Quem tem o código de pareamento pode mudar tudo no HX Stomp, como pelo cabo: pr
 - O código é tão seguro quanto o lugar em que está: na tela da ponte e no arquivo dela naquele computador, e no
   armazenamento próprio do app em cada aparelho pareado. Uma foto da tela da ponte entrega o código; `--new-code`
   resolve.
-- Um QR code ou link de outra pessoa pareia o app com a ponte *dela*, não com a sua: o app pergunta antes de seguir um.
+- Um QR code ou link de outra pessoa pareia o app com a ponte *dela*, não com a sua: o app pergunta antes de seguir um
+  e avisa quando isso encerraria a conexão que existe.
 
 Achou um jeito de contornar algo disto? Veja a [política de segurança](../SECURITY.pt-BR.md).
 

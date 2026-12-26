@@ -183,11 +183,13 @@ object BridgeCommand {
         /** sends the connected app away; false when there is none or a firmware is being installed */
         fun disconnect(): Boolean = server.disconnect()
         val installing: Boolean get() = server.installing
+        /** asked before closing by hand: from here on no install begins; false, and nothing changes, while one is running */
+        fun holdInstalls(): Boolean = server.holdInstalls()
         /** who is connected (the device's name and address), or null */
         val connected: String? get() = server.connected
         override fun close() {
             watcher?.interrupt()
-            announced?.destroy()
+            announced?.let { p -> runCatching { p.outputStream.close() }; p.destroy() }
             server.close()
         }
     }
@@ -323,9 +325,12 @@ object BridgeCommand {
         return true
     }
 
+    /** `-w`: it ends with this program too, however that ends; left behind it would keep the Mac awake for good. */
+    internal fun awakeCommand(pid: Long = ProcessHandle.current().pid()) = listOf("caffeinate", "-is", "-w", pid.toString())
+
     /** Keeps a Mac from going to sleep for as long as [work] takes. Elsewhere the program can only ask the user (docs/BRIDGE.md). */
     private fun <T> awake(work: () -> T): T {
-        val p = if (Os.current() == Os.MAC) runCatching { ProcessBuilder("caffeinate", "-is").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.getOrNull() else null
+        val p = if (Os.current() == Os.MAC) runCatching { ProcessBuilder(awakeCommand()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.getOrNull() else null
         try { return work() } finally { p?.destroy() }
     }
 
@@ -355,12 +360,31 @@ object BridgeCommand {
         val txt = listOf("v=${BridgeWire.VERSION}", "id=$id", "a=$address")
         for (command in listOf(listOf("dns-sd", "-R", title, BridgeWire.SERVICE, "local", port.toString()) + txt,            // macOS (and Windows with Bonjour)
             listOf("avahi-publish-service", title, BridgeWire.SERVICE, port.toString()) + txt)) {                             // Linux (avahi-utils)
-            val p = runCatching { ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.getOrNull() ?: continue
+            val p = runCatching { tied(command) }.getOrNull() ?: continue
             Thread.sleep(300)
             if (p.isAlive) return p
+            runCatching { p.outputStream.close() }
         }
         return null
     }
+
+    /**
+     * Starts a command that ends with this program, however that ends: closed by force, it runs no code of its own to stop
+     * what it started. A shell holds the command and a pipe from here, which the system closes with the program. Windows has
+     * no such shell: there it is started plainly.
+     */
+    internal fun tied(command: List<String>, os: Os = Os.current(), path: String = System.getenv("PATH").orEmpty()): Process {
+        val whole = if (os == Os.WINDOWS) command else {
+            // said at once, as ProcessBuilder does: the shell would only say it later
+            if (path.split(File.pathSeparator).none { File(it, command.first()).canExecute() }) throw java.io.IOException("no ${command.first()} here")
+            listOf("/bin/sh", "-c", TIED, "sh") + command
+        }
+        return ProcessBuilder(whole).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+    }
+
+    // the pipe goes to `cat` alone (a command put in the background is given no input); when it closes the command is ended,
+    // and when the command ends by itself so does the shell
+    private const val TIED = """exec 3<&0; "$@" </dev/null 3<&- & c=$!; { cat <&3 >/dev/null; kill "${'$'}c"; } 2>/dev/null & w=$!; exec 3<&-; wait "${'$'}c"; r=$?; kill "${'$'}w" 2>/dev/null; exit "${'$'}r""""
 }
 
 /** Where the pairing code is kept. */

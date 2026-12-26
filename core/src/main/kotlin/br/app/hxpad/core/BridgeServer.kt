@@ -190,6 +190,9 @@ class BridgeServer(
         return true
     }
 
+    /** Asked before a stop that must not cut an install: from here on none begins. False, and nothing changes, while one is running. */
+    fun holdInstalls(): Boolean = installs?.hold() ?: true
+
     /** Stops listening and sends the connected app away. */
     override fun close() {
         closing = true

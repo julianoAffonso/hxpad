@@ -53,7 +53,10 @@ class MainActivity : ComponentActivity() {
         kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
         model.askSave = { name -> saveHxp.launch(name) }
         model.askOpen = { openHxp.launch(arrayOf("*/*")) }
-        if (savedInstanceState == null) intent?.data?.let(Bridges::fromLink)?.let { model.bridgeOffer.value = it }      // opened by a bridge's QR code
+        if (savedInstanceState == null) intent?.data?.let { data ->
+            if (data.scheme == "hxpad" && data.host == "tone3000") model.toneCallback(data)      // back from TONE3000's page after Android ended the app
+            else Bridges.fromLink(data)?.let { model.bridgeOffer.value = it }      // opened by a bridge's QR code
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) },
@@ -108,7 +111,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         onClose = { model.clearBackupResult() })
     // presets half way to their new places: finished before anything else is done with them
     else if (st.unfinishedMove > 0 && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = {},
-        title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(R.string.move_unfinished)) },
+        title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(if (st.moveUnsure) R.string.move_unfinished_unsure else R.string.move_unfinished)) },
+        dismissButton = { TextButton(onClick = model::leaveMove) { Text(stringResource(R.string.move_later)) } },
         confirmButton = { TextButton(onClick = model::finishMove) { Text(stringResource(R.string.move_finish)) } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
     if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false }, list = st.restoreList, settings = st.restoreSettings)
@@ -131,7 +135,12 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         dismissButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
     var net by remember { mutableStateOf(false) }             // "Connect over the network" is open
     val offer by model.bridgeOffer.collectAsStateWithLifecycle()
-    offer?.let { b -> BridgeOffer(b, onAccept = { model.bridgeOffer.value = null; model.connectBridge(b) }, onClose = { model.bridgeOffer.value = null }) }
+    offer?.let { b -> BridgeOffer(b, ends = when {
+        st.working || st.busy || unitWork > 0 -> OfferEnds.Work
+        st.link != Link.Connected -> OfferEnds.Nothing
+        st.demo -> OfferEnds.Demo
+        else -> OfferEnds.Session
+    }, onAccept = { model.connectOffered(b) }, onClose = { model.bridgeOffer.value = null }) }
     if (net && st.link != Link.Connected && st.link != Link.Connecting) NetConnect(model, onClose = { net = false })
     val demoFirst = stringResource(R.string.demo_leave_first)
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {

@@ -3,6 +3,7 @@
     <string name="no_unit">Ligue o HX Stomp na porta USB deste tablet ou celular.</string>
     <string name="not_connected">! O aparelho não está conectado\n\nNada foi feito.\n\n→ Conecte o aparelho e tente de novo.</string>
     <string name="preset_changed">! O aparelho está em outro preset agora\n\nO preset foi trocado no aparelho enquanto o app perguntava. Nada foi salvo nem renomeado.\n\n→ Veja o preset que está na tela e repita se ainda quiser.</string>
+    <string name="edit_elsewhere">! O aparelho está em outro preset agora\n\nO preset foi trocado no aparelho, e esta edição não foi feita.\n\n→ Veja o preset que está na tela e repita se ainda quiser.</string>
     <string name="work_channel">Trabalho no aparelho</string>
     <string name="work_title">Trabalhando no seu HX Stomp</string>
     <string name="work_text">Deixe-o ligado e conectado até terminar.</string>
@@ -145,7 +146,9 @@
     <string name="move_stopped">! A mudança parou no meio\n\n%1$s\n\nNenhum preset se perdeu: todos estão guardados neste dispositivo.\n\n→ Reconecte o aparelho e toque em Terminar.</string>
     <string name="move_unfinished_title">Terminar de mover os presets?</string>
     <string name="move_unfinished">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo, e o app pode colocá-los no lugar agora.</string>
+    <string name="move_unfinished_unsure">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo. As posições para onde eles vão estão vazias neste aparelho, e o app não sabe se a mudança foi feita nele.\n\n→ Termine só se o aparelho for este.</string>
     <string name="move_finish">Terminar</string>
+    <string name="move_later">Agora não</string>
     <string name="tempo_title">Andamento</string>
     <string name="tempo_tap">Marcar o andamento</string>
     <string name="tempo_how">Toque no ritmo da música. Para digitar o andamento, toque no número.</string>
@@ -193,7 +196,9 @@
     <string name="preset_export">Exportar para arquivo</string>
     <string name="preset_import">Abrir arquivo…</string>
     <string name="export_done">✓ Preset %1$03d exportado</string>
+    <string name="export_no_second">Os snapshots 4 a 6 do preset %1$s não foram junto: o formato do HX Edit tem três. Um backup feito neste app guarda os seis.</string>
     <string name="import_done">✓ Preset carregado do arquivo\n\n→ Salve para guardá-lo no aparelho.</string>
+    <string name="import_no_second">Os snapshots 4 a 6 não vieram: este firmware não os tem.</string>
     <string name="export_own_block">O HX Edit não tem o bloco %1$s. Não foi testado o que ele faz com este arquivo.</string>
     <string name="file_failed">! Não deu certo\n\n%1$s</string>
     <string name="control_cc_how">O valor muda com mensagens MIDI CC deste número.</string>
@@ -282,6 +287,7 @@
     <string name="block_paste_refused">! “%1$s” não foi colado\n\nO aparelho não aceita este bloco nesta posição.</string>
     <string name="block_paste_failed">! “%1$s” não foi colado\n\nO aparelho não o colocou nesta posição.</string>
     <string name="block_paste_values">! “%1$s” foi colado com diferenças\n\nO aparelho recusou estes valores:</string>
+    <string name="block_paste_own_stayed">! “%1$s” foi colado com diferenças\n\nO aparelho deu a ele um pedal ou footswitch por conta própria, e isso ficou: %2$s.</string>
     <string name="block_paste_not_carried">! “%1$s” foi colado com diferenças\n\nEstas atribuições não vieram:</string>
     <string name="block_paste_assign_refused">as atribuições dele (o aparelho recusou: %1$s)</string>
     <string name="assign_bypass_fs">o liga/desliga no FS%1$d</string>
@@ -423,6 +429,9 @@
     <string name="net_code_hint">25 letras e números, como aparecem na ponte</string>
     <string name="net_go">Conectar</string>
     <string name="net_offer">Conectar ao HX Stomp pela ponte em %1$s? Só aceite se o código for da sua própria ponte.</string>
+    <string name="net_offer_demo">Você está experimentando o app sem aparelho. Conectar encerra isso.</string>
+    <string name="net_offer_session">O app está conectado a um HX Stomp agora. Conectar encerra essa conexão antes.</string>
+    <string name="net_offer_work">O app está trabalhando no HX Stomp. Espere terminar e aí você pode conectar pela ponte.</string>
     <string name="net_no_permission">O HXpad não tem acesso à rede local. Libere nas permissões do app.</string>
     <string name="net_err_unreachable">Nenhuma ponte respondeu em %1$s. Confira se ela está aberta e se os dois estão no mesmo Wi-Fi.</string>
     <string name="net_err_not_bridge">O endereço %1$s não é de uma ponte do HXpad, ou a versão dela não é compatível com este app.</string>
@@ -621,6 +630,8 @@
     <string name="why_commands_full">o limite de comandos nos snapshots foi atingido</string>
     <string name="why_lacking_block">o preset tem o bloco %1$s, que precisa de um HXtra que o tenha, e o firmware deste aparelho não diz ter. O preset não foi gravado. Não foi testado o que o aparelho faria com esse bloco; o firmware da Line 6 pode deixar o preset inteiro vazio</string>
     <string name="why_ir_not_shown">o aparelho recebeu o IR, mas ele ainda não aparece no slot %1$d</string>
+    <string name="why_no_second_bank">os snapshots 4 a 6, que este firmware não tem</string>
+    <string name="why_bank_kept">o aparelho manteve os snapshots 4 a 6 do preset que estava carregado, e por isso o outro não entrou</string>
     <string name="why_unexpected">erro inesperado (%1$s)</string>
     <string name="why_no_presets">este backup não tem presets</string>
     <string name="why_irs_full">os 128 slots de IR estão ocupados</string>
@@ -643,6 +654,8 @@
     <string name="no_internet_how">Buscar e baixar do TONE3000 precisa de internet. O que já está no aparelho continua funcionando.</string>
     <string name="try_anyway">Tentar assim mesmo</string>
     <string name="tone_failed_offline">! Sem internet\n\nNão foi possível chegar ao TONE3000.\n\n→ Confira a conexão deste dispositivo e tente de novo.</string>
+    <string name="tone_declined">! O TONE3000 não mandou nenhum tone\n\nA entrada na conta ou a escolha não terminou na página dele.\n\n→ Tente de novo.</string>
+    <string name="pick_slot_again">! Nada foi importado\n\nO slot que você escolheu não está mais aberto no app.\n\n→ Abra o slot no bloco de novo e escolha o arquivo ou o tone outra vez.</string>
     <string name="tone_welcome_ir">IRs feitos por músicos do mundo todo, de graça, direto para o seu aparelho. É preciso ter uma conta gratuita no TONE3000.</string>
     <string name="tone_welcome_nam">Capturas NAM feitas por músicos do mundo todo, de graça, direto para o seu aparelho. É preciso ter uma conta gratuita no TONE3000.</string>
     <string name="tone_step_open">Em um celular ou computador, abra tone3000.com/activate</string>

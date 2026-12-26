@@ -34,4 +34,12 @@ class QrReaderTest {
         assertNull(Bridges.fromLink(Uri.parse(QrReader().read(picture("https://example.com", 0, 0xffffff))!!)))
         assertNull(Bridges.fromLink(Uri.parse("just some text")))
     }
+
+    @Test fun `a picture the reader trips over is one with no code in it`() {
+        class Bad : com.google.zxing.LuminanceSource(64, 64) {
+            override fun getRow(y: Int, row: ByteArray?) = throw ArrayIndexOutOfBoundsException(y)
+            override fun getMatrix(): ByteArray = throw IllegalArgumentException("dimensions")
+        }
+        assertNull(QrReader().read(Bad()))
+    }
 }

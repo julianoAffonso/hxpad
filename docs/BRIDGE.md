@@ -44,7 +44,8 @@ release](https://github.com/julianoAffonso/hxpad/releases/tag/bridge), checks it
 installs it under your home folder, with no `sudo`: on a Mac `~/Applications/HXpad Bridge.app`, on Linux
 `~/.local/share/hxpad-bridge`, and in both the command `~/.local/bin/hxpad-bridge`. It ends by saying how to start it and,
 on Linux, what only an administrator can do (libusb, the udev rule, `avahi-utils`), without doing it. Run it again to
-update. To remove it:
+update: the new copy takes the old one's place only once it is whole and runs, and an update that is cut short leaves the old
+one. To remove it:
 
     curl -fsSL https://hxpad.app.br/bridge.sh | sh -s -- --uninstall
 
@@ -126,7 +127,9 @@ It is in English or in Brazilian Portuguese, by the system's language, and light
 
 The icon in the bar (the menu bar on a Mac, by the clock on Windows and Linux) shows the state: an empty block is ready, a
 full block is a device connected, a struck-through block is no HX Stomp, and an exclamation mark is a problem. Its menu has
-the state, who is connected and **Disconnect**, **Show code**, **Start with the computer**, **New code…** and **Quit**.
+the state, who is connected and **Disconnect**, **Show code**, **Start with the computer**, **New code…** and **Quit**. While a
+firmware is being installed the bridge does not quit, whichever way it is asked (on a Mac, Cmd-Q and logging out too): it says
+so and goes on.
 
 The window shows the QR code, the pairing code with **Copy**, the address, the HX Stomp's state, who is connected, and what
 is wrong when something is: no HX Stomp, another program has it (HX Edit), the port is in use, no private network, no
@@ -138,7 +141,8 @@ open (it can be minimised); closing it asks before it stops the bridge.
 That another program has the HX Stomp is found out when the app connects, since only then is the unit opened.
 
 **Start with the computer** uses a LaunchAgent on a Mac (`~/Library/LaunchAgents/br.app.hxpad.bridge.plist`), an entry in
-`~/.config/autostart` on Linux and the user's `Run` key in the registry on Windows.
+`~/.config/autostart` on Linux and the user's `Run` key in the registry on Windows. Move the program and it shows as off: turn
+it on again from the new place.
 
 With no screen (a server, SSH into a Mac, a Raspberry Pi with no desktop) it runs in the terminal by itself; `--terminal`
 asks for that.
@@ -222,7 +226,8 @@ Whoever has the pairing code can change everything on the unit, as with the cabl
   way: jam the Wi-Fi or flood the bridge with connections so that yours fails. They cannot read or change anything.
 - The code is as safe as where it is: on the bridge's screen and in its file on that computer, and in the app's own
   storage on each paired device. A photo of the bridge's screen gives the code away; `--new-code` ends that.
-- A QR code or link from somebody else pairs the app with *their* bridge, not yours: the app asks before it follows one.
+- A QR code or link from somebody else pairs the app with *their* bridge, not yours: the app asks before it follows one,
+  and says when following it would end the connection there is.
 
 Found a way around any of this? See the [security policy](../SECURITY.md).
 

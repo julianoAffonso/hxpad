@@ -334,4 +334,23 @@ class RemoteInstallTest {
         assertEquals(BridgeException.Reason.UNREACHABLE, why { app(free).go() })
         assertEquals(0, unit.runs.get())
     }
+
+    @Test fun `a bridge about to be stopped by hand lets no install begin, and does not stop over one`() {
+        val busy = Unit().apply { go = CountDownLatch(1) }
+        val (server, port) = bridge(busy)
+        var end: RemoteState? = null
+        val phone = thread { end = app(port).go() }
+        assertTrue(busy.writing.await(20, TimeUnit.SECONDS))
+        assertFalse(server.holdInstalls())
+        busy.go.countDown(); phone.join(20_000)
+        assertEquals("nothing changed for the one that ran", InstallPhase.INSTALLED, end?.phase)
+        app(port).go()                      // the made-up updater takes one install, so how this one ends is not looked at
+        assertEquals("the refusal left the next free to begin", 2, busy.runs.get())
+        assertTrue(server.holdInstalls())
+        val late = thread { runCatching { app(port, seekMs = 200).go() } }
+        Thread.sleep(500)
+        assertEquals("none begins after that", 2, busy.runs.get())
+        server.close(); late.join(20_000)
+        nothingLeft()
+    }
 }

@@ -70,7 +70,8 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-bridge-app").apply { isDaemon = true } }
 
     // on the screen's thread only
-    private var state = ViewState(hidden = options.hideCode)
+    private val shown = Shown(ViewState(hidden = options.hideCode)) { draw() }
+    private val state get() = shown.now
     private var startsWithComputer = false
     private var theme = Theme.LIGHT
     private var copied = false
@@ -90,7 +91,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
 
     private fun ui(work: () -> Unit) = EventQueue.invokeLater(work)
 
-    private fun update(change: (ViewState) -> ViewState) = ui { state = change(state); draw() }
+    private fun update(change: (ViewState) -> ViewState) = ui { shown.change(change) }
 
     /** [quiet]: started at login ([BridgeOptions.inBar]), not by somebody who then looks for it: the icon is enough. */
     private fun open(quiet: Boolean) {
@@ -116,7 +117,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
     private fun serve() {
         val mine = ++generation
         val listener = object : BridgeListener {
-            private fun tell(change: (ViewState) -> ViewState) = ui { if (mine == live) { state = change(state); draw() } }
+            private fun tell(change: (ViewState) -> ViewState) = ui { if (mine == live) shown.change(change) }
             override fun device(who: String?) = tell { it.device(who) }
             override fun unit(failure: Exception?) = tell { it.opened(failure) }
             override fun presence(unit: UnitPresence) = tell { it.presence(unit) }
@@ -152,7 +153,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
 
     private fun restart() {
         stop()
-        ui { state = ViewState(hidden = state.hidden); draw() }
+        update { ViewState(hidden = it.hidden) }
         serve()
     }
 
@@ -182,19 +183,22 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         if (!SystemTray.isSupported()) return
         try {
             val size = SystemTray.getSystemTray().trayIconSize
-            val icon = TrayIcon(picture(Mark.READY, size.height), texts.title, menu)
-            icon.isImageAutoSize = true
-            // a Mac opens the menu on a click; elsewhere a click opens the window and the menu is the other button's
-            if (os != Os.MAC) {
-                icon.addMouseListener(object : MouseAdapter() {
-                    override fun mouseClicked(e: MouseEvent) { if (e.button == MouseEvent.BUTTON1) showWindow() }
-                })
-                icon.addActionListener { showWindow() }
-            }
-            SystemTray.getSystemTray().add(icon)
+            val (made, icon) = tryIcon({ PopupMenu().also(::fill) }, { TrayIcon(picture(Mark.READY, size.height), texts.title, it).also(::listen) }, SystemTray.getSystemTray()::add)
+            menu = made
             trayIcon = icon
         } catch (e: Exception) {
             println("HXpad Bridge: no icon in the bar: ${e.message}")
+        }
+    }
+
+    private fun listen(icon: TrayIcon) {
+        icon.isImageAutoSize = true
+        // a Mac opens the menu on a click; elsewhere a click opens the window and the menu is the other button's
+        if (os != Os.MAC) {
+            icon.addMouseListener(object : MouseAdapter() {
+                override fun mouseClicked(e: MouseEvent) { if (e.button == MouseEvent.BUTTON1) showWindow() }
+            })
+            icon.addActionListener { showWindow() }
         }
     }
 
@@ -259,6 +263,11 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         runCatching { if (Taskbar.isTaskbarSupported()) Taskbar.getTaskbar().iconImage = Icons.logo(256, if (os == Os.MAC) 0.09 else 0.0) }
         // opening the program again on a Mac reaches the one that runs
         runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop().addAppEventListener(AppReopenedListener { showWindow() }) }
+        // a Mac's own ways to quit (Cmd-Q, the end of the session): without this Java ends the program at once, over an install
+        // too. The system is answered before the window with the reason is shown, which waits for the person
+        runCatching {
+            Desktop.getDesktop().setQuitHandler { _, answer -> leaving.ask { runCatching { answer.cancelQuit() }; ui { tell(texts.wait) } } }
+        }
     }
 
     private fun showWindow() {
@@ -276,11 +285,13 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         val mark = markOf(state)
         if (mark != shownMark) { shownMark = mark; icon.image = picture(mark, SystemTray.getSystemTray().trayIconSize.height) }
         icon.toolTip = "${texts.title}: ${statusOf(state, texts, os).line}"
-        val entries = menuOf(state, texts, os, startsWithComputer)
-        if (entries == shownMenu) return
-        shownMenu = entries
+        if (menuOf(state, texts, os, startsWithComputer) != shownMenu) fill(menu)
+    }
+
+    private fun fill(menu: PopupMenu) {
+        shownMenu = menuOf(state, texts, os, startsWithComputer)
         menu.removeAll()
-        for (e in entries) {
+        for (e in shownMenu) {
             when {
                 e.separator -> menu.addSeparator()
                 e.checked != null -> menu.add(CheckboxMenuItem(e.text, e.checked).also { item -> item.addItemListener { actions.startWithComputer(item.state) } })
@@ -316,11 +327,15 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
     }
 
     private fun quit(ask: Boolean) {
-        if (state.installing || running?.installing == true) return tell(texts.wait)
-        if (ask && !confirm(texts.quitQuestion, texts.title, texts.stop)) return
-        trayIcon?.let { SystemTray.getSystemTray().remove(it) }
-        frame?.isVisible = false
-        worker.execute { stop(); exitProcess(0) }
+        leaving.ask({ !ask || confirm(texts.quitQuestion, texts.title, texts.stop) }) { ui { tell(texts.wait) } }
+    }
+
+    private val leaving = Leaving({ state.installing || running?.installing == true }, { worker.execute(it) }, { running?.holdInstalls() ?: true }) {
+        ui {
+            trayIcon?.let { SystemTray.getSystemTray().remove(it) }
+            frame?.isVisible = false
+        }
+        try { stop() } finally { exitProcess(0) }
     }
 
     private val actions = object : ViewActions {
@@ -333,7 +348,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
 
         override fun disconnect() = worker.execute { running?.disconnect() }
 
-        override fun reveal() { state = state.copy(hidden = false); draw() }
+        override fun reveal() = shown.change { it.copy(hidden = false) }
 
         override fun startWithComputer(on: Boolean) = worker.execute {
             if (on && autostart.translocated()) { ui { shownMenu = emptyList(); draw(); tell(texts.moveFirst) }; return@execute }
@@ -350,7 +365,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         override fun newCode() {
             if (state.installing || state.serving == null || !confirm(texts.newCodeQuestion, texts.newCodeTitle, texts.newCodeYes)) return
             worker.execute {
-                if (running?.installing == true) return@execute
+                if (running?.holdInstalls() == false) return@execute
                 stop()
                 newCode = true
                 restart()

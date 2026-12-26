@@ -14,7 +14,7 @@ class Autostart(
     /** the command that starts this program as it was started now */
     private val command: List<String>,
     private val env: (String) -> String? = System::getenv,
-    /** runs a system command and says whether it succeeded; only Windows needs one */
+    /** runs a system command and says whether it succeeded; only Windows needs any */
     private val run: (List<String>) -> Boolean = ::system,
 ) {
     /** the file that holds it; null on Windows, where the registry does */
@@ -30,7 +30,32 @@ class Autostart(
      */
     fun translocated(): Boolean = os == Os.MAC && command.firstOrNull()?.contains("/AppTranslocation/") == true
 
-    fun enabled(): Boolean = file?.isFile ?: run(listOf("reg", "query", RUN_KEY, "/v", NAME))
+    /** Whether this program starts at login. An entry left by a copy that was moved or deleted starts nothing: that is off. */
+    fun enabled(): Boolean = names(if (file != null) runCatching { file!!.readText() }.getOrNull() else if (there()) registry() else null)
+
+    /** Whether there is an entry, of this program or of a copy that was somewhere else. */
+    private fun there(): Boolean = file?.exists() ?: run(listOf("reg", "query", RUN_KEY, "/v", NAME))
+
+    /** The user's Run key as `reg export` writes it, in UTF-16: what `reg query` prints loses letters a path may have. */
+    private fun registry(): String? = runCatching {
+        val reg = File.createTempFile("hxpad-bridge", ".reg")
+        try { if (run(listOf("reg", "export", RUN_KEY, reg.path, "/y"))) reg.readText(Charsets.UTF_16) else null } finally { reg.delete() }
+    }.getOrNull()
+
+    /** Whether an entry's text starts this program; with which options does not matter. */
+    private fun names(text: String?): Boolean {
+        if (text == null) return false
+        val main = command.indexOf(MAIN)
+        val program = command.take(if (main < 0) 1 else main + 1)
+        return when (os) {
+            Os.MAC -> program.joinToString("\n    ", "<array>\n    ", "\n") { "<string>${xml(it)}</string>" } in text
+            Os.LINUX -> program.joinToString(" ", "Exec=", transform = ::desktop).let { p -> text.lines().any { it == p || it.startsWith("$p ") } }
+            // a path of Windows is the same in capitals
+            Os.WINDOWS -> "\"$NAME\"=\"${registered(program)}".let { p -> text.lines().any { it.startsWith("$p\"", ignoreCase = true) || it.startsWith("$p ", ignoreCase = true) } }
+        }
+    }
+
+    private fun registered(command: List<String>) = command.joinToString(" ") { "\"$it\"" }.replace("\\", "\\\\").replace("\"", "\\\"")
 
     /** What is written: the plist, the desktop entry, or the .reg file that `reg import` reads. */
     fun contents(): String = when (os) {
@@ -48,7 +73,7 @@ class Autostart(
         }
         Os.LINUX -> "[Desktop Entry]\nType=Application\nName=$NAME\nExec=${command.joinToString(" ", transform = ::desktop)}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
         Os.WINDOWS -> {
-            val value = command.joinToString(" ") { "\"$it\"" }.replace("\\", "\\\\").replace("\"", "\\\"")
+            val value = registered(command)
             "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run]\r\n\"$NAME\"=\"$value\"\r\n"
         }
     }
@@ -66,7 +91,7 @@ class Autostart(
                     run(listOf("reg", "import", reg.path))
                 } finally { reg.delete() }
             }
-            else -> !enabled() || run(listOf("reg", "delete", RUN_KEY, "/v", NAME, "/f"))
+            else -> !there() || run(listOf("reg", "delete", RUN_KEY, "/v", NAME, "/f"))
         }
     }.getOrDefault(false)
 
@@ -83,6 +108,7 @@ class Autostart(
     companion object {
         const val LABEL = "br.app.hxpad.bridge"
         const val NAME = "HXpad Bridge"
+        private const val MAIN = "br.app.hxpad.bridge.MainKt"
         private const val RUN_KEY = """HKCU\Software\Microsoft\Windows\CurrentVersion\Run"""
 
         /**
@@ -94,7 +120,7 @@ class Autostart(
             val pathed = kept.mapIndexed { i, a -> if (i > 0 && kept[i - 1] == "--config") File(a).absolutePath else a }
             property("jpackage.app-path")?.let { return listOf(it) + pathed }
             val java = File(property("java.home").orEmpty(), if (os == Os.WINDOWS) "bin/javaw.exe" else "bin/java").path
-            return listOf(java, "--enable-native-access=ALL-UNNAMED", "-cp", property("java.class.path").orEmpty(), "br.app.hxpad.bridge.MainKt") + pathed
+            return listOf(java, "--enable-native-access=ALL-UNNAMED", "-cp", property("java.class.path").orEmpty(), MAIN) + pathed
         }
 
         private fun system(command: List<String>): Boolean = runCatching {

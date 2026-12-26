@@ -117,6 +117,28 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         o.values.forEachIndexed { i, v -> if (b.values.getOrNull(i) != v) q = runCatching { q.withValue(b.row, b.column, i, v) }.getOrDefault(q) }
         o.second.forEachIndexed { i, v -> if (b.second.getOrNull(i) != v) q = runCatching { q.withValue(b.row, b.column, i, v, 1) }.getOrDefault(q) }
         q
+    }.let { p -> ENDS.filter { routing(it)?.model == other.routing(it)?.model }.fold(p) { q, c ->
+        other.pathValues(c).foldIndexed(q) { i, r, v -> if (r.pathValues(c).getOrNull(i) == v) r else runCatching { r.withPathValue(c, i, v) }.getOrDefault(r) } } }
+
+    /** The values of whatever is in a grid cell: a block's, the input's (0), the output's (9), the split's (10) or the merge's (19). */
+    fun pathValues(cell: Int): List<Mp> = when (cell) {
+        0, 9 -> endValues(cell)
+        SPLIT, MERGE -> routing(cell)?.values ?: emptyList()
+        else -> blocks.firstOrNull { it.cell == cell }?.values ?: emptyList()
+    }
+
+    /** This preset with one value of those ([pathValues]) replaced; the value keeps its type. */
+    fun withPathValue(cell: Int, index: Int, value: Mp): Preset {
+        val old = pathValues(cell).getOrNull(index) ?: throw ProtocolException("cell $cell has no value $index")
+        if (old::class != value::class) throw ProtocolException("value $index is a ${old::class.simpleName}, not a ${value::class.simpleName}")
+        if (cell == 0 || cell == 9) return withEndValues(cell, endValues(cell).toMutableList().also { it[index] = value })
+        if (cell != SPLIT && cell != MERGE) return blocks.first { it.cell == cell }.let { withValue(it.row, it.column, index, value) }
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        val e = g.items[cell].map!!; val body = e[20]!!.map!!; val key = if (cell == SPLIT) 15L else 17L
+        val part = body[key]!!.map!!; val params = part[7]!!.map!!; val list = params[4] as Mp.Arr
+        val now = e.with(20, body.with(key, part.with(7, params.with(4, list.copy(items = list.items.toMutableList().also { it[index] = value })))))
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = now }))))
     }
 
     /**
@@ -131,17 +153,20 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             var q = if (snapshotFollows(b.cell) && o.on != b.on) p.withOn(b.cell, o.on) else p
             for ((cell, part, index) in moved) if (cell == b.cell) (if (part == 1) o.second else o.values).getOrNull(index)?.let { v -> q = runCatching { q.withValue(b.row, b.column, index, v, part) }.getOrDefault(q) }
             q
-        }
+        }.let { p -> moved.filter { it.first in ENDS && routing(it.first)?.model == first.routing(it.first)?.model }.fold(p) { q, (cell, _, index) ->
+            first.pathValues(cell).getOrNull(index)?.let { v -> runCatching { q.withPathValue(cell, index, v) }.getOrNull() } ?: q } }
     }
 
     /**
-     * This preset after what the unit said on its notify stream, in that order: a value of a block (0x1e) and a block on or
+     * This preset after what the unit said on its notify stream, in that order: a value of a block, of an end of the path, of
+     * the split or of the merge (0x1e) and a block on or
      * off (0x31), each under the cell it names. Anything else it says, and a value this document has no place for, is let be.
      */
     fun following(notices: List<Mp>): Preset = notices.fold(this) { p, n ->
         val m = n.map ?: return@fold p
         val inner = m[0x6a]?.map?.get(0x6a)?.map ?: return@fold p
         val cell = inner[0x62]?.long?.toInt() ?: return@fold p
+        if (cell in ENDS) return@fold if (m[0x69]?.long?.toInt() != 0x1e) p else runCatching { p.withPathValue(cell, inner[0x1c]!!.long!!.toInt(), inner[0x77]!!) }.getOrDefault(p)
         val b = p.blocks.firstOrNull { it.cell == cell } ?: return@fold p
         when (m[0x69]?.long?.toInt()) {
             0x31 -> (inner[0x3b] as? Mp.Bool)?.let { p.withOn(cell, it.value) } ?: p
@@ -687,6 +712,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         fun cell(row: Int, column: Int): Int = (if (row == 0) ROW_A else ROW_B)[column]
         const val EMPTY = 8L
         const val SPLIT = 10
+        /** the grid's cells with values of their own that hold no block: the input, the output, the split and the merge ([MERGE]) */
+        private val ENDS = listOf(0, 9, SPLIT, 19)
         /**
          * The inputs an HX Stomp offers, by the number the preset keeps: its screen routine at 0x28dd2f38 shows 4 as Return L/R,
          * 6 as USB 5/6 and 0 or 1 as Main L/R (stock 3.80). The numbers between are other Helix models' inputs.

@@ -88,6 +88,13 @@ class InstallJobs(
         dir.listFiles { f -> f.isFile && OURS.matches(f.name) && f.lastModified() < old }?.forEach { it.delete() }
     }
 
+    /** From here on no install begins: said before the bridge is stopped by hand. False, and nothing changes, while one is running. */
+    fun hold(): Boolean = synchronized(lock) {
+        if (state.phase.busy) return false
+        closing = true
+        true
+    }
+
     /** Waits for an install that is writing; one that is not yet writing is given up. */
     fun finish(log: (String) -> Unit) = synchronized(lock) {
         closing = true
