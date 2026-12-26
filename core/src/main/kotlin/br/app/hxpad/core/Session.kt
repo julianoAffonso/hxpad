@@ -410,12 +410,86 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * second bank is always goes this way.
      */
     fun write(preset: Preset, whole: Boolean = false) {
-        if (whole || preset.saysSecondBank) return replace(preset)
+        // a document that has the snapshots after the third says their values by the numbers it has
+        val sent = if (preset.hasMoreSnapshots) preset else preset.dense()
+        if (whole || sent.saysSecondBank) return replace(sent)
+        if (banks?.more == true) carrying(sent) else edited(sent)
+    }
+
+    /**
+     * The snapshots 4 to 9 keep the value of each controller by the controller's number, and a whole write leaves theirs as they
+     * are: one taken away gives its number to the next, and there the next then has the value of the one that is gone (seen on
+     * a unit, 26/12/2026). So when the numbers of those that stay change, each of these snapshots is played before the write and
+     * what it gives them is read, and after it each is given that again; then the one that played plays. A controller new in a
+     * number another had starts there as in the document. Nothing more than the write is done when no number changes.
+     *
+     * With Snapshot Edits on Discard the unit would drop the values as each snapshot is left: nothing is tried, and
+     * [laterLost] says so, as it does when a value did not stay.
+     */
+    private fun carrying(sent: Preset) {
+        val before = preset()
+        val blocks = sent.blocks.map { it.cell }.toSet()
+        // the unit may take away itself what is assigned to a block that is not there any more
+        val without = sent.controllers.filter { it.cell in Preset.ROW_A + Preset.ROW_B && it.cell !in blocks }.sortedByDescending { it.index }.fold(sent) { p, c -> p.without(c) }
+        val moved = (renumbered(before, sent) + renumbered(before, without)).map(::key).toSet()
+        if (moved.isEmpty()) return edited(sent, before)
+        if ((global(SNAPSHOT_EDITS) as? Mp.Int)?.value == 1L) { edited(sent, before); lost = true; return }
+        val played = banks!!.current
+        // the one that plays last: so it is there again with no recall more
+        val later = (3 until 9).filter { banks!!.has(it) }.sortedBy { it == played }
+        val mine = LinkedHashMap(own)
+        var written = false
+        try {
+            val held = LinkedHashMap<Int, Preset>()
+            for (n in later) { play(n); held[n] = preset(asPlayed = true) }
+            play(played)
+            if (played >= 3) own.putAll(mine)
+            edited(sent)
+            written = true
+            mine.keys.removeAll { it.first in changed }
+            val now = preset()
+            val to = renumbered(before, now)
+            val had = before.controllers.filter { !it.bypass }.map(::key).toSet()
+            fun wanted(n: Int, c: Preset.Controller) = (if (key(c) in had) value(held.getValue(n), c) else null) ?: value(now, c)
+            if (to.isNotEmpty()) {
+                for (n in later) {
+                    play(n)
+                    for (c in to) wanted(n, c)?.let { setValue(c.cell, c.param, it, c.part) }
+                    notify.drain(settleMs ?: KEPT_MS)          // a value sent just before another snapshot is asked for is not in the one left
+                }
+                val first = later.first()
+                play(first)
+                if (preset(asPlayed = true).let { p -> to.any { c -> wanted(first, c).let { v -> v != null && value(p, c) != v } } }) lost = true
+            }
+        } catch (e: RefusedException) { if (!written) throw e; lost = true
+        } finally {
+            if (banks?.current != played) try { selectSnapshot(played) } catch (e: RefusedException) { }
+            own.clear(); if (played >= 3) own.putAll(mine)
+            said.clear()              // what the others were given is not the preset's that plays
+        }
+    }
+    private fun play(n: Int) { if (banks?.current != n) selectSnapshot(n) }
+    private fun key(c: Preset.Controller) = Triple(c.cell, c.part, c.param)
+    private fun value(p: Preset, c: Preset.Controller): Mp? = (if (c.part == 1) p.blocks.firstOrNull { it.cell == c.cell }?.second else p.pathValues(c.cell))?.getOrNull(c.param)
+    /** The controllers of [now] that have a number which was another's, or had another themselves. What a pedal moves stands where the pedal does. */
+    private fun renumbered(before: Preset, now: Preset): List<Preset.Controller> {
+        val old = before.controllers.filter { !it.bypass }.associate { key(it) to it.index }
+        val taken = before.controllers.map { it.index }.toSet()
+        return now.controllers.filter { c -> !c.bypass && c.source != 1 && c.source != 2 && (old[key(c)]?.let { it != c.index } ?: (c.index in taken)) }
+    }
+    private var lost = false
+    /** Whether, since it was last asked, a write left snapshots 4 to 9 with values that are not their own ([carrying]). */
+    fun laterLost(): Boolean = lost.also { lost = false }
+
+    /** the cells whose block the last edit took away or replaced */
+    private var changed = emptySet<Int>()
+    private fun edited(preset: Preset, before: Preset? = null) {
         // while a snapshot of HXtra's second bank plays: the document is the first bank's ([preset]), the unit takes it
         // keeping the second bank and plays the first; the snapshot that played is then asked for again
         val played = banks?.takeIf { it.other }?.current
-        kept { try { put(preset, edit = true) } finally { if (played != null && snapBanks()?.current != played) selectSnapshot(played) } }
+        kept { try { put(preset, edit = true, before) } finally { if (played != null && snapBanks()?.current != played) selectSnapshot(played) } }
         own.keys.removeAll { it.first in replaced }
+        changed = replaced
         replaced = emptySet()
     }
 
@@ -435,8 +509,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         throw ProtocolException("the unit kept snapshots of the preset that was loaded", ProtocolException.Limit.BANK_KEPT)
     }
 
-    private fun put(preset: Preset, edit: Boolean = false) {
-        try { send(preset) } catch (e: NotAppliedException) { if (!around(preset, edit)) throw e }
+    private fun put(preset: Preset, edit: Boolean = false, before: Preset? = null) {
+        try { send(preset, before) } catch (e: NotAppliedException) { if (!around(preset, edit)) throw e }
     }
 
     /**
@@ -515,8 +589,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         } catch (e: NotTakenException) { throw ProtocolException("the preset that was there did not come back", ProtocolException.Limit.HALF_WAY) }
     }
 
-    private fun send(preset: Preset) {
-        val before = preset()
+    private fun send(preset: Preset, was: Preset? = null) {
+        val before = was ?: preset()
         val blob = preset.encode()
         fun out() {
             // HX Edit sends the blob as a MessagePack string, not a bin
@@ -660,6 +734,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * A customised firmware presses its footswitches FS6..FS10, the ones a held footswitch acts as, through CC 20..24.
      */
     fun setBypassCc(cell: Int, cc: Int) {
+        numbered { p -> p.controllers.firstOrNull { it.bypass && it.cell == cell } }
         editor.request(0x3f, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x4aL to Mp.Int(if (cc > 0) 8 else 0), 0x47L to Mp.Int(cc.toLong())), maxOf(timeoutMs, 5000))
         settle(400)
     }
@@ -670,9 +745,22 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * CC, with its number; 9 the snapshots; 0 takes the assignment away).
      */
     fun assignController(cell: Int, param: Int, source: Int, number: Int = 0) {
+        numbered { p -> p.controllers.firstOrNull { !it.bypass && it.cell == cell && it.part == 0 && it.param == param } }
         editor.request(0x25, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1dL to Mp.Bool(true), 0x1aL to Mp.Int(0), 0x1cL to Mp.Int(param.toLong()),
             0x4aL to Mp.Int(source.toLong()), 0x47L to Mp.Int(number.toLong())), maxOf(timeoutMs, 5000))
         settle(400)
+    }
+
+    /**
+     * Before the unit's own command takes an assignment away, or puts another in its place: it leaves its number free, and the
+     * snapshots 4 to 6 then give the ones after it another's value (seen on a unit, 26/12/2026). Where the preset has such
+     * snapshots and controllers after that one, it goes by a whole write ([carrying]); a preset that takes none keeps to the command.
+     */
+    private fun numbered(which: (Preset) -> Preset.Controller?) {
+        if (banks?.more != true) return
+        val p = preset(); val c = which(p) ?: return
+        if (p.controllers.none { it.index > c.index }) return
+        try { write(p.without(c)) } catch (e: NotAppliedException) { lost = true }
     }
 
     fun copySnapshot() { editor.request(0x5a, Mp.map(), maxOf(timeoutMs, 5000)) }
@@ -914,6 +1002,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private companion object {
         /** how long what a command says on the notify stream is taken in after its answer */
         const val HEARD_MS = 60L
+        /** how long after a value another snapshot may be asked for: sooner, the value is not in the one left (seen on a unit, 26/12/2026) */
+        private const val KEPT_MS = 200L
         /** the banks command's key for a snapshot's LED colour */
         const val SNAP_COLOUR = 0x5dL
         /** the Global Setting Snapshot Edits: 0 Recall, 1 Discard */

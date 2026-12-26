@@ -142,4 +142,85 @@ class SecondBankTest {
             assertArrayEquals(q.encode(), plain.withPlayOf(q).encode())
         }
     }
+
+    // --- the later snapshots' values, kept by the controllers' numbers
+
+    /** three values moved by the snapshots, each with its own in each of [until] snapshots: n/10 and 1, 3 or 5 hundredths */
+    private fun three(s: Session, until: Int = 6): Int {
+        unit.nineSnapshots = until == 9
+        for (c in 1..2) unit.models[500 + c] = List(3) { Mp.F32(0.5f) }
+        unit.buffer = FakeUnit.empty(); s.setModel(1, 501); s.setModel(2, 502)
+        for (i in 0..2) s.write(s.preset().withController(1, i, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "V"))
+        for (n in 0 until until) { if (n < 3) s.recallSnapshot(n) else s.selectSnapshot(n); for (i in 0..2) s.setValue(1, i, own(n, i)); }
+        s.selectSnapshot(0); unit.calls.clear()
+        return until
+    }
+    private fun own(n: Int, i: Int) = Mp.F32(n / 10f + (1 + 2 * i) / 100f)
+    private fun heard(s: Session, n: Int): List<Mp> { s.selectSnapshot(n); return s.preset(asPlayed = true).blocks.first { it.cell == 1 }.values }
+    private fun Preset.freed(param: Int) = withController(1, param, 0, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "")
+
+    @Test fun `an assignment taken away leaves the others their own values in the snapshots after the third`() {
+        val s = open()
+        for (until in listOf(6, 9)) for (from in listOf(0, 1, 4)) {
+            three(s, until); s.selectSnapshot(from)
+            s.write(s.preset().freed(1))
+            assertEquals("the one that played plays", from, s.snapBanks()!!.current)
+            for (n in 3 until until) assertEquals("$from: snapshot ${n + 1}", listOf(own(n, 0), own(n, 2)), heard(s, n).let { listOf(it[0], it[2]) })
+            assertFalse(s.laterLost())
+        }
+    }
+
+    @Test fun `nothing more is done when no number changes, nor on a preset without those snapshots`() {
+        val s = open(); three(s)
+        s.write(s.preset().freed(2)); s.write(s.preset().withInputSource(4))
+        assertTrue(unit.calls.none { it.command == 0x65 && it.params.map?.get(0x5cL) != null })
+        unit.secondBank = false; s.snapBanks(); unit.calls.clear()
+        s.write(s.preset().freed(0))
+        assertEquals(1, unit.commands().count { it == 0x15 }); assertTrue(unit.calls.none { it.command == 0x65 && it.params.map?.get(0x5cL) != null })
+    }
+
+    @Test fun `the unit's own command for an assignment leaves them theirs too`() {
+        val s = open(); three(s)
+        s.assignController(1, 0, 0)
+        for (n in 3..5) assertEquals(listOf(own(n, 1), own(n, 2)), heard(s, n).drop(1))
+        three(s); s.assignController(1, 1, Preset.MIDI_CC, 30)
+        for (n in 3..5) assertEquals(listOf(own(n, 0), own(n, 2)), heard(s, n).let { listOf(it[0], it[2]) })
+    }
+
+    @Test fun `what comes back in the place of another starts at its own value, and the other keeps its`() {
+        val s = open(); three(s)
+        val all = s.preset()
+        s.write(all.freed(1)); s.write(all)
+        for (n in 3..5) assertEquals(listOf(own(n, 0), all.blocks.first().values[1], own(n, 2)), heard(s, n))
+    }
+
+    @Test fun `with the unit dropping snapshot edits it is said, and nothing is played for it`() {
+        val s = open(); three(s)
+        unit.globals[73] = Mp.Int(1)
+        unit.calls.clear(); s.write(s.preset().freed(1))
+        assertTrue(s.laterLost()); assertFalse("once", s.laterLost())
+        assertTrue(unit.calls.none { it.command == 0x65 && it.params.map?.get(0x5cL) != null })
+    }
+
+    @Test fun `a value the unit refuses to take back is said, and the snapshot that played plays`() {
+        val s = open(); three(s); s.selectSnapshot(4)
+        unit.refuse[FakeUnit.EDITOR to 0x1e] = 2L to -3L
+        s.write(s.preset().freed(1))
+        assertTrue(s.laterLost()); assertEquals(4, s.snapBanks()!!.current)
+        unit.refuse.clear()
+    }
+
+    @Test fun `controllers with a gap in their numbers go to the unit without it`() {
+        val s = open(); three(s)
+        val p = s.preset()
+        val lists = p.sections[4] as Mp.Arr
+        val gap = Preset(p.magic, p.sections.with(4, lists.copy(items = lists.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.filter { it.map!![0]!!.long != 1L }) })))
+        assertEquals(listOf(0, 2), gap.controllers.map { it.index })
+        val d = gap.dense()
+        assertEquals(listOf(0 to 0, 1 to 2), d.controllers.map { it.index to it.param })
+        for (n in 0..2) assertEquals(p.snapshotValue(n, 2), d.snapshotValue(n, 1)); assertNull(d.snapshotValue(0, 2))
+        assertArrayEquals(p.freed(1).encode(), d.encode())
+        assertTrue(p.dense() === p)
+        s.write(gap); assertEquals(listOf(0 to 0, 1 to 2), unit.buffer.controllers.map { it.index to it.param })
+    }
 }

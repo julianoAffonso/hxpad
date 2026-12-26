@@ -585,6 +585,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     _state.update { it.copy(message = why(e), moving = 0) }
                     runCatching { refresh(s) }
                 }
+                // a write that could not keep a snapshot's own values: said beside what the job itself had to say
+                if (job != null && s.laterLost()) getApplication<Application>().getString(R.string.later_values_lost).let { l -> _state.update { it.copy(notice = if (it.notice.isEmpty()) l else it.notice + "\n\n" + l) } }
                 if (job != null) { calm.asked(); if (run.settled) run.settled = false else { run.asked = true; read(run) } }
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
                 else if ((s.notifications(150).isNotEmpty() || calm.owed) && run.jobs.isEmpty()) {     // something changed on the unit

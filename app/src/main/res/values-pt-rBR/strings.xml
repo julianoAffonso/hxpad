@@ -637,6 +637,7 @@
     <string name="hold_virtual_free">livre</string>
     <string name="not_applied">! O aparelho não aceitou esta mudança\n\nSeu preset continua como estava.\n\nIsso acontece quando há dois blocos na mesma coluna ou quando as duas linhas estão em série.\n\n→ Mova um dos dois blocos para uma coluna livre e tente de novo.</string>
     <string name="why_half_way">a mudança parou no meio e o preset em uso não está como estava. Nada foi salvo. Escolha o mesmo preset de novo para carregar o que está salvo</string>
+    <string name="later_values_lost">! Os snapshots do 4 em diante podem ter mudado\n\nTirar um controle mexeu nos valores de outros, e o aparelho não guardou os deles nos snapshots do 4 em diante. Isso acontece com Snapshot Edits em Discard nas configurações globais.\n\n→ Confira os valores nesses snapshots antes de salvar.</string>
     <string name="why_not_applied">o aparelho não aceita esta mudança com dois blocos na mesma coluna ou com as linhas em série</string>
     <string name="why_refused">o aparelho recusou o comando (%1$s, erro %2$s)</string>
     <string name="why_silent">o aparelho não respondeu a tempo</string>

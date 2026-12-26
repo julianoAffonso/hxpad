@@ -131,6 +131,20 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun moved(p: Preset) = p.controllers.filter { it.source == 9 && !it.bypass && it.part == 0 }
     private fun held(p: Preset, cell: Int, index: Int) = p.pathValues(cell).getOrNull(index)
 
+    /**
+     * The snapshots after the third keep each controller's value by its number, and a write does not touch them: after [was] a
+     * controller has there what the one with its number had (seen on a unit, 26/12/2026). One with a number none had starts as in the document.
+     */
+    private fun renumber(was: Preset) {
+        if (!secondBank && !thirdBank) return
+        val by = moved(was).associateBy { it.index }; val old = HashMap(secondValues)
+        for (c in moved(buffer)) { val o = by[c.index] ?: continue
+            if (o.cell == c.cell && o.param == c.param) continue
+            for (n in 0 until 6) if (made(n + 3)) (old[Triple(n, o.cell, o.param)] ?: held(was, o.cell, o.param))?.let { secondValues[Triple(n, c.cell, c.param)] = it } }
+        val left = moved(buffer).map { it.cell to it.param }.toSet()
+        secondValues.keys.removeAll { it.second to it.third !in left }
+    }
+
     /** The preset now in [buffer] gets the snapshots after the third of a document, or none. */
     private fun install(from: Preset?) {
         secondOn.clear(); secondValues.clear(); fresh.clear(); before.clear()
@@ -412,9 +426,11 @@ class FakeUnit(slots: Int = 126) : Link {
             val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
+            val was = buffer
             if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent.withoutOwnKeys().loaded(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
+            else renumber(was)
             modified = true
             Mp.Nil
         }
@@ -459,7 +475,7 @@ class FakeUnit(slots: Int = 126) : Link {
             modified = true
             Mp.Nil
         }
-        0x25 -> { assign(int(params, 0x62), int(params, 0x1c), int(params, 0x4a), int(params, 0x47)); Mp.Nil }
+        0x25 -> { val was = buffer; assign(int(params, 0x62), int(params, 0x1c), int(params, 0x4a), int(params, 0x47)); renumber(was); Mp.Nil }
         0x28 -> {
             val what = params.map?.get(0x64)?.map ?: no()
             setModel(int(params, 0x62), what[25]?.long?.toInt() ?: no(), if ((what[23] as? Mp.Bool)?.value == true) what[26]?.long?.toInt() ?: -1 else -1)
@@ -501,7 +517,7 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.Nil
         }
         0x36 -> extras ?: no(-45)
-        0x3f -> { bypassCc(int(params, 0x62), int(params, 0x4a), int(params, 0x47)); Mp.Nil }
+        0x3f -> { val was = buffer; bypassCc(int(params, 0x62), int(params, 0x4a), int(params, 0x47)); renumber(was); Mp.Nil }
         0x47 -> {
             val slot = int(params, PRESET)
             val name = name(params.map?.get(NAME))
