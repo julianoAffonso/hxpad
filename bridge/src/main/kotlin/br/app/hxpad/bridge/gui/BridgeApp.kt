@@ -70,7 +70,8 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-bridge-app").apply { isDaemon = true } }
 
     // on the screen's thread only
-    private var state = ViewState(hidden = options.hideCode)
+    private val shown = Shown(ViewState(hidden = options.hideCode)) { draw() }
+    private val state get() = shown.now
     private var startsWithComputer = false
     private var theme = Theme.LIGHT
     private var copied = false
@@ -90,7 +91,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
 
     private fun ui(work: () -> Unit) = EventQueue.invokeLater(work)
 
-    private fun update(change: (ViewState) -> ViewState) = ui { state = change(state); draw() }
+    private fun update(change: (ViewState) -> ViewState) = ui { shown.change(change) }
 
     /** [quiet]: started at login ([BridgeOptions.inBar]), not by somebody who then looks for it: the icon is enough. */
     private fun open(quiet: Boolean) {
@@ -116,7 +117,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
     private fun serve() {
         val mine = ++generation
         val listener = object : BridgeListener {
-            private fun tell(change: (ViewState) -> ViewState) = ui { if (mine == live) { state = change(state); draw() } }
+            private fun tell(change: (ViewState) -> ViewState) = ui { if (mine == live) shown.change(change) }
             override fun device(who: String?) = tell { it.device(who) }
             override fun unit(failure: Exception?) = tell { it.opened(failure) }
             override fun presence(unit: UnitPresence) = tell { it.presence(unit) }
@@ -152,7 +153,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
 
     private fun restart() {
         stop()
-        ui { state = ViewState(hidden = state.hidden); draw() }
+        update { ViewState(hidden = it.hidden) }
         serve()
     }
 
@@ -333,7 +334,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
 
         override fun disconnect() = worker.execute { running?.disconnect() }
 
-        override fun reveal() { state = state.copy(hidden = false); draw() }
+        override fun reveal() = shown.change { it.copy(hidden = false) }
 
         override fun startWithComputer(on: Boolean) = worker.execute {
             if (on && autostart.translocated()) { ui { shownMenu = emptyList(); draw(); tell(texts.moveFirst) }; return@execute }
