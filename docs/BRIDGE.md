@@ -126,7 +126,9 @@ It is in English or in Brazilian Portuguese, by the system's language, and light
 
 The icon in the bar (the menu bar on a Mac, by the clock on Windows and Linux) shows the state: an empty block is ready, a
 full block is a device connected, a struck-through block is no HX Stomp, and an exclamation mark is a problem. Its menu has
-the state, who is connected and **Disconnect**, **Show code**, **Start with the computer**, **New code…** and **Quit**.
+the state, who is connected and **Disconnect**, **Show code**, **Start with the computer**, **New code…** and **Quit**. While a
+firmware is being installed the bridge does not quit, whichever way it is asked (on a Mac, Cmd-Q and logging out too): it says
+so and goes on.
 
 The window shows the QR code, the pairing code with **Copy**, the address, the HX Stomp's state, who is connected, and what
 is wrong when something is: no HX Stomp, another program has it (HX Edit), the port is in use, no private network, no

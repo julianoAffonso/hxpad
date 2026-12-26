@@ -183,6 +183,8 @@ object BridgeCommand {
         /** sends the connected app away; false when there is none or a firmware is being installed */
         fun disconnect(): Boolean = server.disconnect()
         val installing: Boolean get() = server.installing
+        /** asked before closing by hand: from here on no install begins; false, and nothing changes, while one is running */
+        fun holdInstalls(): Boolean = server.holdInstalls()
         /** who is connected (the device's name and address), or null */
         val connected: String? get() = server.connected
         override fun close() {

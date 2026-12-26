@@ -131,7 +131,8 @@ Ele fala inglês ou português do Brasil, conforme o idioma do sistema, e fica c
 O ícone na barra (barra de menus no Mac, perto do relógio no Windows e no Linux) mostra o estado: bloco vazio é pronta,
 bloco cheio é um aparelho conectado, bloco riscado é sem HX Stomp, e ponto de exclamação é um problema. O menu tem o
 estado, quem está conectado e **Desconectar**, **Mostrar código**, **Abrir junto com o computador**, **Novo código…** e
-**Sair**.
+**Sair**. Enquanto um firmware é instalado a ponte não fecha, seja qual for o jeito de pedir (no Mac, também Cmd-Q e
+encerrar a sessão): ela avisa e continua.
 
 A janela mostra o QR code, o código de pareamento com **Copiar**, o endereço, o estado do HX Stomp, quem está conectado e o
 que está errado quando algo está: sem HX Stomp, outro programa está com ele (HX Edit), a porta está em uso, sem rede local,

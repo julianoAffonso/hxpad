@@ -263,6 +263,11 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         runCatching { if (Taskbar.isTaskbarSupported()) Taskbar.getTaskbar().iconImage = Icons.logo(256, if (os == Os.MAC) 0.09 else 0.0) }
         // opening the program again on a Mac reaches the one that runs
         runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop().addAppEventListener(AppReopenedListener { showWindow() }) }
+        // a Mac's own ways to quit (Cmd-Q, the end of the session): without this Java ends the program at once, over an install
+        // too. The system is answered before the window with the reason is shown, which waits for the person
+        runCatching {
+            Desktop.getDesktop().setQuitHandler { _, answer -> leaving.ask { runCatching { answer.cancelQuit() }; ui { tell(texts.wait) } } }
+        }
     }
 
     private fun showWindow() {
@@ -322,11 +327,15 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
     }
 
     private fun quit(ask: Boolean) {
-        if (state.installing || running?.installing == true) return tell(texts.wait)
-        if (ask && !confirm(texts.quitQuestion, texts.title, texts.stop)) return
-        trayIcon?.let { SystemTray.getSystemTray().remove(it) }
-        frame?.isVisible = false
-        worker.execute { stop(); exitProcess(0) }
+        leaving.ask({ !ask || confirm(texts.quitQuestion, texts.title, texts.stop) }) { ui { tell(texts.wait) } }
+    }
+
+    private val leaving = Leaving({ state.installing || running?.installing == true }, { worker.execute(it) }, { running?.holdInstalls() ?: true }) {
+        ui {
+            trayIcon?.let { SystemTray.getSystemTray().remove(it) }
+            frame?.isVisible = false
+        }
+        try { stop() } finally { exitProcess(0) }
     }
 
     private val actions = object : ViewActions {
@@ -356,7 +365,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         override fun newCode() {
             if (state.installing || state.serving == null || !confirm(texts.newCodeQuestion, texts.newCodeTitle, texts.newCodeYes)) return
             worker.execute {
-                if (running?.installing == true) return@execute
+                if (running?.holdInstalls() == false) return@execute
                 stop()
                 newCode = true
                 restart()
