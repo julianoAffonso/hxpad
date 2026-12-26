@@ -51,8 +51,8 @@ internal class Carry {
     fun letGo() { cell = 0; by = Offset.Zero }
 }
 
-/** The block of [cell] is picked up by a long press, carried, and let go over the cell that [under] says is there (0: none). */
-internal fun Modifier.carries(cell: Int, carry: Carry, under: () -> Int, onDrop: (from: Int, to: Int) -> Unit, onPick: () -> Unit = {}) = pointerInput(cell) {
+/** The block of [cell] is picked up by a long press, carried, and let go over the cell that [under] says is there (0: none). Another [carry] (another preset) lets go of it. */
+internal fun Modifier.carries(cell: Int, carry: Carry, under: () -> Int, onDrop: (from: Int, to: Int) -> Unit, onPick: () -> Unit = {}) = pointerInput(cell, carry) {
     detectDragGesturesAfterLongPress(
         onDragStart = { carry.letGo(); carry.cell = cell; onPick() },
         onDrag = { change, by -> change.consume(); carry.by += by },

@@ -26,6 +26,7 @@ class Tone3000Test {
     @Volatile private var good = "new"
     @Volatile private var status = 200
     private val refreshed = AtomicInteger()
+    private val files = AtomicInteger()
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         executor = Executors.newCachedThreadPool()
         createContext("/") { x ->
@@ -38,7 +39,11 @@ class Tone3000Test {
                 val text = x.requestURI.query.substringAfter("query=").substringBefore('&')
                 if (text.startsWith("slow")) Thread.sleep(700)
                 if (text == "slow fault") 500 to "{}" else 200 to """{"data": [{"id": "$text", "title": "$text", "format": "ir"}]}"""
-            } else if (x.requestHeaders.getFirst("Authorization") == "Bearer $good") 200 to """{"data": []}""" else 401 to "{}"
+            } else if (x.requestURI.path.startsWith("/tones/t-")) {          // a tone of the page's or of a list, which takes its time
+                Thread.sleep(500); 200 to """{"id": "${x.requestURI.path.substringAfterLast('/')}", "title": "T", "format": "ir"}"""
+            } else if ("tone_id=t-" in x.requestURI.query.orEmpty()) 200 to """{"data": [${(1..x.requestURI.query.substringAfter("t-").take(1).toInt()).joinToString { """{"id": "$it", "name": "M$it", "model_url": "http://127.0.0.1:${x.localAddress.port}/file"}""" }}]}"""
+            else if (x.requestURI.path == "/file") { files.incrementAndGet(); Thread.sleep(500); 200 to "not a wav" }
+            else if (x.requestHeaders.getFirst("Authorization") == "Bearer $good") 200 to """{"data": []}""" else 401 to "{}"
             val b = body.toByteArray(); x.sendResponseHeaders(code, b.size.toLong()); x.responseBody.use { it.write(b) }
         }
         start()
@@ -145,5 +150,47 @@ class Tone3000Test {
         assertFalse(vm.state.value.toneSearching)
         Thread.sleep(1000)
         assertEquals("" to listOf("quick"), vm.state.value.let { it.message to it.toneMine.map { t -> t.id } })
+    }
+
+    @Test fun `a sign-in that ran out does not take with it the pick that is waited for`() {
+        val state = asked()
+        status = 400
+        assertThrows(Tone3000.Failed::class.java) { tones.trending("ir") }
+        assertFalse(tones.signedIn)
+        assertTrue("the page is still open", tones.awaiting)
+        status = 200
+        assertEquals(emptyList<Any>(), tones.finish(back("code=a&tone_id=1&state=$state")).models)
+        assertTrue("and it signs in", tones.signedIn)
+    }
+
+    /** A unit connected, and a slot whose list is open. */
+    private fun withSlot(work: (br.app.hxpad.core.FakeUnit) -> Unit) {
+        good = "old"
+        val unit = br.app.hxpad.core.FakeUnit().also { it.buffer = br.app.hxpad.core.FakeUnit.sample() }
+        vm.newSession = { link -> br.app.hxpad.core.Session(link, 3000, 20) }
+        vm.connectTo { unit }; until("connected") { vm.state.value.link == Link.Connected }
+        vm.importInto(vm.state.value.blocks.first().cell, 0, "ir"); vm.toneOpen("ir")
+        try { work(unit) } finally { vm.lend() }
+    }
+    private fun tone(id: String) = Tone3000.Tone(id, id, "", "", emptyList(), "ir")
+
+    @Test fun `closing the list gives up the tone that was being fetched`() = withSlot {
+        for (id in listOf("t-1", "t-2")) {
+            vm.tonePick(tone(id)); assertEquals(id, vm.state.value.importing)
+            vm.clearTone(); assertEquals("", vm.state.value.importing)
+            Thread.sleep(1500)
+            assertEquals(null, vm.state.value.tone); assertEquals("", vm.state.value.message); assertEquals(0, files.get())
+        }
+        // nor does a file go on once it was given up
+        vm.importInto(vm.state.value.blocks.first().cell, 0, "ir")
+        vm.tonePick(tone("t-1")); until("the file asked for") { files.get() == 1 }
+        vm.clearTone(); Thread.sleep(900)
+        assertEquals("" to "", vm.state.value.let { it.message to it.importing })
+    }
+
+    @Test fun `a list opens with no tone of the one before`() = withSlot {
+        vm.tonePick(tone("t-2")); until("its models") { vm.state.value.tone?.models?.size == 2 }
+        vm.importInto(vm.state.value.blocks.first().cell, 0, "nam")
+        assertEquals(null, vm.state.value.tone)
     }
 }

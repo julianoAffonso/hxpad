@@ -80,6 +80,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import br.app.hxpad.core.Mp
@@ -116,7 +121,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember(st.preset) { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var pickingTones by remember { mutableStateOf(false) }      // opened again for a tone that came back: at TONE3000's side
-    st.pickAgain?.let { p -> LaunchedEffect(p) { pickingTones = p.tones; picking = Triple(p.cell, p.index, p.kind); model.pickedAgain() } }
+    st.pickAgain?.let { p -> LaunchedEffect(p) { pickingTones = p.tones; picking = Triple(p.cell, p.index, p.kind); if (!p.tones) model.toneOpen(p.kind); model.pickedAgain() } }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     var controlling by remember(st.preset, st.selected, st.end) { mutableStateOf(-1) }      // the value whose controller is being chosen
     var part by remember(st.preset, st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
@@ -142,7 +147,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val moveText = stringResource(R.string.move)
     val fsNone = stringResource(R.string.fs_none_short)
     val holds = remember(st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(model.settingDefs, st) }
-    var heldAsk by remember { mutableStateOf<Asked?>(null) }
+    var heldAsk by remember(st.preset) { mutableStateOf<Asked?>(null) }
     // what moves a block's values, or those of the input, the output, the split and the mixer: a tag under each
     fun tags(cell: Int) = st.controllers.filter { it.cell == cell && !it.bypass && it.part == 0 }.associate { it.param to ((if (it.source == 8) holds.heldBy(it.number)?.let { n -> app.getString(R.string.held_tag, n) } else null) ?: sourceTag(it.source)) }
     // the same buttons as a block's, in the same order, each doing what it does there
@@ -246,13 +251,17 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         // one way of writing for all of them: a snapshot never named reads the same in both banks, and shorter when there
         // are more than three, so that they fit a tablet's width
         val more = st.secondBank != null || st.thirdBank != null
+        // the one that plays comes into sight when it changes, wherever it was changed; between two changes the line stays where the user rolled it
+        val playing = remember { BringIntoViewRequester() }
+        LaunchedEffect(st.preset, st.snapshot, st.snapshots.size, st.secondBank != null, st.thirdBank != null) { withFrameNanos { }; playing.bringIntoView() }
+        fun Modifier.asPlaying(i: Int) = if (i == st.snapshot) bringIntoViewRequester(playing) else this
         st.snapshots.forEachIndexed { i, snap ->
-            FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
+            FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
                 label = { Text(snapshotLabel(snap.name, i, more)) })
         }
         // HXtra's second bank and third, when the preset has them: chosen from here too, and the one that plays opens the same menu
         for (i in 3..8) st.snapshotName(i)?.let { name ->
-            FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
+            FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
                 label = { Text(snapshotLabel(name, i, more)) })
         }
     } }
@@ -463,7 +472,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split") },
         text = {
             Column(Modifier.rolling()) {
-                for (id in SPLITS) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { splitPick = false; if (id != st.split?.model) model.setSplitModel(id) }, verticalAlignment = Alignment.CenterVertically) {
+                for (id in SPLITS) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = st.split?.model == id, role = Role.RadioButton) { splitPick = false; if (id != st.split?.model) model.setSplitModel(id) }, verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.RadioButton(selected = st.split?.model == id, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
                     Text(model.catalog[id]?.name ?: "#$id")
                 }
@@ -560,7 +569,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         title = { Text(stringResource(R.string.input)) },
         text = {
             Column(Modifier.rolling()) {
-                for ((n, name) in Preset.INPUTS) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { model.setInputSource(n); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
+                for ((n, name) in Preset.INPUTS) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).selectable(selected = st.inputSource == n, role = Role.RadioButton) { model.setInputSource(n); inputPick = false }, verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.RadioButton(selected = st.inputSource == n, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
                     Text(name)
                 }
@@ -679,7 +688,7 @@ private fun rowsName(rows: Int) = when (rows) { Preset.SERIAL -> R.string.rows_s
 private fun RowsDialog(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit) = AppDialog(onDismissRequest = onClose, title = { Text(stringResource(R.string.rows_title)) },
     text = {
         Column(Modifier.rolling()) {
-            for (rows in st.rowChoices) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { if (rows == st.rows) onClose() else onPick(rows) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (rows in st.rowChoices) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = st.rows == rows, role = Role.RadioButton) { if (rows == st.rows) onClose() else onPick(rows) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.RadioButton(selected = st.rows == rows, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
                 Column {
                     Text(stringResource(rowsName(rows)))
@@ -780,7 +789,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val showB = !folds || usesB || openB || st.moving != 0
     // a block held and dragged: where each cell is on the screen, which one is carried, and how far the finger went
     val bounds = remember { mutableStateMapOf<Int, Rect>() }
-    val carry = remember { Carry() }
+    val carry = remember(st.preset) { Carry() }
     fun under(): Int = if (carry.cell == 0) 0 else bounds[carry.cell]?.center?.plus(carry.by)?.let { at -> bounds.entries.firstOrNull { it.key != carry.cell && it.value.contains(at) }?.key } ?: 0
     // the cell under the finger, not the finger: the chain is made again when it comes over another one, not at every step
     val over by remember { derivedStateOf { under() } }
