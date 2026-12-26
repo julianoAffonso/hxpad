@@ -290,4 +290,35 @@ class PresetSafetyTest {
     }
 
     // --- a whole write the unit does not take
+
+    @Test fun `a split that cannot be moved leaves the blocks where they were`() {
+        connect()
+        val id = vm.catalog.browser.first { it.first == "delay" }.second.first().first
+        vm.setModel(1, id); vm.setModel(13, id); done()
+        vm.clearMessage()
+        for (refuse in listOf({ unit.ignoreWrites = 1 }, { unit.refuse[FakeUnit.EDITOR to 0x15] = 2L to -3L })) {
+            refuse(); val moves = count(0x2b)
+            assertFalse(st.splitAt == 5); vm.setRoutingPosition(HxViewModel.SPLIT, 5); done()
+            unit.refuse.clear()
+            assertEquals(listOf(1, 13), unit.buffer.blocks.map { it.cell }.sorted()); assertEquals(listOf(1, 13), st.blocks.map { it.cell }.sorted())
+            assertEquals("out of its way, and back", moves + 2, count(0x2b)); assertTrue(st.message.isNotEmpty()); vm.clearMessage()
+        }
+    }
+
+    @Test fun `a paste under another block is whole though the unit takes no whole preset then`() {
+        connect(); vm.selectPreset(20); done()
+        vm.setModel(3, FakeUnit.PAN); done()
+        vm.setValue(3, 0, Mp.F32(0.9f)); vm.setOn(3, false); done()
+        vm.setController3(); vm.copyBlock(3); done()
+        unit.guardsColumns = true
+        vm.pasteBlock(13); done()
+        val got = unit.buffer.blocks.first { it.cell == 13 }
+        assertEquals(Mp.F32(0.9f), got.values[0]); assertFalse(got.on)
+        assertTrue("what the unit put on it is said: ${st.notice}", st.notice.isNotEmpty())
+        assertEquals("", st.message)
+    }
+    /** nothing moves the copied block's value */
+    private fun HxViewModel.setController3() { unit.buffer = unit.buffer.withoutAssignments(3) }
+
+    // --- the unfinished move
 }

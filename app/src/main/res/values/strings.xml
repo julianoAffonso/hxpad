@@ -286,6 +286,7 @@
     <string name="block_paste_refused">! “%1$s” was not pasted\n\nThe unit does not accept this block in this position.</string>
     <string name="block_paste_failed">! “%1$s” was not pasted\n\nThe unit did not place it in this position.</string>
     <string name="block_paste_values">! “%1$s” was pasted with differences\n\nThe unit refused these values:</string>
+    <string name="block_paste_own_stayed">! “%1$s” was pasted with differences\n\nThe unit gave it a pedal or a footswitch of its own, and that stayed: %2$s.</string>
     <string name="block_paste_not_carried">! “%1$s” was pasted with differences\n\nThese assignments did not come along:</string>
     <string name="block_paste_assign_refused">its assignments (the unit refused them: %1$s)</string>
     <string name="assign_bypass_fs">its on/off on FS%1$d</string>

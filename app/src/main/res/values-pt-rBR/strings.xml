@@ -285,6 +285,7 @@
     <string name="block_paste_refused">! “%1$s” não foi colado\n\nO aparelho não aceita este bloco nesta posição.</string>
     <string name="block_paste_failed">! “%1$s” não foi colado\n\nO aparelho não o colocou nesta posição.</string>
     <string name="block_paste_values">! “%1$s” foi colado com diferenças\n\nO aparelho recusou estes valores:</string>
+    <string name="block_paste_own_stayed">! “%1$s” foi colado com diferenças\n\nO aparelho deu a ele um pedal ou footswitch por conta própria, e isso ficou: %2$s.</string>
     <string name="block_paste_not_carried">! “%1$s” foi colado com diferenças\n\nEstas atribuições não vieram:</string>
     <string name="block_paste_assign_refused">as atribuições dele (o aparelho recusou: %1$s)</string>
     <string name="assign_bypass_fs">o liga/desliga no FS%1$d</string>

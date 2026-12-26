@@ -1050,7 +1050,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 for (m in r.moves) { s.move(m.first, m.second); done += m }
                 s.write(s.preset().withRoutingPosition(Preset.SPLIT, r.split).withRoutingPosition(Preset.MERGE, r.merge))
-            } catch (e: ProtocolException) {
+            } catch (e: Exception) {
+                if (e !is ProtocolException && e !is RefusedException && e !is br.app.hxpad.core.NotAppliedException) throw e
                 // the junction stayed: so do the blocks
                 for ((from, now) in done.reversed()) runCatching { s.move(now, from) }
                 _state.update { u -> u.copy(message = why(e), selected = to.entries.firstOrNull { it.value == u.selected }?.key ?: u.selected) }
@@ -1212,7 +1213,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val name = catalog[clip.model]?.name ?: "#${clip.model}"
             fun cost(model: Int, cab: Int) = (catalog[model]?.cost ?: 0) + (catalog[cab]?.cost ?: 0)
             val (before, was) = at()
-            val refusal = try { if (!clip.sameModel(before)) { s.setModel(cell, clip.model, clip.cab); s.preset().let { now -> Blocks.asItWas(now, was, cell).let { if (it !== now) s.write(it) } } }; null } catch (e: RefusedException) { e }
+            val refusal = try { if (!clip.sameModel(before)) s.setModel(cell, clip.model, clip.cab); null } catch (e: RefusedException) { e }
+            // the block is in. What the unit put on it by itself goes in a whole write, which it may not take (two blocks in one column):
+            // no command takes a block out alone then, so the paste goes on to its end and says that this stayed
+            var stayed: String? = null
+            if (refusal == null && !clip.sameModel(before)) s.preset().let { now -> Blocks.asItWas(now, was, cell).let { if (it !== now) try { s.write(it) } catch (e: Exception) {
+                if (e !is RefusedException && e !is br.app.hxpad.core.NotAppliedException) throw e
+                stayed = app.getString(R.string.block_paste_own_stayed, name, why(e, brief = true))
+            } } }
             val (b, p) = if (refusal == null) at() else null to null
             val said = when {
                 refusal != null -> {
@@ -1227,7 +1235,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                     if (b.on != on) s.setOn(cell, on)
                     val not = carry(s, cell, clip, replaced = before != null)
                     listOfNotNull(
-                        if (refused.isEmpty()) null else app.getString(R.string.block_paste_values, name) + "\n• " + refused.joinToString("\n• "),
+                        if (refused.isEmpty()) null else app.getString(R.string.block_paste_values, name) + "\n• " + refused.joinToString("\n• "), stayed,
                         if (not.isEmpty()) null else app.getString(R.string.block_paste_not_carried, name) + "\n• " + not.joinToString("\n• ")).joinToString("\n\n")
                 }
             }
