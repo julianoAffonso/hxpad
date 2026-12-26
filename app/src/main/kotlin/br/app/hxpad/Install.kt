@@ -95,6 +95,10 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(InstallState())
     val state: StateFlow<InstallState> = _state
     private val stop = GiveUp()
+    private val told = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** True the first time it is asked after an install that went to its end: this object, and how the install ended, outlive the screen. */
+    fun justInstalled() = _state.value.end == InstallEnd.Installed && told.compareAndSet(false, true)
 
     private fun text(id: Int, vararg args: Any) = getApplication<Application>().getString(id, *args)
     override fun onCleared() { stop.ask() }       // the screen is gone: what has not begun to be written is left; the rest goes to its end
@@ -117,7 +121,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
     fun start(write: Boolean, lend: () -> Unit, takeBack: () -> Unit, bridge: Bridges.Bridge? = null) {
         val (uri, name) = _state.value.file ?: return
         if (_state.value.busy || (write && !INSTALL_PROVEN)) return
-        stop.reset()
+        stop.reset(); told.set(false)
         _state.update { InstallState(file = it.file, busy = true, writing = write, step = 0) }
         UnitWork.begin(getApplication(), firmware = true)
         thread(name = "install") {
@@ -187,7 +191,7 @@ fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Uni
                   /** the file the unit now runs: its names are the app's to read (see [Learned]) */
                   onInstalled: (android.net.Uri) -> Unit = {}) {
     val st by model.state.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(st.end) { if (st.end == InstallEnd.Installed) st.file?.first?.let(onInstalled) }
+    androidx.compose.runtime.LaunchedEffect(st.end) { if (st.end == InstallEnd.Installed && model.justInstalled()) st.file?.first?.let(onInstalled) }
     var confirm by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::pick) }
     // leaving after a check or a stop: the app looks for the unit again
