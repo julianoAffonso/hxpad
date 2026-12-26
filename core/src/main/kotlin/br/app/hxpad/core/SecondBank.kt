@@ -62,5 +62,11 @@ val Preset.saysSecondBank: Boolean get() = SecondBank.own(this).isNotEmpty()
 fun Preset.withSecondBank(bank: ByteArray?): Preset = Preset(magic, sections.copy(entries = sections.entries.filterNot { (k, _) -> (k as? Mp.Int)?.value == SecondBank.KEY } +
     (Mp.Int(SecondBank.KEY) to Mp.Bin(bank ?: ByteArray(0), if (bank == null) 0xc4 else 0xc5))))
 
+/** This document with no word on its snapshots 4 to 6. */
+fun Preset.withoutSecondBank(): Preset = if (sections[SecondBank.KEY] == null) this else Preset(magic, sections.copy(entries = sections.entries.filterNot { (k, _) -> (k as? Mp.Int)?.value == SecondBank.KEY }))
+
+/** This document opening in the first bank, whichever played as it was saved. */
+fun Preset.openingFirst(): Preset = secondBank?.takeIf { it[5].toInt() != 0 }?.let { b -> withSecondBank(b.copyOf().also { it[5] = 0 }) } ?: this
+
 /** This document without the firmware's own keys, as the unit gives the edit buffer. */
 fun Preset.withoutOwnKeys(): Preset = SecondBank.own(this).let { own -> if (own.isEmpty()) this else Preset(magic, sections.copy(entries = sections.entries - own.toSet())) }

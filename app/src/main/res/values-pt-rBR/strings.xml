@@ -615,6 +615,8 @@
     <string name="why_commands_full">o limite de comandos nos snapshots foi atingido</string>
     <string name="why_lacking_block">o preset tem o bloco %1$s, que precisa de um HXtra que o tenha, e o firmware deste aparelho não diz ter. O preset não foi gravado. Não foi testado o que o aparelho faria com esse bloco; o firmware da Line 6 pode deixar o preset inteiro vazio</string>
     <string name="why_ir_not_shown">o aparelho recebeu o IR, mas ele ainda não aparece no slot %1$d</string>
+    <string name="why_no_second_bank">os snapshots 4 a 6, que este firmware não tem</string>
+    <string name="why_bank_kept">o aparelho manteve os snapshots 4 a 6 do preset que estava carregado, e por isso o outro não entrou</string>
     <string name="why_unexpected">erro inesperado (%1$s)</string>
     <string name="why_no_presets">este backup não tem presets</string>
     <string name="why_irs_full">os 128 slots de IR estão ocupados</string>

@@ -85,6 +85,8 @@ class FakeUnit(slots: Int = 126) : Link {
     }
     /** a build that marks a preset saved while the second bank played, and opens it there; an older one opens every preset in the first */
     var opensWhereSaved = true
+    /** a build that keeps the second bank through every whole write, whatever the document says of it: none is known to, the app only makes sure */
+    var clingsToSecondBank = false
 
     /**
      * The second bank as a stored preset has it (key 0x64, see [SecondBank]): the on and off of each block, the values the
@@ -370,7 +372,7 @@ class FakeUnit(slots: Int = 126) : Link {
             ignored = false
             if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent.withoutOwnKeys(); dropped = false }
             if (liveBank == 1) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
-            if (moreSnapshots && sent.saysSecondBank) { snapshot = buffer.snapshot; install(sent.secondBank) }       // or takes the one the document says, or that it has none
+            if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent.secondBank) }       // or takes the one the document says, or that it has none
             modified = true
             Mp.Nil
         }
