@@ -673,6 +673,8 @@
     <string name="why_not_applied">the unit does not accept this change with two blocks in the same column or the rows in series</string>
     <string name="why_no_dsp">There is not enough DSP left in this preset for this block.</string>
     <string name="why_refused">the unit refused the command (%1$s, error %2$s)</string>
+    <string name="why_gone">the HX Stomp was disconnected or switched off</string>
+    <string name="cut_off">! It stopped halfway\n\nThe connection to the unit was lost.\n\n→ Check on the unit what was done, and do the rest again.</string>
     <string name="why_silent">it did not answer in time</string>
     <string name="why_switch_full">FS%1$d holds no more assignments</string>
     <string name="why_controllers_full">the preset already has %1$d controllers, which is the limit</string>

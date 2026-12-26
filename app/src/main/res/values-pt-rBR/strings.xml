@@ -672,6 +672,8 @@
     <string name="why_not_applied">o aparelho não aceita esta mudança com dois blocos na mesma coluna ou com as linhas em série</string>
     <string name="why_no_dsp">Não há DSP suficiente neste preset para este bloco.</string>
     <string name="why_refused">o aparelho recusou o comando (%1$s, erro %2$s)</string>
+    <string name="why_gone">o HX Stomp foi desconectado ou desligado</string>
+    <string name="cut_off">! Parou no meio\n\nA conexão com o aparelho caiu.\n\n→ Confira no aparelho o que foi feito e refaça o que faltou.</string>
     <string name="why_silent">o aparelho não respondeu a tempo</string>
     <string name="why_switch_full">o FS%1$d não aceita mais atribuições</string>
     <string name="why_controllers_full">o preset já tem %1$d controladores, que é o limite</string>

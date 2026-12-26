@@ -25,6 +25,8 @@ class AndroidLink(private val manager: UsbManager, private val device: UsbDevice
     @Volatile private var closed = false
     @Volatile private var failed = false
     private val reader: Thread
+    /** the bus was looked at once after a failure: what follows on this link fails without waiting again */
+    @Volatile private var looked = false
 
     init {
         iface = (0 until device.interfaceCount).map { device.getInterface(it) }.firstOrNull { i ->
@@ -35,10 +37,10 @@ class AndroidLink(private val manager: UsbManager, private val device: UsbDevice
         input = ends.first { it.direction == UsbConstants.USB_DIR_IN }
         output = ends.first { it.direction == UsbConstants.USB_DIR_OUT }
         mtu = input.maxPacketSize
-        connection = manager.openDevice(device) ?: throw ProtocolException("the device could not be opened")
+        connection = manager.openDevice(device) ?: throw notOpened("the device could not be opened")
         if (!connection.claimInterface(iface, true)) {
             connection.close()
-            throw ProtocolException("the HX message interface is taken")
+            throw notOpened("the HX message interface is taken")
         }
         reader = thread(name = "hx-usb-in") { receive() }
         val end = System.currentTimeMillis() + 500      // stale inbound data, as Line 6 Updater discards it
@@ -79,7 +81,9 @@ class AndroidLink(private val manager: UsbManager, private val device: UsbDevice
         return inbound.poll(maxOf(timeoutMs, 1).toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
     }
 
-    private fun lost(what: String) = lost(what) { manager.deviceList.containsKey(device.deviceName) }
+    private fun lost(what: String) = lost(what, if (looked) 0 else LOOK_MS) { manager.deviceList.containsKey(device.deviceName) }.also { looked = true }
+    // the unit gone in the moment it was opened; with it there, the reason is the one said
+    private fun notOpened(what: String) = lost(what).let { if (it.limit == ProtocolException.Limit.GONE) it else ProtocolException(what) }
 
     override fun close() {
         closed = true
@@ -89,13 +93,14 @@ class AndroidLink(private val manager: UsbManager, private val device: UsbDevice
 
     companion object {
         const val LINE6 = 0x0E41
+        private const val LOOK_MS = 1500L
         val UNITS = setOf(0x4246, 0x4253)       // HX Stomp, HX Stomp XL
 
         /**
          * A transfer that failed: with the unit off the cable it is gone, and Android's own word of that may come a moment after the
          * failure; with it still there it did not answer, which is worth one more try.
          */
-        internal fun lost(what: String, waitMs: Long = 1500, there: () -> Boolean): ProtocolException {
+        internal fun lost(what: String, waitMs: Long = LOOK_MS, there: () -> Boolean): ProtocolException {
             val end = System.currentTimeMillis() + waitMs
             while (there()) { if (System.currentTimeMillis() >= end) return ProtocolException(what, ProtocolException.Limit.SILENT); Thread.sleep(50) }
             return ProtocolException(what, ProtocolException.Limit.GONE)

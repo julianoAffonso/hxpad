@@ -330,6 +330,19 @@ class HxViewModelTest {
         } finally { ErrorReports.setUp(dir, "", "", { false }) { false }; ErrorReports.post = post; dir.deleteRecursively() }
     }
 
+    @Test fun `a cable pulled in the middle of long work says that it stopped, and never that nothing was done`() {
+        connect()
+        val (id, m) = vm.catalog.browser.flatMap { it.second }.first { (_, m) -> m.knobs.any { it.display == "dynamicList" } }
+        vm.setModel(1, id); done()
+        val uri = Uri.parse("content://test/cab.wav")
+        val pulls = object : java.io.ByteArrayInputStream(wav()) { override fun read(b: ByteArray, off: Int, len: Int): Int { unit.pulled = true; return super.read(b, off, len) } }
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStream(uri, pulls)
+        vm.importInto(1, m.knobs.indexOfFirst { it.display == "dynamicList" }, "ir"); vm.importPicked(uri)
+        until("over") { st.link == Link.NoUnit && st.notice.isNotEmpty() }
+        assertEquals(text(R.string.cut_off), st.notice)
+        assertFalse(text(R.string.why_gone).contains(text(R.string.not_connected)))
+    }
+
     @Test fun `a transfer that failed is a cable pulled only when the unit leaves the bus`() {
         var looks = 0
         assertEquals(br.app.hxpad.core.ProtocolException.Limit.GONE, AndroidLink.lost("x", 2000) { looks++ < 3 }.limit)

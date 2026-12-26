@@ -130,4 +130,11 @@ class ErrorReportsTest {
             assertFalse("no picture, no field", got.last().has("image"))
         } finally { server.stop(0) }
     }
+
+    @Test fun whatAnAppClosedInTheMiddleOfAReportLeftIsPutRight() {
+        dir.mkdirs(); File(dir, "1.new").writeText("whole"); File(dir, "1.part").writeText("half"); File(dir, "2.jpg").writeText("alone")
+        File(dir, "3.txt").writeText("three"); File(dir, "3.jpg").writeText("its own")
+        ErrorReports.setUp(dir, "an-address", "1", { true }) { true }
+        assertEquals(listOf("1.txt", "3.jpg", "3.txt"), dir.list().orEmpty().sorted())
+    }
 }

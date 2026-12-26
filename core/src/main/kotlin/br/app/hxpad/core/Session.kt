@@ -388,7 +388,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val shut = preset().keepsOthersOut
         if (!shut && (banksAsked && banks == null || snapBanks()?.more != true)) return
         val here = current().preset
-        fun look(n: Int) = runCatching { stored(n)?.let(Preset::decode).let { Way(it?.keepsOthersOut == true, it?.hasMoreSnapshots == true) } }.getOrElse { if (it is ProtocolException && it.limit == ProtocolException.Limit.SILENT) throw it; Way(true, true) }
+        fun look(n: Int) = runCatching { stored(n)?.let(Preset::decode).let { Way(it?.keepsOthersOut == true, it?.hasMoreSnapshots == true) } }.getOrElse { if (it is ProtocolException && (it.limit == ProtocolException.Limit.SILENT || it.limit == ProtocolException.Limit.GONE)) throw it; Way(true, true) }
         // a position once found in the way is not read again until it is written; one that was free is looked at before it is used
         fun free(fits: (Way) -> Boolean) = (0 until 126).map { (lastWay + it) % 126 }.firstOrNull { n -> n != here && ways[n].let { it == null || fits(it) } && look(n).also { ways[n] = it }.let(fits) }
         val to = free { !it.shut && !it.more } ?: (if (shut) free { !it.shut } else null) ?: return

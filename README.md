@@ -98,8 +98,9 @@ or phone it has not been tried yet.
 
 The app talks to the unit on the USB port, or, when you set one up, through a [bridge](docs/BRIDGE.md) on your own network
 (encrypted, and only for a device you paired). It reaches the internet for three things: a tone from TONE3000 when you ask for one;
-the check for a new version of the app or the bridge on GitHub; and, when the app itself fails, a short error report to its maker (the error, a small picture
-of the app's own screen at that moment, the device model, the app version and the kind of firmware on the unit). The picture may show a preset's
+the check for a new version of the app or the bridge on GitHub; and, when the app itself fails, a short error report to its maker (the error, the screen's
+name, a small picture of the app's own screen at that moment, the time, the device model, the Android and app versions and the kind of
+firmware on the unit). The picture may show a preset's
 name and values; no preset, IR or setting is sent as a file. A report goes
 through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh. A build made from this source sends no report at all.
 

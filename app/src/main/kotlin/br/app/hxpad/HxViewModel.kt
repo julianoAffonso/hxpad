@@ -320,6 +320,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         /** when the edit buffer is to be read for a step (0: nothing to read), and whether something asked for here came before it */
         var due = 0L
         var asked = false
+        /** what ended a [long] job before its time: with the session ended by it, the user is to know */
+        var cut: Exception? = null
         /** the job just done left the history as the edit buffer is: nothing of it is a step, and no reading is due */
         var settled = false
     }
@@ -370,7 +372,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         _state.update(begin)
         run.jobs += { s ->
             if (keepAlive) UnitWork.begin(getApplication())
-            try { work(s) } finally {
+            try { work(s) } catch (e: Exception) { if (keepAlive) run.cut = e; throw e } finally {
                 if (keepAlive) run.long.decrementAndGet()
                 _state.update { if (keepAlive || live === run) end(it) else it }       // a reading let go says nothing of the next session's
                 if (keepAlive) UnitWork.end()
@@ -621,6 +623,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         } catch (e: Exception) {
             val pulled = (e as? ProtocolException)?.limit == ProtocolException.Limit.GONE
             val said = if (pulled) "" else bridges.said(e, bridge) ?: why(e)
+            // work that was cut is told, also when the session comes back by itself; a restore or a move has already said where it stopped
+            if (run.cut === e) _state.update { if (it.notice.isEmpty() && it.backupResult.isEmpty()) it.copy(notice = getApplication<Application>().getString(R.string.cut_off)) else it }
             val wanted = synchronized(turn) {
                 if (live !== run) return@synchronized false
                 live = null
@@ -642,6 +646,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 BridgeException.Reason.APP_OLD -> checkUpdate(needed = true)
                 else -> Unit
             }
+            // a cable that fails with the unit still on it is opened again without a word to the user, but the maker is to know
+            if (again > 0 && bridge == null && !demo) ErrorReports.background(e)
             // a cable pulled is not news; anything else that ends the session is
             if (wanted && !pulled && e !is java.io.IOException) ErrorReports.background(e)
         } finally {
