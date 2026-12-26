@@ -108,7 +108,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         onClose = { model.clearBackupResult() })
     // presets half way to their new places: finished before anything else is done with them
     else if (st.unfinishedMove > 0 && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = {},
-        title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(R.string.move_unfinished)) },
+        title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(if (st.moveUnsure) R.string.move_unfinished_unsure else R.string.move_unfinished)) },
+        dismissButton = { TextButton(onClick = model::leaveMove) { Text(stringResource(R.string.move_later)) } },
         confirmButton = { TextButton(onClick = model::finishMove) { Text(stringResource(R.string.move_finish)) } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
     if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false }, list = st.restoreList, settings = st.restoreSettings)

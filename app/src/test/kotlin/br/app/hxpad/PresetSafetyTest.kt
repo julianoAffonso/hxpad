@@ -342,4 +342,32 @@ class PresetSafetyTest {
     private fun HxViewModel.setController3() { unit.buffer = unit.buffer.withoutAssignments(3) }
 
     // --- the unfinished move
+
+    @Test fun `the demonstration neither offers a unit's unfinished move nor takes its file`() {
+        val file = File(app.filesDir, "preset-move.zip")
+        Reorder.keep(file, listOf(Reorder.Place(10, "A", sample.encode()), Reorder.Place(11, "B", sample.withTempo(77f).encode())))
+        vm.connectDemo(); until("connected") { st.link == Link.Connected && st.blocks.isNotEmpty() }; Thread.sleep(500)
+        assertEquals(0, st.unfinishedMove)
+        vm.finishMove(); Thread.sleep(300)
+        assertTrue(file.exists())
+        // and what is moved there leaves nothing for a unit
+        vm.carryPreset(0); vm.movePreset(3, swap = true); until("moved", 60000) { !st.reordering && st.carried < 0 && st.backup == null }
+        assertEquals(listOf(file), Reorder.files(app.filesDir))
+    }
+
+    @Test fun `a move whose positions are all empty is offered as unsure, and put off it stays kept`() {
+        val file = File(app.filesDir, "preset-move.zip")
+        val places = listOf(Reorder.Place(10, "A", sample.encode()), Reorder.Place(11, "B", FakeUnit.empty().encode()))
+        Reorder.keep(file, places); val kept = file.readBytes()
+        connect(); until("offered") { st.unfinishedMove == 2 }
+        assertTrue(st.moveUnsure)
+        vm.leaveMove(); done()
+        assertEquals(0, st.unfinishedMove); assertArrayEquals(kept, file.readBytes()); assertTrue(unit.saves.isEmpty())
+        // on the unit it is of, one position tells
+        vm.lend(); unit.again(); unit.store(11, "A", sample)
+        connect(); until("offered again") { st.unfinishedMove == 2 }
+        assertFalse(st.moveUnsure)
+        vm.finishMove(); until("finished", 60000) { !st.reordering && st.unfinishedMove == 0 && !file.exists() }
+        assertEquals(sample.blocks, stored(10).blocks); assertTrue(stored(11).blocks.isEmpty())
+    }
 }

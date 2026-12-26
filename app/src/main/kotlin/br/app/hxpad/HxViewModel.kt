@@ -146,6 +146,8 @@ data class UiState(
     val reordering: Boolean = false,
     /** a move of presets was cut short: how many positions it was changing; 0 none */
     val unfinishedMove: Int = 0,
+    /** nothing on the unit says that the move is its own */
+    val moveUnsure: Boolean = false,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
     /**
@@ -500,7 +502,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(link = Link.Connected, names = names, demo = demo) }
             since = System.currentTimeMillis()
             runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
-            lookForUnfinishedMove(s)
+            if (!demo) lookForUnfinishedMove(s)      // a made-up unit has no presets of anybody's
             if (visible) meter.start()
             while (live === run) {
                 val job = run.jobs.poll()
@@ -1832,7 +1834,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             // the loaded preset stays the loaded one, wherever it goes
             val was = runCatching { s.current().preset }.getOrDefault(from)
             val then = plan.entries.firstOrNull { it.value == was }?.key ?: was
-            val file = Reorder.free(getApplication<Application>().filesDir)
+            // the demonstration's presets are not kept for a unit
+            val file = Reorder.free(getApplication<Application>().let { if (demo) it.cacheDir else it.filesDir })
             val places = try { Reorder.read(s, plan, s.presetNames()).also { Reorder.keep(file, it) } } catch (e: Exception) {
                 // nothing was written yet
                 _state.update { it.copy(backup = null, reordering = false, message = why(e)) }
@@ -1851,7 +1854,8 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(unfinishedMove = 0) }
         } catch (e: Exception) {
             unfinished = file
-            _state.update { it.copy(notice = getApplication<Application>().getString(R.string.move_stopped, why(e)), unfinishedMove = places.size) }
+            _state.update { it.copy(notice = getApplication<Application>().getString(R.string.move_stopped, why(e)), unfinishedMove = if (demo) 0 else places.size, moveUnsure = false) }
+            if (demo) file.delete()
         }
         runCatching { s.select(then) }
         val names = runCatching { s.presetNames() }.getOrNull()
@@ -1861,14 +1865,19 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun lookForUnfinishedMove(s: Session) {
-        val found = Reorder.files(getApplication<Application>().filesDir).firstNotNullOfOrNull { f ->
-            Reorder.kept(f)?.takeIf { places -> runCatching { Reorder.belongs(s, places) }.getOrDefault(false) }?.let { f to it.size } }
+        val all = Reorder.files(getApplication<Application>().filesDir).mapNotNull { f ->
+            Reorder.kept(f)?.let { places -> Triple(f, places.size, runCatching { Reorder.belongs(s, places) }.getOrDefault(Reorder.Whose.ANOTHER)) } }
+        val found = all.firstOrNull { it.third == Reorder.Whose.THIS } ?: all.firstOrNull { it.third == Reorder.Whose.UNSURE }
         unfinished = found?.first
-        _state.update { it.copy(unfinishedMove = found?.second ?: 0) }
+        _state.update { it.copy(unfinishedMove = found?.second ?: 0, moveUnsure = found?.third == Reorder.Whose.UNSURE) }
     }
+
+    /** Not now, or not this unit: the presets stay kept on this device, and are offered at the next connection. */
+    fun leaveMove() = _state.update { it.copy(unfinishedMove = 0) }
 
     /** The move that was cut short, taken to its end. */
     fun finishMove() {
+        if (demo) return leaveMove()
         val file = unfinished
         val places = file?.let(Reorder::kept) ?: return _state.update { it.copy(unfinishedMove = 0) }
         long({ it.copy(unfinishedMove = 0, selected = 0, end = 0, reordering = true, backup = 0 to places.size) }, { it.copy(backup = null, reordering = false) }) { s ->
@@ -1876,7 +1885,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val lacking = places.flatMap { _state.value.runs.lacking(Preset.decode(it.doc)) }.distinct()
             val belongs = try { Reorder.belongs(s, places) } catch (e: Exception) { _state.update { it.copy(unfinishedMove = places.size) }; throw e }
             when {
-                !belongs -> _state.update { it.copy(backup = null, reordering = false) }
+                belongs == Reorder.Whose.ANOTHER -> _state.update { it.copy(backup = null, reordering = false) }
                 lacking.isNotEmpty() -> _state.update { it.copy(backup = null, reordering = false, unfinishedMove = places.size,
                     notice = getApplication<Application>().getString(R.string.move_stopped, why(LackingBlockException(lacking.map(OwnBlock::name))))) }
                 else -> reorder(s, file, places, s.current().preset)

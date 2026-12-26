@@ -146,7 +146,9 @@
     <string name="move_stopped">! A mudança parou no meio\n\n%1$s\n\nNenhum preset se perdeu: todos estão guardados neste dispositivo.\n\n→ Reconecte o aparelho e toque em Terminar.</string>
     <string name="move_unfinished_title">Terminar de mover os presets?</string>
     <string name="move_unfinished">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo, e o app pode colocá-los no lugar agora.</string>
+    <string name="move_unfinished_unsure">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo. As posições para onde eles vão estão vazias neste aparelho, e o app não sabe se a mudança foi feita nele.\n\n→ Termine só se o aparelho for este.</string>
     <string name="move_finish">Terminar</string>
+    <string name="move_later">Agora não</string>
     <string name="tempo_title">Andamento</string>
     <string name="tempo_tap">Marcar o andamento</string>
     <string name="tempo_how">Toque no ritmo da música. Para digitar o andamento, toque no número.</string>

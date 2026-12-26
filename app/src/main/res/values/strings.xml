@@ -147,7 +147,9 @@
     <string name="move_stopped">! The move stopped halfway\n\n%1$s\n\nNo preset was lost: they are all kept on this device.\n\n→ Reconnect the unit and tap Finish.</string>
     <string name="move_unfinished_title">Finish moving the presets?</string>
     <string name="move_unfinished">A move stopped halfway. All the presets are kept on this device, and the app can put them in their places now.</string>
+    <string name="move_unfinished_unsure">A move stopped halfway. All the presets are kept on this device. The positions they go to are empty on this unit, so the app cannot tell whether they were moved here.\n\n→ Finish only if this is the unit.</string>
     <string name="move_finish">Finish</string>
+    <string name="move_later">Not now</string>
     <string name="tempo_title">Tempo</string>
     <string name="tempo_tap">Tap the tempo</string>
     <string name="tempo_how">Tap in time with the song. To type the tempo, tap the number.</string>

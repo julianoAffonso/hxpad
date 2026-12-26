@@ -54,12 +54,22 @@ object Reorder {
         progress(places.size, places.size)
     }
 
+    /** Whose an interrupted move is, as far as a unit's positions tell. */
+    enum class Whose { THIS, UNSURE, ANOTHER }
+
     /**
      * Whether the unit is the one an interrupted move belongs to: every position of it holds one of the presets being moved, or
-     * nothing. Another unit's presets are never written over.
+     * nothing. Another unit's presets are never written over. Where not one of the positions holds a preset with something in it
+     * the unit may be any with those positions empty, or the right one, emptied since: the user is the one who knows.
      */
-    fun belongs(s: Session, places: List<Place>): Boolean = places.all { p ->
-        s.stored(p.slot)?.let { now -> places.any { Backup.sameForAPlayer(now, it.doc, s.banks != null) } } ?: true
+    fun belongs(s: Session, places: List<Place>): Whose {
+        var found = false
+        for (p in places) {
+            val now = s.stored(p.slot) ?: continue
+            if (places.none { Backup.sameForAPlayer(now, it.doc, s.banks != null) }) return Whose.ANOTHER
+            if (Preset.decode(now).blocks.isNotEmpty()) found = true
+        }
+        return if (found) Whose.THIS else Whose.UNSURE
     }
 
     fun keep(file: File, places: List<Place>) {
