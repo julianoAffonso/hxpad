@@ -210,7 +210,7 @@ object BridgeCommand {
      * reason is already told. [presence] is the tests' way to say whether the unit is on USB.
      */
     fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null, listener: BridgeListener = object : BridgeListener {}, updater: br.app.hxpad.core.BridgeUpdater? = null): Running? {
-        val name = o.name ?: runCatching { InetAddress.getLocalHost().hostName.substringBefore('.') }.getOrDefault("").ifEmpty { "bridge" }
+        val name = o.name ?: computerName()
         val addresses = if (o.bind != null) listOf(InetAddress.getByName(o.bind)) else lan()
         if (addresses.isEmpty()) {
             out.println("This computer has no address on a private network (10.x, 172.16-31.x, 192.168.x), and the bridge does not listen " +
@@ -319,6 +319,19 @@ object BridgeCommand {
     }
 
     private const val WATCH_MS = 2000L
+
+    /**
+     * This computer's name, as the system has it. Java's own way (InetAddress.getLocalHost) also looks the name up in the
+     * network, and where no name server knows it that takes many seconds, in which the bridge would serve nobody.
+     */
+    internal fun computerName(command: List<String> = listOf("hostname"), limitMs: Long = 3000): String = runCatching {
+        val p = ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        try {
+            p.outputStream.close()
+            if (p.waitFor(limitMs, TimeUnit.MILLISECONDS)) p.inputStream.bufferedReader().readLine() else null
+        } finally { p.destroy() }
+    }.getOrNull().orEmpty().ifEmpty { runCatching { File("/proc/sys/kernel/hostname").readText() }.getOrDefault("") }      // a small Linux may not have the command
+        .trim().substringBefore('.').ifEmpty { "bridge" }
 
     /** `--fake`: the steps of an install and their pace, with no unit and nothing written. */
     private fun pretend(plan: Installer.Plan, options: Installer.Options, stage: (Installer.Stage) -> Unit, progress: (Installer.Progress) -> Unit): Boolean {
