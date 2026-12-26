@@ -182,6 +182,15 @@ for system in Linux Darwin; do
 done
 rm "$work/stubs/rm"
 
+# an update says that the copy that is open is the old one still; a first install has none
+new_home
+check run Linux x86_64
+if says "quit it and open it again"; then fail "a first install speaks of a bridge that is open"; fi
+check run Linux x86_64
+check says "quit it and open it again"
+(LANG_TRIED=pt_BR.UTF-8; run Darwin arm64; run Darwin arm64) || fail "an update in Portuguese"
+check says "feche e abra de novo"
+
 # other systems are turned away, in the system's language
 new_home
 if run Linux armv7l; then fail "a 32-bit processor was taken"; fi

@@ -190,6 +190,10 @@ install_bridge() {
 
     say "installed $version in $dest" "instalado: $version em $dest"
     say "and the command $command" "e o comando $command"
+    if [ -e "$stage/old" ]; then
+        say "If the bridge is open, it is still the old version: quit it and open it again (not while it installs a firmware)." \
+            "Se a ponte estiver aberta, ela ainda é a versão antiga: feche e abra de novo (não durante a instalação de um firmware)."
+    fi
     echo
     name=hxpad-bridge
     case ":${PATH:-}:" in *":$HOME/.local/bin:"*) ;; *) name=$command ;; esac

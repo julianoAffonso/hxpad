@@ -434,14 +434,14 @@ SECTIONS = [
         topic("bridge-command", "Instalar pelo terminal (Mac e Linux)", "Installing from a terminal (Mac and Linux)", [
             "Um comando baixa a versão certa para o seu computador, confere o arquivo e instala na sua pasta, sem pedir senha de administrador:",
             f"`{INSTALL}`",
-            "No fim ele mostra como abrir a ponte. No Linux, mostra também o que ainda falta fazer como administrador para o computador abrir o HX Stomp. Para atualizar, rode o mesmo comando.",
+            "No fim ele mostra como abrir a ponte. No Linux, mostra também o que ainda falta fazer como administrador para o computador abrir o HX Stomp. Para atualizar, rode o mesmo comando. Se a ponte estiver aberta, feche e abra de novo para usar a versão nova.",
             "Para remover, feche a ponte e rode:",
             f"`{INSTALL} -s -- --uninstall`",
             f"O código de pareamento fica guardado no computador. Quem quiser pode [ler o script]({REPO}/blob/main/docs/bridge.sh) antes de rodar.",
         ], [
             "One command downloads the right version for your computer, checks the file and installs it in your home folder, without asking for an administrator password:",
             f"`{INSTALL}`",
-            "When it finishes it tells you how to open the bridge. On Linux it also lists what an administrator still has to do so the computer can open the HX Stomp. Run the same command to update.",
+            "When it finishes it tells you how to open the bridge. On Linux it also lists what an administrator still has to do so the computer can open the HX Stomp. Run the same command to update. If the bridge is open, quit it and open it again to use the new version.",
             "To remove it, quit the bridge and run:",
             f"`{INSTALL} -s -- --uninstall`",
             f"The pairing code stays on the computer. You can [read the script]({REPO}/blob/main/docs/bridge.sh) before you run it.",

@@ -45,7 +45,7 @@ installs it under your home folder, with no `sudo`: on a Mac `~/Applications/HXp
 `~/.local/share/hxpad-bridge`, and in both the command `~/.local/bin/hxpad-bridge`. It ends by saying how to start it and,
 on Linux, what only an administrator can do (libusb, the udev rule, `avahi-utils`), without doing it. Run it again to
 update: the new copy takes the old one's place only once it is whole and runs, and an update that is cut short leaves the old
-one. To remove it:
+one. A bridge that was open goes on as the old version: quit it and open it again. To remove it:
 
     curl -fsSL https://hxpad.app.br/bridge.sh | sh -s -- --uninstall
 

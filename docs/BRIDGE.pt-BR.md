@@ -44,7 +44,8 @@ ponte](https://github.com/julianoAffonso/hxpad/releases/tag/bridge), confere o S
 sua pasta, sem `sudo`: no Mac em `~/Applications/HXpad Bridge.app`, no Linux em `~/.local/share/hxpad-bridge`, e nos dois o
 comando `~/.local/bin/hxpad-bridge`. No fim ele diz como abrir e, no Linux, o que só um administrador pode fazer (libusb,
 regra do udev, `avahi-utils`), sem fazer por você. Rode de novo para atualizar: a cópia nova só toma o lugar da antiga depois
-de inteira e funcionando, e uma atualização interrompida deixa a antiga. Para remover:
+de inteira e funcionando, e uma atualização interrompida deixa a antiga. Uma ponte que estava aberta continua na versão
+antiga: feche e abra de novo. Para remover:
 
     curl -fsSL https://hxpad.app.br/bridge.sh | sh -s -- --uninstall
 
