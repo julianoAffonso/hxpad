@@ -426,6 +426,7 @@
     <string name="install_step_send">Sending the file to the bridge</string>
     <string name="install_bridge_goes_on">The bridge\'s computer does the writing: do not turn it off or let it sleep.</string>
     <string name="install_bridge_old">the bridge does not install firmware. Update the bridge program on the computer</string>
+    <string name="install_bridge_closed">the bridge was closed on the computer before it began. Open it again and try again</string>
     <string name="install_bridge_lost">Contact with the bridge was lost, but the install goes on at the computer. Do not turn anything off: see the result in the bridge\'s window.</string>
     <string name="net_connect">Connect over the network</string>
     <string name="net_how">Plug the HX Stomp into a computer running the HXpad bridge, on the same Wi-Fi as this device. The bridge shows its address and code.</string>

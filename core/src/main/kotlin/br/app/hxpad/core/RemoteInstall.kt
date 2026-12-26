@@ -19,7 +19,7 @@ import kotlin.concurrent.thread
  *     app     FILE       8 random bytes that name this install, the size (8), the SHA-256 (32), the file's name
  *     app     PART       the file's bytes, as many frames as it takes
  *     bridge  STATE      READY once the file is whole and is a firmware for the unit, or FAILED
- *     app     START      1 to write, 0 to only read
+ *     app     START      1 to write, 0 to only read; always answered, with FAILED and the kind NOT_BEGUN when the bridge is being stopped
  *     app     STOP       give up; obeyed up to the first image's begin (Installer.write decides), and not after it
  *     bridge  STATE      at each step, and while the images go; also the first thing told to an app that connects
  *
@@ -64,6 +64,8 @@ class InstallJobs(
     private val lock = Object()
     private var state = RemoteState(0, InstallPhase.NONE)
     private var version = 0
+    /** for each connection that is told of the state, the last [version] it was sent */
+    private val tellers = ArrayList<IntArray>()
     private var plan: Installer.Plan? = null
     private var file: File? = null
     private var stop = false
@@ -92,8 +94,18 @@ class InstallJobs(
     fun hold(): Boolean = synchronized(lock) {
         if (state.phase.busy) return false
         closing = true
+        refuse()
         true
     }
+
+    /** A file that is ready is not going to be installed, whether its START is on the way or not: said, so that nobody waits for it. */
+    private fun refuse() = synchronized(lock) {
+        if (state.phase != InstallPhase.READY) return@synchronized
+        drop()
+        set(notBegun(state.token))
+    }
+
+    private fun notBegun(token: Long) = RemoteState(token, InstallPhase.FAILED, kind = Installer.Kind.NOT_BEGUN.name, message = "the bridge is being stopped, and nothing had begun")
 
     /** Waits for an install that is writing; one that is not yet writing is given up. */
     fun finish(log: (String) -> Unit) = synchronized(lock) {
@@ -102,7 +114,11 @@ class InstallJobs(
         awaited = null
         if (state.phase.busy) log("a firmware is being installed: the bridge stops when that is over. Do not turn anything off")
         while (state.phase.busy) lock.wait(1000)
+        refuse()
         drop()
+        // the app hears how it ended before its connection is closed, or it would look for the bridge for a long time
+        val until = System.nanoTime() + LAST_WORD_MS * 1_000_000
+        while (tellers.any { it[0] < version } && System.nanoTime() < until) lock.wait(50)
     }
 
     /** One app's connection, already proved. */
@@ -113,17 +129,20 @@ class InstallJobs(
         socket.soTimeout = silenceMs
         heard()
         val teller = thread(name = "hx-install-tell", isDaemon = true) {
-            var told = -1
+            var sent = -1
+            val mark = intArrayOf(-1)
+            synchronized(lock) { tellers += mark }
             try {
                 while (true) {
                     val now = synchronized(lock) {
-                        if (!gone && version == told) lock.wait(pingMs)
+                        if (!gone && version == sent) lock.wait(pingMs)
                         if (gone) return@thread
-                        if (version == told) null else { told = version; state }
+                        if (version == sent) null else { sent = version; state }
                     }
-                    if (now == null) send(BridgeWire.PING, ByteArray(8)) else send(BridgeWire.STATE, now.encode())
+                    if (now == null) send(BridgeWire.PING, ByteArray(8))
+                    else { send(BridgeWire.STATE, now.encode()); synchronized(lock) { mark[0] = sent; lock.notifyAll() } }
                 }
-            } catch (e: IOException) { runCatching { socket.close() } }
+            } catch (e: IOException) { runCatching { socket.close() } } finally { synchronized(lock) { tellers.removeAll { it === mark }; lock.notifyAll() } }
         }
         var coming: Coming? = null
         var mine: Long? = null              // the last file this connection sent
@@ -142,7 +161,8 @@ class InstallJobs(
                         val fine = size in 1..MAX_FILE
                         // in one piece: no install begins, and no other file is taken, between the look and the change
                         val taken = synchronized(lock) {
-                            if (state.phase.busy || closing) return@synchronized false
+                            if (state.phase.busy) return@synchronized false
+                            if (closing) { set(notBegun(token)); return@synchronized false }
                             drop()
                             mine = token
                             awaited = token.takeIf { fine }
@@ -205,6 +225,7 @@ class InstallJobs(
         synchronized(lock) {
             if (awaited != c.token) return c.drop()
             awaited = null
+            if (closing) { c.drop(); return set(notBegun(c.token)) }
             if (p != null) {
                 plan = p; file = c.file; stop = false
                 return set(RemoteState(c.token, InstallPhase.READY))
@@ -220,7 +241,9 @@ class InstallJobs(
     private fun start(write: Boolean, who: String, log: (String) -> Unit) {
         val (token, p) = synchronized(lock) {
             val p = plan
-            if (state.phase != InstallPhase.READY || p == null || closing) return
+            if (closing) refuse()
+            // not one that can begin: how things are is told again, for the app that asked waits to hear
+            if (state.phase != InstallPhase.READY || p == null) { version++; lock.notifyAll(); return }
             stop = false
             set(RemoteState(state.token, InstallPhase.REBOOT))
             state.token to p
@@ -261,6 +284,7 @@ class InstallJobs(
         const val MAX_FILE = 256L shl 20
         private const val TELL_MS = 200L
         private const val LEFT_MS = 3_600_000L
+        private const val LAST_WORD_MS = 2000L
         private val OURS = Regex("firmware\\d+\\.hxf")          // File.createTempFile's names
     }
 }

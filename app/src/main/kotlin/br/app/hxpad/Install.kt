@@ -114,6 +114,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
         Kind.DAMAGED_FILE -> text(R.string.install_damaged)
         Kind.CANCELLED -> text(R.string.ram_trial_cancelled)
         Kind.DROPPED -> text(R.string.install_dropped)
+        Kind.NOT_BEGUN -> text(R.string.install_bridge_closed)
         else -> text(R.string.install_refused, e.message.orEmpty())
     }
 
@@ -133,7 +134,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
                 if (bridge != null) {
                     lend(); lent = true
                     val far = through(bridge, uri, name, write)
-                    untouched = far.phase == InstallPhase.FAILED && far.kind in FILE_KINDS
+                    untouched = far.phase == InstallPhase.FAILED && far.kind in UNTOUCHED
                     if (far.phase == InstallPhase.FAILED) throw Installer.InstallException(Kind.entries.firstOrNull { it.name == far.kind } ?: Kind.REFUSED, Installer.Step.STOPPED, far.message, wrote = far.wrote)
                     end = when (far.phase) { InstallPhase.CHECKED -> InstallEnd.Checked; InstallPhase.INSTALLED -> InstallEnd.Installed; else -> InstallEnd.NotBack }
                     if (end == InstallEnd.Installed) Thread.sleep(3000)
@@ -183,7 +184,10 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
 
     fun cancel() = stop.ask()
 
-    private companion object { val FILE_KINDS = listOf(Kind.BAD_FILE, Kind.WRONG_IMAGE_COUNT, Kind.WRONG_PRODUCT, Kind.DAMAGED_FILE).map { it.name } }
+    private companion object {
+        /** what stops an install before the unit is touched */
+        val UNTOUCHED = listOf(Kind.BAD_FILE, Kind.WRONG_IMAGE_COUNT, Kind.WRONG_PRODUCT, Kind.DAMAGED_FILE, Kind.NOT_BEGUN).map { it.name }
+    }
 }
 
 @Composable

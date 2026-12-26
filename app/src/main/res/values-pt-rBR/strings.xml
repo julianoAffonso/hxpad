@@ -425,6 +425,7 @@
     <string name="install_step_send">Enviando o arquivo para a ponte</string>
     <string name="install_bridge_goes_on">Quem grava é o computador da ponte: não o desligue nem o deixe dormir.</string>
     <string name="install_bridge_old">a ponte não instala firmware. Atualize o programa da ponte no computador</string>
+    <string name="install_bridge_closed">a ponte foi fechada no computador antes de começar. Abra de novo e tente outra vez</string>
     <string name="install_bridge_lost">Perdemos contato com a ponte, mas a instalação continua no computador. Não desligue nada: veja o resultado na janela da ponte.</string>
     <string name="net_connect">Conectar pela rede</string>
     <string name="net_how">Ligue o HX Stomp na porta USB de um computador com a ponte do HXpad aberta, no mesmo Wi-Fi deste tablet ou celular. A ponte mostra o endereço e o código.</string>

@@ -78,6 +78,8 @@ object Installer {
         DROPPED,
         /** the user gave up */
         CANCELLED,
+        /** the bridge was being stopped before the install began: nothing was sent to the unit */
+        NOT_BEGUN,
         /** a command was asked after one had failed: nothing is sent again */
         STOPPED,
     }
@@ -90,6 +92,7 @@ object Installer {
         Exception(message, cause) {
         val advice: String
             get() = when (kind) {
+                Kind.NOT_BEGUN -> "Nothing was sent to the unit. Open the bridge again and install again."
                 Kind.BAD_FILE, Kind.WRONG_PRODUCT, Kind.WRONG_IMAGE_COUNT, Kind.DAMAGED_FILE, Kind.BOOTLOADER_REFUSED ->
                     "Nothing was sent to the unit. Use the .hxf file for an HX Stomp from Line 6."
                 else -> if (wrote) "Nothing more was sent. The unit is in update mode, and an image may be half written: turn the unit off, hold Page Right while turning it on, and install again."
