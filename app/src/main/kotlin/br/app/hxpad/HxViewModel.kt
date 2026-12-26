@@ -30,6 +30,8 @@ import br.app.hxpad.core.RefusedException
 import br.app.hxpad.core.Session
 import br.app.hxpad.core.openingFirst
 import br.app.hxpad.core.secondBank
+import br.app.hxpad.core.thirdBank
+import br.app.hxpad.core.hasMoreSnapshots
 import br.app.hxpad.core.withoutOwnKeys
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,7 +159,9 @@ data class UiState(
      * the snapshots' own records ([snapshots]) are still the first three's (core's `Session.preset`).
      */
     val secondBank: List<String>? = null,
-    /** the LED colours of the six snapshots as the unit's banks command gives them; null on a build that does not */
+    /** the same of snapshots 7 to 9, on a build with nine */
+    val thirdBank: List<String>? = null,
+    /** the LED colours of all the snapshots as the unit's banks command gives them; null on a build that does not */
     val bankColours: List<Int>? = null,
     val otherBank: Boolean = false,
     /** the names read from the user's own firmware file (see [Learned]), the reading under way, and why one failed */
@@ -180,10 +184,10 @@ data class UiState(
     /** how the last backup ended: "ok", an error's text, or empty */
     val backupResult: String = "",
 ) {
-    /** The name of snapshot 1..6 by its number less one, as the unit has it; null where there is none. */
-    /** The LED colour of snapshot 1..6 by its number less one, or null where the unit gives none. */
+    /** The name of snapshot 1..9 by its number less one, as the unit has it; null where there is none. */
+    /** The LED colour of snapshot 1..9 by its number less one, or null where the unit gives none. */
     fun snapshotColour(index: Int): Int? = bankColours?.getOrNull(index) ?: snapshots.getOrNull(index)?.colour?.takeIf { index < 3 }
-    fun snapshotName(index: Int): String? = if (index < 3) snapshots.getOrNull(index)?.name else secondBank?.getOrNull(index - 3)
+    fun snapshotName(index: Int): String? = if (index < 3) snapshots.getOrNull(index)?.name else if (index < 6) secondBank?.getOrNull(index - 3) else thirdBank?.getOrNull(index - 6)
 }
 
 /** What a session was in the middle of, let go: its windows close and its questions are withdrawn when it ends, however it ends. */
@@ -623,7 +627,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             saying {
                 val banks = if (s.banks != null) s.snapBanks() else null
                 val second = to.snapshot >= 3
-                if (second && banks?.second != true) { h.clear(); return@saying }      // the snapshot it was made in is no more
+                if (second && banks?.has(to.snapshot) != true) { h.clear(); return@saying }      // the snapshot it was made in is no more
                 // made in the other bank, or in another snapshot of the second: back there first, or it would go over what plays now
                 if (banks != null && second != banks.other || second && banks!!.current != to.snapshot) {
                     s.selectSnapshot(to.snapshot)
@@ -865,8 +869,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 input = onItsWay(ENDS, preset.endValues(0)),
                 output = onItsWay(ENDS + 9, preset.endValues(9)),
                 snapshot = banks?.current ?: raw[92]?.long?.toInt() ?: preset.snapshot,
-                secondBank = banks?.takeIf { it.second }?.names?.drop(3),
-                bankColours = banks?.colours?.takeIf { it.size == 6 },
+                secondBank = banks?.takeIf { it.second }?.names?.drop(3)?.take(3),
+                thirdBank = banks?.takeIf { it.third }?.names?.drop(6),
+                bankColours = banks?.colours?.takeIf { it.size == 6 || it.size == 9 && banks.names.size == 9 },
                 otherBank = banks?.other == true,
                 selected = st.selected.takeIf { c -> blocks.any { it.cell == c } } ?: 0,
                 canUndo = history?.canUndo == true,
@@ -1061,8 +1066,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollowing(cell, follows) }
 
     fun setSnapshotColour(index: Int, colour: Int) {
-        // of snapshots 4 to 6, and of any while one of them plays, by the firmware's own command for the six; else in the document
-        if (_state.value.bankColours != null && (index >= 3 || _state.value.otherBank)) edit { s -> saying { s.setSnapshotColour(index, colour) }; refresh(s, light = true) }
+        // of the snapshots after the third, and of any while one of them plays, by the firmware's own command; else in the document.
+        // One that the unit gives no colour for is not asked: a build may know more snapshots than colours
+        if (_state.value.bankColours?.getOrNull(index) != null && (index >= 3 || _state.value.otherBank)) edit { s -> saying { s.setSnapshotColour(index, colour) }; refresh(s, light = true) }
         else if (index < 3) rewrite { it.withSnapshotColour(index, colour) }
     }
     /**
@@ -1420,7 +1426,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(text.toByteArray(Charsets.UTF_8)) }
                     written = true
                     val own = presets.flatMap { it?.blocks.orEmpty() }.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
-                    app.getString(R.string.setlist_done, data.count { it != null }) + without4to6(presets.indices.filter { presets[it]?.secondBank != null }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
+                    app.getString(R.string.setlist_done, data.count { it != null }) + withoutMore(presets.indices.filter { presets[it]?.hasMoreSnapshots == true }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             // the picker made the file before anything was known: an empty one is not left behind
@@ -1432,7 +1438,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private var irSlot = 0
 
     /** HX Edit's formats have three snapshots: what is said of presets that have six. */
-    private fun without4to6(slots: List<Int>): String = if (slots.isEmpty()) "" else "\n\n" + getApplication<Application>().getString(R.string.export_no_second, slots.joinToString { "%03d".format(it) })
+    private fun withoutMore(slots: List<Int>): String = if (slots.isEmpty()) "" else "\n\n" + getApplication<Application>().getString(R.string.export_no_second, slots.joinToString { "%03d".format(it) })
 
     fun exportTo(uri: android.net.Uri?) {
         val slot = exporting
@@ -1449,7 +1455,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(bytes) }
                 // HX Edit's definitions have no block of HXtra's own
                 val own = if (!exportingHlx) emptyList() else preset.blocks.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
-                app.getString(R.string.export_done, slot) + without4to6(listOf(slot).filter { exportingHlx && preset.secondBank != null }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
+                app.getString(R.string.export_done, slot) + withoutMore(listOf(slot).filter { exportingHlx && preset.hasMoreSnapshots }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said) }
         }
@@ -1580,27 +1586,29 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      * 4 to 6 are the file's or none ([Session.write], whole). It is one step of undo, which brings back also the 4 to 6 the
      * preset has in its slot; what was changed in them and not saved is gone, as the rest of an unsaved preset is.
      */
-    private fun inPlace(s: Session, bank: ByteArray? = null, work: () -> Unit) {
+    private fun inPlace(s: Session, of: Preset? = null, work: () -> Unit) {
         val run = live
         val h = run?.history
         if (s.banks == null || h == null) return work()
         step(run, s)
-        val had = s.snapBanks()?.second == true
+        fun has() = s.snapBanks()?.let { it.second to it.third }
+        val had = has()
         if (s.banks?.other == true) s.preset().let { h.rebase(it.snapshot, it) }
-        h.secondBank(if (had) s.stored(s.current().preset)?.let(Preset::decode)?.openingFirst()?.secondBank else null)
-        try { work() } catch (e: Exception) { if (s.snapBanks()?.second == had) h.sameSecondBank(); throw e }
+        val kept = if (s.banks?.more == true) s.stored(s.current().preset)?.let(Preset::decode)?.openingFirst() else null
+        h.secondBank(kept?.secondBank, kept?.thirdBank)
+        try { work() } catch (e: Exception) { if (has() == had) h.sameSecondBank(); throw e }
         run.asked = true
         s.snapBanks()
         step(run, s)
-        h.secondBank(bank)
+        h.secondBank(of?.secondBank, of?.thirdBank)
     }
 
     /** One of the unit's own documents that way; what the screen says once it is there. */
     private fun inPlace(s: Session, doc: ByteArray): String {
         val p = taken(Preset.decode(doc)).openingFirst()
-        inPlace(s, p.secondBank) { s.write(p, whole = true) }
+        inPlace(s, p) { s.write(p, whole = true) }
         val app = getApplication<Application>()
-        return app.getString(R.string.import_done) + if (p.secondBank != null && s.banks == null) "\n\n" + app.getString(R.string.import_no_second) else ""
+        return app.getString(R.string.import_done) + if (Backup.lacks(s, p)) "\n\n" + app.getString(R.string.import_no_second) else ""
     }
     private fun inPlace(s: Session, file: Hlx.Preset): String {
         var left = emptyList<Hlx.Left>()
@@ -2279,10 +2287,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (changing) return
         _state.update { it.copy(snapshot = index) }
         jobs += { s ->
-            // a snapshot of HXtra's second bank, or the way back from one, is asked by the firmware's own command for the six;
+            // a snapshot of HXtra's second bank, or the way back from one, is asked by the firmware's own command for them all;
             // within the first bank it is Line 6's recall, as on any firmware
             flush(s)
-            if (s.banks != null && (index >= 3 || s.snapBanks()?.other == true)) { s.selectSnapshot(index); refresh(s, light = true) }
+            val banks = if (s.banks != null) s.snapBanks() else null
+            if (index >= 3 && banks?.has(index) != true) refresh(s)      // the preset has no such snapshot any more, and asked for it the unit would make it
+            else if (banks != null && (index >= 3 || banks.other)) { s.selectSnapshot(index); refresh(s, light = true) }
             else { s.recallSnapshot(index); refresh(s) }
             // another snapshot is no edit: undo does not go back to the one left. The preset the screen was just given is the one there now
             shown?.let { p -> live?.let { it.history.rebase(_state.value.snapshot, p); it.settled = true } }
@@ -2290,7 +2300,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** The selected snapshot is copied in the unit, and pasted over the one that is selected then. */
-    fun copySnapshot() { val i = _state.value.snapshot; edit { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) }; tellCopied(_state.value.snapshots.getOrNull(i)?.name?.ifBlank { null } ?: "Snapshot ${i + 1}") } }
+    fun copySnapshot() { val i = _state.value.snapshot; edit { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) }; tellCopied(_state.value.snapshotName(i)?.ifBlank { null } ?: "Snapshot ${i + 1}") } }
     fun pasteSnapshot() { edit { s -> s.pasteSnapshot(); refresh(s) } }
 
     fun renameSnapshot(index: Int, name: String) {

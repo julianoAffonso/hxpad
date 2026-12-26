@@ -7,7 +7,9 @@ import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.SecondBank
 import br.app.hxpad.core.Session
+import br.app.hxpad.core.hasMoreSnapshots
 import br.app.hxpad.core.secondBank
+import br.app.hxpad.core.thirdBank
 import br.app.hxpad.core.withSecondBank
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -369,5 +371,158 @@ class PresetSafetyTest {
         assertFalse(st.moveUnsure)
         vm.finishMove(); until("finished", 60000) { !st.reordering && st.unfinishedMove == 0 && !file.exists() }
         assertEquals(sample.blocks, stored(10).blocks); assertTrue(stored(11).blocks.isEmpty())
+    }
+
+    // --- a build with nine snapshots
+
+    /** the sample with 8 at [value], and with [second] 5 at a quarter */
+    private fun nine(value: Float = 0.75f, second: Boolean = true) = unit.nine(sample, emptyMap(), mapOf(Triple(1, knob, 0) to Mp.F32(0.25f), Triple(4, knob, 0) to Mp.F32(value)), listOf("", "Solo", "", "", "Outro", ""), second = second)
+    /** Preset 7 has the nine, 8 three, 9 has 7 to 9 and no 4 to 6. */
+    private fun ninefold() {
+        unit.nineSnapshots = true; banked()
+        unit.store(7, "Nine", nine()); unit.store(9, "No six", nine(second = false))
+        vm.selectPreset(8); done(); vm.selectPreset(7); done()
+        unit.calls.clear()
+    }
+
+    @Test fun `the bar has the snapshots a preset has, 7 to 9 with or without 4 to 6`() {
+        ninefold()
+        assertEquals(listOf("", "Solo", ""), st.secondBank); assertEquals(listOf("", "Outro", ""), st.thirdBank); assertEquals("Outro", st.snapshotName(7))
+        vm.selectPreset(9); done()
+        assertNull(st.secondBank); assertEquals("Outro", st.snapshotName(7)); assertNull(st.snapshotName(4))
+        vm.recallSnapshot(7); done()
+        assertEquals(7, st.snapshot); assertTrue(st.otherBank); assertEquals(Mp.F32(0.75f), shown().values[0])
+        vm.renameSnapshot(8, "End"); done(); assertEquals("End", st.snapshotName(8))
+        vm.recallSnapshot(4); done()
+        assertFalse("one the preset has not is not made by asking for it", unit.secondBank); assertEquals(7, st.snapshot)
+        vm.selectPreset(8); done()
+        assertNull(st.secondBank); assertNull(st.thirdBank)
+    }
+
+    /** Asks for a colour of every snapshot and gives the ones the unit was sent. */
+    private fun coloured(): List<Int> { unit.calls.clear(); val sent = (0..8).filter { n -> val was = count(0x65); vm.setSnapshotColour(n, 4); done()
+        (if (n < 3) unit.buffer.snapshots[n].colour else unit.secondColours[n - 3]) == 4 && (n < 3 || count(0x65) > was) }; assertEquals("none was played", 0, st.snapshot); return sent }
+
+    @Test fun `colours go to any of the nine on a build that gives nine`() {
+        unit.bankColours = true; ninefold()
+        assertEquals(9, st.bankColours!!.size); assertNotNull(st.thirdBank)
+        assertEquals((0..8).toList(), coloured()); assertEquals(4, st.snapshotColour(7))
+    }
+
+    @Test fun `a build with nine names and six colours is asked for those of 1 to 6 alone`() {
+        unit.bankColours = true; unit.coloursGiven = 6; ninefold()
+        assertEquals(6, st.bankColours!!.size); assertNotNull(st.snapshotColour(5)); assertNull(st.snapshotColour(6))
+        assertEquals((0..5).toList(), coloured())
+        vm.recallSnapshot(7); done(); vm.setSnapshotColour(7, 2); done()
+        assertEquals(7, st.snapshot); assertEquals(0, unit.secondColours[4])
+    }
+
+    @Test fun `a build with nine names and no colours, or a number of them that is no build's, has those of 1 to 3`() {
+        ninefold()
+        assertNull(st.bankColours); assertNull(st.snapshotColour(7)); assertEquals((0..2).toList(), coloured())
+        vm.lend(); unit.again(); unit.bankColours = true; unit.coloursGiven = 7; connect()
+        assertNull(st.bankColours); assertNull(st.snapshotColour(4)); assertNull(st.snapshotColour(6))
+    }
+
+    @Test fun `a name goes to 7 to 9, played or not`() {
+        ninefold()
+        vm.renameSnapshot(8, "End"); done(); assertEquals("End", unit.secondNames[5]); assertEquals("End", st.snapshotName(8)); assertEquals(0, st.snapshot)
+        vm.recallSnapshot(7); done(); vm.renameSnapshot(7, "Lead"); done()
+        assertEquals("Lead", unit.secondNames[4]); assertEquals("Lead", st.snapshotName(7)); assertEquals(7, st.snapshot); assertEquals(0, unit.buffer.snapshots.count { it.name == "Lead" })
+    }
+
+    @Test fun `what is edited while 8 plays stays in it and on the screen`() {
+        ninefold(); vm.recallSnapshot(7); done()
+        val on = shown().on; val out = unit.buffer.endValues(9).indexOfFirst { it is Mp.F32 }
+        vm.setValue(knob, 0, Mp.F32(0.6f)); vm.setOn(knob, !on); vm.setEndValue(HxViewModel.OUT, out, Mp.F32(0.31f)); rested()
+        assertEquals(Mp.F32(0.6f), shown().values[0]); assertEquals(!on, shown().on); assertEquals(Mp.F32(0.31f), st.output[out])
+        assertEquals(Mp.F32(0.6f), unit.secondValues[Triple(4, knob, 0)]); assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, knob, 0)]); assertEquals(b.values[0], unit.buffer.value())
+        val gone = sample.blocks.first { it.cell != knob }.cell
+        vm.remove(gone); done()
+        assertEquals("a block out is a whole write, and 8 plays on", 7, st.snapshot); assertTrue(st.blocks.none { it.cell == gone }); assertEquals(Mp.F32(0.6f), shown().values[0])
+        vm.recallSnapshot(0); done(); assertEquals(b.values[0], shown().values[0]); assertEquals(on, shown().on)
+        vm.recallSnapshot(7); done(); assertEquals(Mp.F32(0.6f), shown().values[0]); assertEquals(!on, shown().on)
+    }
+
+    @Test fun `a snapshot of 7 to 9 is copied and pasted among them`() {
+        ninefold(); vm.recallSnapshot(7); done()
+        vm.copySnapshot(); done(); assertEquals(7, st.snapCopied); assertEquals("it is told by its name", app.getString(R.string.copied, "Outro"), vm.told.value?.second)
+        vm.recallSnapshot(8); done(); vm.pasteSnapshot(); done()
+        assertEquals(8, st.snapshot); assertEquals(Mp.F32(0.75f), shown().values[0]); assertEquals("Outro", st.snapshotName(8)); assertEquals(b.values[0], unit.buffer.value())
+    }
+
+    @Test fun `what is chosen and changed on the unit in 7 to 9 is followed`() {
+        ninefold()
+        unit.chosen(7); until("snapshot 8") { st.snapshot == 7 && shown().values[0] == Mp.F32(0.75f) }
+        unit.turned(knob, 0, Mp.F32(0.4f))
+        until("the knob") { shown().values[0] == Mp.F32(0.4f) }
+        unit.chosen(4); until("snapshot 5") { st.snapshot == 4 && shown().values[0] == Mp.F32(0.25f) }
+        unit.chosen(1); until("snapshot 2") { st.snapshot == 1 && !st.otherBank && shown().values[0] == unit.buffer.value() }
+    }
+
+    @Test fun `undo of a change made in snapshot 8 goes back there, from the first bank and from 4 to 6`() {
+        ninefold()
+        for (slot in listOf(7, 9)) for (left in listOf(0, 4)) {
+            if (slot == 9 && left == 4) continue
+            vm.selectPreset(8); done(); vm.selectPreset(slot); done(); vm.recallSnapshot(7); done()
+            vm.setValue(knob, 0, Mp.F32(0.8f)); rested()
+            vm.recallSnapshot(left); done()
+            vm.undo(); done()
+            assertEquals("preset $slot from $left", 7, st.snapshot); assertEquals(Mp.F32(0.75f), shown().values[0]); assertEquals(b.values[0], unit.buffer.value())
+            assertEquals(if (slot == 7) Mp.F32(0.25f) else null, unit.secondValues[Triple(1, knob, 0)])
+            vm.recallSnapshot(left); done(); vm.redo(); done()
+            assertEquals(7, st.snapshot); assertEquals(Mp.F32(0.8f), shown().values[0])
+        }
+    }
+
+    @Test fun `an import leaves none of 4 to 9 behind, and its undo brings back what the slot has`() {
+        ninefold()
+        for (slot in listOf(7, 9)) for (playing in listOf(0, 7)) {
+            vm.selectPreset(8); done(); vm.selectPreset(slot); done(); vm.recallSnapshot(playing); done()
+            open("n$slot$playing.hxp", sample.withoutBlock(sample.blocks.last().cell).encode()); rested()
+            assertTrue(st.notice, st.notice.startsWith("✓")); assertEquals(slot, st.preset)
+            assertFalse(unit.secondBank || unit.thirdBank); assertNull(st.thirdBank)
+            vm.undo(); done()
+            assertEquals(sample.blocks, st.blocks); assertEquals(slot == 7, unit.secondBank); assertTrue(unit.thirdBank); assertEquals("Outro", st.snapshotName(7))
+            vm.redo(); done()
+            assertFalse(unit.secondBank || unit.thirdBank)
+        }
+        open("nine.hxp", nine(0.6f).encode())
+        assertTrue(st.notice, st.notice == app.getString(R.string.import_done)); assertTrue(unit.secondBank && unit.thirdBank)
+    }
+
+    @Test fun `a restore and a move carry 7 to 9`() {
+        ninefold()
+        val zip = backedUp()
+        unit.store(7, "Nine", nine(0.9f)); unit.store(9, "No six", sample)
+        restoreAll(zip)
+        assertEquals(listOf(7, 9), unit.saves.map { it.first }.sorted())
+        assertTrue(SecondBank.same(sample, nine().thirdBank, stored(7).thirdBank)); assertNotNull(stored(9).thirdBank); assertNull(stored(9).secondBank)
+        restoreAll(zip); assertEquals("and once", 2, unit.saves.size)
+        vm.carryPreset(9); vm.movePreset(8, swap = true); until("moved", 60000) { !st.reordering && st.carried < 0 }; done()
+        assertNotNull(stored(8).thirdBank); assertFalse(stored(9).hasMoreSnapshots)
+    }
+
+    @Test fun `on a firmware with six a restore says that 7 to 9 did not come, once, and a move ends`() {
+        ninefold(); val zip = backedUp()
+        vm.lend(); unit.again(); unit.nineSnapshots = false; connect()
+        unit.stored[7] = FakeUnit.empty().encode(); unit.stored[9] = FakeUnit.empty().encode(); unit.saves.clear()
+        restoreAll(zip)
+        assertNotNull(stored(7).secondBank); assertNull(stored(7).thirdBank); assertEquals(sample.blocks, stored(9).blocks)
+        assertTrue(st.notice, "007" in st.notice && "009" in st.notice)
+        restoreAll(zip); assertEquals("not again and again", 2, unit.saves.size); assertFalse(st.notice, "007" in st.notice)
+        unit.store(7, "Nine", nine())
+        vm.carryPreset(7); vm.movePreset(8, swap = true); until("moved", 60000) { !st.reordering && st.carried < 0 }; done()
+        assertEquals(0, st.unfinishedMove); assertNotNull(stored(8).secondBank)
+        open("nine2.hxp", nine().encode())
+        assertTrue(st.notice, st.notice != app.getString(R.string.import_done) && "4" in st.notice)
+    }
+
+    @Test fun `an export in HX Edit's format says that 7 to 9 do not go either`() {
+        ninefold()
+        val uri = Uri.parse("content://test/n.hlx"); into(uri)
+        vm.clearNotice(); vm.exportPreset(9, hlx = true); vm.exportTo(uri); until("exported") { st.notice.isNotEmpty() }
+        assertEquals(app.getString(R.string.export_done, 9) + "\n\n" + app.getString(R.string.export_no_second, "009"), st.notice)
+        assertFalse(st.notice, " 6" in st.notice)
     }
 }

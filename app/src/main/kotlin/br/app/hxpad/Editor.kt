@@ -243,16 +243,16 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     fun Snapshots(modifier: Modifier) = Box(modifier, contentAlignment = Alignment.Center) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         // one way of writing for all of them: a snapshot never named reads the same in both banks, and shorter when there
-        // are six, so that they fit a tablet's width
-        val six = st.secondBank != null
+        // are more than three, so that they fit a tablet's width
+        val more = st.secondBank != null || st.thirdBank != null
         st.snapshots.forEachIndexed { i, snap ->
             FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
-                label = { Text(snapshotLabel(snap.name, i, six)) })
+                label = { Text(snapshotLabel(snap.name, i, more)) })
         }
-        // HXtra's second bank, when the preset has one: chosen from here too, and the one that plays opens the same menu
-        st.secondBank?.forEachIndexed { i, name ->
-            FilterChip(selected = i + 3 == st.snapshot, onClick = { if (i + 3 == st.snapshot) snapMenu = true else model.recallSnapshot(i + 3) },
-                label = { Text(snapshotLabel(name, i + 3, six)) })
+        // HXtra's second bank and third, when the preset has them: chosen from here too, and the one that plays opens the same menu
+        for (i in 3..8) st.snapshotName(i)?.let { name ->
+            FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
+                label = { Text(snapshotLabel(name, i, more)) })
         }
     } }
     val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty() && snapsShown
