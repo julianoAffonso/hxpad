@@ -395,7 +395,7 @@ class Pictures {
     private fun browser(name: String) = screen(name) {
         val amp = model.catalog.browser.flatMap { it.second }.first { it.second.name == "Cali 400 Ch1" }
         val starred = model.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
-        Browser(model.catalog, model.labels, 6140, amp.first, {}, {}, favourites = starred + amp.second.symbol)
+        Browser(model.catalog, model.labels, 6140, br.app.hxpad.core.Firmware.LIMIT, amp.first, {}, {}, favourites = starred + amp.second.symbol)
     }
     @Config(qualifiers = PHONE) @Test fun browserPhone() = browser("models-phone-standing")
     @Config(qualifiers = PHONE_LYING) @Test fun browserPhoneLying() = browser("models-phone-lying")
