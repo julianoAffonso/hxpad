@@ -137,7 +137,10 @@ object RamImage {
 
         private fun exactly(from: InputStream, n: Int): ByteArray = HxfContainer.exactly(from, n, errors)
 
-        /** The next entry's payload in the form the internal memory holds it (little-endian words), or null when it is passed over. */
+        /**
+         * The next entry's payload in the form the internal memory holds it (little-endian words), or null when it is passed over.
+         * One larger than its partition is refused before anything of it is held.
+         */
         fun entry(keep: Boolean): ByteArray? {
             val h = exactly(data, 0x24)
             if (be32(h, 4) != 0x03800000L) fail("$name: entry $next is not where it should be")
@@ -145,6 +148,8 @@ object RamImage {
             val sub = exactly(data, SECTOR)
             val length = words * 4 - SECTOR
             if (length < 0 || length > Int.MAX_VALUE / 2 || be32(sub, 0x0C) != length) fail("$name: entry $next has two lengths")
+            val room = partEnd(next)?.let { (it - payload(next)).toLong() * SECTOR }
+            if (keep && room != null && length > room) fail("$name: entry $next has 0x%x bytes, its partition holds 0x%x".format(length, room))
             next++
             if (!keep) {
                 val scratch = ByteArray(1 shl 16)
@@ -276,8 +281,6 @@ object RamImage {
                 val a = if (c != null) { s.entry(false); c.entry(true)!! } else s.entry(true)!!
                 if (a.contentEquals(b)) continue
                 if (i == 1) fail("entry 1 (the bootloader) differs: not something to run from RAM")
-                val room = partEnd(i)?.let { (it - payload(i)).toLong() * SECTOR }
-                if (room != null && b.size > room) fail("entry $i: 0x%x bytes, its partition holds 0x%x".format(b.size, room))
                 var count = 0
                 var k = 0
                 while (k < b.size) {

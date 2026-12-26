@@ -3,6 +3,7 @@ package br.app.hxpad.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -123,5 +124,34 @@ class FirmwareCatalogTest {
         refused(firmware(application(last = 0x28d00000L)))
         refused(firmware(database = ByteArray(64)))
         refused(firmware(database = database().copyOf(0x60)))
+    }
+
+    private fun ByteArray.word(at: Int, to: Int) = copyOf().also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(at, to) }
+    private fun ByteArray.word(at: Int) = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).getInt(at)
+
+    /** Damage, or a file made for it: what does not fit where it is, or says one record thousands of times over, is refused before it is held. */
+    @Test fun whatIsTooMuchIsRefusedBeforeItIsHeld() {
+        fun why(file: ByteArray) = assertThrows(CatalogException::class.java) { FirmwareCatalog.json(file) }.message!!
+        val tooLong = why(firmware(database = database().copyOf(0x809 * 512)))        // one sector more than entry 3's partition holds
+        assertTrue(tooLong, "partition" in tooLong)
+        val d = database(); val model = d.word(24)
+        // the same two knobs' records and the same named values, by thousands of models
+        val many = ByteArray(56 * 9000).also { m -> for (i in 0 until 9000) d.copyInto(m, 56 * i, model, model + 56) }
+        val flood = (d + many).word(24, d.size).word(28, 9000).word(d.size + 28, 2)
+        assertEquals("9,000 models of two knobs are no flood", 1, (Json.parse(FirmwareCatalog.json(firmware(database = flood))) as Map<*, *>).size)
+        val knobs = d.word(model + 44)
+        val wide = d + ByteArray(32 * 9000) { d[knobs + it % 64] }
+        val models = ByteArray(56 * 9000).also { m -> for (i in 0 until 9000) wide.copyInto(m, 56 * i, model, model + 56) }
+        var big = wide + models
+        big = big.word(24, wide.size).word(28, 9000)
+        val b = ByteBuffer.wrap(big).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until 9000) { b.putInt(wide.size + 56 * i + 28, 9000); b.putInt(wide.size + 56 * i + 44, d.size) }
+        val said = why(firmware(database = big))
+        assertTrue(said, "too many" in said)
+        // strings laid over one another
+        val at = d.word(12)
+        val over = d + ByteArray(4000)
+        val long = (0 until 13).fold(over) { x, i -> x.word(at + 8 + 12 * i, 0).word(at + 8 + 12 * i + 8, 3000) }
+        assertTrue(why(firmware(database = long)), "too long" in why(firmware(database = long)))
     }
 }
