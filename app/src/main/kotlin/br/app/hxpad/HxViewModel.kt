@@ -348,6 +348,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** True while another preset is on its way: what the screen still shows is the last one, and an edit of it would land in the next. */
     private val changing get() = _state.value.target >= 0
     private fun edit(job: (Session) -> Unit) { if (!changing) jobs += job }
+    /** An [edit] of a block, a slot or a snapshot of the preset on the screen: done only if the unit is still on it when its turn comes ([still]). */
+    private fun here(job: (Session) -> Unit) { val on = visits; edit { s -> if (still(s, on)) job(s) } }
 
     /**
      * Something long, or asked for in a window of its own that was open meanwhile: [begin] puts it on the screen and [end]
@@ -857,9 +859,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun still(s: Session, on: Int): Boolean {
         if (on == visits && s.current().preset == _state.value.preset) return true
         refresh(s)
-        _state.update { it.copy(notice = getApplication<Application>().getString(R.string.edit_elsewhere)) }
+        editElsewhere()
         return false
     }
+
+    /** What was open, or asked for, was about a preset the unit has left: it was not done, and the user is told. */
+    fun editElsewhere() = _state.update { it.copy(notice = getApplication<Application>().getString(R.string.edit_elsewhere)) }
 
     /** What was asked while the unit was on another preset was not done, and the user is told. */
     fun presetChanged() = _state.update { it.copy(notice = getApplication<Application>().getString(R.string.preset_changed)) }
@@ -902,6 +907,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             st.copy(
                 preset = number,
                 moving = if (another) 0 else st.moving,
+                pickAgain = if (another) null else st.pickAgain,
                 name = (raw[109] as? Mp.Str)?.text?.substringBefore('\u0000') ?: "",
                 modified = ((raw[117] as? Mp.Bool)?.value ?: false) || touched,
                 dsp = raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0,
@@ -961,12 +967,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     fun clearMessage() = _state.update { it.copy(message = "") }
 
-    /** A model into a cell: a new block in an empty one, another model in a taken one. */
-    fun setModel(cell: Int, model: Int) {
+    /** A model into a cell of the preset [of], the one the list was opened on: a new block in an empty one, another model in a taken one. */
+    fun setModel(cell: Int, model: Int, of: Int = _state.value.preset) {
         if (changing) return
+        if (elsewhere(of)) return editElsewhere()
         if (unknownFirmware()) return
         _state.update { it.copy(selected = cell, moving = 0) }
-        jobs += { s -> s.setModel(cell, model); startWithDefault(s, cell, model, 0); refresh(s) }
+        here { s -> s.setModel(cell, model); startWithDefault(s, cell, model, 0); refresh(s) }
     }
 
     /** Takes the block out: the edit buffer goes back with its cell empty (and every other value as the unit gave it). */
@@ -1051,7 +1058,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** A Command Center slot's command, by the unit's own command for it: the unit checks it and makes a footswitch's node itself. */
     /** A value a held footswitch steps between two ends (null: an on/off, which has only its two): the MIDI CC a customised firmware presses that footswitch through moves it. */
     fun setHeldController(cell: Int, index: Int, cc: Int, ends: Pair<Mp, Mp>?) {
-        edit { s ->
+        here { s ->
             saying {
                 s.assignController(cell, index, 8, cc); touched = true
                 if (ends != null) s.write(s.preset().withControllerRange(cell, index, 0, ends.first, ends.second))
@@ -1061,7 +1068,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** A value moved by a MIDI CC, by the unit's own command for it. */
-    fun setMidiController(cell: Int, index: Int, cc: Int) { edit { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); touched = true; refresh(s) } }
+    fun setMidiController(cell: Int, index: Int, cc: Int) { here { s -> s.assignController(cell, index, if (cc > 0) 8 else 0, cc); touched = true; refresh(s) } }
 
     /**
      * The unit does not mark a preset as edited after a command, a held footswitch's block or a MIDI controller is set by its
@@ -1070,9 +1077,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      */
     @Volatile private var touched = false
 
-    fun setBypassCc(cell: Int, cc: Int) { edit { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
+    fun setBypassCc(cell: Int, cc: Int) { here { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
 
-    fun setCommand(slot: Int, type: Int, values: List<Int>) { edit { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
+    fun setCommand(slot: Int, type: Int, values: List<Int>) { here { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
     fun copyCommand(slot: Int) {
         val c = _state.value.commands.getOrNull(slot)?.takeIf { it.type != 0 } ?: return
         _state.update { it.copy(commandClip = listOf(c)) }
@@ -1090,7 +1097,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun pasteCommands() { _state.value.commandClip.takeIf { it.size > 1 }?.let { slots(it) } }
     fun clearCommands() = slots(_state.value.commands.map { Preset.Command(it.slot, 0, emptyList()) })
 
-    private fun slots(wanted: List<Preset.Command>) = edit { s ->
+    private fun slots(wanted: List<Preset.Command>) = here { s ->
         try {
             val now = s.preset().commands.associateBy { it.slot }
             for (c in wanted) if (now[c.slot]?.let { it.type == c.type && (c.type == 0 || it.values == c.values) } != true) { s.setCommand(c.slot, c.type, c.values); touched = true }
@@ -1124,11 +1131,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
 
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */
-    fun setCab(cell: Int, cab: Int) {
+    fun setCab(cell: Int, cab: Int, of: Int = _state.value.preset) {
         if (changing) return
+        if (elsewhere(of)) return editElsewhere()
         if (unknownFirmware()) return
         val b = _state.value.blocks.firstOrNull { it.cell == cell } ?: return
-        jobs += { s -> s.setModel(cell, b.model, cab); if (cab >= 0) startWithDefault(s, cell, cab, 1); refresh(s) }
+        here { s -> s.setModel(cell, b.model, cab); if (cab >= 0) startWithDefault(s, cell, cab, 1); refresh(s) }
     }
 
     /** A value of the pair's second model, live. */
@@ -1144,7 +1152,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun setSnapshotColour(index: Int, colour: Int) {
         // of the snapshots after the third, and of any while one of them plays, by the firmware's own command; else in the document.
         // One that the unit gives no colour for is not asked: a build may know more snapshots than colours
-        if (_state.value.bankColours?.getOrNull(index) != null && (index >= 3 || _state.value.otherBank)) edit { s -> saying { s.setSnapshotColour(index, colour) }; refresh(s, light = true) }
+        if (_state.value.bankColours?.getOrNull(index) != null && (index >= 3 || _state.value.otherBank)) here { s -> saying { s.setSnapshotColour(index, colour) }; refresh(s, light = true) }
         else if (index < 3) rewrite { it.withSnapshotColour(index, colour) }
     }
     /**
@@ -1234,10 +1242,14 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val bare = _state.value.blocks.firstOrNull { it.cell == cell }?.let(Blocks.Clip::of) ?: return
         keep(bare)
         val run = live ?: return
+        val on = visits
         run.jobs += { s ->
-            val p = s.preset(asPlayed = true)
-            // unless another block was copied, or the copy let go, in the meantime
-            Blocks.copy(p, cell, snapshotNow(s, p))?.let { if (_clip.value === bare) keep(it) }
+            // the unit on another preset by now: the block at that cell there is not the one copied, which stays as the screen had it
+            if (on == visits && s.current().preset == _state.value.preset) {
+                val p = s.preset(asPlayed = true)
+                // unless another block was copied, or the copy let go, in the meantime
+                Blocks.copy(p, cell, snapshotNow(s, p))?.let { if (_clip.value === bare) keep(it) }
+            }
         }
     }
     fun forgetClip() = keep(null)
@@ -1321,7 +1333,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (unknownFirmware()) return
         val app = getApplication<Application>()
         _state.update { it.copy(selected = cell, moving = 0, end = 0) }
-        jobs += { s ->
+        here { s ->
             fun at() = s.preset().let { p -> p.blocks.firstOrNull { it.cell == cell } to p }
             val name = catalog[clip.model]?.name ?: "#${clip.model}"
             fun cost(model: Int, cab: Int) = (catalog[model]?.cost ?: 0) + (catalog[cab]?.cost ?: 0)
@@ -1409,7 +1421,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val from = st.moving
         if (from == 0 || st.blocks.any { it.cell == to }) return _state.update { it.copy(moving = 0) }
         _state.update { it.copy(moving = 0, selected = to) }
-        jobs += { s -> s.move(from, to); refresh(s) }
+        here { s -> s.move(from, to); refresh(s) }
     }
 
     /** A block dragged from one cell and let go over another: it moves there when that one is free. */
@@ -1417,7 +1429,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (changing) return
         if (_state.value.blocks.none { it.cell == from } || _state.value.blocks.any { it.cell == to }) return
         _state.update { it.copy(moving = 0, selected = if (it.selected == from) to else it.selected) }
-        jobs += { s -> s.move(from, to); refresh(s) }
+        here { s -> s.move(from, to); refresh(s) }
     }
 
     /** What the unit holds goes into [slot], unless it is no longer the preset [from] the user was asked about: then nothing is saved. */
@@ -2312,7 +2324,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         refresh(s)
     }
 
-    fun pickIr(cell: Int, index: Int, slot: Int) { edit { s -> pick(s, cell, index, slot) } }
+    fun pickIr(cell: Int, index: Int, slot: Int) { here { s -> pick(s, cell, index, slot) } }
 
     fun renameIr(slot: Int, name: String) { jobs += { s -> saying { s.renameIr(slot, name.take(IR_NAME_MAX)) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
     fun deleteIr(slot: Int) { jobs += { s -> saying { s.deleteIr(slot) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
@@ -2379,11 +2391,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** The selected snapshot is copied in the unit, and pasted over the one that is selected then. */
-    fun copySnapshot() { val i = _state.value.snapshot; edit { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) }; tellCopied(_state.value.snapshotName(i)?.ifBlank { null } ?: "Snapshot ${i + 1}") } }
-    fun pasteSnapshot() { edit { s -> s.pasteSnapshot(); refresh(s) } }
+    fun copySnapshot() { val i = _state.value.snapshot; here { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) }; tellCopied(_state.value.snapshotName(i)?.ifBlank { null } ?: "Snapshot ${i + 1}") } }
+    fun pasteSnapshot() { here { s -> s.pasteSnapshot(); refresh(s) } }
 
     fun renameSnapshot(index: Int, name: String) {
-        edit { s -> s.renameSnapshot(index, name); refresh(s) }
+        here { s -> s.renameSnapshot(index, name); refresh(s) }
     }
 
     /** Reads every Global Setting the catalog names, one command at a time; the screen fills as they come. */

@@ -142,7 +142,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val moveText = stringResource(R.string.move)
     val fsNone = stringResource(R.string.fs_none_short)
     val holds = remember(st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(model.settingDefs, st) }
-    var heldAsk by remember { mutableStateOf<Asked?>(null) }
+    var heldAsk by remember(st.preset) { mutableStateOf<Asked?>(null) }
     // what moves a block's values, or those of the input, the output, the split and the mixer: a tag under each
     fun tags(cell: Int) = st.controllers.filter { it.cell == cell && !it.bypass && it.part == 0 }.associate { it.param to ((if (it.source == 8) holds.heldBy(it.number)?.let { n -> app.getString(R.string.held_tag, n) } else null) ?: sourceTag(it.source)) }
     // the same buttons as a block's, in the same order, each doing what it does there
@@ -780,7 +780,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val showB = !folds || usesB || openB || st.moving != 0
     // a block held and dragged: where each cell is on the screen, which one is carried, and how far the finger went
     val bounds = remember { mutableStateMapOf<Int, Rect>() }
-    val carry = remember { Carry() }
+    val carry = remember(st.preset) { Carry() }
     fun under(): Int = if (carry.cell == 0) 0 else bounds[carry.cell]?.center?.plus(carry.by)?.let { at -> bounds.entries.firstOrNull { it.key != carry.cell && it.value.contains(at) }?.key } ?: 0
     // the cell under the finger, not the finger: the chain is made again when it comes over another one, not at every step
     val over by remember { derivedStateOf { under() } }

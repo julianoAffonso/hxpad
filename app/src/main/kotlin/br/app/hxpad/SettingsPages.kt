@@ -233,7 +233,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
     val byMode = stringResource(R.string.fs_by_mode)
     val res = LocalResources.current
     val holds = remember(context.raw, context.st.settings, context.st.controllers, context.st.switches, context.st.commands, context.st.writesOwnSettings) { Holds(context.raw, context.st) }
-    var open by remember { mutableStateOf(0 to false) }      // the footswitch that is open, and whether at its hold
+    var open by remember(context.st.preset) { mutableStateOf(0 to false) }      // the footswitch that is open, and whether at its hold: its press and hold are this preset's
 
     @Composable
     fun Function(n: Int, label: String, id: Int?) = Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {

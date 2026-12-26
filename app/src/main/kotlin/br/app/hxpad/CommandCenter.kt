@@ -131,7 +131,8 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
         SourceTitle(selected) { selected = -1 }
         SlotClip(st, selected, clip)
         Column((if (rolls) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-            key(selected, held) {
+            // what is not sent yet was meant for the preset it was written on
+            key(selected, held, st.preset) {
                 if (selected in 6..10) FootswitchPanel(selected - 5, st, defs, labels, blocks, actions, startHeld = held)
                 else st.commands.getOrNull(selected)?.let { c ->
                     SettingsCard(Commands.whenText(scene.res, c.slot).replaceFirstChar { it.uppercase() }, Commands.colour(c.type)) {
@@ -192,7 +193,7 @@ private fun SlotClip(st: UiState, slot: Int, clip: CommandClip) = FlowRow(Modifi
 @Composable
 private fun AllClip(st: UiState, clip: CommandClip) = Box {
     var open by remember { mutableStateOf(false) }
-    var clearing by remember { mutableStateOf(false) }
+    var clearing by remember(st.preset) { mutableStateOf(false) }
     val menuText = stringResource(R.string.menu)
     val any = st.commands.any { it.type != 0 }
     Box(Modifier.padding(start = 8.dp).size(44.dp).clip(CircleShape).clickable { open = true }.semantics { contentDescription = menuText }, contentAlignment = Alignment.Center) {

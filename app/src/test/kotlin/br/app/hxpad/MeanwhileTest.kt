@@ -1,15 +1,40 @@
 package br.app.hxpad
 
 import android.app.Application
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import br.app.hxpad.core.FakeUnit
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.Session
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -61,6 +86,139 @@ class MeanwhileTest {
         unit.current = n; unit.buffer = Preset.decode(unit.stored[n]!!); unit.modified = false
         if (tell) unit.tell()
     }
+
+    // --- what is open is about the preset it was opened on
+
+    @Test fun `no edit of one preset is made to the one the unit went to`() {
+        connect(); vm.selectPreset(7); done()
+        val cell = sample.blocks.first { it.values.firstOrNull() is Mp.F32 }.cell
+        val free = (Preset.ROW_A + Preset.ROW_B).first { c -> sample.blocks.none { it.cell == c } }
+        val model = vm.catalog.browser.first { it.first == "delay" }.second.first().first
+        vm.copyBlock(cell); done()
+        val edits = listOf<Pair<String, () -> Unit>>(
+            "a model" to { vm.setModel(free, model) },
+            "a cab" to { vm.setCab(cell, -1) },
+            "a held footswitch" to { vm.setHeldController(cell, 0, 20, Mp.F32(0f) to Mp.F32(1f)) },
+            "a MIDI controller" to { vm.setMidiController(cell, 0, 30) },
+            "a bypass by MIDI" to { vm.setBypassCc(cell, 21) },
+            "a command" to { vm.setCommand(6, 3, listOf(1, 2)) },
+            "all the commands" to { vm.clearCommands() },
+            "a move" to { vm.startMove(cell); vm.moveTo(free) },
+            "a drag" to { vm.drop(cell, free) },
+            "a paste" to { vm.pasteBlock(free) },
+            "an IR" to { vm.pickIr(cell, 0, 3) },
+            "a snapshot's name" to { vm.renameSnapshot(1, "Solo") },
+            "a snapshot copied" to { vm.copySnapshot() },
+            "a snapshot pasted" to { vm.pasteSnapshot() })
+        val writes = setOf(0x15, 0x1e, 0x28, 0x29, 0x2b, 0x47, 0x59, 0x5a, 0x5b)
+        for ((what, edit) in edits) {
+            vm.selectPreset(7); done(); vm.clearNotice(); unit.calls.clear()
+            unitGoesTo(20, tell = false); val held = unit.buffer.encode()
+            edit(); done()
+            assertArrayEquals(what, held, unit.buffer.encode())
+            assertEquals(what, emptyList<Int>(), unit.commands().filter { it in writes })
+            assertEquals(what, text(R.string.edit_elsewhere), st.notice)
+            assertEquals(what, 20, st.preset); assertEquals(what, "", st.message)
+        }
+        assertFalse(st.modified)
+    }
+
+    @Test fun `a block copied as the unit left is the one the screen had, not the other preset's`() {
+        connect(); vm.selectPreset(7); done()
+        val b = sample.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        unit.store(20, "Other", sample.withValue(b.row, b.column, 0, Mp.F32(0.123f)))
+        unitGoesTo(20, tell = false)
+        vm.copyBlock(b.cell); done()
+        assertEquals(b.values[0], vm.clip.value!!.values[0])
+    }
+
+    private fun openModels() {
+        compose.waitForIdle()
+        if (st.selected == 0) vm.select(sample.blocks.first().cell)
+        compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.model)).performClick(); compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.pick_model), substring = true).assertExists()
+    }
+
+    @Test fun `the list of models closes when the unit goes to another preset, and says why`() {
+        connect(); vm.selectPreset(7); done()
+        compose.setContent { MaterialTheme(darkColorScheme()) { App(vm, {}, {}, {}, {}) } }
+        openModels()
+        unitGoesTo(20); until("there") { st.preset == 20 }; compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.pick_model), substring = true).assertDoesNotExist()
+        assertEquals(text(R.string.edit_elsewhere), st.notice)
+        vm.clearNotice(); compose.waitForIdle()
+        openModels()       // and one opened on this preset stays
+        assertEquals("", st.notice)
+    }
+
+    @Test fun `a list of models that Android brings back over another preset does not stay`() {
+        connect(); vm.selectPreset(7); done()
+        val late = made()
+        var here = vm
+        try {
+            val tester = StateRestorationTester(compose)
+            tester.setContent { MaterialTheme(darkColorScheme()) { App(here, {}, {}, {}, {}) } }
+            openModels()
+            vm.lend(); unit.again(); unitGoesTo(20, tell = false)
+            late.connectTo { unit }; until("connected again", of = late) { late.state.value.link == Link.Connected }
+            here = late
+            tester.emulateSavedInstanceStateRestore(); compose.waitForIdle()
+            compose.onNodeWithText(text(R.string.pick_model), substring = true).assertDoesNotExist()
+            assertEquals(text(R.string.edit_elsewhere), late.state.value.notice)
+        } finally { late.lend() }
+    }
+
+    private fun blank(preset: Int) = UiState(link = Link.Connected, runs = HXTRA, preset = preset, writesOwnSettings = true, commands = List(13) { Preset.Command(it, 0, emptyList()) })
+
+    @Test fun `a command not sent yet is not carried to another preset`() {
+        vm.use(HXTRA)
+        var shown by mutableStateOf(blank(1))
+        compose.setContent { MaterialTheme(darkColorScheme()) { CommandCenter(shown, vm.labels, vm.settingDefs, emptyList(), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), {}, start = 1) } }
+        val kinds = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
+        compose.onAllNodes(kinds and hasContentDescription(vm.labels(Commands.name(Commands.offered(1).first { it != 0 })))).onFirst().performClick()
+        compose.onNodeWithText(text(R.string.cmd_apply)).assertExists()
+        shown = shown.copy(name = "the same one"); compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.cmd_apply)).assertExists()
+        shown = shown.copy(preset = 2); compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.cmd_apply)).assertDoesNotExist()
+    }
+
+    @Test fun `the question about a held footswitch goes away with the preset it was asked on`() {
+        vm.use(HXTRA)
+        fun off(id: Int) = id to Mp.Int(vm.settingDefs.first { it.id == id }.options.first { it.second == "Off" }.first.toLong())
+        val settings = vm.settingDefs.associate { d -> d.id to when { d.options.isNotEmpty() -> Mp.Int(d.options.first().first.toLong()); d.type == "bool" -> Mp.Bool(true); d.type == "float" -> Mp.F32(d.min ?: 0f); else -> Mp.Int((d.min ?: 0f).toLong()) } } +
+            (210..214).associate { off(it) }
+        var shown by mutableStateOf(blank(1).copy(settings = settings, end = HxViewModel.OUT, output = listOf(Mp.F32(0.5f), Mp.F32(0f)), blocks = sample.blocks))
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        fun ask() {
+            compose.onNodeWithText(text(R.string.fs_none_short)).performClick()
+            val knob = vm.catalog[OUTPUT_MODEL]!!.knobs.first().name
+            compose.onAllNodes(hasText(knob)).let { all -> all[all.fetchSemanticsNodes().lastIndex] }.performClick()
+            compose.onNodeWithContentDescription(text(R.string.held_tag, 1)).performScrollTo().performClick()
+            compose.onNodeWithText(text(R.string.ok)).performClick()
+            compose.onNodeWithText(text(R.string.hold_confirm_title)).assertExists()
+        }
+        ask()
+        shown = shown.copy(preset = 2); compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.hold_confirm_title)).assertDoesNotExist()
+    }
+
+    @Test fun `a block under the finger is let go when the unit goes to another preset`() {
+        connect(); vm.selectPreset(7); done()
+        compose.setContent { MaterialTheme(darkColorScheme()) { Box(Modifier.size(400.dp).testTag("block").let { m ->
+            val s by vm.state.collectAsState(); val carry = remember(s.preset) { Carry() }
+            m.carries(sample.blocks.first().cell, carry, { 18 }, { _, _ -> dropped++ }) }) } }
+        fun drag(meanwhile: () -> Unit) {
+            compose.onNodeWithTag("block").performTouchInput { down(center); advanceEventTime(1000); moveBy(androidx.compose.ui.geometry.Offset(30f, 0f)) }
+            compose.waitForIdle(); meanwhile(); compose.waitForIdle()
+            compose.onNodeWithTag("block").performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(30f, 0f)); up() }; compose.waitForIdle()
+        }
+        drag { }; assertEquals("on the same preset it is put down", 1, dropped)
+        drag { unitGoesTo(20); until("there") { st.preset == 20 } }
+        assertEquals("and not on another", 1, dropped)
+    }
+    private var dropped = 0
 
     // --- a save the unit refuses on the way to another preset
 
