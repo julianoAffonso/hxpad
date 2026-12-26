@@ -204,6 +204,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Import several files at once, into the free slots | `importPicked(list)` | librarian 0x09 | `HxViewModelTest` "several files at once…" | – | never | storage | Logic only |
 | TONE3000: a sign-in that ran out while the page is open does not lose the tone picked there | `Tone3000.authorized` | – | `Tone3000Test` "a sign-in that ran out does not take with it…" | – | never | cosmetic | Logic only |
 | The list of a slot opened again by itself, for a file that came back: TONE3000's side knows whether the user is signed in | `Editor`, `toneOpen` | – | `MeanwhileTest` "a slot's list opened again for a file…" | – | never | cosmetic | Logic only |
+| TONE3000: closing the list gives up the tone being fetched; nothing of it opens, is stored or is said afterwards. One already going to the unit is finished | `clearTone`, `toneAsked`, `toneModel` | – | `Tone3000Test` (2: "closing the list gives up…", "a list opens with no tone…") | – | never | storage | Logic only |
 
 ### Files
 

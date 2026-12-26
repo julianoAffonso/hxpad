@@ -2146,6 +2146,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val st = _state.value
         val t = Target(cell, index, kind, st.preset, st.blocks.firstOrNull { it.cell == cell }?.model ?: -1, live, demo)
         importTarget = t
+        _state.update { it.copy(tone = null) }        // one left from another slot is not this one's
         // the demonstration ends with the app: there is no slot of its own to find again
         saved[TARGET] = if (demo) null else "${t.cell},${t.index},${t.kind},${t.preset},${t.model}"
     }
@@ -2277,20 +2278,26 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         else -> "TONE3000: " + why(e)
     }
 
+    /** What the tone being fetched is known by; null when none is. The list closed, or another tone picked, gives it up: its thread then ends without a word. */
+    private val fetching = java.util.concurrent.atomic.AtomicReference<Any?>()
+
     private fun toneAsked(shown: String, ask: () -> Tone3000.Tone) {
         val wanted = importTarget
+        val mine = Any().also(fetching::set)
         _state.update { it.copy(importing = shown, message = "", tone = null) }
         thread(name = "tone3000") {
             try {
                 val found = ask()
                 _state.update { it.copy(toneSigned = tone3000.signedIn) }        // the page signs in too
-                val target = there(wanted, tones = true) ?: return@thread
+                if (fetching.get() !== mine) return@thread
+                val target = there(wanted, tones = true) ?: run { fetching.compareAndSet(mine, null); return@thread }
                 val tone = found.playable(target.kind)
                 if (tone.models.isEmpty()) throw if (target.kind == "nam") br.app.hxpad.core.Nam.NotLite("no Lite model") else Tone3000.Failed("this tone has no model of the kind asked for")
+                if (!fetching.compareAndSet(mine, null)) return@thread
                 _state.update { it.copy(tone = tone, importing = "") }
                 // one model: no need to ask which
                 tone.models.singleOrNull()?.let { toneModel(it, target) }
-            } catch (e: Exception) { toneFailed(e) }
+            } catch (e: Exception) { if (fetching.compareAndSet(mine, null)) toneFailed(e) }
         }
     }
 
@@ -2300,12 +2307,16 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (target == null) return
         val tone = _state.value.tone
         val name = listOfNotNull(tone?.title?.takeIf { it.isNotBlank() }, m.name.takeIf { it.isNotBlank() && it != tone?.title }).joinToString(" ").ifEmpty { "TONE3000" }
+        val mine = Any().also(fetching::set)
         _state.update { it.copy(importing = name.take(24), message = "") }
         thread(name = "tone3000") {
+            var sent = false
             try {
                 val bytes = tone3000.download(m)
+                if (!fetching.compareAndSet(mine, null)) return@thread       // from here on it goes to the unit, and is not given up half way
+                sent = true
                 import(target, name, target.kind == "nam") { bytes }
-            } catch (e: Exception) { toneFailed(e) }
+            } catch (e: Exception) { if (sent || fetching.compareAndSet(mine, null)) toneFailed(e) }
         }
     }
 
@@ -2313,7 +2324,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         pairing = false
         toneAsk.incrementAndGet()
         importTarget = null; saved[TARGET] = null
-        _state.update { it.copy(tone = null, toneCode = "", toneSearching = false) }
+        val given = fetching.getAndSet(null) != null       // a file, or a tone already on its way to the unit, goes on
+        _state.update { it.copy(tone = null, toneCode = "", toneSearching = false, importing = if (given) "" else it.importing) }
     }
 
     /** From a tone's models back to the list it was in. */
