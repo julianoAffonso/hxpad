@@ -756,7 +756,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         long({ it.copy(backup = 0 to it.names.size, backupResult = "") }, { it.copy(backup = null) }) { s ->
             val app = getApplication<Application>()
             val result = try {
-                val out = app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))
+                val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))
                 val w = out.use { Backup.write(s, _state.value.names, BuildConfig.VERSION_NAME, it) { done, of -> _state.update { st -> st.copy(backup = done to of) } } }
                 if (w.missed.isEmpty()) "ok" else "ok\n" + w.missed.joinToString("\n")
             } catch (e: Exception) { bridges.said(e, bridge) ?: why(e) }
@@ -1417,7 +1417,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val bad = (wrong + back).sorted()
                 if (bad.isNotEmpty()) app.getString(R.string.setlist_not_same, bad.size, bad.take(8).joinToString("\n• ") { "%03d %s".format(it, names[it]) })
                 else {
-                    (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(text.toByteArray(Charsets.UTF_8)) }
                     written = true
                     val own = presets.flatMap { it?.blocks.orEmpty() }.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
                     app.getString(R.string.setlist_done, data.count { it != null }) + without4to6(presets.indices.filter { presets[it]?.secondBank != null }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
@@ -1446,7 +1446,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val doc = s.stored(slot) ?: throw java.io.IOException("the unit gave no preset for position $slot")
                 val preset = Preset.decode(doc)                     // what is written is a preset this app can read back
                 val bytes = if (!exportingHlx) doc else Hlx.write(preset, _state.value.names.getOrNull(slot).orEmpty(), hlxModels, System.currentTimeMillis() / 1000).toByteArray(Charsets.UTF_8)
-                (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(bytes) }
+                (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(bytes) }
                 // HX Edit's definitions have no block of HXtra's own
                 val own = if (!exportingHlx) emptyList() else preset.blocks.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
                 app.getString(R.string.export_done, slot) + without4to6(listOf(slot).filter { exportingHlx && preset.secondBank != null }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
@@ -2243,7 +2243,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         long { s ->
             val said = try {
                 val data = s.readIr(slot)
-                (app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(br.app.hxpad.core.Wav.file(data.samples)) }
+                (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(br.app.hxpad.core.Wav.file(data.samples)) }
                 app.getString(R.string.ir_exported, slot + 1)
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said) }
