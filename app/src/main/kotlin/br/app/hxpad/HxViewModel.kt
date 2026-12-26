@@ -1430,7 +1430,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Whether it was saved; if not, the user is told why, and what is edited still counts as edited. */
     private fun saveFrom(s: Session, from: Int, slot: Int, name: String): Boolean {
         if (s.current().preset != from) { presetChanged(); return false }
-        try { s.save(slot, name) } catch (e: ProtocolException) { _state.update { it.copy(message = why(e)) }; return false }
+        try { s.save(slot, name) } catch (e: Exception) {
+            if (e !is ProtocolException && e !is RefusedException) throw e
+            _state.update { it.copy(message = why(e)) }; return false
+        }
         touched = false
         return true
     }
@@ -2440,9 +2443,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             // another preset, or this one as it is stored: what the last edit ran into is over
             _state.update { it.copy(target = n, selected = 0, end = 0, snapCopied = -1, message = "") }
         }
-        run.jobs += { s ->
-            flush(s)
-            if (synchronized(run) { run.next } != null) try {
+        run.jobs += job@{ s ->
+            try {
+                flush(s)
+                if (synchronized(run) { run.next } == null) return@job
                 val ready = before(s)
                 val to = synchronized(run) { run.next.also { run.next = null } }
                 if (ready && to != null) {
@@ -2452,6 +2456,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     if (to == _state.value.preset && (second || s.banks?.other == true)) run.history.clear()
                 }
                 refresh(s)
+            } catch (e: Exception) {
+                // the unit said no on the way: it stays where it is, and the screen does not wait for a preset that will not come
+                synchronized(run) { run.next = null }
+                throw e
             } finally { arrived(run) }
         }
     }
