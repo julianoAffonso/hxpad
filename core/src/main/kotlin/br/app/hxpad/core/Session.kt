@@ -192,9 +192,13 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
               /** how long a save or a rename that did not say its end is looked for in its slot, and how long a deleted IR may stay listed */
               private val endMs: Long = 15000, private val goneMs: Long = 15000,
               /** how long the last answer of a save or a rename is waited for after its acknowledgement; null: 4 s and 3 s, as each asks */
-              private val pendingMs: Long? = null) {
+              private val pendingMs: Long? = null,
+              /** see [Streams.hushed] */
+              hushMs: Long = Wire.HUSH_MS) {
     private val quietMs = settleMs?.takeIf { it > 0 }?.toInt()
-    private val streams = Streams(link)
+    private val streams = Streams(link, hushMs)
+    /** The app was silent for so long that the unit has ended this session: only a new one is answered. */
+    val hushed get() = streams.hushed
     private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)
     private val notify = Channel(streams, 0x1002, 0x03F0, 4, timeoutMs, quietMs = quietMs)
     private val librarian by lazy { Channel(streams, 0x1001, 0x03EF, 2, timeoutMs) }

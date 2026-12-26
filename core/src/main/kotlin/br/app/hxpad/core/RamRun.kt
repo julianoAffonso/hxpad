@@ -56,7 +56,7 @@ object RamRun {
     internal fun updateStream(link: Link, now: () -> Long, silent: (ProtocolException) -> Nothing = { throw it }, unknown: () -> Nothing): Streams.Stream {
         var end = now() + 1000                      // Line 6 Updater drops what is waiting for about a second first
         while (now() < end) link.read(100)
-        val streams = Streams(link, now)            // it owns the heartbeat
+        val streams = Streams(link, now = now)      // it owns the heartbeat
         val st = try { streams.stream(LOCAL, REMOTE, 3000) } catch (e: ProtocolException) { silent(e) }
         st.write(message(0, 3, 1, 3), 3000)         // select service 3: no answer
         end = now() + 425

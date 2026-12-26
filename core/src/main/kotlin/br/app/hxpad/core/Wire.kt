@@ -22,6 +22,7 @@ object Wire {
 
     const val RX_BUFFER = 0x1000            // the receive buffer both ends announce: the first window edge
     const val HEARTBEAT_MS = 1000L          // the unit drops a stream silent for 4 s
+    const val HUSH_MS = 5000L               // silent for longer than that, with something to spare: the stream is gone
 
     class Message(
         val type: Int, val src: Int, val dst: Int, val mtu: Int,

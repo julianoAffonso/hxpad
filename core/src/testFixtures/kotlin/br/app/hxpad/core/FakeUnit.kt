@@ -356,6 +356,9 @@ class FakeUnit(slots: Int = 126) : Link {
     /** How many streams are open now. */
     val openStreams: Int @Synchronized get() = ports.size
 
+    /** as the unit does, a stream that says nothing for so long (4000 on the unit) is dropped, and what comes on it later has no answer; 0: never */
+    @Volatile var dropsSilentMs = 0L
+
     /** the cable pulled, or the unit switched off, before the system has said so */
     @Volatile var pulled = false
 
@@ -370,6 +373,7 @@ class FakeUnit(slots: Int = 126) : Link {
             }
             val p = ports[m.dst] ?: continue
             val now = System.nanoTime()
+            if (dropsSilentMs > 0 && (now - p.lastHeard) / 1_000_000 >= dropsSilentMs) { ports.remove(m.dst); continue }
             p.longestSilence = maxOf(p.longestSilence, now - p.lastHeard)
             p.lastHeard = now
             if (flags and Wire.FIN != 0) {

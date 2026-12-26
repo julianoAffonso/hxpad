@@ -73,6 +73,33 @@ class SessionTest {
         assertTrue("a stream was silent for ${unit.longestSilenceMs} ms: the unit drops one at 4000", unit.longestSilenceMs < 2500)
     }
 
+    /** The app held by the system while it waits: nothing is handed over in that reading, and the clock has gone on. */
+    private inner class Holding : Link by unit {
+        var skipMs = 0L; var ahead = 0L
+        override fun read(timeoutMs: Int): ByteArray { if (skipMs > 0) { ahead += skipMs; skipMs = 0; return ByteArray(0) }; return unit.read(timeoutMs) }
+    }
+
+    @Test fun `an answer that came while the app was held is taken, though its time is over`() {
+        val link = Holding(); val streams = Streams(link) { System.nanoTime() / 1_000_000 + link.ahead }
+        val editor = Channel(streams, 0x1000, 0x03ED, 6, 3000)
+        link.skipMs = 4000
+        assertTrue(editor.request(0x17)?.map != null)
+        assertFalse("4 s and no more: the unit may still be there", streams.hushed)
+        link.skipMs = 6000
+        assertTrue(editor.request(0x17)?.map != null)
+        assertTrue("the unit has dropped the stream by now", streams.hushed)
+    }
+
+    @Test fun `a stream the unit dropped for its silence has no answer, and the session says the app was the silent one`() {
+        val s = Session(unit, timeoutMs = 300, settleMs = 1, hushMs = 500).also { session = it }
+        unit.dropsSilentMs = 400
+        s.current()
+        assertFalse(s.hushed)
+        Thread.sleep(600)
+        assertEquals(ProtocolException.Limit.SILENT, thrown<ProtocolException> { s.current() }.limit)
+        assertTrue(s.hushed)
+    }
+
     // --- the whole-preset write and its guard
 
     @Test fun `a whole preset the unit keeps is written once, read before and read back once`() {

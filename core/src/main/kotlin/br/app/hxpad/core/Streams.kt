@@ -4,8 +4,15 @@ package br.app.hxpad.core
  * The reliable streams of one link. HX Edit keeps three open (editor, librarian, notify); every message read from the link
  * goes to the stream it is for, and every open stream keeps its heartbeat, whichever stream is being waited on.
  */
-class Streams(val link: Link, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+class Streams(val link: Link, private val hushMs: Long = Wire.HUSH_MS, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private val open = ArrayList<Stream>()
+
+    /**
+     * An open stream went so long without a word from this side that the unit has dropped it: the app was held by the system
+     * (another app in front, the screen off). What is asked from then on has no answer, and the unit is not to blame.
+     */
+    var hushed = false
+        private set
 
     inner class Stream(val local: Int, val remote: Int) {
         private var txSeq = 1
@@ -48,6 +55,8 @@ class Streams(val link: Link, private val now: () -> Long = { System.nanoTime() 
             if (f and Wire.FIN != 0) throw ProtocolException("the unit closed the stream")
         }
 
+        internal val hush get() = if (connected) now() - lastTx else 0L
+
         internal fun beat() {
             if (connected && now() - lastTx >= Wire.HEARTBEAT_MS) send(Wire.HEARTBEAT)
         }
@@ -73,9 +82,12 @@ class Streams(val link: Link, private val now: () -> Long = { System.nanoTime() 
 
         fun read(n: Int, timeoutMs: Long): ByteArray {
             val end = now() + timeoutMs
+            // the clock also runs while the system holds the app: what came meanwhile is read before giving up
+            var more = LATE_READS
             while (rx.size < n) {
-                if (now() > end) throw ProtocolException("${rx.size} of $n bytes after $timeoutMs ms", ProtocolException.Limit.SILENT)
-                poll()
+                val late = now() > end
+                if (late && more-- == 0) throw ProtocolException("${rx.size} of $n bytes after $timeoutMs ms", ProtocolException.Limit.SILENT)
+                if (!poll() && late) more = 0
             }
             val out = rx.copyOf(n)
             rx = rx.copyOfRange(n, rx.size)
@@ -95,6 +107,7 @@ class Streams(val link: Link, private val now: () -> Long = { System.nanoTime() 
     /** One IN transfer, its messages handed to their streams, and the heartbeats due. True when something came. */
     fun poll(timeoutMs: Int = 100): Boolean {
         val b = link.read(timeoutMs)
+        if (open.any { it.hush >= hushMs }) hushed = true
         if (b.isNotEmpty()) for (m in Wire.parse(b)) (open.firstOrNull { it.mine(m) } ?: pending)?.takeIf { it.mine(m) }?.handle(m)
         open.forEach { it.beat() }
         return b.isNotEmpty()
@@ -124,5 +137,10 @@ class Streams(val link: Link, private val now: () -> Long = { System.nanoTime() 
     fun closeAll() {
         open.toList().forEach { it.close() }
         link.close()
+    }
+
+    private companion object {
+        /** how many transfers that were already here are read once an answer's time is over */
+        const val LATE_READS = 50
     }
 }
