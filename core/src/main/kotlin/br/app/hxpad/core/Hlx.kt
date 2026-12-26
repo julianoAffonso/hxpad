@@ -404,17 +404,24 @@ object Hlx {
         return firsts(q, file, models) to left
     }
 
+    /** What the unit's preset has for a value the file says is moved. */
+    private fun moved(q: br.app.hxpad.core.Preset, c: Controller, models: Models): br.app.hxpad.core.Preset.Controller? {
+        val at = when (c.where) { "split" -> br.app.hxpad.core.Preset.SPLIT; "join" -> br.app.hxpad.core.Preset.MERGE
+            else -> (if (c.path == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(c.position) } ?: return null
+        val b = q.blocks.firstOrNull { it.cell == at }
+        val model = (if (b != null) (if (c.part == 1) b.secondModel else b.model) else q.routing(at)?.model) ?: return null
+        val i = if (model < 0) -1 else knob(models, model, c.knob)
+        return q.controllers.firstOrNull { !it.bypass && it.source == c.source && it.cell == at && it.param == i && it.part == c.part }
+    }
+
     /** What the file says is the first thing of each footswitch in the first place: it names the footswitch and colours it. */
     private fun firsts(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): br.app.hxpad.core.Preset {
         var q = preset
         fun cell(path: Int, position: Int) = (if (path == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(position)
         for (f in file.switches) if (f.primary) q.switches.firstOrNull { it.kind == 1 && it.switch == f.index - 1 && it.cell == cell(f.path, f.position) }?.let { q = q.withFirst(it) }
         for (c in file.controllers) if (c.look?.primary == true) {
-            val at = when (c.where) { "split" -> br.app.hxpad.core.Preset.SPLIT; "join" -> br.app.hxpad.core.Preset.MERGE; else -> cell(c.path, c.position) }
-            val b = q.blocks.firstOrNull { it.cell == at }
-            val model = (if (b != null) (if (c.part == 1) b.secondModel else b.model) else at?.let { q.routing(it)?.model }) ?: continue
-            val i = if (model < 0) -1 else knob(models, model, c.knob)
-            q.switches.firstOrNull { it.kind == 2 && it.switch == c.source - 3 && it.cell == at && it.param == i && it.part == c.part }?.let { q = q.withFirst(it) }
+            val m = moved(q, c, models) ?: continue
+            q.switches.firstOrNull { it.kind == 2 && it.switch == c.source - 3 && it.cell == m.cell && it.param == m.param && it.part == m.part }?.let { q = q.withFirst(it) }
         }
         return q
     }
@@ -438,6 +445,20 @@ object Hlx {
                 val at = (if (place.first == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(place.second) ?: continue
                 if (q.blocks.any { it.cell == at } && q.snapshotStates(i).getOrNull(at) != on) q = q.withSnapshotState(i, at, on)
             }
+        }
+        // what each of them keeps for a value and for a command
+        for (c in file.controllers) {
+            val s = moved(q, c, models) ?: continue
+            c.snapshots.forEachIndexed { i, step ->
+                val now = q.snapshotValue(i, s.index)
+                val v = now?.let { n -> step?.let { like(n.first, it.value) } }
+                if (v != null && now != v to step!!.lit) q = q.withSnapshotValue(i, s.index, v, step.lit)
+            }
+        }
+        for (c in file.commands) if (q.commands.getOrNull(c.slot)?.type == c.type) c.snapshots.forEachIndexed { i, v ->
+            val now = q.snapshotCommand(i, c.slot)
+            if (v != null && now != null && (now.take(v.size) != v || c.slot !in INSTANT && q.snapshotCommandLit(i, c.slot) != c.lit.getOrElse(i) { false }))
+                q = q.withSnapshotCommand(i, c.slot, v, if (c.slot in INSTANT) null else c.lit.getOrElse(i) { false })
         }
         if (q.blocks.none { it.row == 1 }) for ((at, r) in listOf(br.app.hxpad.core.Preset.SPLIT to file.split, br.app.hxpad.core.Preset.MERGE to file.join)) {
             val id = models.find(r?.model ?: continue) ?: continue

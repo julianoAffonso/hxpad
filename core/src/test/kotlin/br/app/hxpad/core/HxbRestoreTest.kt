@@ -207,6 +207,40 @@ class HxbRestoreTest {
         assertTrue("one the unit has not marked is written again", "snapshot 3: never visited" in HxbRestore.differences(q.withSnapshotValid(2, false), f, models))
     }
 
+    @Test fun `each snapshot's own value is the file's, not the one of the snapshot before`() {
+        fun shot(n: Int, v: Double) = """"snapshot$n": {"@name": "S$n", "@valid": true, "@ledcolor": 0, "@tempo": 92, "blocks": {"dsp0": {"block0": true}}, "controllers": {"dsp0": {"block0": {"Drive": {"@fs_enabled": false, "@value": $v}}}}}, """
+        val said = preset("Limpo", 0.25).replace("\"global\":", shot(1, 0.5) + shot(2, 0.9) + """"controller": {"dsp0": {"block0": {"Drive": {"@min": 0, "@max": 1, "@controller": 9}}}}, "global":""")
+        val f = file(entry(0, said)); val right = stored(said); val i = right.controllers.single { !it.bypass }.index
+        val late = right.withSnapshotValue(2, i, Mp.F32(0.5f))
+        assertTrue("what moves a value" in HxbRestore.differences(late, f, models))
+        assertEquals(listOf(0.5f, 0.9f), listOf(1, 2).map { (Hlx.settled(late, f, models).snapshotValue(it, i)!!.first as Mp.F32).value })
+    }
+
+    /**
+     * A setlist of HX Edit's format against the unit's own presets, and the presets the app built from it on a unit: the owner's, outside the
+     * repository. Runs when HLS_FILE, HLS_STORED and HLS_BUILT (folders of 000.hxp…) say where they are.
+     */
+    @Test fun `a real setlist built on a unit is the unit's own once settled`() {
+        val hls = System.getenv("HLS_FILE"); org.junit.Assume.assumeTrue("no setlist at HLS_FILE", hls != null)
+        val opened = Hls.open(java.io.File(hls!!).readText())!!
+        val said = ArrayList<String>(); var n = 0
+        for (e in opened.backup.presets) {
+            fun of(dir: String) = java.io.File(System.getenv(dir), "%03d.hxp".format(e.slot)).takeIf { it.exists() }?.let { Preset.decode(it.readBytes()) }
+            val own = of("HLS_STORED") ?: continue; val built = of("HLS_BUILT") ?: continue; val f = file(e); n++
+            HxbRestore.differences(own, f, models).let { if (it.isNotEmpty()) said += "%03d own: $it".format(e.slot) }
+            val q = Hlx.settled(built, f, models)
+            HxbRestore.differences(q, f, models).let { if (it.isNotEmpty()) said += "%03d settled: $it".format(e.slot) }
+            // one the owner never visited says nothing, and the unit marks the one it opens on
+            val visited = own.snapshots.indices.filter { own.snapshots[it].valid }
+            fun heard(p: Preset) = listOf(p.blocks.map { b -> listOf(b.cell, b.model, b.on, b.values.take(b.shown)) }, visited.map { p.snapshots[it].valid }, visited.map { s -> p.heardStates(s) to
+                p.controllers.filter { !it.bypass }.map { c -> listOf(c.cell, c.part, c.param, c.source, c.min, c.max, p.snapshotValue(s, c.index)?.first.takeIf { c.source !in 1..2 }) }.toSet() }, listOf(p.routing(Preset.SPLIT), p.routing(Preset.MERGE)),
+                p.switches.filter { it.place == 0 }.map { listOf(it.switch, it.kind, it.cell, it.param) }.toSet(), p.commands)
+            heard(own).zip(heard(q)).forEachIndexed { k, (a, b) -> if (a != b) said += "%03d heard $k: %s | %s".format(e.slot, a, b) }
+        }
+        System.getenv("HLS_OUT")?.let { java.io.File(it).writeText("$n presets\n" + said.joinToString("\n")) }
+        assertEquals("$n presets", emptyList<String>(), said)
+    }
+
     @Test fun `of all a footswitch holds the file's first one names it, and another in its place is told`() {
         fun said(blockFirst: Boolean) = preset("Limpo", 0.25).replace("\"global\":", """"footswitch": {"dsp0": {"block0": {"@fs_index": 1, "@fs_label": "Horizon", "@fs_momentary": false, "@fs_enabled": true, "@fs_primary": $blockFirst}}},
             "controller": {"dsp0": {"block0": {"Drive": {"@min": 0.1, "@max": 0.9, "@controller": 3, "@fs_label": "Drive", "@fs_momentary": false, "@fs_enabled": false, "@fs_primary": ${!blockFirst}}}}}, "global":""")
