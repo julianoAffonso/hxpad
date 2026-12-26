@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -304,5 +305,21 @@ class MeanwhileTest {
         first.exportPreset(7); first.lend()
         val uri = Uri.parse("content://test/demo.hxp"); val out = into(uri)
         late(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })) { vm2 -> vm2.exportTo(uri); until("told", of = vm2) { vm2.state.value.notice == text(R.string.export_again) }; assertEquals(0, out.size()) }
+    }
+
+    // --- the snapshots' bar, the lists of one choice, the list of a slot opened again
+
+    private fun nine(n: Int) = UiState(link = Link.Connected, preset = 7, name = "Sample", snapshots = sample.snapshots, snapshot = n, secondBank = List(3) { "" }, thirdBank = List(3) { "" })
+
+    @Test @Config(qualifiers = "w411dp-h891dp-mdpi") fun `the snapshot that plays is in sight on a phone, and the bar stays where the user puts it`() {
+        var shown by mutableStateOf(nine(8))
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        fun chip(n: Int) = compose.onNodeWithText(text(R.string.snapshot_short, n))
+        compose.waitForIdle(); chip(9).assertIsDisplayed()
+        shown = shown.copy(snapshot = 3); compose.waitForIdle(); chip(4).assertIsDisplayed()
+        chip(9).performScrollTo(); compose.waitForIdle(); chip(9).assertIsDisplayed()
+        shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle()
+        chip(9).assertIsDisplayed()
+        shown = shown.copy(snapshot = 7); compose.waitForIdle(); chip(8).assertIsDisplayed()
     }
 }

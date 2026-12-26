@@ -80,6 +80,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import br.app.hxpad.core.Mp
@@ -246,13 +249,17 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         // one way of writing for all of them: a snapshot never named reads the same in both banks, and shorter when there
         // are more than three, so that they fit a tablet's width
         val more = st.secondBank != null || st.thirdBank != null
+        // the one that plays comes into sight when it changes, wherever it was changed; between two changes the line stays where the user rolled it
+        val playing = remember { BringIntoViewRequester() }
+        LaunchedEffect(st.preset, st.snapshot, st.snapshots.size, st.secondBank != null, st.thirdBank != null) { withFrameNanos { }; playing.bringIntoView() }
+        fun Modifier.asPlaying(i: Int) = if (i == st.snapshot) bringIntoViewRequester(playing) else this
         st.snapshots.forEachIndexed { i, snap ->
-            FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
+            FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
                 label = { Text(snapshotLabel(snap.name, i, more)) })
         }
         // HXtra's second bank and third, when the preset has them: chosen from here too, and the one that plays opens the same menu
         for (i in 3..8) st.snapshotName(i)?.let { name ->
-            FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
+            FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
                 label = { Text(snapshotLabel(name, i, more)) })
         }
     } }
