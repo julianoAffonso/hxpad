@@ -138,7 +138,7 @@ class RowsTest {
     @Test fun `while snapshot 5 plays the rows change, and 4 to 6 stay`() {
         unit.moreSnapshots = true
         with(1, 11)
-        vm.recallSnapshot(4); rested(); assertTrue(st.otherBank)
+        unit.chosen(4); until("snapshot 5 followed") { st.otherBank && st.snapshot == 4 }; rested()      // made on the unit: the app asks for no snapshot a preset does not have
         vm.renameSnapshot(4, "Solo"); vm.setOn(1, false); rested()
         assertEquals("Solo", st.secondBank?.get(1))
         turned(Preset.SERIAL)

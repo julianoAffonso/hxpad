@@ -197,9 +197,9 @@
     <string name="preset_export">Export to a file</string>
     <string name="preset_import">Open a file…</string>
     <string name="export_done">✓ Preset %1$03d exported</string>
-    <string name="export_no_second">Snapshots 4 to 6 did not go with preset %1$s: HX Edit\'s format has three. A backup made in this app keeps all six.</string>
+    <string name="export_no_second">The snapshots from 4 up did not go with preset %1$s: HX Edit\'s format has three. A backup made in this app keeps them all.</string>
     <string name="import_done">✓ Preset loaded from the file\n\n→ Save it to keep it on the unit.</string>
-    <string name="import_no_second">Snapshots 4 to 6 did not come: this firmware does not have them.</string>
+    <string name="import_no_second">Not brought in: the snapshots from 4 up that this firmware does not have.</string>
     <string name="export_own_block">HX Edit does not have the %1$s block. What it does with this file has not been tried.</string>
     <string name="file_failed">! It did not work\n\n%1$s</string>
     <string name="control_cc_how">MIDI CC messages with this number change the value.</string>
@@ -644,8 +644,8 @@
     <string name="why_commands_full">the snapshots hold no more commands</string>
     <string name="why_lacking_block">the preset has the %1$s block, which needs an HXtra build with it, and the firmware on this unit does not list it. It was not written. What the unit would do with that block has not been tried; Line 6\'s firmware may leave the whole preset empty</string>
     <string name="why_ir_not_shown">the unit received the IR, but it does not show in slot %1$d yet</string>
-    <string name="why_no_second_bank">snapshots 4 to 6, which this firmware does not have</string>
-    <string name="why_bank_kept">the unit kept snapshots 4 to 6 of the preset that was loaded, so the other one was not put in</string>
+    <string name="why_no_second_bank">the snapshots from 4 up that this firmware does not have</string>
+    <string name="why_bank_kept">the unit kept the snapshots from 4 up of the preset that was loaded, so the other one was not put in</string>
     <string name="why_unexpected">something the app did not expect (%1$s)</string>
     <string name="why_no_presets">there are no presets in this backup</string>
     <string name="why_irs_full">the 128 IR slots are all taken</string>

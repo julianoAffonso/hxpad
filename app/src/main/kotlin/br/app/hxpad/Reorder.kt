@@ -46,9 +46,9 @@ object Reorder {
             progress(i, places.size)
             val read = Preset.decode(p.doc); val fitted = fit(read)
             val doc = if (fitted === read) p.doc else fitted.encode()
-            if (s.stored(p.slot)?.let { Backup.sameForAPlayer(it, doc, s.banks != null) } != true) {
+            if (s.stored(p.slot)?.let { Backup.same(s, it, doc) } != true) {
                 s.restore(p.slot, p.name, doc)
-                if (s.stored(p.slot)?.let { Backup.sameForAPlayer(it, doc, s.banks != null) } != true) throw ProtocolException("position ${p.slot} is not as it was written")
+                if (s.stored(p.slot)?.let { Backup.same(s, it, doc) } != true) throw ProtocolException("position ${p.slot} is not as it was written")
             } else if (names.getOrNull(p.slot).orEmpty().trim() != p.name) s.rename(p.slot, p.name)
         }
         progress(places.size, places.size)
@@ -66,7 +66,7 @@ object Reorder {
         var found = false
         for (p in places) {
             val now = s.stored(p.slot) ?: continue
-            if (places.none { Backup.sameForAPlayer(now, it.doc, s.banks != null) }) return Whose.ANOTHER
+            if (places.none { Backup.same(s, now, it.doc) }) return Whose.ANOTHER
             if (Preset.decode(now).blocks.isNotEmpty()) found = true
         }
         return if (found) Whose.THIS else Whose.UNSURE

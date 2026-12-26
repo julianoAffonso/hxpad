@@ -196,9 +196,9 @@
     <string name="preset_export">Exportar para arquivo</string>
     <string name="preset_import">Abrir arquivo…</string>
     <string name="export_done">✓ Preset %1$03d exportado</string>
-    <string name="export_no_second">Os snapshots 4 a 6 do preset %1$s não foram junto: o formato do HX Edit tem três. Um backup feito neste app guarda os seis.</string>
+    <string name="export_no_second">Os snapshots do 4 em diante do preset %1$s não foram junto: o formato do HX Edit tem três. Um backup feito neste app guarda todos.</string>
     <string name="import_done">✓ Preset carregado do arquivo\n\n→ Salve para guardá-lo no aparelho.</string>
-    <string name="import_no_second">Os snapshots 4 a 6 não vieram: este firmware não os tem.</string>
+    <string name="import_no_second">Não entraram os snapshots do 4 em diante que este firmware não tem.</string>
     <string name="export_own_block">O HX Edit não tem o bloco %1$s. Não foi testado o que ele faz com este arquivo.</string>
     <string name="file_failed">! Não deu certo\n\n%1$s</string>
     <string name="control_cc_how">O valor muda com mensagens MIDI CC deste número.</string>
@@ -643,8 +643,8 @@
     <string name="why_commands_full">o limite de comandos nos snapshots foi atingido</string>
     <string name="why_lacking_block">o preset tem o bloco %1$s, que precisa de um HXtra que o tenha, e o firmware deste aparelho não diz ter. O preset não foi gravado. Não foi testado o que o aparelho faria com esse bloco; o firmware da Line 6 pode deixar o preset inteiro vazio</string>
     <string name="why_ir_not_shown">o aparelho recebeu o IR, mas ele ainda não aparece no slot %1$d</string>
-    <string name="why_no_second_bank">os snapshots 4 a 6, que este firmware não tem</string>
-    <string name="why_bank_kept">o aparelho manteve os snapshots 4 a 6 do preset que estava carregado, e por isso o outro não entrou</string>
+    <string name="why_no_second_bank">os snapshots do 4 em diante que este firmware não tem</string>
+    <string name="why_bank_kept">o aparelho manteve os snapshots do 4 em diante do preset que estava carregado, e por isso o outro não entrou</string>
     <string name="why_unexpected">erro inesperado (%1$s)</string>
     <string name="why_no_presets">este backup não tem presets</string>
     <string name="why_irs_full">os 128 slots de IR estão ocupados</string>

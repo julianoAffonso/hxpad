@@ -8,7 +8,7 @@ package br.app.hxpad.core
 class History(private val limit: Int = 50) {
     /**
      * [preset]: the document to write; [onUnit]: the change it takes back (or brings again) was made on the unit, not here;
-     * [snapshot]: 0..5, the one that played as the change was made. 4 to 6 are HXtra's second bank: such a step is that
+     * [snapshot]: 0..8, the one that played as the change was made. 4 to 6 are HXtra's second bank, 7 to 9 its third: such a step is that
      * snapshot's preset as it was heard, and goes back into it, not over the first bank's.
      */
     class Step(val preset: Preset, val onUnit: Boolean, val snapshot: Int = 0)
@@ -39,13 +39,13 @@ class History(private val limit: Int = 50) {
     fun rebase(snapshot: Int, held: Preset) { this.snapshot = snapshot; now = now.lends(held) }
 
     /**
-     * Another preset came, or is about to come, in the place of this one, and with it other snapshots 4 to 6 ([SecondBank]) or
+     * Another preset came, or is about to come, in the place of this one, and with it other snapshots 4 to 9 ([SecondBank]) or
      * none: a step on either side of that says which they are, since a write that does not keeps those of the other side.
      */
-    fun secondBank(bank: ByteArray?) { now = now?.withSecondBank(bank) }
+    fun secondBank(second: ByteArray?, third: ByteArray? = null) { now = now?.withMoreBanks(second, third) }
     /** They are what they were after all. */
     fun sameSecondBank() { now = now?.withoutOwnKeys() }
-    private fun Preset?.lends(held: Preset) = if (this?.saysSecondBank == true && !held.saysSecondBank) held.withSecondBank(secondBank) else held
+    private fun Preset?.lends(held: Preset) = if (this?.saysSecondBank == true && !held.saysSecondBank) held.withMoreBanks(secondBank, thirdBank) else held
 
     /**
      * The edit buffer as it is now. A difference a player would tell is a step; [onUnit] says nothing was asked for here since
