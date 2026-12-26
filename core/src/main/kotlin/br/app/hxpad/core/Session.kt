@@ -313,15 +313,24 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     /**
-     * The two snapshot banks of HXtra's More Snapshots (its command 0x65, which Line 6's firmware and HX Edit do not have):
+     * The snapshot banks of HXtra's More Snapshots (its command 0x65, which Line 6's firmware and HX Edit do not have):
      * whether the preset has a second bank, which one plays, the snapshot that plays (0..5: the bank times three and its
-     * place in it) and the six names, empty for one never named.
+     * place in it) and the six names, empty for one never named. A build with nine snapshots gives nine names, and says at
+     * key 4 whether the preset has the third bank, or at key 5 where 4 is the colours.
      */
     data class SnapBanks(val second: Boolean, val live: Int, val current: Int, val names: List<String>,
-                         /** the six LED colours, 0 the unit's own choice; empty on a build that does not give them */
-                         val colours: List<Int> = emptyList()) {
-        /** a snapshot of the second bank plays: the edit buffer an editor is given is not what is heard */
+                         /** the LED colours of them all, 0 the unit's own choice; empty on a build that does not give them */
+                         val colours: List<Int> = emptyList(),
+                         /** the preset has snapshots 7 to 9 */
+                         val third: Boolean = false) {
+        /** a snapshot of the second bank, or of the third, plays: the edit buffer an editor is given is not what is heard */
         val other get() = live != 0
+        /** the preset has snapshots after the first three */
+        val more get() = second || third
+        /** the build has a third bank to give a preset, whether or not this one has it */
+        val nine get() = names.size > 6 || third
+        /** snapshot 1..9 by its number less one is one the preset has: asked for another, the unit would make its bank */
+        fun has(index: Int) = when (index / 3) { 0 -> true; 1 -> second; 2 -> third; else -> false }
     }
 
     /** What the unit last said of its banks; null on a firmware without them, and before it was asked. */
@@ -330,15 +339,16 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     private fun banks(answer: Mp?): SnapBanks? = answer?.map?.let { r ->
         SnapBanks((r[0] as? Mp.Bool)?.value ?: false, r[1]?.long?.toInt() ?: 0, r[2]?.long?.toInt() ?: 0,
-            r[3]?.list.orEmpty().map { (it as? Mp.Str)?.text?.substringBefore('\u0000') ?: "" }, r[4]?.list.orEmpty().map { it.long?.toInt() ?: 0 })
+            r[3]?.list.orEmpty().map { (it as? Mp.Str)?.text?.substringBefore('\u0000') ?: "" }, r[4]?.list.orEmpty().map { it.long?.toInt() ?: 0 },
+            (r[4] as? Mp.Bool ?: r[5] as? Mp.Bool)?.value ?: false)
     }.also { banks = it }
 
     /** The banks as they are now; null, and never asked again by [select], on a firmware that refuses the command. */
     fun snapBanks(): SnapBanks? = banks(try { editor.request(0x65) } catch (e: RefusedException) { null })
 
     /**
-     * Snapshot 1..6 by its number less one, as HXtra's MIDI CC 69 does: in the bank that plays it is Line 6's own recall, in
-     * the other the unit changes bank first. Only for a snapshot that exists: asked for 4..6 of a preset with no second
+     * Snapshot 1..6, or 1..9, by its number less one, as HXtra's MIDI CC 69 does: in the bank that plays it is Line 6's own recall, in
+     * the other the unit changes bank first. Only for a snapshot that exists: asked for one of a preset without its
      * bank, the unit would make one.
      */
     fun selectSnapshot(index: Int): SnapBanks? {
@@ -349,11 +359,11 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     /**
-     * The LED colour of snapshot 1..6 by its number less one, on a build whose banks command gives the colours
+     * The LED colour of a snapshot by its number less one, on a build whose banks command gives the colours
      * ([SnapBanks.colours]): one that does not would take the same request for "play this snapshot". Nothing is selected.
      */
     fun setSnapshotColour(index: Int, colour: Int) {
-        if (banks?.colours.isNullOrEmpty()) throw ProtocolException("this firmware gives an editor no way to a snapshot's colour")
+        if (banks?.colours?.getOrNull(index) == null) throw ProtocolException("this firmware gives an editor no way to a snapshot's colour")
         banks(editor.request(0x65, Mp.map(0x5cL to Mp.Int(index.toLong()), SNAP_COLOUR to Mp.Int(colour.toLong())), maxOf(timeoutMs, 5000)))
         done()
     }
@@ -362,16 +372,16 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * Before the edit buffer is replaced for good, as a restore does: when the loaded preset is one that takes no whole preset
      * ([Preset.keepsOthersOut]), another stored one is selected first, which is what the firmware's own notes say to do. Without
      * it one such preset in a backup would keep out every one after it. The edits in the buffer are lost, as they would be.
-     * The same for a loaded preset with HXtra's snapshots 4 to 6: a whole write keeps them, and the save would put them
+     * The same for a loaded preset with HXtra's snapshots 4 to 6 or 7 to 9: a whole write keeps them, and the save would put them
      * into the restored preset (seen on a unit). So the one selected has none of its own; where every slot has them, the
      * write itself says there are none ([write]).
      */
     fun makeWay() {
         val shut = preset().keepsOthersOut
-        if (!shut && snapBanks()?.second != true) return
+        if (!shut && snapBanks()?.more != true) return
         val here = current().preset
         fun free(fits: (Preset?) -> Boolean) = (0 until 126).firstOrNull { n -> n != here && runCatching { fits(stored(n)?.let(Preset::decode)) }.getOrElse { if (it is ProtocolException && it.limit == ProtocolException.Limit.SILENT) throw it; false } }
-        val to = free { it == null || !it.keepsOthersOut && it.secondBank == null } ?: (if (shut) free { it?.keepsOthersOut != true } else null) ?: return
+        val to = free { it == null || !it.keepsOthersOut && !it.hasMoreSnapshots } ?: (if (shut) free { it?.keepsOthersOut != true } else null) ?: return
         select(to)
     }
 
@@ -393,8 +403,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * something was to change, is a [NotAppliedException], and nobody takes the old preset for the new one, on the screen or
      * in a slot. The commands for one block (its model, a value, on and off, a move to a free cell) are not refused.
      *
-     * [whole]: another preset in the place of the loaded one, not an edit of it. Snapshots 4 to 6 are then the document's own
-     * or none ([SecondBank]). By the firmware's sources a document that says so loses the bank the unit had; the unit is asked
+     * [whole]: another preset in the place of the loaded one, not an edit of it. Snapshots 4 to 6, and 7 to 9, are then the document's
+     * own or none ([SecondBank]). By the firmware's sources a document that says so loses the bank the unit had; the unit is asked
      * after, and where it kept it the preset that was there is put back and this throws. A document that says itself what its
      * second bank is always goes this way.
      */
@@ -409,17 +419,19 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     private fun replace(preset: Preset) {
-        val had = banks != null && snapBanks()?.second == true
+        val had = banks != null && snapBanks()?.more == true
         val was = if (had) preset() else null
         // nothing of what was changed in the snapshot that plays goes on into the other preset
         val mine = LinkedHashMap(own)
         own.clear()
         // an empty key is only for a unit that has a bank to lose
-        val sent = if (had && !preset.saysSecondBank) preset.withSecondBank(null) else if (!had && preset.secondBank == null) preset.withoutSecondBank() else preset
+        val sent = if (had && !preset.saysSecondBank) preset.withSecondBank(null) else if (!had && !preset.hasMoreSnapshots) preset.withoutMoreBanks() else preset
         try { put(sent) } catch (e: NotAppliedException) { own.putAll(mine); kept { }; throw e } finally { replaced = emptySet() }
-        if (banks == null || snapBanks()?.second != true || preset.secondBank != null || was == null) return
+        if (banks == null) return
+        val now = snapBanks()
+        if (was == null || !(now?.second == true && preset.secondBank == null || now?.third == true && preset.thirdBank == null)) return
         put(was)
-        throw ProtocolException("the unit kept the second bank of the preset that was loaded", ProtocolException.Limit.BANK_KEPT)
+        throw ProtocolException("the unit kept snapshots of the preset that was loaded", ProtocolException.Limit.BANK_KEPT)
     }
 
     private fun put(preset: Preset) {
@@ -536,8 +548,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     fun renameSnapshot(index: Int, name: String) {
-        // HXtra's six: Line 6's rename counts within the bank that plays, so 4..6, and any while they play, go by the
-        // firmware's own command, which names the six
+        // Line 6's rename counts within the bank that plays, so the snapshots after the third, and any while they play, go by the
+        // firmware's own command, which names them all
         if (banks != null && (index >= 3 || banks?.other == true)) {
             banks(editor.request(0x65, Mp.map(0x5cL to Mp.Int(index.toLong()), NAME to Mp.Str(name.take(10))), maxOf(timeoutMs, 5000)))
             done()

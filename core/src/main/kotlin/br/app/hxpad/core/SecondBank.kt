@@ -8,25 +8,34 @@ package br.app.hxpad.core
  *
  * A whole write (0x15) with none of the firmware's own keys keeps the second bank the unit has. With any of them it says the
  * whole preset, as a file does: the bank comes from key 0x64 and, where that is not one, there is none.
+ *
+ * A build with nine snapshots (HXtra's pull request 252, known here from its sources) keeps 7 to 9 the same way under a key of
+ * their own ([THIRD], "HX9C"); the spare byte of both then says 1 for 4 to 6 and 2 for 7 to 9. One with six passes that key by
+ * and drops it on a save.
  */
 object SecondBank {
     const val KEY = 0x64L
+    const val THIRD = 0x66L
     const val RECORD = 0x260
     const val SIZE = 8 + 3 * RECORD
     private val HEAD = "HX6B".toByteArray(Charsets.ISO_8859_1) + 1
+    private val HEAD_THIRD = "HX9C".toByteArray(Charsets.ISO_8859_1) + 1
 
-    /** the firmware's own keys, each with a bin: 0x64, and others a build may have */
+    /** the firmware's own keys, each with a bin: 0x64, 0x66, and others a build may have */
     internal fun own(p: Preset) = p.sections.entries.filter { (k, v) -> k is Mp.Int && k.value in 13..0x7f && v is Mp.Bin }
 
-    fun reads(b: ByteArray?) = b != null && b.size == SIZE && HEAD.indices.all { b[it] == HEAD[it] }
+    fun reads(b: ByteArray?) = starts(b, HEAD)
+    fun readsThird(b: ByteArray?) = starts(b, HEAD_THIRD)
+    private fun starts(b: ByteArray?, head: ByteArray) = b != null && b.size == SIZE && head.indices.all { b[it] == head[it] }
 
     /**
-     * Whether two hold the same for a player who has [p]: each snapshot's name and colour and, of one that was ever used, the
+     * Whether two second banks, or two third ones, hold the same for a player who has [p]: each snapshot's name and colour and, of one that was ever used, the
      * blocks on and off, what the snapshots and the footswitches keep of the values, and the commands' values. Not the mark of the
      * bank that played, nor what is left over in places no longer in use, nor a pedal's position.
      */
     fun same(p: Preset, a: ByteArray?, b: ByteArray?): Boolean {
-        if (!reads(a) || !reads(b)) return (if (reads(a)) a else null).contentEquals(if (reads(b)) b else null)
+        fun one(x: ByteArray?) = reads(x) || readsThird(x)
+        if (!one(a) || !one(b)) return one(a) == one(b)
         a!!; b!!
         val cells = p.blocks.map { it.cell }
         val values = p.controllers.filter { !it.bypass && it.source != 1 && it.source != 2 }.map { it.index }
@@ -53,20 +62,41 @@ object SecondBank {
 }
 
 /** The second bank this document carries (see [SecondBank]), or null. */
-val Preset.secondBank: ByteArray? get() = (sections[SecondBank.KEY] as? Mp.Bin)?.bytes?.takeIf(SecondBank::reads)
+val Preset.secondBank: ByteArray? get() = bank(SecondBank.KEY)?.takeIf(SecondBank::reads)
+/** The third one, snapshots 7 to 9, or null. */
+val Preset.thirdBank: ByteArray? get() = bank(SecondBank.THIRD)?.takeIf(SecondBank::readsThird)
+private fun Preset.bank(key: Long) = (sections[key] as? Mp.Bin)?.bytes
 
-/** Whether a whole write of this document says also what snapshots 4 to 6 are to be, none included. */
+/** Whether this document carries snapshots after the third, in either bank. */
+val Preset.hasMoreSnapshots: Boolean get() = secondBank != null || thirdBank != null
+
+/** Whether a whole write of this document says also what its snapshots after the third are to be, none included. */
 val Preset.saysSecondBank: Boolean get() = SecondBank.own(this).isNotEmpty()
 
-/** This document saying that its snapshots 4 to 6 are these or, with null, that it has none: the key is there with nothing in it. */
-fun Preset.withSecondBank(bank: ByteArray?): Preset = Preset(magic, sections.copy(entries = sections.entries.filterNot { (k, _) -> (k as? Mp.Int)?.value == SecondBank.KEY } +
-    (Mp.Int(SecondBank.KEY) to Mp.Bin(bank ?: ByteArray(0), if (bank == null) 0xc4 else 0xc5))))
+/** This document saying that its snapshots 4 to 6 are these or, with null, that it has none of them. */
+fun Preset.withSecondBank(bank: ByteArray?): Preset = withMoreBanks(bank, thirdBank)
 
-/** This document with no word on its snapshots 4 to 6. */
-fun Preset.withoutSecondBank(): Preset = if (sections[SecondBank.KEY] == null) this else Preset(magic, sections.copy(entries = sections.entries.filterNot { (k, _) -> (k as? Mp.Int)?.value == SecondBank.KEY }))
+/**
+ * This document saying which its snapshots 4 to 6 and 7 to 9 are. A bank left out is one it does not have, for a key of either
+ * says the whole preset; with neither, the key of the first is there with nothing in it. They go where the firmware puts
+ * them, before its other keys.
+ */
+fun Preset.withMoreBanks(second: ByteArray?, third: ByteArray?): Preset {
+    val rest = withoutMoreBanks(); val own = SecondBank.own(rest)
+    val banks = listOfNotNull((Mp.Int(SecondBank.KEY) to Mp.Bin(second ?: ByteArray(0), if (second == null) 0xc4 else 0xc5)).takeIf { second != null || third == null },
+        third?.let { Mp.Int(SecondBank.THIRD) to Mp.Bin(it, 0xc5) })
+    return Preset(magic, sections.copy(entries = rest.sections.entries.filterNot { it in own } + banks + own))
+}
+
+/** This document with no word on its snapshots after the third. */
+fun Preset.withoutMoreBanks(): Preset = if (sections[SecondBank.KEY] == null && sections[SecondBank.THIRD] == null) this
+    else Preset(magic, sections.copy(entries = sections.entries.filterNot { (k, _) -> (k as? Mp.Int)?.value.let { it == SecondBank.KEY || it == SecondBank.THIRD } }))
 
 /** This document opening in the first bank, whichever played as it was saved. */
-fun Preset.openingFirst(): Preset = secondBank?.takeIf { it[5].toInt() != 0 }?.let { b -> withSecondBank(b.copyOf().also { it[5] = 0 }) } ?: this
+fun Preset.openingFirst(): Preset {
+    fun first(b: ByteArray?) = b?.copyOf()?.also { it[5] = 0 }
+    return if (listOfNotNull(secondBank, thirdBank).all { it[5].toInt() == 0 }) this else withMoreBanks(first(secondBank), first(thirdBank))
+}
 
 /** This document without the firmware's own keys, as the unit gives the edit buffer. */
 fun Preset.withoutOwnKeys(): Preset = SecondBank.own(this).let { own -> if (own.isEmpty()) this else Preset(magic, sections.copy(entries = sections.entries - own.toSet())) }
