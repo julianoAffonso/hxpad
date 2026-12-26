@@ -124,6 +124,7 @@ fun main(args: Array<String>) {
                 step("rows in series again", { it.withRows(1) }) { it.rows == 1 }
             }
             "importcheck" -> ImportCheck.run(s).let { if (it != 0) { s.close(); System.exit(1) } }     // importcheck: snapshots 4 to 6 through imports, saves and restores; slot 125 only, which ends as it was
+            "rowscheck" -> RowsCheck.run(s).let { if (it != 0) { s.close(); System.exit(1) } }     // rowscheck: More Blocks' rows in parallel, in series and with a tail, as the app writes them; the edit buffer of slot 125 only
             "discardcheck" -> {     // discardcheck: in snapshot 5, block 1 turned the other way, then a read and a whole write, in one session; the edit buffer alone
                 println("Snapshot Edits (0 Recall, 1 Discard): ${s.global(73)}")
                 s.snapBanks(); s.selectSnapshot(4)
