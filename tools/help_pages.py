@@ -241,14 +241,14 @@ SECTIONS = [
         ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal")),
         topic("snapshots", "Snapshots", "Snapshots", [
             "Toque em um snapshot para ir a ele. Toque de novo no que já está escolhido para renomear, copiar ou mudar a cor. Para colar, vá a outro snapshot, toque nele de novo e escolha Substituir.",
-            "A câmera na barra de cima esconde e mostra a linha dos snapshots. O app lembra como você deixou.",
+            "A câmera na barra de cima esconde e mostra a linha dos snapshots. O app lembra como você deixou. Quando os snapshots não cabem na largura da tela, a linha rola sozinha até o que está tocando sempre que ele muda.",
             "Num HXtra com More Snapshots, os snapshots 4 a 6 aparecem na mesma linha. Num HXtra com nove snapshots, os 7 a 9 também aparecem. Todos são editados do mesmo jeito: knobs, ligar e desligar blocos, pôr e tirar blocos, nome, desfazer, e salvar grava todos. A cor do LED do 4 em diante aparece quando o firmware informa as cores (a partir da versão do HXtra que traz essa função); nos outros ela fica só no 1, 2 e 3. Desfazer uma mudança feita em outro snapshot leva você de volta a ele quando os dois são de grupos diferentes (1 a 3, 4 a 6, 7 a 9).",
             "### Deixar um bloco de fora",
             "Cada snapshot lembra quais blocos estão ligados. Para um bloco não entrar nisso, escolha-o, toque em ⋯ e em **Snapshots: não ligar/desligar**. Trocar de snapshot deixa de ligar e desligar esse bloco.",
             "Na hora da escolha, todos os snapshots passam a guardar o bloco ligado ou desligado como ele está agora. Para voltar atrás, toque em **Snapshots: voltar a ligar/desligar**. Salve o preset para guardar.",
         ], [
             "Tap a snapshot to switch to it. Tap it again to rename it, copy it or change its colour. To paste, go to another snapshot, tap it again and choose Paste.",
-            "The camera in the top bar hides and shows the snapshots' line. The app remembers how you left it.",
+            "The camera in the top bar hides and shows the snapshots' line. The app remembers how you left it. When the snapshots don't fit the screen's width, the line rolls by itself to the one playing each time it changes.",
             "On an HXtra with More Snapshots, snapshots 4 to 6 are on the same line. On an HXtra with nine snapshots, 7 to 9 are there too. All of them are edited the same way: knobs, blocks on and off, blocks added and removed, the name, undo, and a save keeps them all. The LED colour from 4 up is offered when the firmware reports the colours (from the HXtra version that brings it); on the others it stays with 1, 2 and 3. Undoing a change made in another snapshot takes you back to it when the two are in different groups (1 to 3, 4 to 6, 7 to 9).",
             "### Leaving a block out",
             "Each snapshot remembers which blocks are on. To keep a block out of this, select it, tap ⋯ and then **Snapshots: leave its on/off alone**. Switching snapshots no longer turns that block on or off.",
@@ -479,7 +479,7 @@ SECTIONS = [
             "- Se você começou pela lista, o app já conecta. Pelo botão, ele mostra o endereço da ponte: confira e toque em **Conectar**.",
             "O Android pede a câmera só nesse momento. A imagem é lida no próprio tablet ou celular e não sai dele.",
             "Para digitar em vez de ler, toque em **Cancelar** na tela da câmera e preencha o código de pareamento, e o endereço se ele não estiver lá.",
-            "Você só faz isso uma vez. Depois é só tocar na ponte salva. Ela atende um tablet ou celular por vez, e para liberar você vai em Sobre → Desconectar.",
+            "Você só faz isso uma vez. Depois é só tocar na ponte salva. Se o Android fechar o app em segundo plano, ele volta a se conectar à mesma ponte quando você retorna. Ela atende um tablet ou celular por vez, e para liberar você vai em Sobre → Desconectar.",
             "! Quem tem o código pode mudar tudo no seu HX Stomp. Não publique fotos da janela da ponte. Se o código vazar, escolha **Novo código** na ponte.",
         ], [
             "- Put the tablet or phone on the same Wi-Fi as the computer, with nothing plugged into its USB port.",
@@ -489,7 +489,7 @@ SECTIONS = [
             "- If you started from the list, the app connects straight away. From the button, it shows the bridge's address: check it and tap **Connect**.",
             "Android asks for the camera only at this point. The picture is read on the tablet or phone and never leaves it.",
             "To type instead of scanning, tap **Cancel** on the camera screen and fill in the pairing code, and the address if it isn't there.",
-            "You only do this once. After that, tap the saved bridge. It serves one tablet or phone at a time, and About → Disconnect frees it.",
+            "You only do this once. After that, tap the saved bridge. If Android closes the app in the background, it connects to the same bridge again when you return. It serves one tablet or phone at a time, and About → Disconnect frees it.",
             "! Anyone with the code can change everything on your HX Stomp, so don't post pictures of the bridge's window. If the code leaks, choose **New code** on the bridge.",
         ], fig("network", "Conectar pela rede", "Connecting over the network")),
         topic("bridge-terminal", "Usar no terminal", "Using it in a terminal", [
