@@ -107,7 +107,7 @@ class HelpPictures {
             Shot("network") { NetConnect(stock) {} },
             Shot("editor") { EditorOf(edit) },
             Shot("two_paths") { EditorOf(preset(stock, listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus"), listOf("Minotaur", "Glitz"), selected = 3)) },
-            Shot("models") { Browser(stock.catalog, stock.labels, 6140, null, {}, {}, favourites = starred) },
+            Shot("models") { Browser(stock.catalog, stock.labels, 6140, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}, favourites = starred) },
             Shot("block_menu", { said(R.string.block_more).performClick() }) { EditorOf(edit) },
             Shot("control", { compose.onNodeWithText("Drive").performScrollTo().performClick(); compose.onNodeWithText("EXP 1").performScrollTo().performClick() }) { EditorOf(edit) },
             Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, st.blocks.first { it.cell == 1 }.let { stock.catalog[it.model]?.name }.orEmpty(), blockRefs(st, stock.catalog), { _, _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },

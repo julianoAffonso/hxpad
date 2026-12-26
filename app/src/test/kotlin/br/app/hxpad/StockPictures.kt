@@ -140,7 +140,7 @@ class StockPictures {
     }
 
     private fun browser(name: String) {
-        shoot(name) { Browser(model.catalog, model.labels, 6140, null, {}, {}) }
+        shoot(name) { Browser(model.catalog, model.labels, 6140, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}) }
         absent("NAM")
     }
     @Test fun browserTablet() = browser("stock-models-tablet")

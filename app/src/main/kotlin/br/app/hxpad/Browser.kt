@@ -37,13 +37,12 @@ import androidx.compose.ui.unit.dp
 import br.app.hxpad.core.Blocks
 import java.util.Locale
 
-/** The models a cell may take, by category; each with the DSP it costs as the unit counts it. */
-private const val LIMIT = 95
 /** the favourites' own shelf, first in the list while there is any */
 private const val FAVOURITES = "\u2605"
 
+/** The models a cell may take, by category; each with the DSP it costs as the unit counts it. [limit] is the firmware's own ([br.app.hxpad.core.Firmware.dspLimit]). */
 @Composable
-fun Browser(catalog: Catalog, labels: Labels, counted: Int, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit, only: Set<String>? = null,
+fun Browser(catalog: Catalog, labels: Labels, counted: Int, limit: Int, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit, only: Set<String>? = null,
             favourites: Set<String> = emptySet(), onFavourite: (String, Boolean) -> Unit = { _, _ -> }) {
     // `only`: the shelves offered, when what is picked must be of a kind (a cab for an amp)
     val offered = catalog.browser.filter { only == null || it.first in only }
@@ -60,7 +59,7 @@ fun Browser(catalog: Catalog, labels: Labels, counted: Int, current: Int?, onPic
     Column(Modifier.fillMaxSize()) {
         ScreenTitle(stringResource(R.string.pick_model), onClose) {
             // what admits a block: the preset's counted total against the unit's limit
-            Text(stringResource(R.string.counted, counted / 100, LIMIT), Modifier.padding(start = 8.dp).alpha(0.8f), maxLines = 1, softWrap = false,
+            Text(stringResource(R.string.counted, counted / 100, limit / 100), Modifier.padding(start = 8.dp).alpha(0.8f), maxLines = 1, softWrap = false,
                 style = if (narrow) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyLarge)
         }
         HorizontalDivider()
