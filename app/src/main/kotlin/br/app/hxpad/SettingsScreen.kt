@@ -258,4 +258,4 @@ private fun PageStrip(pages: List<String>, page: String, labels: Labels, onPick:
 }
 
 /** The setting with its name and its values' texts in full, in the reader's language. */
-private fun Settings.Def.shown(labels: Labels, writable: Boolean) = copy(name = labels(name), options = options.map { (v, t) -> v to labels(t) }, readonly = readonly && !writable)
+private fun Settings.Def.shown(labels: Labels, writable: Boolean) = copy(name = labels(name), options = options.map { (v, t) -> v to labels(t) }, readonly = Settings.locked(this, writable))

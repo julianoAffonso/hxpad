@@ -24,6 +24,12 @@ object Settings {
         }
     }
 
+    /**
+     * Whether the app may not write the setting. A customised firmware's own are written where the unit says it takes them over
+     * USB ([takesOwn]), and of those only the ones the app knows: what another build keeps under a number of its own is shown.
+     */
+    fun locked(d: Def, takesOwn: Boolean) = d.readonly && !(takesOwn && feature(d.id) != null)
+
     /** Line 6's Global Settings, read from its firmware as it is. */
     const val STOCK = "settings-stock.json"
     /** Those of a customised firmware (HXtra) with every feature that has settings of its own. */
@@ -50,7 +56,8 @@ object Settings {
      * The settings a unit on that firmware has, from Line 6's list and a customised firmware's: Line 6's alone on its own
      * firmware; on a customised one, of that firmware's own settings only those of a feature it has (a build that does not
      * say what it has is taken as having them, as before it could be asked), and Line 6's Volume Controls where the build
-     * has not replaced it. The Global EQ, which every firmware has, is in both lists.
+     * has not replaced it. One of no feature the app knows is there too: only a list read from the user's own firmware file has
+     * such, and it is that build's ([locked]: shown, not written). The Global EQ, which every firmware has, is in both lists.
      */
     fun on(firmware: Firmware, stock: List<Def>, custom: List<Def>): List<Def> {
         if (!firmware.customised) return stock
@@ -59,8 +66,7 @@ object Settings {
         return custom.mapNotNull { d ->
             val f = feature(d.id)
             when {
-                f == null && !d.readonly -> d
-                f != null && firmware.has(f) -> d
+                f == null || firmware.has(f) -> d
                 d.id == VOLUME_CONTROLS_CUSTOM -> volume
                 else -> null
             }

@@ -146,4 +146,17 @@ class LearnedUseTest {
         }
     }
 
+    // --- a build's own settings
+
+    @Test fun `a setting of the build's own that the app does not know is shown, and only shown`() {
+        val s = JSONArray(asset(Settings.STOCK)).put(setting(230, "Snapshot BankSel"))
+        kept(build(gate to listOf("Bite")), s.toString())
+        unit.tells("more_snapshots"); unit.globals[230] = Mp.Int(1)
+        connect()
+        val d = vm.settingDefs.firstOrNull { it.id == 230 }
+        assertEquals("Snapshot BankSel", d?.name)
+        assertTrue(d!!.readonly)
+        // also where the unit takes its own settings over USB: the app writes only the ones it knows
+        assertTrue(Settings.locked(d, takesOwn = true)); assertTrue(Settings.locked(d.copy(id = 245), takesOwn = false)); assertFalse(Settings.locked(d.copy(id = 245), takesOwn = true))
+    }
 }
