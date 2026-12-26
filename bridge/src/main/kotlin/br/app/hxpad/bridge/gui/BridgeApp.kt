@@ -133,7 +133,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
             val out = if (failing) PrintStream(OutputStream.nullOutputStream()) else System.out
             val started = BridgeCommand.start(options.copy(newCode = false, hideCode = true), out, listener = listener,
                 // the app may ask for it too: it proved the code, and what goes in is only ever the published version
-                updater = if (updates.able) br.app.hxpad.core.BridgeUpdater(::putNewer) { worker.execute(::leave) } else null)
+                updater = if (options.updates && updates.able) br.app.hxpad.core.BridgeUpdater({ putNewer(quietly = true) }) { worker.execute(::leave) } else null)
             if (failing && started != null) println("HXpad Bridge: serving on ${started.address} port ${started.port}")
             failing = started == null
             if (started == null) return
@@ -333,6 +333,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
     }
 
     private fun quit(ask: Boolean) {
+        if (state.updating) return ui { tell(texts.updatingHelp) }      // it closes by itself, and what began goes to its end
         leaving.ask({ !ask || confirm(texts.quitQuestion, texts.title, texts.stop) }) { ui { tell(texts.wait) } }
     }
 
@@ -343,19 +344,22 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
     private val putting = java.util.concurrent.atomic.AtomicBoolean()
 
     /** The newer version put in this one's place and started, where it waits for this one to end: null, or why not. Never on the screen's thread. */
-    private fun putNewer(): String? {
+    private fun putNewer(quietly: Boolean): String? {
         if (!putting.compareAndSet(false, true)) return "it is being updated already"
-        var done = false
+        var done = false; var held = false
         try {
             if (updates.newer() == null) return "no newer version could be found on GitHub"
             // no firmware install may begin while the program's files are changed under it
             if (running?.holdInstalls() == false) return "a firmware is being installed in the unit"
+            held = true
             update { it.copy(updating = true) }
             var last = ""
-            done = updates.replace(args) { last = it; println("HXpad Bridge: $it") }
-            if (!done) running?.allowInstalls()
+            done = updates.replace(args, quietly) { last = it; println("HXpad Bridge: $it") }
             return if (done) null else last.ifEmpty { "the installer did not run" }
+        } catch (e: Exception) {
+            return e.message ?: e.toString()
         } finally {
+            if (held && !done) running?.allowInstalls()
             if (!done) { update { it.copy(updating = false) }; putting.set(false) }
         }
     }
@@ -411,11 +415,9 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
                 return
             }
             if (!confirm(texts.updateQuestion(version), texts.title, texts.update)) return
-            worker.execute {
-                if (state.installing) ui { tell(texts.wait) }
-                else if (putNewer() == null) leave()
-                else ui { tell(texts.updateFailed) }
-            }
+            if (state.installing) return tell(texts.wait)
+            // on a thread of its own: a download may take its time, and the rest of the program goes on
+            kotlin.concurrent.thread(name = "hx-bridge-newer", isDaemon = true) { if (putNewer(quietly = false) == null) worker.execute(::leave) else ui { tell(texts.updateFailed) } }
         }
 
         override fun quit() = this@BridgeApp.quit(ask = false)

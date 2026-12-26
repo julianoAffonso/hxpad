@@ -143,6 +143,7 @@
     <string name="move_go">Mover para cá</string>
     <string name="move_swap">Trocar de lugar</string>
     <string name="move_running">Movendo os presets</string>
+    <string name="move_not_this">! Este HX Stomp não é o daquela mudança\n\nEle não tem os presets da mudança que parou, então nada foi gravado nele.\n\nOs presets continuam guardados neste dispositivo. Conecte o aparelho de onde eles vieram, e o HXpad oferece terminar.</string>
     <string name="move_stopped">! A mudança parou no meio\n\n%1$s\n\nNenhum preset se perdeu: todos estão guardados neste dispositivo.\n\n→ Reconecte o aparelho e toque em Terminar.</string>
     <string name="move_loses_title">Mover sem os snapshots do 4 em diante?</string>
     <string name="move_loses">Este firmware não guarda todos os snapshots destes presets. Ao mover, os do 4 em diante que ele não tem se perdem:\n\n%1$s\n\nNada foi movido ainda. Para não perder, faça um backup antes, ou mova os presets com o firmware que tem esses snapshots.</string>
@@ -262,7 +263,10 @@
     <string name="bridge_update_working_title">Atualizando a ponte</string>
     <string name="bridge_update_working">O computador está baixando e instalando a versão nova. O app conecta de novo sozinho.</string>
     <string name="bridge_update_failed_title">A ponte não foi atualizada</string>
-    <string name="bridge_update_failed">A ponte não conseguiu se atualizar. Confira a internet do computador e tente de novo, ou siga o passo a passo no computador.</string>
+    <string name="bridge_update_failed">Não deu para baixar ou instalar a versão nova. A ponte continua como estava. Confira a internet do computador e tente de novo.</string>
+    <string name="bridge_update_busy">Outro dispositivo está usando a ponte, ou o HX Stomp está ocupado. Espere um pouco e tente de novo.</string>
+    <string name="bridge_update_cannot">Esta ponte não consegue se atualizar sozinha. A atualização é feita no computador, e a ajuda mostra o passo a passo.</string>
+    <string name="bridge_update_again">Tentar de novo</string>
     <string name="bridge_update_done">A ponte foi atualizada</string>
     <string name="bridge_update_needed">A ponte do seu computador não funciona com esta versão do app.</string>
     <string name="bridge_update_needed_title">Atualize a ponte para conectar</string>

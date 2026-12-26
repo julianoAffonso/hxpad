@@ -176,14 +176,14 @@ class UpdateTest {
 
     @Test fun `an older bridge is told of once a day, one that never told its version too, and a current one never`() {
         through("0.1.343") { vm ->
-            until("told") { vm.state.value.bridgeUpdate == BridgeUpdate("0.1.343", "0.1.350") }
+            until("told") { vm.state.value.bridgeUpdate?.let { it.running to it.published } == "0.1.343" to "0.1.350" }
             vm.closeBridgeUpdate()
         }
         through("0.1.343") { vm -> Thread.sleep(1500); assertNull("already said today", vm.state.value.bridgeUpdate) }
         app.getSharedPreferences("update", 0).edit().clear().commit()
         through("0.1.350") { vm -> Thread.sleep(1500); assertNull(vm.state.value.bridgeUpdate) }
         through("development") { vm -> Thread.sleep(1500); assertNull(vm.state.value.bridgeUpdate) }
-        through("") { vm -> until("an old one, by its silence") { vm.state.value.bridgeUpdate == BridgeUpdate("", "0.1.350") } }
+        through("") { vm -> until("an old one, by its silence") { vm.state.value.bridgeUpdate?.let { it.running to it.published } == "" to "0.1.350" } }
     }
 
     /** The app meets a bridge of another protocol. */
@@ -218,14 +218,14 @@ class UpdateTest {
     }
 
     /** A bridge that can be updated from the app: `new` is served on the same port once the old one is gone. */
-    private fun updating(fails: String?): HxViewModel {
+    private fun updating(fails: String?, /** the link drops before it is told how it ended */ drops: Boolean = false): HxViewModel {
         server.createContext("/b.json") { x -> val b = """{"versionCode": 350, "versionName": "0.1.350", "notes": []}""".toByteArray(); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
         val vm = HxViewModel(app)
         vm.updater.versionUrl = "http://127.0.0.1:1/v.json"; vm.updater.bridgeUrl = "http://127.0.0.1:${server.address.port}/b.json"
         val unit = br.app.hxpad.core.FakeUnit(); val code = br.app.hxpad.core.PairingCode.random(); val here = listOf(InetAddress.getLoopbackAddress())
         val all = java.util.concurrent.CopyOnWriteArrayList<br.app.hxpad.core.BridgeServer>()
-        var port = 0
-        val old = br.app.hxpad.core.BridgeServer(code, { unit.again(); unit }, { }, version = "0.1.343", updater = br.app.hxpad.core.BridgeUpdater({ assertTrue("the session is over first", unit.closed); fails }) {
+        var port = 0; var tries = 0
+        val old = br.app.hxpad.core.BridgeServer(code, { unit.again(); unit }, { }, version = "0.1.343", updater = br.app.hxpad.core.BridgeUpdater({ assertTrue("the session is over first", unit.closed); if (drops) { all[0].cut(); Thread.sleep(500) }; if (tries++ == 0) fails else null }) {
             kotlin.concurrent.thread { all[0].close(); Thread.sleep(700); all += br.app.hxpad.core.BridgeServer(code, { unit.again(); unit }, { }, version = "0.1.350").also { it.listen(here, port) } }
         })
         all += old; port = old.listen(here, 0); ends += { all.forEach { it.close() } }
@@ -252,8 +252,41 @@ class UpdateTest {
         until("told") { vm.state.value.bridgeUpdate?.step == BridgeUpdate.Step.FAILED }
         until("connected again") { vm.state.value.link == Link.Connected }
         Thread.sleep(1200); assertEquals(BridgeUpdate.Step.FAILED, vm.state.value.bridgeUpdate?.step)
-        vm.closeBridgeUpdate(); assertNull(vm.state.value.bridgeUpdate)
+        vm.updateBridge()
+        until("the second try") { vm.state.value.bridgeUpdate == null }
+        assertEquals(Link.Connected, vm.state.value.link)
         vm.lend()
+    }
+
+    @Test fun `a link lost during the update is no failure when the bridge comes back newer`() {
+        val vm = updating(null, drops = true)
+        until("back on the new one") { vm.state.value.bridgeUpdate?.step != BridgeUpdate.Step.WORKING }
+        assertNull(vm.state.value.bridgeUpdate); assertEquals(Link.Connected, vm.state.value.link)
+        vm.lend()
+    }
+
+    @Test fun `a bridge too old that cannot update itself leaves the steps on the screen`() {
+        val code = br.app.hxpad.core.PairingCode.random()
+        val bridge = br.app.hxpad.core.BridgeServer(code, { error("no unit is opened") }, { }, speaks = 0); ends += { bridge.close() }
+        vm.connectBridge(Bridges.Bridge("made up", "127.0.0.1", bridge.listen(listOf(InetAddress.getLoopbackAddress()), 0), code.text))
+        until("asked") { vm.state.value.bridgeUpdate?.needed == true && vm.state.value.link == Link.Failed }
+        vm.updateBridge()
+        until("told") { vm.state.value.bridgeUpdate?.step == BridgeUpdate.Step.FAILED }
+        Thread.sleep(2500)
+        val u = vm.state.value.bridgeUpdate!!
+        assertEquals(BridgeUpdate.Step.FAILED, u.step); assertEquals(R.string.bridge_update_cannot, u.why); assertFalse(u.able)
+    }
+
+    @Test fun `the window about a bridge does not follow into another session`() {
+        through("0.1.343") { vm ->
+            until("told") { vm.state.value.bridgeUpdate != null }
+            // another bridge, which is up to date
+            val code = br.app.hxpad.core.PairingCode.random(); val unit = br.app.hxpad.core.FakeUnit()
+            val other = br.app.hxpad.core.BridgeServer(code, { unit.again(); unit }, { }, version = "0.1.350"); ends += { other.close() }
+            vm.connectOffered(Bridges.Bridge("another", "127.0.0.1", other.listen(listOf(InetAddress.getLoopbackAddress()), 0), code.text))
+            until("on the other") { vm.state.value.link == Link.Connected && vm.bridge?.name == "another" }
+            Thread.sleep(1000); assertNull(vm.state.value.bridgeUpdate)
+        }
     }
 
     @Test fun `the window about the bridge says what to do with each`() {
@@ -271,9 +304,10 @@ class UpdateTest {
         captureScreenRoboImage("build/pictures/bridge-update-needed.png")
         shown.value = shown.value.copy(step = BridgeUpdate.Step.FAILED)
         compose.onNodeWithText("Ver passo a passo").performClick()
+        compose.onNodeWithText("Tentar de novo").performClick()
         captureScreenRoboImage("build/pictures/bridge-update-failed.png")
         shown.value = shown.value.copy(step = BridgeUpdate.Step.WORKING)
         compose.onNodeWithText("Agora não").assertDoesNotExist()
-        assertEquals(listOf("update", "how", "update", "how"), did)
+        assertEquals(listOf("update", "how", "update", "how", "update"), did)
     }
 }

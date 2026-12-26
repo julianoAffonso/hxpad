@@ -144,6 +144,7 @@
     <string name="move_go">Move here</string>
     <string name="move_swap">Swap places</string>
     <string name="move_running">Moving the presets</string>
+    <string name="move_not_this">! This HX Stomp is not the one of that move\n\nIt does not have the presets of the move that stopped, so nothing was written to it.\n\nThe presets are still kept on this device. Connect the unit they came from and HXpad offers to finish.</string>
     <string name="move_stopped">! The move stopped halfway\n\n%1$s\n\nNo preset was lost: they are all kept on this device.\n\n→ Reconnect the unit and tap Finish.</string>
     <string name="move_loses_title">Move without the snapshots from 4 up?</string>
     <string name="move_loses">This firmware does not keep all the snapshots of these presets. Moving them would lose the ones from 4 up that it does not have:\n\n%1$s\n\nNothing was moved yet. To keep them, make a backup first, or move the presets with the firmware that has those snapshots.</string>
@@ -263,7 +264,10 @@
     <string name="bridge_update_working_title">Updating the bridge</string>
     <string name="bridge_update_working">The computer is downloading and installing the new version. The app connects again by itself.</string>
     <string name="bridge_update_failed_title">The bridge was not updated</string>
-    <string name="bridge_update_failed">The bridge could not update itself. Check the computer\'s internet and try again, or follow the steps on the computer.</string>
+    <string name="bridge_update_failed">The new version could not be downloaded or installed. The bridge goes on as it was. Check the computer\'s internet and try again.</string>
+    <string name="bridge_update_busy">Another device is using the bridge, or the HX Stomp is busy. Wait a moment and try again.</string>
+    <string name="bridge_update_cannot">This bridge cannot update itself. It is done on the computer, and the help shows each step.</string>
+    <string name="bridge_update_again">Try again</string>
     <string name="bridge_update_done">The bridge was updated</string>
     <string name="bridge_update_needed">The bridge on your computer does not work with this version of the app.</string>
     <string name="bridge_update_needed_title">Update the Bridge to connect</string>

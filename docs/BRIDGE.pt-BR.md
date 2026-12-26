@@ -234,7 +234,7 @@ acompanhar. Enquanto grava, a ponte não aceita outro aparelho, e o Ctrl-C esper
 - `--config PASTA`: onde o código de pareamento fica guardado (`~/.config/hxpad` no Mac e no Linux, `%APPDATA%\hxpad` no
   Windows).
 - `--no-install`: nenhum firmware pode ser instalado por esta ponte.
-- `--no-update-check`: ela não pergunta ao GitHub se há versão mais nova.
+- `--no-update-check`: ela não pergunta ao GitHub se há versão mais nova, e não se atualiza quando o app pede.
 - `--fake`, `--no-usb`: veja acima. `--check-libusb`: diz qual arquivo da libusb foi carregado e a versão, sem tocar na USB.
 
 ## Quem pode o quê

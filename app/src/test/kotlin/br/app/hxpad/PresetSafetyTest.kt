@@ -158,6 +158,24 @@ class PresetSafetyTest {
         assertEquals(sample.blocks.size - 1, st.blocks.size); assertFalse(unit.secondBank)
     }
 
+    @Test fun `undo after an import over an edited preset gives each value of 4 to 6 to its own`() {
+        // another value that nothing moves yet, of whichever block has one
+        val (o, p) = sample.blocks.flatMap { x -> x.values.indices.map { x to it } }.first { (x, i) -> x.values[i] is Mp.F32 && sample.controllers.none { it.cell == x.cell && it.param == i } }
+        val at = o.cell
+        val two = sample.withController(at, p, 9, Mp.F32(0f), Mp.F32(1f), o.values[p], "V")
+        val first = two.controllers.first { it.cell == knob && it.param == 0 && !it.bypass }
+        assertTrue("its number comes before", first.index < two.controllers.first { it.cell == at && it.param == p && !it.bypass }.index)
+        unit.hxtra(); unit.moreSnapshots = true
+        unit.store(7, "Six", unit.six(two, emptyMap(), mapOf(Triple(1, knob, 0) to Mp.F32(0.11f), Triple(1, at, p) to Mp.F32(0.77f)), listOf("", "Solo", "")))
+        connect(); vm.selectPreset(7); done()
+        vm.setController(knob, 0, 0, Mp.F32(0f), Mp.F32(1f)); rested()
+        open("two.hxp", sample.withoutBlock(sample.blocks.last { it.cell != at }.cell).encode()); rested()
+        vm.undo(); done()
+        assertEquals("the edit is still there", two.controllers.size - 1, st.controllers.size); assertTrue(unit.secondBank)
+        vm.recallSnapshot(4); done()
+        assertEquals(Mp.F32(0.77f), st.blocks.first { it.cell == at }.values[p])
+    }
+
     @Test fun `a preset file with six snapshots brings them, and says so where the firmware has none`() {
         banked(); vm.selectPreset(8); done()
         open("six.hxp", six().encode())
@@ -570,6 +588,52 @@ class PresetSafetyTest {
         unit.store(1, "A", paired); unit.store(2, "B", oneThing.getValue("the rows"))
         moved(1, 2, swap = true)
         assertEquals(listOf(Preset.SERIAL, Preset.PARALLEL), listOf(stored(1).rows, stored(2).rows))
+    }
+
+    /** [sample] with two MIDI CCs and the first of them taken away on the unit, which leaves its number free. */
+    private fun gapped(): Preset {
+        val b = sample.blocks.first { x -> x.values.indices.count { i -> x.values[i] is Mp.F32 && sample.controllers.none { c -> c.cell == x.cell && c.param == i } } >= 3 }; val at = b.values.indices.filter { b.values[it] is Mp.F32 && sample.controllers.none { c -> c.cell == b.cell && c.param == it } }
+        val s = br.app.hxpad.core.Session(FakeUnit().also { u -> u.models.putAll(unit.models); u.store(0, "X", sample); u.buffer = sample })
+        val had = sample.controllers.size
+        for ((i, p) in at.take(3).withIndex()) s.assignController(b.cell, p, Preset.MIDI_CC, 30 + i)
+        s.assignController(b.cell, at[0], 0)
+        return s.preset().also { p -> assertEquals("a number is free", had + 2, p.controllers.size); assertTrue(p.controllers.map { it.index }.sorted() != p.controllers.indices.toList()) }
+    }
+
+    @Test fun `a preset with a free number among its assignments moves, is finished and is restored once`() {
+        val gap = gapped(); connect()
+        unit.store(1, "Gap", gap); unit.store(2, "B", sample)
+        moved(1, 2, swap = true)
+        assertEquals("", st.notice); assertEquals(0, st.unfinishedMove)
+        fun ccs(p: Preset) = p.controllers.map { listOf(it.source, it.cell, it.param, it.number) }.toSet()
+        assertEquals("every assignment came", ccs(gap), ccs(stored(2))); assertTrue(alike(sample, unit.stored[1]))
+        // cut short after the first
+        val file = File(app.filesDir, "preset-move.zip"); vm.lend(); unit.again()
+        Reorder.keep(file, listOf(Reorder.Place(1, "Gap", gap.encode()), Reorder.Place(2, "B", sample.encode())))
+        unit.store(1, "Gap", gap.dense()); unit.store(2, "Gap", gap)
+        connect(); until("offered") { st.unfinishedMove == 2 }
+        vm.finishMove(); until("finished", 60000) { !st.reordering && !file.exists() }; done()
+        assertEquals(ccs(gap), ccs(stored(1))); assertTrue(alike(sample, unit.stored[2]))
+        unit.store(1, "Gap", gap); val zip = backedUp(); unit.saves.clear()
+        unit.store(1, "Gap", gap.dense()); restoreAll(zip); assertEquals("the same preset", 0, unit.saves.size)
+    }
+
+    @Test fun `a move of another unit's presets is not finished, and that is said`() {
+        val file = File(app.filesDir, "preset-move.zip"); unit.store(1, "A", sample); unit.store(2, "B", paired)
+        Reorder.keep(file, listOf(Reorder.Place(1, "A", sample.encode()), Reorder.Place(2, "B", paired.encode())))
+        connect(); until("offered") { st.unfinishedMove == 2 }
+        unit.store(1, "Other", sample.at(0.11f)); unit.saves.clear()
+        vm.finishMove(); until("said", 60000) { !st.reordering && st.notice.isNotEmpty() }
+        assertEquals(app.getString(R.string.move_not_this), st.notice); assertTrue(file.exists()); assertTrue(unit.saves.isEmpty())
+    }
+
+    @Test fun `on Line 6's firmware a preset in series goes over the same one loaded`() {
+        oneThing; unit.extras = null; unit.guardsRows = false; for (id in listOf(210, 229, 244, 245, 253)) unit.globals.remove(id)
+        unit.dropsRows = true
+        val series = oneThing.getValue("the rows")
+        unit.store(7, "Other", sample); unit.store(8, "Series", series); connect(); vm.selectPreset(8); done()
+        moved(8, 7, swap = true)
+        assertEquals("", st.notice); assertEquals(0, st.unfinishedMove); assertEquals(series.blocks, stored(7).blocks)
     }
 
     @Test fun `a restore brings back what differs in little, and writes nothing over an unchanged unit`() {

@@ -245,7 +245,10 @@ jobs:
           fi
           # last, when every package is there: the bridges and the app read it to say that a new version is out. It stays as it
           # was when nothing the Bridge is made of changed: nobody is asked to update for nothing
-          gh release download bridge --pattern bridge-version.json --output previous.json || echo '{}' > previous.json
+          # only a file that is not there is a first time; a download that fails stops this
+          assets=$(gh release view bridge --json assets --jq '.assets[].name')
+          if printf '%s\n' "$assets" | grep -qx bridge-version.json; then gh release download bridge --pattern bridge-version.json --output previous.json
+          else echo '{}' > previous.json; fi
           python3 -I tools/bridge_version.py next --previous previous.json --version "$version" > bridge-version.json
           cat bridge-version.json
           gh release upload bridge bridge-version.json --clobber

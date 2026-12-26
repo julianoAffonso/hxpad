@@ -226,7 +226,7 @@ the app comes back to it. While it writes, the bridge takes no other device, and
   in the program, `hxpad-bridge code` in a terminal.
 - `--config DIR`: where the pairing code is kept (`~/.config/hxpad` on a Mac or Linux, `%APPDATA%\hxpad` on Windows).
 - `--no-install`: no firmware can be installed through this bridge.
-- `--no-update-check`: it does not ask GitHub whether there is a newer version.
+- `--no-update-check`: it does not ask GitHub whether there is a newer version, and does not update itself when the app asks.
 - `--fake`, `--no-usb`: see above. `--check-libusb`: says which libusb file is loaded and its version, without touching USB.
 
 ## Who can do what

@@ -221,6 +221,9 @@ class BridgeServer(
         }
     }
 
+    /** The connection cut with no word, as a Wi-Fi that goes does: for tests. */
+    fun cut() { synchronized(lock) { current }?.drop() }
+
     /** who is connected, for the bridge's own screen; null when nobody is */
     val connected: String? get() = synchronized(lock) { current?.who }
 

@@ -21,7 +21,7 @@ sums() { (cd "$work/web" && if command -v sha256sum >/dev/null 2>&1; then sha256
 sums
 echo '{"versionCode": 99999, "versionName": "0.1.99999", "notes": []}' > "$work/web/bridge-version.json"
 (cd "$work/web" && exec python3 -m http.server 8797 --bind 127.0.0.1) > "$work/web.log" 2>&1 & web=$!
-sleep 1
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do curl -fs -m 2 -o /dev/null http://127.0.0.1:8797/bridge-version.json && break; sleep 1; done
 java=$(command -v java)
 export HOME="$work/home" HXPAD_BRIDGE_URL=http://127.0.0.1:8797 JAVA_TOOL_OPTIONS="-Duser.home=$work/home"
 unset XDG_DATA_HOME XDG_CONFIG_HOME
@@ -43,6 +43,9 @@ ask refused || fail "a damaged download"
 sums
 ask done || fail "the update"
 [ "$(inode)" != "$first" ] || fail "the program was not replaced"
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do kill -0 $old 2>/dev/null || break; sleep 1; done
+! kill -0 $old 2>/dev/null || fail "the old program did not end"
+ask answers || fail "the new program alone"
 now=$(pids)
 [ -n "$now" ] && [ "$now" != "$old" ] || fail "the old program is still the one that runs ($old, $now)"
 echo "the bridge updated itself on $os $arch, and kept the old one over a damaged download"

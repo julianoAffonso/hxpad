@@ -478,7 +478,7 @@ SECTIONS = [
             "- **Versão antiga, que ainda não tem o botão:** no Mac e no Linux, rode o comando do terminal, feche a ponte e abra de novo. Nos outros casos, baixe a versão nova.",
             f"`{INSTALL}`",
             "O código de pareamento continua o mesmo, e nada muda no HX Stomp. A ponte não atualiza durante a instalação de um firmware.",
-            "Para saber da versão nova, a ponte consulta o GitHub ao abrir e uma vez por dia. Ela não envia nada seu. Para desligar a consulta, abra a ponte com `--no-update-check`.",
+            "Para saber da versão nova, a ponte consulta o GitHub ao abrir e uma vez por dia. Ela não envia nada seu. Para desligar a consulta, abra a ponte com `--no-update-check`: ela também deixa de se atualizar pelo app.",
         ], [
             "When a new version of the bridge is out, its window shows **Update** at the top, and so does the icon's menu. The app also tells you, as it connects, when the bridge in use is an old one or does not work with it. You only see this when the bridge itself has changed: a new version of the app alone asks for nothing on the computer.",
             "- **Mac and Linux, installed with the terminal command:** tap **Update** in the app, or click **Update** in the bridge's window. The computer downloads the new version, checks the file and opens the bridge again. The app loses the HX Stomp for a moment and connects again by itself.",
@@ -486,7 +486,7 @@ SECTIONS = [
             "- **An old version that has no such button yet:** on Mac and Linux, run the terminal command, quit the bridge and open it again. Otherwise, download the new version.",
             f"`{INSTALL}`",
             "The pairing code stays the same, and nothing changes on the HX Stomp. The bridge does not update while a firmware is being installed.",
-            "To know about a new version, the bridge asks GitHub when it opens and once a day. It sends nothing of yours. To turn that off, start the bridge with `--no-update-check`.",
+            "To know about a new version, the bridge asks GitHub when it opens and once a day. It sends nothing of yours. To turn that off, start the bridge with `--no-update-check`: it then does not update from the app either.",
         ]),
         topic("bridge-pair", "Parear o app", "Pairing the app", [
             "- Deixe o tablet ou celular no mesmo Wi-Fi do computador, sem nada no USB dele.",

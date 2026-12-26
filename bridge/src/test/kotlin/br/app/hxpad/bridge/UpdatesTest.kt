@@ -57,4 +57,14 @@ class UpdatesTest {
         assertEquals(42L, BridgeCommand.parse(listOf("--after", "42")).options!!.after)
         assertNull(BridgeCommand.parse(listOf("--after", "x")).options)
     }
+
+    @Test fun theNewOneInheritsNothingOfThisLauncher() {
+        val env = mutableMapOf("_JPACKAGE_LAUNCHER" to "x", "PATH" to "/bin", "LD_LIBRARY_PATH" to "/h/hxpad-bridge/lib/app:/usr/mine")
+        updates().clean(env, File("/h/hxpad-bridge/bin/hxpad-bridge"))
+        assertEquals(mapOf("PATH" to "/bin", "LD_LIBRARY_PATH" to "/usr/mine"), env)
+        env["LD_LIBRARY_PATH"] = "/h/hxpad-bridge/lib"; updates().clean(env, File("/h/hxpad-bridge/bin/hxpad-bridge"))
+        assertEquals(mapOf("PATH" to "/bin"), env)
+        val again = br.app.hxpad.bridge.gui.Autostart.again(listOf("--new-code", "--in-bar", "--config", "stage", "--port", "1"))
+        assertEquals(listOf("--config", File("stage").absolutePath, "--port", "1"), again)
+    }
 }

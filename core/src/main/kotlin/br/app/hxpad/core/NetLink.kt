@@ -216,10 +216,13 @@ class RemoteUpdate(
     private val connectMs: Int = 4000, private val silenceMs: Int = BridgeWire.SILENCE_MS,
     /** how long the bridge may take to notice that the session is over */
     private val busyMs: Long = 8000,
+    /** what the whole may take: a bridge whose download stands still goes on saying that it is there */
+    private val mostMs: Long = 10 * 60_000L,
 ) {
     /** Null when it was done and the bridge is on its way back; else why it was not. A BridgeException: nothing was begun, but for LOST. */
     fun run(): String? {
         val until = System.currentTimeMillis() + busyMs
+        val last = System.currentTimeMillis() + mostMs
         while (true) {
             val line = try { Paired(host, port, code, name, connectMs, silenceMs, BridgeWire.VERSION_UPDATE) } catch (e: BridgeException) {
                 if (e.reason != BridgeException.Reason.BUSY || System.currentTimeMillis() > until) throw e
@@ -228,6 +231,7 @@ class RemoteUpdate(
             }
             try {
                 while (true) {
+                    if (System.currentTimeMillis() > last) throw IOException("it took too long")
                     val f = BridgeWire.read(line.input)
                     if (f.type == BridgeWire.UPDATED && f.data.isNotEmpty()) return if (f.data[0].toInt() == 1) null else BridgeWire.text(f.data, 1).ifEmpty { "the bridge did not say why" }
                 }

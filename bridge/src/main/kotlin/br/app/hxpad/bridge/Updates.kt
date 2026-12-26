@@ -59,24 +59,37 @@ class Updates(
     val able: Boolean get() = installed != null
 
     /**
+     * [quietly]: it was not asked for at this computer, so no window opens.
+     *
      * Runs the script and, once the new copy is in its place, starts it with [args]: it waits for this process to end before it
      * serves. True: end this program now. False: nothing changed (the script undoes what it began), and [log] was told why.
      * One command does both, so that nothing is asked of this copy's files after they are gone.
      */
-    fun replace(args: List<String>, log: (String) -> Unit): Boolean {
+    fun replace(args: List<String>, quietly: Boolean = false, log: (String) -> Unit): Boolean {
         val program = installed ?: return false
-        val script = File.createTempFile("hxpad-bridge", ".sh")
+        var script: File? = null
         try {
+            script = File.createTempFile("hxpad-bridge", ".sh")
             Updates::class.java.getResourceAsStream("/bridge.sh")!!.use { from -> script.outputStream().use { from.copyTo(it) } }
-            val next = args.filter { it != "--new-code" && it != "--in-bar" } + listOf("--after", ProcessHandle.current().pid().toString())
-            val p = ProcessBuilder(listOf("/bin/sh", "-c", if (os == Os.MAC) MAC else LINUX, "sh", script.path, program.path) + next).redirectErrorStream(true).start()
+            val next = br.app.hxpad.bridge.gui.Autostart.again(args) + listOfNotNull("--in-bar".takeIf { quietly }, "--after", ProcessHandle.current().pid().toString())
+            val p = ProcessBuilder(listOf("/bin/sh", "-c", if (os == Os.MAC) MAC else LINUX, "sh", script.path, program.path) + next).redirectErrorStream(true).also { clean(it.environment(), program) }.start()
             p.outputStream.close()
             p.inputStream.bufferedReader().forEachLine { log(it) }
             return p.waitFor() == 0
         } catch (e: IOException) {
             log(e.message ?: e.toString())
             return false
-        } finally { script.delete() }
+        } finally { script?.delete() }
+    }
+
+    /**
+     * The launcher of a package on Linux starts itself twice and tells the second by a mark in the environment, with the program's own
+     * folder in the library path: a launcher that found them in what it got from this one would take its options for Java's.
+     */
+    internal fun clean(env: MutableMap<String, String>, program: File) {
+        env.keys.removeAll { it.startsWith("_JPACKAGE") }
+        val home = program.parentFile.parentFile.path
+        env["LD_LIBRARY_PATH"]?.let { path -> path.split(':').filter { it.isNotEmpty() && !it.startsWith(home) }.let { if (it.isEmpty()) env.remove("LD_LIBRARY_PATH") else env["LD_LIBRARY_PATH"] = it.joinToString(":") } }
     }
 
     companion object {

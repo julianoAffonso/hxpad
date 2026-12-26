@@ -4,14 +4,16 @@ import br.app.hxpad.core.RemoteUpdate;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** The app's part in test-update.sh: PORT CODE-FILE done|refused. After "done" the bridge is to answer again with the same code. */
+/** The app's part in test-update.sh: PORT CODE-FILE done|refused|answers (asks for nothing). After "done" the bridge is to answer again with the same code. */
 class AskUpdate {
     public static void main(String[] a) throws Exception {
         int port = Integer.parseInt(a[0]);
         PairingCode code = PairingCode.Companion.parse(Files.readString(Path.of(a[1])).trim());
+        if (!a[2].equals("answers")) {
         String why = new RemoteUpdate("127.0.0.1", port, code, "test", 4000, 10000, 8000).run();
         System.out.println(why == null ? "updated" : "not updated: " + why);
         if ((why == null) != a[2].equals("done")) System.exit(1);
+        }
         long end = System.currentTimeMillis() + 60000;
         while (true) {
             try {
