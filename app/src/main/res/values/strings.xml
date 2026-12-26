@@ -648,6 +648,7 @@
     <string name="undo_passed">Undo again goes to the step before this one.</string>
     <string name="redo_passed">Redo again goes to the step after this one.</string>
     <string name="why_not_applied">the unit does not accept this change with two blocks in the same column or the rows in series</string>
+    <string name="why_no_dsp">There is not enough DSP left in this preset for this block.</string>
     <string name="why_refused">the unit refused the command (%1$s, error %2$s)</string>
     <string name="why_silent">it did not answer in time</string>
     <string name="why_switch_full">FS%1$d holds no more assignments</string>

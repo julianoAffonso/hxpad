@@ -172,7 +172,12 @@ private fun differs(a: Preset, b: Preset): Boolean {
 
 
 class RefusedException(val command: Int, val status: Long?, val error: Long?) :
-    Exception("command 0x%02x refused: status %s, error %s".format(command, status, error))
+    Exception("command 0x%02x refused: status %s, error %s".format(command, status, error)) {
+    /** The unit did not take a model because the preset would count over its DSP limit. */
+    val noDsp get() = command == 0x28 && error == NO_DSP
+
+    companion object { const val NO_DSP = -306L }
+}
 
 /**
  * A session with a running HX Stomp, as HX Edit holds one: the editor service, the notify service (the unit hangs after some

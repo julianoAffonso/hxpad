@@ -32,6 +32,15 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
         Kind.HXTRA_UNTOLD -> true
     }
 
+    /**
+     * Whether the build counts the DSP by HXtra's measured costs, with a limit of its own. Only one that says so by name: they are
+     * not in HXtra's own code, so a build that cannot say what it has counts as Line 6's does.
+     */
+    val realCosts get() = kind == Kind.HXTRA && REAL_COSTS in features
+
+    /** The most a preset may count for the unit to take one more block, in hundredths of a per cent. */
+    val dspLimit get() = if (realCosts) REAL_COSTS_LIMIT else LIMIT
+
     /** The NAM A2 Lite block sits on the Xenomorph Fuzz's model. */
     val nam get() = when (kind) {
         Kind.STOCK -> false
@@ -70,6 +79,10 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
     companion object {
         const val KNOWN_VERSION = 0x03800000
         const val KNOWN_DEVICE = "P33"
+
+        /** The limit in Line 6's firmware, and the one a build with [REAL_COSTS] puts in its place. */
+        const val LIMIT = 9000
+        const val REAL_COSTS_LIMIT = 9500
 
         const val FX_GATE = "fx_gate"
         const val GATE_SIDECHAIN = "gate_sidechain"
@@ -165,7 +178,7 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
         }
 
         /** The DSP a model is counted at: HXtra's measured costs when the build counts by them, else Line 6's. */
-        fun cost(stock: Int, custom: Int, firmware: Firmware) = if (firmware.has(REAL_COSTS)) custom else stock
+        fun cost(stock: Int, custom: Int, firmware: Firmware) = if (firmware.realCosts) custom else stock
 
         /**
          * Whether the rule above knows what to do with a model the two catalogs disagree on: the same model with knobs added

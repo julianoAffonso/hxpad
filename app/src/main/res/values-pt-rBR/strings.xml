@@ -647,6 +647,7 @@
     <string name="undo_passed">Desfazer de novo vai ao passo anterior a este.</string>
     <string name="redo_passed">Refazer de novo vai ao passo seguinte a este.</string>
     <string name="why_not_applied">o aparelho não aceita esta mudança com dois blocos na mesma coluna ou com as linhas em série</string>
+    <string name="why_no_dsp">Não há DSP suficiente neste preset para este bloco.</string>
     <string name="why_refused">o aparelho recusou o comando (%1$s, erro %2$s)</string>
     <string name="why_silent">o aparelho não respondeu a tempo</string>
     <string name="why_switch_full">o FS%1$d não aceita mais atribuições</string>

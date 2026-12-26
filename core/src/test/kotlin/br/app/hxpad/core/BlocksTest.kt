@@ -48,9 +48,10 @@ class BlocksTest {
     }
 
     @Test fun `the DSP has room when the count, less the block replaced, takes the new one under the limit`() {
-        assertTrue(Blocks.fits(counted = 5000, cost = 4500))
-        assertFalse(Blocks.fits(counted = 5000, cost = 4501))
-        assertTrue(Blocks.fits(counted = 9000, cost = 3000, replaced = 2500))
+        assertTrue(Blocks.fits(counted = 5000, cost = 4000, limit = 9000))
+        assertFalse(Blocks.fits(counted = 5000, cost = 4001, limit = 9000))
+        assertTrue(Blocks.fits(counted = 9000, cost = 3000, limit = 9500, replaced = 2500))
+        assertFalse(Blocks.fits(counted = 9000, cost = 3000, limit = 9000, replaced = 2500))
     }
 
     @Test fun `a knob name that comes again in a model gets its turn after it`() {

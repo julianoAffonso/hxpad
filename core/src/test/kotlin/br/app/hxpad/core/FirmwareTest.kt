@@ -51,7 +51,17 @@ class FirmwareTest {
     }
 
     @Test fun anHxtraBuildThatDoesNotTellGetsHxtrasCatalogWhole() {
-        assertEquals(hxtra.models, stock.on(untold, hxtra).models)
+        // but for the costs: a build that cannot say it counts by HXtra's measured ones counts by Line 6's
+        val got = stock.on(untold, hxtra)
+        assertEquals(hxtra.models.mapValues { (id, m) -> m.copy(cost = stock[id]?.takeIf { it.symbol == m.symbol }?.cost ?: m.cost) }, got.models)
+        assertEquals(2000, got[4]!!.cost)
+    }
+
+    @Test fun theDspLimitIsLine6sUnlessTheBuildSaysItCountsByMeasuredCosts() {
+        assertEquals(9000, stockUnit.dspLimit)
+        assertEquals(9000, untold.dspLimit)
+        assertEquals(9000, told(Firmware.MORE_BLOCKS).dspLimit)
+        assertEquals(9500, told(Firmware.REAL_COSTS).dspLimit)
     }
 
     @Test fun aBuildThatTellsGetsEachFeatureByItsName() {
@@ -217,7 +227,10 @@ class FirmwareTest {
         // and on Line 6's firmware nothing of HXtra's is left
         assertEquals(s.models, s.on(stockUnit, h).models)
         val own = Firmware.OWN_BLOCKS.map { it.id }.toSet()
-        assertEquals("a build that cannot say is older than HXtra's own blocks", h.models - own, s.on(untold, h).models)
+        fun plain(l: Map<Int, ModelList.Model>) = l.mapValues { it.value.copy(cost = 0) }
+        val old = s.on(untold, h).models
+        assertEquals("a build that cannot say is older than HXtra's own blocks", plain(h.models - own), plain(old))
+        for ((id, m) in s.models) if (m.symbol == h[id]!!.symbol) assertEquals("and counts by Line 6's costs ($id)", m.cost, old[id]!!.cost)
         for (b in Firmware.OWN_BLOCKS) assertEquals(h[b.id], s.on(told(b.feature), h)[b.id])
     }
 
