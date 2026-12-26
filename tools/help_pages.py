@@ -535,7 +535,7 @@ SECTIONS = [
             "- **Conferir** percorre todo o processo sem gravar nada. Quando terminar, desligue e ligue o HX Stomp.",
             "- **Instalar** grava o firmware e leva vários minutos. É normal o aparelho reiniciar sozinho.",
             "- Não desligue nada nem tire o cabo até o app dizer que terminou.",
-            "Pela ponte, o arquivo vai inteiro para o computador antes de começar, e a gravação continua mesmo se o Wi-Fi cair. Já instalamos um firmware assim. Com o cabo direto no tablet ou celular, a instalação ainda não foi testada.",
+            "Pela ponte, o arquivo vai inteiro para o computador antes de começar, e a gravação continua mesmo se o Wi-Fi cair. Já instalamos um firmware assim. Com o cabo direto no tablet ou celular, o app trabalha com uma cópia própria do arquivo, que ele apaga no final: deixe uns 50 MB livres. Essa forma ainda não foi testada.",
         ], [
             "! Only do this if you need to, and at your own risk. First read [Before anything else](#warning) and make a [backup](#backup).",
             "- Plug the HX Stomp into its own power supply, on a reliable outlet. If your power has been flickering, leave it for another day.",
@@ -543,7 +543,7 @@ SECTIONS = [
             "- **Check** runs through the whole process without writing anything. Turn the HX Stomp off and on afterwards.",
             "- **Install** writes the firmware and takes several minutes. The unit will restart by itself, which is normal.",
             "- Don't turn anything off or unplug the cable until the app says it has finished.",
-            "Through the bridge, the whole file is copied to the computer before it starts, so the install carries on even if the Wi-Fi drops. We have installed firmware this way. Installing with the cable plugged straight into the tablet or phone hasn't been tested yet.",
+            "Through the bridge, the whole file is copied to the computer before it starts, so the install carries on even if the Wi-Fi drops. We have installed firmware this way. With the cable plugged straight into the tablet or phone, the app works from its own copy of the file and deletes it at the end, so keep about 50 MB free. This way hasn't been tested yet.",
         ], fig("install", "Antes de instalar", "Before installing"), fig("installing", "Durante a gravação", "During the install")),
         topic("recover", "Se a instalação parar no meio", "If the install stops halfway", [
             "- Desligue o HX Stomp.",
