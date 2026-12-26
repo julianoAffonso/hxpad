@@ -723,4 +723,19 @@ class SessionTest {
         unit.tell()
         assertEquals(1, s.notifications(200).size)
     }
+
+    @Test fun `a long restore of presets with snapshots 4 to 6 does not read the whole unit again for each`() {
+        unit.hxtra(); unit.moreSnapshots = true
+        val p = unit.six(FakeUnit.snapshotSample())
+        for (free in listOf(100, -1)) {
+            for (n in 0 until 126) unit.store(n, "P$n", if (n == free) FakeUnit.sample() else p)
+            val s = open(); s.running(); s.select(3); unit.calls.clear()
+            for (n in 10 until 30) s.restore(n, "R$n", p.encode())
+            val reads = unit.commands(FakeUnit.LIBRARIAN).count { it == 0x04 }
+            assertTrue("$reads reads for 20 presets, the free one $free", reads <= 126 * 2 + 3 * 20)
+            assertEquals(20, unit.saves.size); unit.saves.clear()
+            for (n in 10 until 30) assertNotNull(Preset.decode(unit.stored[n]!!).secondBank)
+            s.close(); unit.again()
+        }
+    }
 }

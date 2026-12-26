@@ -380,10 +380,18 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val shut = preset().keepsOthersOut
         if (!shut && snapBanks()?.more != true) return
         val here = current().preset
-        fun free(fits: (Preset?) -> Boolean) = (0 until 126).firstOrNull { n -> n != here && runCatching { fits(stored(n)?.let(Preset::decode)) }.getOrElse { if (it is ProtocolException && it.limit == ProtocolException.Limit.SILENT) throw it; false } }
-        val to = free { it == null || !it.keepsOthersOut && !it.hasMoreSnapshots } ?: (if (shut) free { it?.keepsOthersOut != true } else null) ?: return
+        fun look(n: Int) = runCatching { stored(n)?.let(Preset::decode).let { Way(it?.keepsOthersOut == true, it?.hasMoreSnapshots == true) } }.getOrElse { if (it is ProtocolException && it.limit == ProtocolException.Limit.SILENT) throw it; Way(true, true) }
+        // a position once found in the way is not read again until it is written; one that was free is looked at before it is used
+        fun free(fits: (Way) -> Boolean) = (0 until 126).map { (lastWay + it) % 126 }.firstOrNull { n -> n != here && ways[n].let { it == null || fits(it) } && look(n).also { ways[n] = it }.let(fits) }
+        val to = free { !it.shut && !it.more } ?: (if (shut) free { !it.shut } else null) ?: return
+        lastWay = to
         select(to)
     }
+
+    /** What a stored preset is for [makeWay]: one that takes no other over it, one with snapshots after the third. */
+    private class Way(val shut: Boolean, val more: Boolean)
+    private val ways = HashMap<Int, Way>()
+    private var lastWay = 0
 
     /** How many whole presets had to be sent a second time in this session: each was one the unit said yes to and dropped. */
     var rewrites = 0
@@ -672,6 +680,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * shows, is an exception; the command is not sent again.
      */
     fun save(preset: Int, name: String, setlist: Int = current().setlist) {
+        ways.remove(preset)
         val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 10000), 4000)
         if (ended == null) {
