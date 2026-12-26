@@ -46,9 +46,9 @@ object Reorder {
             progress(i, places.size)
             val read = Preset.decode(p.doc); val fitted = fit(read)
             val doc = if (fitted === read) p.doc else fitted.encode()
-            if (s.stored(p.slot)?.let { Backup.sameForAPlayer(it, doc) } != true) {
+            if (s.stored(p.slot)?.let { Backup.sameForAPlayer(it, doc, s.banks != null) } != true) {
                 s.restore(p.slot, p.name, doc)
-                if (s.stored(p.slot)?.let { Backup.sameForAPlayer(it, doc) } != true) throw ProtocolException("position ${p.slot} is not as it was written")
+                if (s.stored(p.slot)?.let { Backup.sameForAPlayer(it, doc, s.banks != null) } != true) throw ProtocolException("position ${p.slot} is not as it was written")
             } else if (names.getOrNull(p.slot).orEmpty().trim() != p.name) s.rename(p.slot, p.name)
         }
         progress(places.size, places.size)
@@ -59,7 +59,7 @@ object Reorder {
      * nothing. Another unit's presets are never written over.
      */
     fun belongs(s: Session, places: List<Place>): Boolean = places.all { p ->
-        s.stored(p.slot)?.let { now -> places.any { Backup.sameForAPlayer(now, it.doc) } } ?: true
+        s.stored(p.slot)?.let { now -> places.any { Backup.sameForAPlayer(now, it.doc, s.banks != null) } } ?: true
     }
 
     fun keep(file: File, places: List<Place>) {

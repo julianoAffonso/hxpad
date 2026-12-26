@@ -7,7 +7,9 @@ import br.app.hxpad.core.NotTakenException
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
+import br.app.hxpad.core.SecondBank
 import br.app.hxpad.core.Session
+import br.app.hxpad.core.secondBank
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStream
@@ -183,7 +185,8 @@ object Backup {
                 val now = s.stored(p.slot)
                 val name = p.name.ifEmpty { names.getOrNull(p.slot).orEmpty() }
                 when {
-                    now == null || !sameForAPlayer(now, doc) -> { s.restore(p.slot, name, doc); written++ }
+                    now == null || !sameForAPlayer(now, doc, s.banks != null) -> { s.restore(p.slot, name, doc); written++
+                        if (s.banks == null && Preset.decode(doc).secondBank != null) refused += "$what: ${why(ProtocolException("no second bank", ProtocolException.Limit.NO_SECOND_BANK))}" }
                     name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }
                     else -> same++
                 }
@@ -210,8 +213,9 @@ object Backup {
     /**
      * Whether a stored document is the backup's in everything a player set. Byte for byte it rarely is: the unit rewrites a
      * footswitch's default label, the visited mark of snapshots, and adds the values of knobs its firmware gives a model.
+     * Snapshots 4 to 6 count ([SecondBank]) where [six] says that the firmware has them: any other drops them on a save.
      */
-    fun sameForAPlayer(stored: ByteArray, backup: ByteArray): Boolean {
+    fun sameForAPlayer(stored: ByteArray, backup: ByteArray, six: Boolean = true): Boolean {
         if (stored.contentEquals(backup)) return true
         val got = runCatching { Preset.decode(stored) }.getOrNull() ?: return false
         val want = runCatching { Preset.decode(backup) }.getOrNull() ?: return false
@@ -223,6 +227,7 @@ object Backup {
             got.snapshots.map { it.name to it.colour } == want.snapshots.map { it.name to it.colour } &&
             want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshotStates(it) == want.snapshotStates(it) } &&
             got.inputSource == want.inputSource && got.tempo == want.tempo &&
-            listOf(Preset.SPLIT, Preset.MERGE).all { got.routing(it) == want.routing(it) }
+            listOf(Preset.SPLIT, Preset.MERGE).all { got.routing(it) == want.routing(it) } &&
+            (!six || SecondBank.same(want, got.secondBank, want.secondBank))
     }
 }
