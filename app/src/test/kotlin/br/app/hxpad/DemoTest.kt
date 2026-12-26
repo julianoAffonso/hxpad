@@ -3,7 +3,6 @@ package br.app.hxpad
 import android.app.Application
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
-import br.app.hxpad.core.Session
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,7 +19,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = android.app.Application::class)
 class DemoTest {
     private val app: Application = RuntimeEnvironment.getApplication()
-    private val vm = HxViewModel(app).also { it.newSession = { link -> Session(link, 3000, 20) } }
+    private val vm = HxViewModel(app).quick()
     private val st get() = vm.state.value
 
     @After fun end() { vm.lend() }
