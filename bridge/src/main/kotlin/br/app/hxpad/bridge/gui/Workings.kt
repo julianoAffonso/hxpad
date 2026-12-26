@@ -12,3 +12,12 @@ internal class Shown<T>(first: T, private val draw: () -> Unit) {
         draw()
     }
 }
+
+/**
+ * One try at putting an icon in the bar, with a menu made for it: Java gives a menu to one icon only, and one that was refused
+ * by the bar has it all the same, so a menu used again would fail every try after the first.
+ */
+internal fun <M, I> tryIcon(menu: () -> M, icon: (M) -> I, add: (I) -> Unit): Pair<M, I> {
+    val m = menu()
+    return m to icon(m).also(add)
+}

@@ -183,19 +183,22 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         if (!SystemTray.isSupported()) return
         try {
             val size = SystemTray.getSystemTray().trayIconSize
-            val icon = TrayIcon(picture(Mark.READY, size.height), texts.title, menu)
-            icon.isImageAutoSize = true
-            // a Mac opens the menu on a click; elsewhere a click opens the window and the menu is the other button's
-            if (os != Os.MAC) {
-                icon.addMouseListener(object : MouseAdapter() {
-                    override fun mouseClicked(e: MouseEvent) { if (e.button == MouseEvent.BUTTON1) showWindow() }
-                })
-                icon.addActionListener { showWindow() }
-            }
-            SystemTray.getSystemTray().add(icon)
+            val (made, icon) = tryIcon({ PopupMenu().also(::fill) }, { TrayIcon(picture(Mark.READY, size.height), texts.title, it).also(::listen) }, SystemTray.getSystemTray()::add)
+            menu = made
             trayIcon = icon
         } catch (e: Exception) {
             println("HXpad Bridge: no icon in the bar: ${e.message}")
+        }
+    }
+
+    private fun listen(icon: TrayIcon) {
+        icon.isImageAutoSize = true
+        // a Mac opens the menu on a click; elsewhere a click opens the window and the menu is the other button's
+        if (os != Os.MAC) {
+            icon.addMouseListener(object : MouseAdapter() {
+                override fun mouseClicked(e: MouseEvent) { if (e.button == MouseEvent.BUTTON1) showWindow() }
+            })
+            icon.addActionListener { showWindow() }
         }
     }
 
@@ -277,11 +280,13 @@ class BridgeApp private constructor(private val options: BridgeOptions, args: Li
         val mark = markOf(state)
         if (mark != shownMark) { shownMark = mark; icon.image = picture(mark, SystemTray.getSystemTray().trayIconSize.height) }
         icon.toolTip = "${texts.title}: ${statusOf(state, texts, os).line}"
-        val entries = menuOf(state, texts, os, startsWithComputer)
-        if (entries == shownMenu) return
-        shownMenu = entries
+        if (menuOf(state, texts, os, startsWithComputer) != shownMenu) fill(menu)
+    }
+
+    private fun fill(menu: PopupMenu) {
+        shownMenu = menuOf(state, texts, os, startsWithComputer)
         menu.removeAll()
-        for (e in entries) {
+        for (e in shownMenu) {
             when {
                 e.separator -> menu.addSeparator()
                 e.checked != null -> menu.add(CheckboxMenuItem(e.text, e.checked).also { item -> item.addItemListener { actions.startWithComputer(item.state) } })
