@@ -401,7 +401,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * knows one block a column, from taking the second row away. That refusal comes after the "accepted", so it is not seen
      * here, and sending again changes nothing. So the edit buffer is also read first: one that comes back as it was, when
      * something was to change, is a [NotAppliedException], and nobody takes the old preset for the new one, on the screen or
-     * in a slot. The commands for one block (its model, a value, on and off, a move to a free cell) are not refused.
+     * in a slot. The commands for one block (its model, a value, on and off, a move to a free cell) are not refused. A preset
+     * that the firmware would take with nothing on the second row is then written by a way round ([around]).
      *
      * [whole]: another preset in the place of the loaded one, not an edit of it. Snapshots 4 to 6, and 7 to 9, are then the document's
      * own or none ([SecondBank]). By the firmware's sources a document that says so loses the bank the unit had; the unit is asked
@@ -413,7 +414,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         // while a snapshot of HXtra's second bank plays: the document is the first bank's ([preset]), the unit takes it
         // keeping the second bank and plays the first; the snapshot that played is then asked for again
         val played = banks?.takeIf { it.other }?.current
-        kept { try { put(preset) } finally { if (played != null && snapBanks()?.current != played) selectSnapshot(played) } }
+        kept { try { put(preset, edit = true) } finally { if (played != null && snapBanks()?.current != played) selectSnapshot(played) } }
         own.keys.removeAll { it.first in replaced }
         replaced = emptySet()
     }
@@ -434,15 +435,95 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         throw ProtocolException("the unit kept snapshots of the preset that was loaded", ProtocolException.Limit.BANK_KEPT)
     }
 
-    private fun put(preset: Preset) {
+    private fun put(preset: Preset, edit: Boolean = false) {
+        try { send(preset) } catch (e: NotAppliedException) { if (!around(preset, edit)) throw e }
+    }
+
+    /**
+     * The way round More Blocks' refusal ([write]) for a preset with neither two blocks in a column nor its rows in series or
+     * with a tail, over one that has: nothing is refused while the second row is empty, so the unit is brought there first, by
+     * what it does take. Another preset, or one with no second row, goes in two writes, the first without that row and marked
+     * as in series, which is a thing the firmware takes; a build that takes nothing at all has the blocks moved to free cells
+     * of the first row instead, where there are any. An [edit] that leaves blocks on the second row always goes by moves, and
+     * they are moved back: so the blocks keep what is assigned to them, in the snapshots after the third too. The unit stays on
+     * its slot and nothing is saved. False when there is no such way; the preset that was there is then there again.
+     */
+    private fun around(sent: Preset, edit: Boolean): Boolean {
+        val before = preset()
+        if (!before.keepsOthersOut || sent.keepsOthersOut) return false
+        fun same(a: Preset.Block, b: Preset.Block) = a.cell == b.cell && a.model == b.model && a.secondModel == b.secondModel
+        val stays = edit && sent.blocks.any { it.row == 1 } && sent.blocks.all { b -> before.blocks.any { same(it, b) } }
+        for (way in if (stays) listOf(::lifted) else listOf(::flagged, ::cleared)) try {
+            if (way(before, sent)) { replaced = gone(before, sent); return true }
+        } catch (e: Exception) {
+            if (e !is NotAppliedException && e !is NotTakenException && e !is RefusedException) throw e
+            putBack(before)
+        }
+        return false
+    }
+
+    private fun flagged(before: Preset, sent: Preset): Boolean {
+        val upper = sent.withoutOwnKeys().let { p -> p.blocks.filter { it.row == 1 }.fold(p) { q, b -> q.withoutBlock(b.cell) } }
+        send(upper.withRows(Preset.SERIAL))
+        send(sent)
+        return true
+    }
+
+    private fun cleared(before: Preset, sent: Preset): Boolean {
+        val moves = lift(before) ?: return false
+        moving(moves) { send(sent) }
+        return true
+    }
+
+    private fun lifted(before: Preset, sent: Preset): Boolean {
+        val moves = lift(before) ?: return false
+        val stay = sent.blocks.map { it.cell }.toSet()
+        moving(moves) {
+            val held = preset()
+            val to = moves.toMap()
+            val mid = before.blocks.map { it.cell }.filter { it !in stay }.fold(held) { p, c -> p.withoutBlock(to[c] ?: c) }.withRows(sent.rows)
+            if (differs(held, mid)) send(mid)
+        }
+        for ((from, now) in moves) if (from in stay) move(now, from)
+        if (differs(preset(), sent)) send(sent)
+        return true
+    }
+
+    /** Where each block that keeps the others out can go, none with another under or over it; null when there is no room. */
+    private fun lift(p: Preset): List<Pair<Int, Int>>? {
+        val upper = p.blocks.filter { it.row == 0 }.map { it.column }.toSet(); val lower = p.blocks.filter { it.row == 1 }.map { it.column }
+        val all = p.rows != Preset.PARALLEL
+        val leave = lower.filter { all || it in upper }
+        val free = (0..7).filter { it !in upper && (all || it !in lower) }.toMutableList()
+        if (free.size < leave.size) return null
+        // one that is alone in its column goes straight up
+        val own = leave.filter { free.remove(it) }
+        return leave.map { c -> Preset.cell(1, c) to Preset.cell(0, if (c in own) c else free.removeAt(0)) }
+    }
+    /** [work] with those moves made; when it does not come to its end they are taken back. */
+    private fun moving(moves: List<Pair<Int, Int>>, work: () -> Unit) {
+        val made = ArrayList<Pair<Int, Int>>()
+        try { for (m in moves) { move(m.first, m.second); made += m }; work() } catch (e: Exception) {
+            if (e is NotAppliedException || e is RefusedException) for ((from, now) in made.reversed()) try { move(now, from) } catch (x: RefusedException) { }
+            throw e
+        }
+    }
+    /** The preset that was there, after a way that was left half gone. It is one the firmware takes whatever is there now. */
+    private fun putBack(before: Preset) {
+        if (!differs(preset(), before)) return
+        try { send(before) } catch (e: NotAppliedException) { throw ProtocolException("the preset that was there did not come back", ProtocolException.Limit.HALF_WAY)
+        } catch (e: NotTakenException) { throw ProtocolException("the preset that was there did not come back", ProtocolException.Limit.HALF_WAY) }
+    }
+
+    private fun send(preset: Preset) {
         val before = preset()
         val blob = preset.encode()
-        fun send() {
+        fun out() {
             // HX Edit sends the blob as a MessagePack string, not a bin
             editor.request(0x15, Mp.map(BLOB to Mp.Str(blob, if (blob.size <= 0xffff) 0xda else 0xdb)), maxOf(timeoutMs, 10000))
             done()
         }
-        send()
+        out()
         var held = preset()
         if (emptied(preset, held)) { settle(1000); held = preset() }        // the same: it is not sent again before it had its time
         if (!emptied(preset, held)) {
@@ -453,7 +534,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             return
         }
         rewrites++
-        send()
+        out()
         if (emptied(preset, preset())) throw NotTakenException(preset.blocks.size)
         replaced = gone(before, preset)
     }

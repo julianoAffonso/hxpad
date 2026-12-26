@@ -85,10 +85,19 @@ class RowsTest {
         assertEquals(Preset.PARALLEL, unit.buffer.rows); assertEquals(5, st.mergeAt)
     }
 
-    @Test fun `in series with one block a column the firmware keeps the preset, and the user is told how to do it there`() {
+    @Test fun `in series with one block a column the rows go back in parallel, and so does a step`() {
+        with(1, 13)
+        turned(Preset.SERIAL)
+        turned(Preset.PARALLEL); assertEquals(listOf(1, 13), st.blocks.map { it.cell }); assertEquals(1, st.splitAt)
+        vm.undo(); rested(); assertEquals(Preset.SERIAL, st.rows)
+        vm.undo(); rested(); assertEquals("", st.message); assertEquals(Preset.PARALLEL, unit.buffer.rows); assertEquals(listOf(1, 13), unit.buffer.blocks.map { it.cell })
+    }
+
+    @Test fun `where no way round is taken the preset stays, and the user is told how to do it on the unit`() {
         with(1, 13)
         turned(Preset.SERIAL)
         val held = unit.buffer.encode()
+        unit.refuse[FakeUnit.EDITOR to 0x2b] = 2L to -3L
         vm.setRows(Preset.PARALLEL)
         until("told") { st.message == refused(R.string.rows_unit_parallel) }
         rested()
@@ -96,6 +105,30 @@ class RowsTest {
         vm.clearMessage()
         vm.undo(); until("so is the step back") { st.message == refused(R.string.rows_unit_parallel) }; rested()
         assertEquals(Preset.SERIAL, st.rows); assertTrue("the step is not lost", st.canUndo)
+        unit.refuse.clear()
+    }
+
+    @Test fun `all blocks are cleared over a pair and over rows in series, and one step brings them back`() {
+        with(1, 11, 13, merge = 7)
+        for (rows in listOf(Preset.PARALLEL, Preset.SERIAL)) {
+            if (rows != st.rows) turned(rows)
+            val was = unit.buffer
+            vm.clearBlocks(); rested()
+            assertEquals("", st.message); assertEquals(emptyList<Int>(), st.blocks.map { it.cell }); assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
+            vm.undo(); rested()
+            assertEquals(was.blocks, unit.buffer.blocks); assertEquals(rows, unit.buffer.rows); assertEquals(was.routingPosition(Preset.MERGE), unit.buffer.routingPosition(Preset.MERGE))
+        }
+    }
+
+    @Test fun `a preset file opens over a pair, and one step brings the preset back`() {
+        with(1, 11)
+        val was = unit.buffer
+        val uri = android.net.Uri.parse("content://test/one.hxp")
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStream(uri, FakeUnit.sample().encode().inputStream())
+        vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() }; rested()
+        assertEquals(text(R.string.import_done), st.notice); assertEquals(FakeUnit.sample().blocks, unit.buffer.blocks); assertEquals(20, unit.current)
+        vm.undo(); rested()
+        assertEquals(was.blocks, unit.buffer.blocks)
     }
 
     @Test fun `a build from before 23 December takes neither way over two blocks in one column`() {

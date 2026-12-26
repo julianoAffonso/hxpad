@@ -170,6 +170,69 @@ class SessionTest {
         assertEquals(1, writes())
     }
 
+    // --- the way round More Blocks' refusal
+
+    /** A preset with a pair in the first column, one in the third of the second row, something assigned to it, in series or not. */
+    private fun rows(s: Session, vararg cells: Int, rows: Int = Preset.PARALLEL): Preset {
+        unit.buffer = FakeUnit.empty()
+        for (c in cells) s.setModel(c, 500 + c)
+        val low = cells.last()
+        val p = s.preset().withController(low, 0, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "V").withBypass(low, 2, "V", 0 to 0).withRoutingPosition(Preset.SPLIT, 1).withRoutingPosition(Preset.MERGE, if (rows == Preset.SERIAL) 9 else 7).withRows(rows)
+        unit.buffer = p
+        unit.calls.clear()
+        return p
+    }
+    private fun guarded(older: Boolean = false) { for (c in Preset.ROW_A + Preset.ROW_B) unit.models[500 + c] = listOf(Mp.F32(0.5f)); unit.hxtra(moreBlocks = true); if (older) unit.guardsColumns = true }
+
+    @Test fun `another preset goes over one that keeps the others out, in two writes`() {
+        guarded(); val s = open()
+        for (rows in listOf(Preset.PARALLEL, Preset.SERIAL)) for (sent in listOf(FakeUnit.sample(), FakeUnit.empty())) {
+            rows(s, 1, 11, rows = rows)
+            s.write(sent, whole = true)
+            assertEquals(sent.blocks, unit.buffer.blocks); assertEquals(Preset.PARALLEL, unit.buffer.rows); assertEquals(3, writes()); assertTrue(unit.saves.isEmpty())
+            assertEquals(sent.controllers, unit.buffer.controllers)
+        }
+    }
+
+    @Test fun `a build that takes no preset at all over it is given room first, and one with no room keeps the preset`() {
+        guarded(older = true); val s = open()
+        rows(s, 1, 2, 11, 13)
+        s.write(FakeUnit.empty())
+        assertTrue(unit.buffer.blocks.isEmpty()); assertTrue(unit.commands().contains(0x2b))
+        val full = rows(s, *(1..8).toList().toIntArray(), 11)
+        thrown<NotAppliedException> { s.write(FakeUnit.empty()) }
+        assertArrayEquals(full.encode(), unit.buffer.encode())
+    }
+
+    @Test fun `the rows go back in parallel with one block a column, and the blocks keep all that is theirs`() {
+        for (older in listOf(false, true)) {
+            guarded(older); val s = open()
+            val was = rows(s, 1, 2, 13, 14, rows = Preset.SERIAL)
+            val sent = was.runningRows(Preset.PARALLEL)
+            s.write(sent)
+            assertArrayEquals(sent.encode(), unit.buffer.encode())
+            assertEquals(2, unit.buffer.bypassSwitch(14)); assertEquals(14, unit.buffer.controllers.single().cell)
+        }
+    }
+
+    @Test fun `a block over another is taken out, and the one under it is where it was`() {
+        for (older in listOf(false, true)) for (rows in listOf(Preset.PARALLEL, Preset.SERIAL)) {
+            guarded(older); val s = open()
+            if (rows == Preset.SERIAL && older) continue      // what is left is itself one that such a build takes from nobody
+            val was = rows(s, 1, 2, 13, 11, rows = rows)
+            s.write(was.withoutBlock(1))
+            assertEquals(was.withoutBlock(1).blocks, unit.buffer.blocks); assertEquals(rows, unit.buffer.rows); assertEquals(11, unit.buffer.controllers.single().cell)
+        }
+    }
+
+    @Test fun `a way round that is cut short puts the preset back`() {
+        guarded(); val s = open()
+        val was = rows(s, 1, 11)
+        unit.takes = { p -> !(p.rows == Preset.PARALLEL && p.blocks.size == FakeUnit.sample().blocks.size) }      // the second of the two writes is dropped, twice
+        thrown<NotAppliedException> { s.write(FakeUnit.sample(), whole = true) }
+        assertArrayEquals(was.encode(), unit.buffer.encode())
+    }
+
     // --- restore: load and save, with the document's own tempo
 
     private fun slow() = FakeUnit.sample().withTempo(87.5f)

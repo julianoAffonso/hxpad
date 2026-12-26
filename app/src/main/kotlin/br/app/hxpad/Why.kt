@@ -27,6 +27,7 @@ object Why {
             ProtocolException.Limit.IR_NOT_SHOWN -> context.getString(R.string.why_ir_not_shown, e.number)
             ProtocolException.Limit.BANK_KEPT -> context.getString(R.string.why_bank_kept)
             ProtocolException.Limit.NO_SECOND_BANK -> context.getString(R.string.why_no_second_bank)
+            ProtocolException.Limit.HALF_WAY -> context.getString(R.string.why_half_way)
             ProtocolException.Limit.NONE -> context.getString(R.string.why_unexpected, e.message.orEmpty())
         }
         is TooBig -> context.getString(R.string.why_too_big)

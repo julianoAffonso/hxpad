@@ -487,6 +487,7 @@ class FakeUnit(slots: Int = 126) : Link {
             val g = buffer.grid
             val a = g[from].map!!; val b = g[to].map!!
             grid { it[to] = b.with(19, a[19]!!).with(20, a[20]!!); it[from] = a.with(19, b[19]!!).with(20, b[20] ?: Mp.Nil) }
+            follow(from, to)
             modified = true
             Mp.Nil
         }
@@ -590,6 +591,22 @@ class FakeUnit(slots: Int = 126) : Link {
         val s0 = buffer.sections[0]!!.map!!
         val g = s0[22] as Mp.Arr
         buffer = Preset(buffer.magic, buffer.sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also(change)))))
+    }
+
+    /** What is assigned to a block goes where it goes: the footswitches, the controllers, and what each snapshot keeps for it. */
+    private fun follow(from: Int, to: Int) {
+        fun Mp.Map.moved(key: Long) = if (this[key]?.long == from.toLong()) with(key, Mp.Int(to.toLong())) else this
+        fun Mp.Arr.swapped() = copy(items = items.toMutableList().also { if (maxOf(from, to) in it.indices) { val x = it[from]; it[from] = it[to]; it[to] = x } })
+        val s3 = buffer.sections[3]!!.map!!; val s10 = buffer.sections[10]!!.map!!
+        val nodes = (s3[8] as Mp.Arr).let { ls -> ls.copy(items = ls.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.map { n ->
+            val look = n.map?.get(11)?.map; if (look == null || look[0]?.long == 3L) n else n.map!!.with(11, look.moved(8)) }) }) }
+        val lists = (buffer.sections[4] as Mp.Arr).let { ls -> ls.copy(items = ls.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.map { e ->
+            e.map?.get(1)?.map?.let { e.map!!.with(1, it.moved(5)) } ?: e }) }) }
+        val snaps = (s10[10] as Mp.Arr).let { l -> l.copy(items = l.items.map { r -> (r.map?.get(3) as? Mp.Arr)?.let { r.map!!.with(3, it.swapped()) } ?: r }) }
+        val flags = s10[13] as? Mp.Arr
+        buffer = Preset(buffer.magic, buffer.sections.with(3, s3.with(8, nodes)).with(4, lists).with(10, s10.with(10, snaps).let { if (flags == null) it else it.with(13, flags.swapped()) }))
+        for ((k, v) in secondOn.filterKeys { it.second == from }) { secondOn.remove(k); secondOn[k.copy(second = to)] = v }
+        for ((k, v) in secondValues.filterKeys { it.second == from }) { secondValues.remove(k); secondValues[k.copy(second = to)] = v }
     }
 
     private fun body(cell: Int, change: (Mp.Map) -> Mp.Map) {

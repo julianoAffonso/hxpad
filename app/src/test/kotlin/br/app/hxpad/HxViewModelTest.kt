@@ -1846,11 +1846,15 @@ class HxViewModelTest {
         connect()
         val id = vm.catalog.browser.first { it.first == "delay" }.second.first().first
         vm.setModel(1, id); vm.setModel(11, id); done()
-        vm.remove(1)
+        val source = unit.buffer.inputSource
+        vm.setInputSource(if (source == 4) 1 else 4)
         until("the user is told") { st.message == text(R.string.not_applied) }
         done()
-        assertEquals(listOf(1, 11), cells().sorted())
+        assertEquals(listOf(1, 11), cells().sorted()); assertEquals(source, unit.buffer.inputSource)
         vm.clearMessage()
+        vm.remove(1); done()
+        assertEquals("a removal goes round it, and the one below is where it was", listOf(11), cells())
+        vm.setModel(1, id); done()
         vm.drop(11, 13); done()
         assertEquals("a move to a free column is taken", listOf(1, 13), cells().sorted())
         vm.remove(1); done()
