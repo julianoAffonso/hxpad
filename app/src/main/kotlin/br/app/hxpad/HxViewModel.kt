@@ -1403,8 +1403,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val (b, p) = if (refusal == null) at() else null to null
             val said = when {
                 refusal != null -> {
-                    val room = Blocks.fits(_state.value.dsp, cost(clip.model, clip.cab), before?.let { cost(it.model, it.secondModel) } ?: 0)
-                    app.getString(if (room) R.string.block_paste_refused else R.string.block_paste_no_dsp, name) + "\n\n" + why(refusal)
+                    val room = !refusal.noDsp && Blocks.fits(_state.value.dsp, cost(clip.model, clip.cab), _state.value.runs.dspLimit, before?.let { cost(it.model, it.secondModel) } ?: 0)
+                    app.getString(if (room) R.string.block_paste_refused else R.string.block_paste_no_dsp, name) + (if (refusal.noDsp) "" else "\n\n" + why(refusal))
                 }
                 b == null || p == null || !clip.sameModel(b) -> app.getString(R.string.block_paste_failed, name)
                 else -> {

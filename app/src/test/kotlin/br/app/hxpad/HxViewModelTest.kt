@@ -1121,18 +1121,34 @@ class HxViewModelTest {
         assertTrue("the sample has a block that costs DSP", cost > 100)
         vm.copyBlock(b.cell); done()
         unit.refuse[FakeUnit.EDITOR to 0x28] = 2L to -28L
-        unit.dsp = 9500 - cost + 1                  // one hundredth short of room for it
+        unit.dsp = 9000 - cost + 1                  // one hundredth short of room for it
         vm.selectPreset(20); done()
         vm.pasteBlock(4)
         until("the notice") { st.notice.isNotEmpty() }
         assertTrue(st.notice, st.notice.startsWith(text(R.string.block_paste_no_dsp, name)))
         assertTrue(unit.buffer.blocks.isEmpty())
         vm.clearNotice()
-        unit.dsp = 9500 - cost
+        unit.dsp = 9000 - cost
         vm.selectPreset(21); done()
         vm.pasteBlock(4)
         until("the notice") { st.notice.isNotEmpty() }
         assertTrue(st.notice, st.notice.startsWith(text(R.string.block_paste_refused, name)))
+    }
+
+    @Test fun `a block over the DSP limit is refused in words and the preset stays`() {
+        connect()
+        val (id, m) = vm.catalog.browser.first { it.first == "delay" }.second.first { it.second.cost > 0 }
+        unit.cost = { p -> 9000 - m.cost + 1 + p.blocks.count { it.model == id } * m.cost }
+        vm.selectPreset(20); done()
+        vm.setModel(1, id)
+        until("the message") { st.message.isNotEmpty() }
+        assertEquals(text(R.string.why_no_dsp), st.message)
+        assertTrue(unit.buffer.blocks.isEmpty())
+        vm.clearMessage()
+        unit.cost = { p -> 9000 - m.cost + p.blocks.count { it.model == id } * m.cost }
+        vm.setModel(1, id); done()
+        until("the block") { st.blocks.any { it.model == id } }
+        assertEquals("", st.message)
     }
 
     @Test fun `a model's saved default is applied to a new block of it`() {

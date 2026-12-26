@@ -198,7 +198,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     @Composable
     fun Dsp() = Column(horizontalAlignment = Alignment.End) {
         Text(stringResource(R.string.counted_short, st.dsp / 100), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-            color = if (st.dsp > 9500) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            color = if (st.dsp > st.runs.dspLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         Measured(model.load)
     }
     // a step back and forward again, and saving: the first two alive while there is a step, the last while the preset has edits

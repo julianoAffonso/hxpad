@@ -244,9 +244,9 @@ object Blocks {
 
     /**
      * Whether the unit's count of DSP has room for a block of this cost in the place of one of `replaced` (0 for a free
-     * cell); all in hundredths of a per cent. Only a reading of why the unit said no: the unit is the one that decides.
+     * cell) under the firmware's limit ([Firmware.dspLimit]); all in hundredths of a per cent. Only a reading of why the unit said no: the unit is the one that decides.
      */
-    fun fits(counted: Int, cost: Int, replaced: Int = 0, limit: Int = 9500) = counted - replaced + cost <= limit
+    fun fits(counted: Int, cost: Int, limit: Int, replaced: Int = 0) = counted - replaced + cost <= limit
 
     /**
      * A model's knobs as a saved default names them: each by its name, and a name that comes again in the same model with

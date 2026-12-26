@@ -231,6 +231,8 @@ class FakeUnit(slots: Int = 126) : Link {
     var dsp = 1800
     /** when given, the DSP count is this of the edit buffer in place of [dsp]: a demonstration counts its blocks */
     var cost: ((Preset) -> Int)? = null
+    /** with [cost]: a model that takes the count over this is refused, as a unit does, and the preset stays as it was */
+    var dspLimit = Firmware.LIMIT
     val globals = TreeMap<Int, Mp>().apply { put(TEMPO, Mp.F32(120f)) }
     /** Global Settings in the order they were written, with what was written */
     val globalWrites = CopyOnWriteArrayList<Pair<Int, Mp>>()
@@ -653,6 +655,7 @@ class FakeUnit(slots: Int = 126) : Link {
         val first = models[model] ?: no(-22)
         val second = if (cab >= 0) models[cab] ?: no(-22) else null
         val fresh = !taken(cell)
+        val was = buffer
         if (!taken(cell) && buffer.blocks.size >= maxBlocks) no(-28)
         val template = TEMPLATE
         val e = buffer.grid[cell].map!!
@@ -661,6 +664,7 @@ class FakeUnit(slots: Int = 126) : Link {
             .with(11, values(old[11]?.map, first))
         made = if (second != null) made.with(12, values(old[12]?.map ?: old[11]?.map, second)) else made.with(12, Mp.Nil)
         grid { it[cell] = e.with(19, template[19]!!).with(20, made) }
+        if ((cost?.invoke(buffer) ?: 0) > dspLimit) { buffer = was; no(RefusedException.NO_DSP) }
         // seen on a unit (24/12/2026): a Pan it makes comes on EXP 2, its on/off on the fifth footswitch
         if (fresh && model == PAN) buffer = buffer.withController(cell, 0, 2, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Pan").withBypass(cell, 4, "Pan", 0 to 0)
     }
