@@ -58,8 +58,8 @@ favourites HX Edit keeps on the unit.
   app does not know, a guided screen reads the names and ranges of models, knobs and settings from your own firmware file.
 - Footswitches and controllers by preset: a block's on/off or a knob on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots; the
   CC's number can be learned from a pedal connected to the Android device; a footswitch's own name and colour; the Command Center.
-- Snapshots: recall, rename, copy, paste, colour. With HXtra's More Snapshots, all six: followed when changed on the unit, and
-  edited, saved and undone in 4 to 6 as in the first three (their LED colour on a firmware that reports it).
+- Snapshots: recall, rename, copy, paste, colour. With HXtra's More Snapshots, all six (or nine, on a build that has them): followed when
+  changed on the unit, and edited, saved and undone as the first three are (their LED colour on a firmware that reports it).
 - IRs and NAM captures: import a `.wav` or a `.nam` from the device or from TONE3000 (with your own account there), rename,
   remove.
 - Global Settings, page by page as the unit's own menu has them, and the Global EQ.
