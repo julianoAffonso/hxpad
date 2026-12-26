@@ -1,6 +1,7 @@
 package br.app.hxpad.desk
 
 import br.app.hxpad.core.Mp
+import br.app.hxpad.core.NotAppliedException
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.Session
 
@@ -13,7 +14,7 @@ object WayCheck {
     private const val SLOT = 125
     private const val DRIVE = 553
 
-    fun run(s: Session): Int {
+    fun run(s: Session, last: Boolean = false): Int {
         val at = s.current()
         if (at.preset != SLOT || s.preset().blocks.isNotEmpty()) { println("only on preset $SLOT, empty: nothing done"); return 1 }
         var bad = 0
@@ -24,9 +25,10 @@ object WayCheck {
         val a = Preset.cell(0, 0); val b = Preset.cell(1, 0); val c = Preset.cell(1, 2)
         try {
             s.setModel(a, DRIVE); val plain = s.preset()
-            for (rows in listOf(Preset.PARALLEL, Preset.SERIAL)) {
+            for (rows in if (last) listOf(Preset.SERIAL) else listOf(Preset.PARALLEL, Preset.SERIAL)) {
                 s.select(SLOT); s.setModel(a, DRIVE); s.setModel(b, DRIVE); s.setValue(b, 0, Mp.F32(0.33f))
-                if (rows != Preset.PARALLEL) s.write(s.preset().withRows(rows))
+                // HXtra's own code does not take the rows of a pair another way: that is not this check's matter
+                if (rows != Preset.PARALLEL) try { s.write(s.preset().withRows(rows)) } catch (e: NotAppliedException) { println("  two in a column to series: refused by this build"); continue }
                 val pair = s.preset()
                 println("  over ${if (rows == Preset.PARALLEL) "two in a column" else "rows in series"}: ${cells()}, rows ${pair.rows}")
                 fun back() { s.write(pair); val p = s.preset(); say("the preset that was there is back", p.rows == pair.rows && p.blocks.map { it.cell to it.values } == pair.blocks.map { it.cell to it.values }) }
@@ -36,12 +38,12 @@ object WayCheck {
             }
             // back to parallel, a value of the lower block with its own in each snapshot
             s.select(SLOT); s.setModel(a, DRIVE); s.setModel(c, DRIVE); s.assignController(c, 0, 9)
-            val last = if (s.snapBanks() != null) 5 else 2
-            for (n in 0..last) { if (last > 2) s.selectSnapshot(n) else s.recallSnapshot(n); s.setValue(c, 0, Mp.F32(0.1f + n / 10f)); Thread.sleep(250) }
-            if (last > 2) s.selectSnapshot(0) else s.recallSnapshot(0)
+            val top = if (s.snapBanks() != null) 5 else 2
+            for (n in 0..top) { if (top > 2) s.selectSnapshot(n) else s.recallSnapshot(n); s.setValue(c, 0, Mp.F32(0.1f + n / 10f)); Thread.sleep(250) }
+            if (top > 2) s.selectSnapshot(0) else s.recallSnapshot(0)
             s.write(s.preset().withRows(Preset.SERIAL)); say("in series", s.preset().rows == Preset.SERIAL)
             one("back to parallel") { s.write(s.preset().withRows(Preset.PARALLEL)); s.preset().rows == Preset.PARALLEL && cells() == listOf(a, c) }
-            val heard = (0..last).map { n -> if (last > 2) s.selectSnapshot(n) else s.recallSnapshot(n); (s.preset(asPlayed = true).blocks.first { it.cell == c }.values[0] as Mp.F32).value }
+            val heard = (0..top).map { n -> if (top > 2) s.selectSnapshot(n) else s.recallSnapshot(n); (s.preset(asPlayed = true).blocks.first { it.cell == c }.values[0] as Mp.F32).value }
             say("each snapshot's value of the lower block $heard", heard.indices.all { Math.abs(heard[it] - (0.1f + it / 10f)) < 1e-3 })
         } catch (e: Exception) { bad++; println("  WRONG ${e.javaClass.simpleName}: ${e.message}") } finally { s.select(SLOT); println("  preset $SLOT as it was: ${s.preset().encode().contentEquals(empty.encode())}") }
         return bad

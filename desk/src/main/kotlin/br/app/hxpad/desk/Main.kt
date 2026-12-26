@@ -125,7 +125,7 @@ fun main(args: Array<String>) {
             }
             "importcheck" -> ImportCheck.run(s).let { if (it != 0) { s.close(); System.exit(1) } }     // importcheck: snapshots 4 to 6 through imports, saves and restores; slot 125 only, which ends as it was
             "rowscheck" -> RowsCheck.run(s).let { if (it != 0) { s.close(); System.exit(1) } }     // rowscheck: More Blocks' rows in parallel, in series and with a tail, as the app writes them; the edit buffer of slot 125 only
-            "waycheck" -> WayCheck.run(s).let { if (it != 0) { s.close(); System.exit(1) } }     // waycheck: the way round More Blocks' refusal; the edit buffer of slot 125 only
+            "waycheck" -> WayCheck.run(s, args.getOrNull(1) == "series").let { if (it != 0) { s.close(); System.exit(1) } }     // waycheck [series]: the way round More Blocks' refusal; the edit buffer of slot 125 only
             "controlcheck" -> ControlCheck.run(s, args.getOrElse(1) { "" }).let { if (it != 0) { s.close(); System.exit(1) } }     // controlcheck: an assignment taken away while snapshots 4 to 6 keep values of others; the edit buffer of slot 125 only
             "discardcheck" -> {     // discardcheck: in snapshot 5, block 1 turned the other way, then a read and a whole write, in one session; the edit buffer alone
                 println("Snapshot Edits (0 Recall, 1 Discard): ${s.global(73)}")
