@@ -37,8 +37,9 @@ object Reorder {
     }
 
     /**
-     * The positions made as they are to be, the ones that already are left alone, each read back before the next. The first that
-     * goes wrong ends it.
+     * The positions made as they are to be, each read back before the next. One is left alone only when it holds that very
+     * document: two presets that differ in little are still two, and the one passed over would be nowhere. The first that goes
+     * wrong ends it.
      */
     fun apply(s: Session, places: List<Place>, fit: (Preset) -> Preset, progress: (done: Int, of: Int) -> Unit) {
         val names = s.presetNames()
@@ -46,9 +47,9 @@ object Reorder {
             progress(i, places.size)
             val read = Preset.decode(p.doc); val fitted = fit(read)
             val doc = if (fitted === read) p.doc else fitted.encode()
-            if (s.stored(p.slot)?.let { Backup.same(s, it, doc) } != true) {
+            if (s.stored(p.slot)?.contentEquals(doc) != true) {
                 s.restore(p.slot, p.name, doc)
-                if (s.stored(p.slot)?.let { Backup.same(s, it, doc) } != true) throw ProtocolException("position ${p.slot} is not as it was written")
+                if (!Backup.arrived(s, p.slot, doc)) throw ProtocolException("position ${p.slot} is not as it was written")
             } else if (names.getOrNull(p.slot).orEmpty().trim() != p.name) s.rename(p.slot, p.name)
         }
         progress(places.size, places.size)
@@ -66,7 +67,7 @@ object Reorder {
         var found = false
         for (p in places) {
             val now = s.stored(p.slot) ?: continue
-            if (places.none { Backup.same(s, now, it.doc) }) return Whose.ANOTHER
+            if (places.none { Backup.recognised(s, now, it.doc) }) return Whose.ANOTHER
             if (Preset.decode(now).blocks.isNotEmpty()) found = true
         }
         return if (found) Whose.THIS else Whose.UNSURE

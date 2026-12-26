@@ -525,4 +525,67 @@ class PresetSafetyTest {
         assertEquals(app.getString(R.string.export_done, 9) + "\n\n" + app.getString(R.string.export_no_second, "009"), st.notice)
         assertFalse(st.notice, " 6" in st.notice)
     }
+
+    // --- presets that differ in little
+
+    /** the sample with a second row, one block under another */
+    private val paired: Preset by lazy { sample.blocks.first { it.row == 0 && it.values.isNotEmpty() }.let { x -> unit.buffer = sample; unit.hxtra(moreBlocks = true)
+        unit.edited { setModel(x.cell + 10, x.model) }; unit.buffer.withRoutingPosition(Preset.SPLIT, 1).withRoutingPosition(Preset.MERGE, 9) } }
+    /** what a player may set and nothing else tells */
+    private val oneThing: Map<String, Preset> by lazy { paired.controllers.first { it.source == 9 }.let { c -> mapOf(
+        "the rows" to paired.withRows(Preset.SERIAL),
+        "the split's place" to paired.withRoutingPosition(Preset.SPLIT, 2),
+        "the merge's place" to paired.withRoutingPosition(Preset.MERGE, 8),
+        "the input's gate" to paired.withEndValues(0, paired.endValues(0).toMutableList().also { it[0] = Mp.Bool(!(it[0] as Mp.Bool).value) }),
+        "the output's level" to paired.withEndValues(9, paired.endValues(9).toMutableList().also { it[1] = Mp.F32(-7f) }),
+        "the impedance" to paired.withInput(3, paired.inputPad), "the pad" to paired.withInput(paired.inputImpedance, !paired.inputPad),
+        "Snapshot Bypass" to paired.withSnapshotFollows(knob, !paired.snapshotFollows(knob)),
+        "a value in a snapshot" to paired.withSnapshotValue(1, c.index, Mp.F32(0.123f))) } }
+    private fun moved(from: Int, to: Int, swap: Boolean) { vm.clearNotice(); vm.carryPreset(from); vm.movePreset(to, swap); until("moved", 60000) { !st.reordering && st.carried < 0 && st.backup == null }; done() }
+    private fun alike(a: Preset, b: ByteArray?) = Backup.sameForAPlayer(b!!, a.encode())
+
+    @Test fun `two presets that differ in one thing are two presets`() {
+        assertTrue(paired.snapshots[1].valid)
+        for ((what, p) in oneThing) { assertFalse(what, alike(paired, p.encode())); assertFalse(what, alike(p, paired.encode())); assertTrue(what, alike(p, p.encode())) }
+        // what a unit makes its own way: the merge at the end in series; a firmware without More Blocks has no rows to tell apart
+        assertTrue(alike(paired.withRoutingPosition(Preset.MERGE, 7).withRows(Preset.SERIAL), oneThing.getValue("the rows").encode()))
+        assertTrue(Backup.sameForAPlayer(paired.encode(), oneThing.getValue("the rows").encode(), rows = false))
+    }
+
+    @Test fun `a preset moved past one that differs from it in little is not lost`() {
+        oneThing; connect()
+        for ((what, p) in oneThing) {
+            unit.store(1, "A", paired); unit.store(2, "A too", p); unit.store(3, "C", FakeUnit.empty())
+            moved(1, 3, swap = false)
+            assertEquals(what, "", st.notice); assertEquals(what, 0, st.unfinishedMove)
+            assertTrue(what, alike(p, unit.stored[1])); assertTrue(what, stored(2).blocks.isEmpty()); assertTrue(what, alike(paired, unit.stored[3]))
+            assertEquals(listOf("A too", "C", "A"), unit.names.subList(1, 4))
+        }
+        unit.store(1, "A", paired); unit.store(2, "B", oneThing.getValue("the rows"))
+        moved(1, 2, swap = true)
+        assertEquals(listOf(Preset.SERIAL, Preset.PARALLEL), listOf(stored(1).rows, stored(2).rows))
+    }
+
+    @Test fun `a restore brings back what differs in little, and writes nothing over an unchanged unit`() {
+        val all = oneThing.values.toList(); connect()
+        all.forEachIndexed { i, p -> unit.store(10 + i, "P$i", p) }
+        val zip = backedUp(); unit.saves.clear()
+        restoreAll(zip); assertEquals(0, unit.saves.size)
+        for (i in all.indices) unit.store(10 + i, "P$i", paired)
+        restoreAll(zip)
+        all.forEachIndexed { i, p -> assertTrue(oneThing.keys.elementAt(i), alike(p, unit.stored[10 + i])) }
+        val n = unit.saves.size; assertEquals(all.size, n)
+        restoreAll(zip); assertEquals("and once", n, unit.saves.size)
+    }
+
+    @Test fun `on Line 6's firmware a preset with its rows in series moves and is restored once`() {
+        oneThing; unit.extras = null; unit.guardsRows = false; for (id in listOf(210, 229, 244, 245, 253)) unit.globals.remove(id)
+        unit.dropsRows = true
+        unit.store(7, "Series", oneThing.getValue("the rows")); unit.store(8, "Three", sample)
+        connect(); val zip = backedUp()
+        moved(7, 8, swap = true)
+        assertEquals("the move ended", 0, st.unfinishedMove); assertEquals(paired.blocks, stored(8).blocks)
+        restoreAll(zip); unit.saves.clear(); restoreAll(zip)
+        assertEquals("not again and again", 0, unit.saves.size)
+    }
 }

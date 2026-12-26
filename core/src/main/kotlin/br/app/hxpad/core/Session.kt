@@ -627,7 +627,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val extras = extras()
         val banks = if (build == null || Firmware.MORE_SNAPSHOTS in build.features) try { snapBanks() } catch (e: ProtocolException) { null } else null
         return Running(build, extras, Firmware.of(build, extras != null, preset(), ownSetting = build == null && extras == null && Firmware.OWN_SETTINGS.any { global(it) != null }), banks)
+            .also { runsRows = it.firmware.has(Firmware.MORE_BLOCKS) }
     }
+
+    /** Whether the unit may know of rows in series and of tails ([Preset.rows]), as far as [running] could tell; Line 6's firmware does not. */
+    @Volatile var runsRows = true
+        private set
 
     fun firmware(): Firmware = running().firmware
 

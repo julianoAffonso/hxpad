@@ -227,6 +227,11 @@ class FakeUnit(slots: Int = 126) : Link {
     var guardsColumns = false
     /** More Blocks since 23/12/2026: such a preset is taken when it has two blocks in one column itself, or its rows in series or with a tail */
     var guardsRows = false
+    /** a firmware that knows nothing of how the rows run (Line 6's): whatever it takes comes out with them in parallel */
+    var dropsRows = false
+    /** The edit buffer made ready for a test, by the unit's own commands. */
+    @Synchronized fun edited(change: Editing.() -> Unit) = Editing().change()
+    inner class Editing { fun setModel(cell: Int, model: Int) = this@FakeUnit.setModel(cell, model, -1) }
     private fun guarded(sent: Preset) = buffer.keepsOthersOut &&
         (guardsColumns || guardsRows && sent.rows == Preset.PARALLEL && sent.blocks.groupBy { it.column }.none { it.value.size > 1 })
     /**
@@ -234,6 +239,7 @@ class FakeUnit(slots: Int = 126) : Link {
      * with the split and the merge there and the merge after column 4 to 7, else the rows are in parallel.
      */
     private fun Preset.loaded(): Preset = when {
+        dropsRows -> withRows(Preset.PARALLEL)
         !guardsColumns && !guardsRows -> this
         rows == Preset.SERIAL && routingPosition(Preset.MERGE) != 9 -> withRoutingPosition(Preset.MERGE, 9)
         rows == Preset.TAIL && (routingPosition(Preset.MERGE) !in 5..8 || routing(Preset.SPLIT) == null) -> withRows(Preset.PARALLEL)
@@ -567,7 +573,7 @@ class FakeUnit(slots: Int = 126) : Link {
         current = slot
         bufferName = names[slot]
         val held = stored[slot]?.let(Preset::decode)
-        buffer = held?.takeIf(takes)?.withoutOwnKeys() ?: empty()
+        buffer = held?.takeIf(takes)?.withoutOwnKeys()?.loaded() ?: empty()
         snapshot = buffer.snapshot
         liveBank = 0
         install(if (moreSnapshots) held?.takeIf(takes) else null)       // Line 6's firmware loads the preset as if it were not there
