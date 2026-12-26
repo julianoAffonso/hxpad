@@ -27,6 +27,7 @@ import br.app.hxpad.core.RamRun
 import br.app.hxpad.core.RamRunException
 import br.app.hxpad.core.RefusedException
 import br.app.hxpad.core.Session
+import br.app.hxpad.core.withoutOwnKeys
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -585,8 +586,16 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             val h = run.history
             val to = (if (back) h.undo() else h.redo()) ?: return@edit
             saying {
-                val bank = if (s.banks != null) s.snapBanks()?.takeIf { it.other } else null
-                val held = if (bank == null) { s.write(to.preset); s.preset() } else secondBankTo(s, to.preset)
+                val banks = if (s.banks != null) s.snapBanks() else null
+                val second = to.snapshot >= 3
+                if (second && banks?.second != true) { h.clear(); return@saying }      // the snapshot it was made in is no more
+                // made in the other bank, or in another snapshot of the second: back there first, or it would go over what plays now
+                if (banks != null && second != banks.other || second && banks!!.current != to.snapshot) {
+                    s.selectSnapshot(to.snapshot)
+                    shown = s.preset(asPlayed = true).also { h.rebase(to.snapshot, it) }
+                }
+                val bank = if (second) s.banks else null
+                val held = if (bank == null) { s.write(to.preset); s.preset() } else secondBankTo(s, to.preset.withoutOwnKeys())
                 if (back) h.undone(to, held) else h.redone(to, held)
                 if (bank != null) h.rebase(bank.current, held)
                 if (back && to.onUnit) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.undone_unit)) }
@@ -2190,7 +2199,12 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
             if (synchronized(run) { run.next } != null) try {
                 val ready = before(s)
                 val to = synchronized(run) { run.next.also { run.next = null } }
-                if (ready && to != null) { s.select(to); touched = false }
+                if (ready && to != null) {
+                    val second = s.banks?.other == true
+                    s.select(to); touched = false
+                    // the same preset as it is stored: what was undone in a snapshot of the second bank is of the one let go
+                    if (to == _state.value.preset && (second || s.banks?.other == true)) run.history.clear()
+                }
                 refresh(s)
             } finally { arrived(run) }
         }

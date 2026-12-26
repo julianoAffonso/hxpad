@@ -123,4 +123,35 @@ class PresetSafetyTest {
     // --- an import over a preset with the six
 
     private fun open(name: String, bytes: ByteArray) { val uri = Uri.parse("content://test/$name"); from(uri, bytes); vm.clearNotice(); vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() || st.restore.isNotEmpty() }; done() }
+
+    @Test fun `undo of a change made in snapshot 5 goes back there, and one of the first bank leaves 5 alone`() {
+        banked()
+        vm.setValue(knob, 0, Mp.F32(0.7f)); rested()                       // in snapshot 1
+        vm.recallSnapshot(4); done()
+        vm.setValue(knob, 0, Mp.F32(0.8f)); rested()                       // in snapshot 5
+        vm.recallSnapshot(0); done()
+        vm.undo(); done()
+        assertEquals("snapshot 5's change is undone in 5", 4, st.snapshot); assertEquals(Mp.F32(0.25f), shown().values[0])
+        assertEquals(Mp.F32(0.7f), unit.buffer.value())
+        vm.undo(); done()
+        assertEquals("and the first bank's in the first", 0, unit.liveBank); assertEquals(b.values[0], unit.buffer.value())
+        assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, knob, 0)])
+        vm.redo(); done(); vm.redo(); done()
+        assertEquals(4, st.snapshot); assertEquals(Mp.F32(0.8f), shown().values[0]); assertEquals(Mp.F32(0.7f), unit.buffer.value())
+    }
+
+    @Test fun `the preset loaded again while snapshot 5 plays starts its steps over`() {
+        banked()
+        vm.recallSnapshot(4); done()
+        vm.setValue(knob, 0, Mp.F32(0.8f)); rested()
+        vm.selectPreset(7); rested()
+        assertFalse(st.canUndo); assertEquals(0, unit.liveBank)
+        vm.undo(); done()
+        assertEquals(b.values[0], unit.buffer.value()); assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, knob, 0)])
+    }
+
+    // --- the preset changed on the unit
+
+    /** The unit goes to preset 8, and has not said so. */
+    private fun elsewhere() { unit.current = 8; unit.buffer = sample.at(0.44f); unit.bufferName = "Next door" }
 }
