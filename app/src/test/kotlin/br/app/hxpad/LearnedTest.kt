@@ -1,6 +1,7 @@
 package br.app.hxpad
 
 import android.app.Application
+import br.app.hxpad.Learned.What
 import br.app.hxpad.core.CatalogException
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
@@ -57,12 +58,68 @@ class LearnedTest {
         assertNotNull(file.learnedFor(Firmware(Firmware.Kind.HXTRA, setOf(Firmware.BASSIST)), listOf(shipped))[383])
     }
 
+    private val dir = File(app.filesDir, "learned")
+    private fun asset(name: String) = app.assets.open(name).bufferedReader().use { it.readText() }
+    private fun what(file: String) = What(file, 823, 37, 0, 5L)
+    private fun fresh(file: String, settings: String? = asset(Settings.STOCK)) =
+        Learned.Fresh(Learned.Kept(what(file), Catalog.parse(asset(Catalog.STOCK)), settings?.let(Settings::learned)), asset(Catalog.STOCK), settings)
+    /** The three files of 0.1.261, as it wrote them. */
+    private fun old(file: String, settings: Boolean = true) {
+        dir.mkdirs()
+        File(dir, "catalog.json").writeText(asset(Catalog.STOCK))
+        if (settings) File(dir, "settings.json").writeText(asset(Settings.STOCK))
+        File(dir, "what.json").writeText("""{"file":"$file","models":823,"settings":${if (settings) 37 else 0},"leftOut":0,"at":5}""")
+    }
+
+    @Test fun `what 0_1_261 kept is still in use after an update, and the next file takes its place`() {
+        old("old.hxf")
+        val l = Learned(app)
+        assertEquals(what("old.hxf"), l.what); assertEquals(823, l.catalog()!!.size); assertEquals(37 + Settings.learned("[]").size, l.settings()!!.size)
+        l.keep(fresh("new.hxf"))
+        assertEquals(listOf("names.zip"), dir.list()!!.toList())
+        assertEquals(what("new.hxf"), Learned(app).what); assertEquals(823, Learned(app).catalog()!!.size)
+        l.forget()
+        assertNull(l.what); assertNull(Learned(app).what)
+        old("old.hxf", settings = false)
+        assertEquals("old.hxf", Learned(app).what?.file); assertNull(Learned(app).settings())
+    }
+
+    @Test fun `wherever a write stops, the names kept are the old ones whole or the new ones whole`() {
+        val l = Learned(app)
+        l.keep(fresh("first.hxf"))
+        // stopped before the new file was whole
+        val part = File(dir, "names.zip.part").apply { writeText("half of a fi") }
+        assertEquals("first.hxf", Learned(app).what?.file); assertNotNull(Learned(app).settings())
+        // no room, or no way to write: it fails and the old one goes on, here and after a restart
+        part.delete(); part.mkdirs(); File(part, "x").writeText("in the way")
+        assertTrue(runCatching { l.keep(fresh("second.hxf", settings = null)) }.exceptionOrNull() is java.io.IOException)
+        assertEquals("first.hxf", l.what?.file); assertEquals("first.hxf", Learned(app).what?.file); assertNotNull(Learned(app).settings())
+        part.deleteRecursively()
+        l.keep(fresh("second.hxf", settings = null))
+        assertEquals("second.hxf", Learned(app).what?.file); assertNull("no settings of the file before", Learned(app).settings())
+        // stopped after the new one was in place, before the three old ones were gone
+        old("old.hxf")
+        assertEquals("second.hxf", Learned(app).what?.file)
+        // a file damaged since is no file, all of it
+        File(dir, "names.zip").writeText("PK"); old.forEach { it.delete() }
+        assertNull(Learned(app).what); assertNull(Learned(app).catalog())
+    }
+    private val old get() = listOf("catalog.json", "settings.json", "what.json").map { File(dir, it) }
+
+    @Test fun `what is kept is read from the device once`() {
+        old("old.hxf")
+        val l = Learned(app)
+        val first = l.catalog()!!
+        dir.deleteRecursively()
+        assertTrue(first === l.catalog())
+    }
+
     @Test fun `a real firmware file is read, kept, used and forgotten`() {
         val image = (listOfNotNull(System.getenv("HXF_STOCK")) + System.getenv("HXF_IMAGES").orEmpty().split(File.pathSeparator)).filter { it.isNotEmpty() }.map(::File).firstOrNull { it.isFile }
         assumeTrue("no firmware at HXF_STOCK or HXF_IMAGES", image != null)
         val what = learned.learn(image!!.name) { image.inputStream() }
         assertEquals(image.name, what.file); assertTrue("${what.models} models", what.models > 800); assertTrue("${what.settings} settings", what.settings >= 37)
-        assertEquals(what, Learned(app).what)
+        assertEquals(what, Learned(app).what); assertEquals(br.app.hxpad.core.RamImage.HX_STOMP, what.product)
         assertEquals(what.models, learned.catalog()!!.size)
         assertTrue(learned.settings()!!.size > what.settings)       // with the Global EQ
         assertFalse(learned.catalog()!!.browser.isEmpty())
