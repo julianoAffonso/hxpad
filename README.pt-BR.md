@@ -97,10 +97,10 @@ não foi testado.
 
 O app fala com o aparelho pela porta USB, ou, quando você monta uma, por uma [ponte](docs/BRIDGE.pt-BR.md) na sua própria rede
 (cifrada, e só para um aparelho que você pareou). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
-de versão nova do app ou da ponte no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, uma imagem pequena da tela do próprio app naquele momento,
-o modelo do aparelho, a versão do app e o tipo de firmware do HX Stomp). A imagem pode mostrar o nome e os valores de um preset; nenhum
-preset, IR ou configuração é enviado como arquivo. Uma
-compilação feita deste código sem o tópico do aviso não envia aviso nenhum.
+de versão nova do app ou da ponte no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, uma imagem
+pequena da tela do próprio app naquele momento, o modelo do aparelho, a versão do app e o tipo de firmware do HX Stomp). A imagem pode
+mostrar o nome e os valores de um preset; nenhum preset, IR ou configuração é enviado como arquivo. O aviso passa por
+errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh. Uma compilação feita deste código não envia aviso nenhum.
 
 ## Problemas e ideias
 

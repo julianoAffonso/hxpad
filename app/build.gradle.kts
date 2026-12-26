@@ -22,9 +22,9 @@ if (releaseKeyFile.exists()) releaseKeyFile.inputStream().use { releaseKey.load(
 val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 val tone3000ClientId: String = localProps.getProperty("tone3000.clientId") ?: System.getenv("HXPAD_TONE3000_CLIENT_ID") ?: ""
 
-// The ntfy topic the app's own errors go to (ErrorReports): in local.properties or the environment, never in the repository.
+// Where the app's own errors go (ErrorReports; the relay is tools/error-relay): in local.properties or the environment.
 // A build without it reports nothing.
-val errorTopic: String = localProps.getProperty("errors.topic") ?: System.getenv("HXPAD_ERROR_TOPIC") ?: ""
+val errorRelay: String = localProps.getProperty("errors.relay") ?: System.getenv("HXPAD_ERROR_RELAY") ?: ""
 
 android {
     namespace = "br.app.hxpad"
@@ -37,7 +37,7 @@ android {
         versionCode = commits
         versionName = "0.1.$commits ($commit)"
         buildConfigField("String", "TONE3000_CLIENT_ID", "\"$tone3000ClientId\"")
-        manifestPlaceholders["errorTopic"] = errorTopic
+        manifestPlaceholders["errorRelay"] = errorRelay
     }
 
     signingConfigs {

@@ -13,7 +13,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** The app's own error reports: what one says, that it is said once, and that nothing leaves without a topic or offline. */
+/** The app's own error reports: what one says, that it is said once, and that nothing leaves without the relay's address or offline. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class ErrorReportsTest {
@@ -22,16 +22,18 @@ class ErrorReportsTest {
     @Volatile private var online = true
     @Volatile private var accepts = true
 
+    private val send = ErrorReports.post
+
     @Before fun start() {
         ErrorReports.post = { text, _ -> if (accepts) sent += text; accepts }
-        ErrorReports.setUp(dir, "a-topic", "0.1.7 (abc)", { true }) { online }
+        ErrorReports.setUp(dir, "an-address", "0.1.7 (abc)", { true }) { online }
         ErrorReports.screen = "editor"; ErrorReports.unit = "HXtra editor extras 1"
     }
 
-    // no topic again, so nothing a later test does goes anywhere
+    // no address again, so nothing a later test does goes anywhere
     @After fun end() {
         ErrorReports.setUp(dir, "", "", { false }) { false }
-        ErrorReports.post = { _, _ -> false }
+        ErrorReports.post = send
         dir.deleteRecursively()
     }
 
@@ -100,15 +102,32 @@ class ErrorReportsTest {
         assertEquals(ErrorReports.MAX_KEPT, waiting())
     }
 
-    @Test fun withoutATopicNothingIsSent() {
+    @Test fun withoutTheAddressNothingIsSent() {
         ErrorReports.setUp(dir, "", "0.1.7", { true }) { true }
-        ErrorReports.background(IllegalStateException("no topic"))
+        ErrorReports.background(IllegalStateException("no address"))
         Thread.sleep(200)
         assertTrue(sent.isEmpty())
     }
 
-    @Test fun aHeaderIsPlainAsciiOrEncoded() {
-        assertEquals("HXpad: plain", ErrorReports.header("HXpad: plain"))
-        assertFalse(ErrorReports.header("Versão").any { it.code !in 32..126 })
+
+    @Test fun aReportGoesInTheFormTheRelayTakesAndOneItNeverTakesHoldsNoOther() {
+        val got = CopyOnWriteArrayList<org.json.JSONObject>(); var answer = 429
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/report") { x ->
+            assertTrue("the relay wants the length", x.requestHeaders.getFirst("Content-Length").toInt() > 0)
+            got += org.json.JSONObject(x.requestBody.readBytes().decodeToString()); x.sendResponseHeaders(answer, -1); x.close()
+        }
+        server.start()
+        try {
+            ErrorReports.setUp(dir, "http://127.0.0.1:${server.address.port}/report", "1", { true }) { true }
+            ErrorReports.post = send
+            File(dir, "1.txt").writeText("ação"); File(dir, "1.jpg").writeBytes(byteArrayOf(-1, -40, -1))
+            File(dir, "2.txt").writeText("two")
+            ErrorReports.flush(); assertEquals("enough for today: all wait", 2, waiting()); assertEquals(1, got.size)
+            assertEquals("ação", got[0].getString("text")); assertEquals("/9j/", got[0].getString("image"))
+            answer = 503; ErrorReports.flush(); assertEquals(2, waiting())
+            answer = 400; ErrorReports.flush(); assertEquals(0, dir.listFiles().orEmpty().size)
+            assertFalse("no picture, no field", got.last().has("image"))
+        } finally { server.stop(0) }
     }
 }
