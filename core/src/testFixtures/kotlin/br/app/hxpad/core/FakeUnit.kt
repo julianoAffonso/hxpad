@@ -113,10 +113,11 @@ class FakeUnit(slots: Int = 126) : Link {
             val at = 8 + r * SecondBank.RECORD; val n = if (third) r + 3 else r
             for (b in p.blocks) d[at + b.cell] = if (on[n to b.cell] ?: b.on) 1 else 0
             for (i in 0 until 64) d[at + SecondBank.VALUES + 7 * i] = 0x40
-            moved(p).forEachIndexed { i, c ->
-                val v = values[Triple(n, c.cell, c.param)] ?: held(p, c.cell, c.param) ?: return@forEachIndexed
+            val table = moved(p).mapNotNull { c -> (values[Triple(n, c.cell, c.param)] ?: held(p, c.cell, c.param))?.let { c.index to it } } +
+                vacant.filterKeys { it.first == n }.map { it.key.second to it.value }
+            table.forEachIndexed { i, (number, v) ->
                 val e = at + SecondBank.VALUES + 7 * i
-                d[e] = c.index.toByte()
+                d[e] = number.toByte()
                 val (kind, bits) = when (v) { is Mp.F32 -> 1 to v.value.toRawBits(); is Mp.Int -> 2 to v.value.toInt(); is Mp.Bool -> 3 to (if (v.value) 1 else 0); else -> 0 to 0 }
                 d[e + 1] = kind.toByte()
                 ByteBuffer.wrap(d).putInt(e + 2, bits)
@@ -128,26 +129,36 @@ class FakeUnit(slots: Int = 126) : Link {
         }
         return d
     }
-    private fun moved(p: Preset) = p.controllers.filter { it.source == 9 && !it.bypass && it.part == 0 }
+    /** what a snapshot gives back: a pedal's values stand where the pedal does */
+    private fun Preset.Controller.recalled() = source != 1 && source != 2 && !bypass && part == 0
+    private fun moved(p: Preset) = p.controllers.filter { it.recalled() }
     private fun held(p: Preset, cell: Int, index: Int) = p.pathValues(cell).getOrNull(index)
 
     /**
      * The snapshots after the third keep each controller's value by its number, and a write does not touch them: after [was] a
-     * controller has there what the one with its number had (seen on a unit, 26/12/2026). One with a number none had starts as in the document.
+     * controller has there what the one with its number had, or the last that had it: a number left free, or gone to a pedal, keeps
+     * its values ([vacant]), and the next to take it has them (both seen on a unit, 26/12/2026). One with a number none had
+     * starts as in the document.
      */
     private fun renumber(was: Preset) {
         if (!secondBank && !thirdBank) return
-        val by = moved(was).associateBy { it.index }; val old = HashMap(secondValues)
-        for (c in moved(buffer)) { val o = by[c.index] ?: continue
-            if (o.cell == c.cell && o.param == c.param) continue
-            for (n in 0 until 6) if (made(n + 3)) (old[Triple(n, o.cell, o.param)] ?: held(was, o.cell, o.param))?.let { secondValues[Triple(n, c.cell, c.param)] = it } }
-        val left = moved(buffer).map { it.cell to it.param }.toSet()
+        val by = moved(was).associateBy { it.index }; val old = HashMap(secondValues); val now = moved(buffer)
+        for (n in 0 until 6) if (made(n + 3)) {
+            val table = vacant.filterKeys { it.first == n }.mapKeys { it.key.second }.toMutableMap()
+            for (o in by.values) (old[Triple(n, o.cell, o.param)] ?: held(was, o.cell, o.param))?.let { table[o.index] = it }
+            for (c in now) { if (by[c.index]?.let { it.cell == c.cell && it.param == c.param } != true) table[c.index]?.let { secondValues[Triple(n, c.cell, c.param)] = it } ?: secondValues.remove(Triple(n, c.cell, c.param)) }
+            vacant.keys.removeAll { it.first == n }
+            for ((i, v) in table) if (now.none { it.index == i }) vacant[n to i] = v
+        }
+        val left = now.map { it.cell to it.param }.toSet()
         secondValues.keys.removeAll { it.second to it.third !in left }
     }
+    /** (snapshot as in [secondOn], a controller's number that no value the snapshots move has now) to what is still there */
+    private val vacant = HashMap<Pair<Int, Int>, Mp>()
 
     /** The preset now in [buffer] gets the snapshots after the third of a document, or none. */
     private fun install(from: Preset?) {
-        secondOn.clear(); secondValues.clear(); fresh.clear(); before.clear()
+        secondOn.clear(); secondValues.clear(); vacant.clear(); fresh.clear(); before.clear()
         val b = from?.secondBank; val c = if (nineSnapshots) from?.thirdBank else null
         secondBank = b != null; thirdBank = c != null
         for (n in 0 until 6) {
@@ -157,11 +168,12 @@ class FakeUnit(slots: Int = 126) : Link {
             secondColours[n] = d?.get(at + SecondBank.COLOUR)?.toInt() ?: 0
             if (d == null) continue
             for (b in buffer.blocks) (d[at + b.cell].toInt() != 0).let { if (it != b.on) secondOn[n to b.cell] = it }
-            for (c in moved(buffer)) {
-                val e = (0 until 64).map { at + SecondBank.VALUES + 7 * it }.firstOrNull { d[it].toInt() == c.index } ?: continue
+            for (e in (0 until 64).map { at + SecondBank.VALUES + 7 * it }) {
+                val number = d[e].toInt(); if (number !in 0..63) continue
                 val bits = ByteBuffer.wrap(d).getInt(e + 2)
                 val v = when (d[e + 1].toInt()) { 1 -> Mp.F32(Float.fromBits(bits)); 2 -> Mp.Int(bits.toLong()); 3 -> Mp.Bool(bits != 0); else -> continue }
-                if (v != held(buffer, c.cell, c.param)) secondValues[Triple(n, c.cell, c.param)] = v
+                val c = moved(buffer).firstOrNull { it.index == number }
+                if (c == null) vacant[n to number] = v else if (v != held(buffer, c.cell, c.param)) secondValues[Triple(n, c.cell, c.param)] = v
             }
         }
         val saved = (b ?: c)?.get(5)?.toInt() ?: 0            // both heads have the same
@@ -451,7 +463,7 @@ class FakeUnit(slots: Int = 126) : Link {
             val cell = int(params, 0x62); val index = int(params, 0x1c); val part = int(params, 0x1a)
             val value = params.map?.get(0x77) ?: no()
             // a value the snapshots move is the playing snapshot's own; any other is the preset's, whatever plays
-            if (moreSnapshots && liveBank != 0 && part == 0 && buffer.controllers.any { it.source == 9 && !it.bypass && it.cell == cell && it.param == index && it.part == 0 }) {
+            if (moreSnapshots && liveBank != 0 && part == 0 && moved(buffer).any { it.cell == cell && it.param == index }) {
                 val held = held(buffer, cell, index) ?: no()
                 if (held::class != value::class) no()
                 changed(Triple(beyond, cell, index), secondValues[Triple(beyond, cell, index)])

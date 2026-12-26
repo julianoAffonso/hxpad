@@ -52,6 +52,10 @@ object SecondBank {
         }
     }
 
+    /** The numbers of the controllers for which the snapshots after the third of [p] have a value, those of ones that are gone too. */
+    fun numbers(p: Preset): Set<Int> = listOfNotNull(p.secondBank, p.thirdBank).flatMap { d ->
+        (0 until 3).flatMap { n -> (0 until 64).map { d[8 + n * RECORD + VALUES + it * 7].toInt() } } }.filter { it in 0 until 64 }.toSet()
+
     // a record's places
     const val VALUES = 0x28
     const val COMMANDS = 0x1e8

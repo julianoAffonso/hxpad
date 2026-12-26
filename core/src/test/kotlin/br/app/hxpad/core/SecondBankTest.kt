@@ -223,4 +223,66 @@ class SecondBankTest {
         assertTrue(p.dense() === p)
         s.write(gap); assertEquals(listOf(0 to 0, 1 to 2), unit.buffer.controllers.map { it.index to it.param })
     }
+
+    private fun Preset.to(param: Int, source: Int) = withController(1, param, source, Mp.F32(0f), Mp.F32(1f), value(param), if (source == 0) "" else "V")
+    private fun Preset.value(param: Int) = blocks.first { it.cell == 1 }.values[param]
+    private fun choices() = unit.calls.count { it.command == 0x65 && it.params.map?.get(0x5cL) != null }
+
+    @Test fun `a number left free gives nothing old to the one that takes it, straight or by way of a pedal`() {
+        val s = open()
+        for (until in listOf(6, 9)) for (from in listOf(0, 4)) for (pedal in listOf(false, true)) {
+            three(s, until); s.selectSnapshot(from)
+            val own1 = s.preset().value(1)
+            s.write(s.preset().to(1, 0)); if (pedal) s.write(s.preset().to(1, 1))
+            s.write(s.preset().to(1, 9))
+            assertEquals(from, s.snapBanks()!!.current); assertFalse(s.laterLost())
+            for (n in 3 until until) assertEquals("$until $from $pedal: snapshot ${n + 1}", listOf(own(n, 0), own1, own(n, 2)), heard(s, n))
+        }
+    }
+
+    @Test fun `a value that goes to a pedal and back to the snapshots starts as it is in the document`() {
+        val s = open(); three(s)
+        val held = s.preset().value(2)
+        s.write(s.preset().to(2, 1)); s.write(s.preset().to(2, 9))
+        for (n in 3..5) assertEquals(listOf(own(n, 0), own(n, 1), held), heard(s, n))
+    }
+
+    @Test fun `the unit's own command that takes a number left free starts it as in the document`() {
+        val s = open(); three(s)
+        val held = s.preset().value(2)
+        s.assignController(1, 2, 0); s.assignController(1, 2, Preset.MIDI_CC, 30)
+        for (n in 3..5) assertEquals(listOf(own(n, 0), own(n, 1), held), heard(s, n))
+        three(s); s.selectSnapshot(4)
+        val middle = s.preset().value(1)
+        s.assignController(1, 1, Preset.MIDI_CC, 30)
+        assertEquals(4, s.snapBanks()!!.current)
+        for (n in 3..5) assertEquals(listOf(own(n, 0), middle, own(n, 2)), heard(s, n))
+    }
+
+    @Test fun `what a stored preset has left in a free number is not given to the next, in another session too`() {
+        val s = open(); three(s)
+        s.write(s.preset().to(2, 0)); s.save(7, "Left"); s.select(8); s.select(7)
+        val held = s.preset().value(2)
+        s.write(s.preset().to(2, 9))
+        for (n in 3..5) assertEquals(listOf(own(n, 0), own(n, 1), held), heard(s, n))
+        // a whole write of that document brings them too
+        val left = Preset.decode(s.stored(7)!!)
+        s.select(8); s.write(left, whole = true); s.write(s.preset().to(2, 9))
+        for (n in 3..5) assertEquals(listOf(own(n, 0), own(n, 1), held), heard(s, n))
+    }
+
+    @Test fun `a number that has nothing old costs nothing, and the stored preset is read once`() {
+        val s = open(); three(s)
+        s.save(7, "Three"); s.select(7); unit.calls.clear()
+        s.write(s.preset().withController(2, 0, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "V"))
+        s.write(s.preset().withController(2, 1, 1, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "V")); s.write(s.preset().withController(2, 1, 9, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "V"))
+        s.assignController(2, 2, Preset.MIDI_CC, 31)
+        assertEquals(0, choices()); assertEquals(1, unit.calls.count { it.command == 0x04 })
+    }
+
+    @Test fun `with the unit dropping snapshot edits an old value that stays is said`() {
+        val s = open(); three(s); s.write(s.preset().to(2, 0)); assertFalse(s.laterLost())
+        unit.globals[73] = Mp.Int(1); s.write(s.preset().to(2, 9))
+        assertTrue(s.laterLost())
+    }
 }
