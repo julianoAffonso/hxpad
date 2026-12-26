@@ -348,4 +348,13 @@ class MeanwhileTest {
         chip(9).assertIsDisplayed()
         shown = shown.copy(snapshot = 7); compose.waitForIdle(); chip(8).assertIsDisplayed()
     }
+
+    @Test fun `a slot's list opened again for a file knows who is signed in to TONE3000`() {
+        app.getSharedPreferences("tone3000", 0).edit().putString("access", "a").putString("refresh", "b").commit()
+        vm.tone3000 = Tone3000(app, "http://127.0.0.1:1")
+        var shown by mutableStateOf(UiState(link = Link.Connected, preset = 7, blocks = sample.blocks, pickAgain = PickAgain(sample.blocks.first().cell, 0, "ir", false)))
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        shown = shown.copy(pickAgain = null); compose.waitForIdle()
+        assertTrue(st.toneSigned)
+    }
 }

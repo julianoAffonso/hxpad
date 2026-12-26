@@ -119,7 +119,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the block's value whose list of IRs or captures is open: its cell, its index and the kind of file it takes
     var picking by remember(st.preset) { mutableStateOf<Triple<Int, Int, String>?>(null) }
     var pickingTones by remember { mutableStateOf(false) }      // opened again for a tone that came back: at TONE3000's side
-    st.pickAgain?.let { p -> LaunchedEffect(p) { pickingTones = p.tones; picking = Triple(p.cell, p.index, p.kind); model.pickedAgain() } }
+    st.pickAgain?.let { p -> LaunchedEffect(p) { pickingTones = p.tones; picking = Triple(p.cell, p.index, p.kind); if (!p.tones) model.toneOpen(p.kind); model.pickedAgain() } }
     var deleting by remember { mutableStateOf<br.app.hxpad.core.Session.Ir?>(null) }
     var controlling by remember(st.preset, st.selected, st.end) { mutableStateOf(-1) }      // the value whose controller is being chosen
     var part by remember(st.preset, st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first

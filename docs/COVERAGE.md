@@ -203,6 +203,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Copy or move an IR to another slot (what was there is replaced, said first); the source is emptied only after the unit's sum of the copy agrees | `copyIr` | librarian 0x0c, 0x0b, 0x0f, 0x09 | `HxViewModelTest` (2: copied and moved; a copy that fails keeps the source) | `HxEditPictures` ir-place | app 24/12, through the bridge; the unit kept them after a power cycle | storage | Covered |
 | Import several files at once, into the free slots | `importPicked(list)` | librarian 0x09 | `HxViewModelTest` "several files at once…" | – | never | storage | Logic only |
 | TONE3000: a sign-in that ran out while the page is open does not lose the tone picked there | `Tone3000.authorized` | – | `Tone3000Test` "a sign-in that ran out does not take with it…" | – | never | cosmetic | Logic only |
+| The list of a slot opened again by itself, for a file that came back: TONE3000's side knows whether the user is signed in | `Editor`, `toneOpen` | – | `MeanwhileTest` "a slot's list opened again for a file…" | – | never | cosmetic | Logic only |
 
 ### Files
 
