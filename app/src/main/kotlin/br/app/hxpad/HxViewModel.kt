@@ -810,14 +810,15 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** Reads everything from the unit into a zip at the place the user picked (the tablet's storage, Google Drive…). */
-    fun backup(uri: android.net.Uri) {
+    fun backup(uri: android.net.Uri) = onceThere(uri) {
         long({ it.copy(backup = 0 to it.names.size, backupResult = "") }, { it.copy(backup = null) }) { s ->
             val app = getApplication<Application>()
+            val made = isEmpty(uri)
             val result = try {
                 val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))
                 val w = out.use { Backup.write(s, _state.value.names, BuildConfig.VERSION_NAME, it) { done, of -> _state.update { st -> st.copy(backup = done to of) } } }
                 if (w.missed.isEmpty()) "ok" else "ok\n" + w.missed.joinToString("\n")
-            } catch (e: Exception) { bridges.said(e, bridge) ?: why(e) }
+            } catch (e: Exception) { if (made) delete(uri); bridges.said(e, bridge) ?: why(e) }
             _state.update { it.copy(backupResult = result) }
         }
     }
@@ -1459,8 +1460,43 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Set by the screen that owns the file pickers: asks where to save a file of this name, and which file to open. */
     var askSave: (String) -> Unit = {}
     var askOpen: () -> Unit = {}
-    private var exporting = -1
-    private var exportingHlx = false
+    /** What the file picker was opened for: a preset ([slot]), the whole setlist or one IR; [name]: what was there then. [run] is null when it was asked before Android ended the app. */
+    private class Export(val slot: Int, val name: String = "", val hlx: Boolean = false, val bundle: Boolean = false, val ir: Int = 0, val run: Run? = null)
+    @Volatile private var exporting: Export? = saved.get<String>(EXPORT)?.split(',', limit = 5)?.takeIf { it.size == 5 }
+        ?.let { p -> runCatching { Export(p[0].toInt(), p[4], p[1].toBoolean(), p[2].toBoolean(), p[3].toInt()) }.getOrNull() }
+
+    /** The picker for a file of this name is opened, and what it is for is kept: Android may end the app while the picker is in front. */
+    private fun askSave(e: Export, file: String) {
+        exporting = e
+        // the demonstration ends with the app: nothing of it is to be written from a unit
+        saved[EXPORT] = if (demo) null else "${e.slot},${e.hlx},${e.bundle},${e.ir},${e.name}"
+        askSave(file)
+    }
+
+    private fun isEmpty(uri: android.net.Uri) = runCatching { getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.read() } == -1 }.getOrDefault(false)
+    private fun delete(uri: android.net.Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(getApplication<Application>().contentResolver, uri) } }
+
+    /** Nothing will be written at the place the user picked: the empty file the picker made there is not left behind, and the user is told. */
+    private fun nothingFor(uri: android.net.Uri?, said: Int) {
+        _state.update { it.copy(notice = getApplication<Application>().getString(said)) }
+        if (uri != null) thread(name = "file") { if (isEmpty(uri)) delete(uri) }
+    }
+
+    /**
+     * [work] for a place or a file that came back from Android's picker: at once with the unit connected. When Android ended the
+     * app behind the picker the unit is on its way back, and is waited for. [made]: the file the picker made, for something to be written in it.
+     */
+    private fun onceThere(made: android.net.Uri?, work: () -> Unit) {
+        when (_state.value.link) {
+            Link.Connected -> work()
+            Link.Connecting -> thread(name = "file") {
+                val end = System.currentTimeMillis() + THERE_MS
+                while (_state.value.link == Link.Connecting && System.currentTimeMillis() < end) Thread.sleep(50)
+                if (_state.value.link == Link.Connected) work() else nothingFor(made, R.string.not_connected)
+            }
+            else -> nothingFor(made, R.string.not_connected)
+        }
+    }
 
     private val _told = MutableStateFlow<Pair<Int, String>?>(null)
     /** What was just done, said for a moment and gone by itself: the text, with a number that is new each time. */
@@ -1472,32 +1508,27 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** A preset of the list to a file, as the unit stores it (the format of the backup's presets). */
     fun exportPreset(slot: Int, hlx: Boolean = false) {
-        exporting = slot; exportingHlx = hlx
         val name = _state.value.names.getOrNull(slot).orEmpty().replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "preset" }
-        askSave("%03d %s.%s".format(slot, name, if (hlx) "hlx" else "hxp"))
+        askSave(Export(slot, _state.value.names.getOrNull(slot).orEmpty(), hlx = hlx, run = live), "%03d %s.%s".format(slot, name, if (hlx) "hlx" else "hxp"))
     }
-
-    private var asBundle = false
 
     /** Every preset the unit stores as one setlist file of HX Edit, or as a bundle with that setlist in it. */
     fun exportSetlist(bundle: Boolean = false) {
         if (unknownFirmware()) return
-        exporting = SETLIST; asBundle = bundle
-        askSave(if (bundle) "HXpad.hlb" else "HXpad.hls")
+        askSave(Export(SETLIST, bundle = bundle, run = live), if (bundle) "HXpad.hlb" else "HXpad.hls")
     }
 
     /**
      * The setlist is written only when it reads back the same: the file is opened again and each preset in it is compared with
      * the one stored, as a restore would compare them. One that would not come back the same stops it, and is named.
      */
-    private fun setlistTo(uri: android.net.Uri) {
+    private fun setlistTo(uri: android.net.Uri, bundle: Boolean) {
         val app = getApplication<Application>()
         val names = _state.value.names
-        val bundle = asBundle
         long({ it.copy(backup = 0 to names.size, listing = true) }, { it.copy(backup = null, listing = false) }) { s ->
             var written = false
             // a file that was there before, picked to be written over, is the user's: only one the picker just made may go
-            val made = runCatching { app.contentResolver.openInputStream(uri)?.use { it.read() } == -1 }.getOrDefault(false)
+            val made = isEmpty(uri)
             val said = try {
                 val docs = names.indices.map { i -> _state.update { it.copy(backup = i to names.size) }; s.stored(i) }
                 val presets = docs.map { d -> d?.let(Preset::decode) }
@@ -1521,24 +1552,35 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             // the picker made the file before anything was known: an empty one is not left behind
-            if (!written && made) runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
+            if (!written && made) delete(uri)
             _state.update { it.copy(notice = said) }
         }
     }
-
-    private var irSlot = 0
 
     /** HX Edit's formats have three snapshots: what is said of presets that have six. */
     private fun withoutMore(slots: List<Int>): String = if (slots.isEmpty()) "" else "\n\n" + getApplication<Application>().getString(R.string.export_no_second, slots.joinToString { "%03d".format(it) })
 
     fun exportTo(uri: android.net.Uri?) {
-        val slot = exporting
+        val e = exporting
+        exporting = null; saved[EXPORT] = null
         if (uri == null) return
-        if (slot == SETLIST) return setlistTo(uri)
-        if (slot == IR_FILE) return irTo(uri)
-        if (slot < 0) return
+        if (e == null) return nothingFor(uri, R.string.export_again)
+        onceThere(uri) {
+            // asked for in this session, it is of what the list showed; in another, only what still has the name it had then
+            val same = e.run === live || e.slot < 0 || _state.value.names.getOrNull(e.slot) == e.name
+            when {
+                !same -> nothingFor(uri, R.string.export_again)
+                e.slot == SETLIST -> if (unknownFirmware()) thread(name = "file") { if (isEmpty(uri)) delete(uri) } else setlistTo(uri, e.bundle)
+                e.slot == IR_FILE -> irTo(uri, e)
+                else -> presetTo(uri, e.slot, e.hlx)
+            }
+        }
+    }
+
+    private fun presetTo(uri: android.net.Uri, slot: Int, exportingHlx: Boolean) {
         val app = getApplication<Application>()
         long { s ->
+            val made = isEmpty(uri)
             val said = try {
                 val doc = s.stored(slot) ?: throw java.io.IOException("the unit gave no preset for position $slot")
                 val preset = Preset.decode(doc)                     // what is written is a preset this app can read back
@@ -1547,7 +1589,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 // HX Edit's definitions have no block of HXtra's own
                 val own = if (!exportingHlx) emptyList() else preset.blocks.mapNotNull { b -> Firmware.OWN_BLOCKS.firstOrNull { it.id == b.model }?.name }.distinct()
                 app.getString(R.string.export_done, slot) + withoutMore(listOf(slot).filter { exportingHlx && preset.hasMoreSnapshots }) + if (own.isEmpty()) "" else "\n\n" + app.getString(R.string.export_own_block, own.joinToString())
-            } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
+            } catch (e: Exception) { if (made) delete(uri); app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said) }
         }
     }
@@ -1709,7 +1751,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** A preset file into the edit buffer: it sounds at once and is not saved anywhere until the user saves it. */
     fun importPreset(uri: android.net.Uri?) {
-        if (uri == null || unknownFirmware()) return
+        if (uri == null) return
+        onceThere(null) { if (!unknownFirmware()) importFrom(uri) }
+    }
+
+    private fun importFrom(uri: android.net.Uri) {
         val app = getApplication<Application>()
         long { s ->
             val said = try {
@@ -2331,20 +2377,22 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** The IR of a slot to a .wav file, read from the unit; nothing on it is changed. */
     fun exportIr(slot: Int) {
-        exporting = IR_FILE; irSlot = slot
-        val name = _state.value.irs.firstOrNull { it.slot == slot }?.name.orEmpty().replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "IR ${slot + 1}" }
-        askSave("$name.wav")
+        val now = _state.value.irs.firstOrNull { it.slot == slot }?.name.orEmpty()
+        val name = now.replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "IR ${slot + 1}" }
+        askSave(Export(IR_FILE, now, ir = slot, run = live), "$name.wav")
     }
 
-    private fun irTo(uri: android.net.Uri) {
+    private fun irTo(uri: android.net.Uri, e: Export) {
         val app = getApplication<Application>()
-        val slot = irSlot
+        val slot = e.ir
         long { s ->
+            if (e.run !== live && s.irs().firstOrNull { it.slot == slot }?.name.orEmpty() != e.name) return@long nothingFor(uri, R.string.export_again)
+            val made = isEmpty(uri)
             val said = try {
                 val data = s.readIr(slot)
                 (app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))).use { it.write(br.app.hxpad.core.Wav.file(data.samples)) }
                 app.getString(R.string.ir_exported, slot + 1)
-            } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
+            } catch (e: Exception) { if (made) delete(uri); app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said) }
         }
     }
@@ -2516,6 +2564,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     companion object {
         private const val TARGET = "importTarget"
+        private const val EXPORT = "export"
         /** how long a slot chosen before the app was ended waits for the unit to be connected again */
         private const val THERE_MS = 30_000L
         const val IN = 1
@@ -2525,7 +2574,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
         /** the preset's cell of [IN], [OUT], [SPLIT] or [MERGE] */
         fun endCell(end: Int) = when (end) { IN -> 0; OUT -> 9; SPLIT -> Preset.SPLIT; else -> Preset.MERGE }
-        /** what [exporting] holds when the whole setlist was asked for */
+        /** an [Export]'s slot when the whole setlist was asked for */
         private const val SETLIST = -2
         /** and when it is one IR */
         private const val IR_FILE = -3

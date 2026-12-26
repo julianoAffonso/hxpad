@@ -200,6 +200,7 @@
     <string name="import_done">✓ Preset carregado do arquivo\n\n→ Salve para guardá-lo no aparelho.</string>
     <string name="import_no_second">Não entraram os snapshots do 4 em diante que este firmware não tem.</string>
     <string name="export_own_block">O HX Edit não tem o bloco %1$s. Não foi testado o que ele faz com este arquivo.</string>
+    <string name="export_again">! Nada foi salvo\n\nO app foi aberto de novo enquanto você escolhia o lugar, e o que era para salvar ali não é mais conhecido, ou já não é o mesmo no aparelho.\n\n→ Peça de novo.</string>
     <string name="file_failed">! Não deu certo\n\n%1$s</string>
     <string name="control_cc_how">O valor muda com mensagens MIDI CC deste número.</string>
     <string name="import_left">Não foi importado:</string>

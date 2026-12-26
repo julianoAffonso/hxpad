@@ -1,6 +1,7 @@
 package br.app.hxpad
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -40,9 +41,12 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 
 /**
  * What happens while something of the app is open or on its way: the unit goes to another preset under a window, it refuses what
@@ -86,6 +90,8 @@ class MeanwhileTest {
         unit.current = n; unit.buffer = Preset.decode(unit.stored[n]!!); unit.modified = false
         if (tell) unit.tell()
     }
+    private fun into(uri: Uri) = ByteArrayOutputStream().also { shadowOf(app.contentResolver).registerOutputStream(uri, it) }
+    private fun from(uri: Uri, bytes: ByteArray) = shadowOf(app.contentResolver).registerInputStream(uri, bytes.inputStream())
 
     // --- what is open is about the preset it was opened on
 
@@ -244,5 +250,59 @@ class MeanwhileTest {
         until("said") { st.message.isNotEmpty() }; unit.refuse.clear()
         until("usable") { st.target < 0 }; done()
         assertEquals(Link.Connected, st.link)
+    }
+
+    // --- Android ended the app behind the file picker
+
+    /** Something asked for in a first life of the app, on the unit; what Android kept of it. */
+    private fun asked(what: (HxViewModel) -> Unit): SavedStateHandle {
+        val saved = SavedStateHandle()
+        val first = made(saved); unit.again()
+        first.connectTo { unit }; until("connected", of = first) { first.state.value.link == Link.Connected }
+        what(first); first.lend(); unit.again()
+        return SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })
+    }
+    private fun late(saved: SavedStateHandle, work: (HxViewModel) -> Unit) { val it = made(saved); try { it.connectTo { Thread.sleep(300); unit }; work(it) } finally { it.lend() } }
+
+    @Test fun `an export whose place comes back after Android ended the app is made once the unit is there`() {
+        val uri = Uri.parse("content://test/out.hxp"); val out = into(uri)
+        late(asked { it.exportPreset(7) }) { vm2 ->
+            vm2.exportTo(uri)
+            until("made", of = vm2) { vm2.state.value.notice == text(R.string.export_done, 7) }
+            assertArrayEquals(unit.stored[7], out.toByteArray())
+        }
+        val list = Uri.parse("content://test/list.hls"); val text = into(list); from(list, ByteArray(0))
+        late(asked { it.exportSetlist() }) { vm2 -> vm2.exportTo(list); until("the setlist", 60000, vm2) { vm2.state.value.notice.isNotEmpty() }; assertTrue(vm2.state.value.notice, text.size() > 0) }
+    }
+
+    @Test fun `a backup and a file to open wait for the unit too`() {
+        val uri = Uri.parse("content://test/all.zip"); val out = into(uri)
+        late(SavedStateHandle()) { vm2 -> vm2.backup(uri); until("made", 60000, vm2) { vm2.state.value.backupResult.isNotEmpty() }; assertTrue(vm2.state.value.backupResult.startsWith("ok")); assertTrue(out.size() > 0) }
+        unit.again()
+        val file = Uri.parse("content://test/in.hxp"); from(file, unit.stored[7]!!)
+        late(SavedStateHandle()) { vm2 -> vm2.importPreset(file); until("there", of = vm2) { vm2.state.value.notice == text(R.string.import_done) }; assertEquals(sample.blocks.size, unit.buffer.blocks.size) }
+    }
+
+    @Test fun `a file nobody can fill is said and not left behind empty, and one that had something stays`() {
+        Robolectric.buildContentProvider(PresetSafetyTest.Documents::class.java).create("docs.test")
+        fun gone(name: String, held: ByteArray, work: (Uri) -> Unit): Boolean {
+            PresetSafetyTest.Documents.asked.clear(); vm.clearNotice()
+            val uri = Uri.parse("content://docs.test/document/$name"); from(uri, held); into(uri)
+            work(uri); until("told $name") { st.notice.startsWith("!") }; Thread.sleep(500)      // the file goes on a thread of its own
+            return PresetSafetyTest.Documents.asked.any { "delete" in it }
+        }
+        assertTrue("the choice is not known any more", gone("a", ByteArray(0)) { vm.exportTo(it) })
+        assertEquals(text(R.string.export_again), st.notice)
+        assertTrue("no unit", gone("b", ByteArray(0)) { vm.exportPreset(7); vm.exportTo(it) })
+        assertTrue("no unit for a backup", gone("c", ByteArray(0)) { vm.backup(it) })
+        assertFalse("it was the user's", gone("d", "mine".toByteArray()) { vm.backup(it) })
+    }
+
+    @Test fun `an export asked in the demonstration is not made from a unit`() {
+        val saved = SavedStateHandle(); val first = made(saved)
+        first.connectDemo(); until("the demonstration", of = first) { first.state.value.link == Link.Connected }
+        first.exportPreset(7); first.lend()
+        val uri = Uri.parse("content://test/demo.hxp"); val out = into(uri)
+        late(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) })) { vm2 -> vm2.exportTo(uri); until("told", of = vm2) { vm2.state.value.notice == text(R.string.export_again) }; assertEquals(0, out.size()) }
     }
 }

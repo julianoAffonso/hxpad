@@ -201,6 +201,7 @@
     <string name="import_done">✓ Preset loaded from the file\n\n→ Save it to keep it on the unit.</string>
     <string name="import_no_second">Not brought in: the snapshots from 4 up that this firmware does not have.</string>
     <string name="export_own_block">HX Edit does not have the %1$s block. What it does with this file has not been tried.</string>
+    <string name="export_again">! Nothing was saved\n\nThe app was started again while you were choosing the place, and what was to be saved there is no longer known, or is not the same on the unit any more.\n\n→ Ask for it again.</string>
     <string name="file_failed">! It did not work\n\n%1$s</string>
     <string name="control_cc_how">MIDI CC messages with this number change the value.</string>
     <string name="import_left">Not carried over from the file:</string>
