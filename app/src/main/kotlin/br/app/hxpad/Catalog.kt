@@ -84,15 +84,15 @@ class Catalog(private val models: Map<Int, Model>,
 
     /**
      * This catalog, read from the firmware file of the unit's own build (core's `FirmwareCatalog`), as that unit has it: all
-     * of it, since it is that build's, less a block of HXtra's that the build says it has not (a file of another build than
-     * the unit's). The catalogs the app ships stay behind it for a block whose values are not this catalog's.
+     * of it, since it is that build's, less a block of HXtra's own that such a unit has not (`Firmware.offers`: the file is of
+     * another build than the unit's). The catalogs the app ships stay behind it for a block whose values are not this catalog's.
      *
      * It names, and takes no value out of a preset ([fit]) by itself: only what the shipped catalogs say the build's features
      * lack ([plain], the catalog the unit has without the file) and the file does not have either is cut. With [plain] null,
      * when it is not certain that the file is this build's, nothing is.
      */
     fun learnedFor(firmware: Firmware, shipped: List<Catalog>, plain: Catalog? = null): Catalog =
-        Catalog(models.filter { (_, m) -> Firmware.OWN_BLOCKS.none { it.symbol == m.symbol } || firmware.kind != Firmware.Kind.HXTRA || firmware.offers(m.symbol) },
+        Catalog(models.filter { (_, m) -> Firmware.OWN_BLOCKS.none { it.symbol == m.symbol } || firmware.offers(m.symbol) },
             shipped.map { it.models }) { id, kind, sent, second ->
             val m = models[id]
             if (plain == null || (m != null && Firmware.agrees(m.category, m.knobs.map { it.id }, m.knobs.map { it.type }, kind, sent, second))) null

@@ -189,7 +189,7 @@ object BridgeCommand {
         val connected: String? get() = server.connected
         override fun close() {
             watcher?.interrupt()
-            announced?.let { p -> runCatching { p.outputStream.close() }; p.destroy() }
+            announced?.let(::untie)
             server.close()
         }
     }
@@ -328,10 +328,12 @@ object BridgeCommand {
     /** `-w`: it ends with this program too, however that ends; left behind it would keep the Mac awake for good. */
     internal fun awakeCommand(pid: Long = ProcessHandle.current().pid()) = listOf("caffeinate", "-is", "-w", pid.toString())
 
-    /** Keeps a Mac from going to sleep for as long as [work] takes. Elsewhere the program can only ask the user (docs/BRIDGE.md). */
-    private fun <T> awake(work: () -> T): T {
-        val p = if (Os.current() == Os.MAC) runCatching { ProcessBuilder(awakeCommand()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start() }.getOrNull() else null
-        try { return work() } finally { p?.destroy() }
+    /**
+     * Keeps a Mac from going to sleep for as long as [work] takes, also past a Ctrl-C, which the program itself waits out while
+     * a firmware is installed. Elsewhere the program can only ask the user (docs/BRIDGE.md). */
+    internal fun <T> awake(work: () -> T): T {
+        val p = if (Os.current() == Os.MAC) runCatching { tied(awakeCommand()) }.getOrNull() else null
+        try { return work() } finally { p?.let(::untie) }
     }
 
     /**
@@ -372,6 +374,9 @@ object BridgeCommand {
      * Starts a command that ends with this program, however that ends: closed by force, it runs no code of its own to stop
      * what it started. A shell holds the command and a pipe from here, which the system closes with the program. Windows has
      * no such shell: there it is started plainly.
+     *
+     * A terminal sends its Ctrl-C, and its closing, to everything started from it: the shell and the command pass both by (a
+     * command may still choose otherwise), so that when they end is this program's to say.
      */
     internal fun tied(command: List<String>, os: Os = Os.current(), path: String = System.getenv("PATH").orEmpty()): Process {
         val whole = if (os == Os.WINDOWS) command else {
@@ -382,9 +387,12 @@ object BridgeCommand {
         return ProcessBuilder(whole).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
     }
 
+    /** Ends what [tied] started. */
+    internal fun untie(p: Process) { runCatching { p.outputStream.close() }; p.destroy() }
+
     // the pipe goes to `cat` alone (a command put in the background is given no input); when it closes the command is ended,
     // and when the command ends by itself so does the shell
-    private const val TIED = """exec 3<&0; "$@" </dev/null 3<&- & c=$!; { cat <&3 >/dev/null; kill "${'$'}c"; } 2>/dev/null & w=$!; exec 3<&-; wait "${'$'}c"; r=$?; kill "${'$'}w" 2>/dev/null; exit "${'$'}r""""
+    private const val TIED = """trap '' INT HUP; exec 3<&0; "$@" </dev/null 3<&- & c=$!; { cat <&3 >/dev/null; kill "${'$'}c"; } 2>/dev/null & w=$!; exec 3<&-; wait "${'$'}c"; r=$?; kill "${'$'}w" 2>/dev/null; exit "${'$'}r""""
 }
 
 /** Where the pairing code is kept. */

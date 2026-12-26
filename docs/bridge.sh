@@ -67,7 +67,8 @@ program_there() {
 # folder is ours; the line after it is the process that made it.
 made="hxpad-bridge, being installed by bridge.sh"
 
-# what a run that was killed left behind: the program it had set aside goes back to its place when that is empty
+# what a run that was killed left behind: the program an install had set aside goes back to its place when that is empty, and
+# what a removal had begun to delete is deleted
 tidy() {
     for left in "$(dirname "$dest")"/.hxpad-bridge.*; do
         if [ ! -d "$left" ] || [ -L "$left" ] || [ ! -f "$left/made-by" ]; then continue; fi
@@ -105,7 +106,16 @@ settle() {
 
 uninstall() {
     say "Quit the bridge first, if it is open." "Feche a ponte antes, se estiver aberta."
-    if program_there; then rm -rf "${dest:?}"; say "removed $dest" "apagado $dest"; fi
+    if program_there; then
+        # out of its place first, in one step, to a folder the next run knows as ours: cut part way, the rest is not in the way of
+        # anything, and tidy takes it
+        stage=$(mktemp -d "$(dirname "$dest")/.hxpad-bridge.XXXXXX")
+        printf '%s\n%s\n' "$made" "$$" > "$stage/made-by"
+        mv "$dest" "$stage/removed" || { rm -rf "${stage:?}"; die "could not remove $dest" "não deu para apagar $dest"; }
+        rm -rf "${stage:?}/removed"
+        rm -rf "${stage:?}"
+        say "removed $dest" "apagado $dest"
+    fi
     if ours; then rm -f "$command"; say "removed $command" "apagado $command"; fi
     # only what starts or lists this copy: another install (the .deb) may have its own
     for f in "$autostart" "$entry"; do
@@ -180,6 +190,10 @@ install_bridge() {
 
     say "installed $version in $dest" "instalado: $version em $dest"
     say "and the command $command" "e o comando $command"
+    if [ -e "$stage/old" ]; then
+        say "If the bridge is open, it is still the old version: quit it and open it again (not while it installs a firmware)." \
+            "Se a ponte estiver aberta, ela ainda é a versão antiga: feche e abra de novo (não durante a instalação de um firmware)."
+    fi
     echo
     name=hxpad-bridge
     case ":${PATH:-}:" in *":$HOME/.local/bin:"*) ;; *) name=$command ;; esac

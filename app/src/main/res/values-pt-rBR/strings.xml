@@ -416,6 +416,7 @@
     <string name="install_bad_file">Este não é um arquivo de firmware do HX Stomp.</string>
     <string name="install_wrong_unit">Este firmware é de outro aparelho.</string>
     <string name="install_damaged">O arquivo está danificado. Baixe de novo.</string>
+    <string name="install_no_room">Não há espaço livre neste aparelho para copiar o arquivo de firmware. Libere uns 50 MB e tente de novo.</string>
     <string name="install_dropped">o aparelho parou de responder no USB</string>
     <string name="install_refused">o aparelho não aceitou (%1$s)</string>
     <string name="install_confirm_title">Instalar este firmware?</string>
@@ -425,6 +426,7 @@
     <string name="install_step_send">Enviando o arquivo para a ponte</string>
     <string name="install_bridge_goes_on">Quem grava é o computador da ponte: não o desligue nem o deixe dormir.</string>
     <string name="install_bridge_old">a ponte não instala firmware. Atualize o programa da ponte no computador</string>
+    <string name="install_bridge_closed">a ponte foi fechada no computador antes de começar. Abra de novo e tente outra vez</string>
     <string name="install_bridge_lost">Perdemos contato com a ponte, mas a instalação continua no computador. Não desligue nada: veja o resultado na janela da ponte.</string>
     <string name="net_connect">Conectar pela rede</string>
     <string name="net_how">Ligue o HX Stomp na porta USB de um computador com a ponte do HXpad aberta, no mesmo Wi-Fi deste tablet ou celular. A ponte mostra o endereço e o código.</string>
