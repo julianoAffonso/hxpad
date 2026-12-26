@@ -108,6 +108,8 @@ data class UiState(
     val mergeAt: Int = 9,
     /** how the two rows run (core's `Preset.rows`): HXtra's More Blocks may put the second after the first */
     val rows: Int = Preset.PARALLEL,
+    /** the unit answered for its More Blocks setting: a build that does not name its features has it then */
+    val moreBlocks: Boolean = false,
     /** something done that the user should be told, once */
     val notice: String = "",
     /** the presets of a backup that was opened, for one to be picked: its name in the zip and its bytes */
@@ -182,6 +184,16 @@ data class UiState(
     /** how the last backup ended: "ok", an error's text, or empty */
     val backupResult: String = "",
 ) {
+    /**
+     * The ways the unit can run the two rows of this preset, for the output's panel; none on a firmware without More Blocks.
+     * With a tail only where the unit has it: the split and the merge there, and the merge after column 4 to 7.
+     */
+    val rowChoices: List<Int> get() = when {
+        !runs.has(Firmware.MORE_BLOCKS) || runs.kind != Firmware.Kind.HXTRA && !moreBlocks -> emptyList()
+        rows == Preset.TAIL || rows == Preset.PARALLEL && split != null && merge != null && mergeAt in 5..8 -> listOf(Preset.PARALLEL, Preset.SERIAL, Preset.TAIL)
+        else -> listOf(Preset.PARALLEL, Preset.SERIAL)
+    }
+
     /** The name of snapshot 1..6 by its number less one, as the unit has it; null where there is none. */
     /** The LED colour of snapshot 1..6 by its number less one, or null where the unit gives none. */
     fun snapshotColour(index: Int): Int? = bankColours?.getOrNull(index) ?: snapshots.getOrNull(index)?.colour?.takeIf { index < 3 }
@@ -653,7 +665,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     shown = s.preset(asPlayed = true).also { h.rebase(to.snapshot, it) }
                 }
                 val bank = if (second) s.banks else null
-                val held = if (bank == null) { s.write(to.preset); s.preset() } else secondBankTo(s, to.preset.withoutOwnKeys())
+                fun go() = if (bank == null) { s.write(to.preset); s.preset() } else secondBankTo(s, to.preset.withoutOwnKeys())
+                val turns = _state.value.let { it.rowChoices.isNotEmpty() && it.rows != to.preset.rows }
+                val held = if (turns) rowsTo(to.preset.rows) { go() } ?: return@saying else go()
                 if (back) h.undone(to, held) else h.redone(to, held)
                 if (bank != null) h.rebase(bank.current, held)
                 if (back && to.onUnit) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.undone_unit)) }
@@ -745,9 +759,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val runs = _state.value.runs
         val custom = if (runs.has(Firmware.VOLUME_OFF)) s.global(VOLUME_CONTROLS_CUSTOM)?.long?.toInt() else null
         val controls = custom ?: when (s.global(VOLUME_CONTROLS)?.long?.toInt()) { 1 -> 0; 2 -> 1; else -> -1 }
-        val more = runs.has(Firmware.MORE_BLOCKS) && s.global(MORE_BLOCKS)?.long == 1L
+        val more = if (runs.has(Firmware.MORE_BLOCKS)) s.global(MORE_BLOCKS)?.long else null
         val tempo = if (live?.latest?.containsKey(-1 to TEMPO) == true) _state.value.tempo else (s.global(tempoSetting(s)) as? Mp.F32)?.value
-        _state.update { it.copy(volume = level, volumeControls = controls, maxBlocks = if (more) 16 else 8, tempo = tempo) }
+        _state.update { it.copy(volume = level, volumeControls = controls, maxBlocks = if (more == 1L) 16 else 8, moreBlocks = more != null, tempo = tempo) }
     }
 
     fun setVolume(level: Float) {
@@ -1076,6 +1090,30 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val now = s.preset().commands.associateBy { it.slot }
             for (c in wanted) if (now[c.slot]?.let { it.type == c.type && (c.type == 0 || it.values == c.values) } != true) { s.setCommand(c.slot, c.type, c.values); touched = true }
         } finally { refresh(s) }
+    }
+
+    /** How the two rows run ([Preset.PARALLEL], SERIAL or TAIL), on a firmware with HXtra's More Blocks. */
+    fun setRows(rows: Int) {
+        val st = _state.value
+        if (rows == st.rows || rows !in st.rowChoices) return
+        val on = visits
+        edit { s ->
+            if (!still(s, on)) return@edit
+            saying { rowsTo(rows) { s.write(s.preset().runningRows(rows)) } }
+            refresh(s)
+        }
+    }
+
+    /**
+     * A write that changes how the rows run: the firmware may keep the preset it has (see core's `Session.write`), and only the
+     * unit's own knob does it then. That is said, and null is what comes of it.
+     */
+    private fun <T> rowsTo(rows: Int, write: () -> T): T? = try { write() } catch (e: Exception) {
+        if (e !is RefusedException && e !is br.app.hxpad.core.NotAppliedException) throw e
+        val app = getApplication<Application>()
+        val how = app.getString(when (rows) { Preset.SERIAL -> R.string.rows_unit_serial; Preset.TAIL -> R.string.rows_unit_tail; else -> R.string.rows_unit_parallel })
+        _state.update { it.copy(message = app.getString(R.string.rows_not_taken, how)) }
+        null
     }
 
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }

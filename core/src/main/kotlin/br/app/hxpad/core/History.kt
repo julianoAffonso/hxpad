@@ -75,6 +75,7 @@ class History(private val limit: Int = 50) {
         fun blocks(p: Preset) = p.blocks.map { x -> x.copy(
             values = x.values.mapIndexed { i, v -> if (Triple(x.cell, 0, i) in moved) Mp.Nil else v },
             second = x.second.mapIndexed { i, v -> if (Triple(x.cell, 1, i) in moved) Mp.Nil else v }, shown = 0) }
+        if (a.rows != b.rows) return false
         fun routing(p: Preset) = if (a.blocks.none { it.row == 1 } && b.blocks.none { it.row == 1 }) emptyList()
             else listOf(Preset.SPLIT, Preset.MERGE).map { c -> Triple(p.routing(c)?.model, p.routing(c)?.values, p.routingPosition(c)) }
         fun switches(p: Preset) = p.switches.map { listOf(it.switch, it.kind, it.cell, it.param, it.part, it.custom, it.momentary, it.colour) }.toSet()

@@ -182,8 +182,23 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(0, s0.with(21, Mp.Int(low or (rows.toLong() shl 4)))))
     }
 
+    /**
+     * This preset with its rows run another way, as the unit's own Lower Knob leaves it: in series the merge is at the end;
+     * back in parallel it stays there, and the split and the merge have every block of the second row between them, those
+     * of a tail too.
+     */
+    fun runningRows(rows: Int): Preset {
+        val low = blocks.filter { it.row == 1 }.map { it.cell - 10 }
+        var p = withRows(rows)
+        val merge = routingPosition(MERGE)
+        if (merge != 9 && (rows == SERIAL || rows == PARALLEL && low.any { it >= merge })) p = p.withRoutingPosition(MERGE, 9)
+        val first = low.minOrNull()
+        if (rows == PARALLEL && first != null && routingPosition(SPLIT) > first) p = p.withRoutingPosition(SPLIT, first)
+        return p
+    }
+
     val keepsOthersOut: Boolean get() = blocks.any { it.row == 1 } &&
-        (blocks.groupBy { it.column }.any { it.value.size > 1 } || (sections[0]?.map?.get(21)?.long ?: 0L) and 0x10L != 0L)
+        (blocks.groupBy { it.column }.any { it.value.size > 1 } || rows != PARALLEL)
 
     /** This preset with the grid cell emptied: written back, the unit drops the block. */
     fun withoutBlock(cell: Int): Preset {

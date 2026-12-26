@@ -34,6 +34,18 @@ class PresetTest {
         assertTrue(p.withRows(Preset.SERIAL).let { it.blocks.none { b -> b.row == 1 } || it.keepsOthersOut })
     }
 
+    @Test fun `rows run another way leave the split and the merge where the unit's knob does`() {
+        val p = FakeUnit.sample()
+        val first = p.blocks.filter { it.row == 1 }.minOf { it.cell } - 10
+        val mid = p.withRoutingPosition(Preset.SPLIT, 8).withRoutingPosition(Preset.MERGE, 5)
+        assertEquals(9, mid.runningRows(Preset.SERIAL).routingPosition(Preset.MERGE))
+        assertEquals(8, mid.runningRows(Preset.SERIAL).routingPosition(Preset.SPLIT))
+        assertEquals(5, mid.runningRows(Preset.TAIL).routingPosition(Preset.MERGE))
+        assertEquals(first, mid.runningRows(Preset.PARALLEL).routingPosition(Preset.SPLIT))
+        assertEquals(p.blocks, mid.runningRows(Preset.SERIAL).blocks)
+        assertTrue("a tail keeps others out as a series does", p.withRows(Preset.TAIL).keepsOthersOut)
+    }
+
     @Test fun `a preset's blocks are read with their values`() {
         assumeTrue(presets.isNotEmpty())
         val p = Preset.decode(presets.first { it.name.startsWith("121 ") }.readBytes())

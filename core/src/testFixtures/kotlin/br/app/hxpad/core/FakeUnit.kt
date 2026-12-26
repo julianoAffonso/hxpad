@@ -202,7 +202,20 @@ class FakeUnit(slots: Int = 126) : Link {
     var ignoreWrites = 0
     /** More Blocks: a whole preset is answered as accepted and not taken while the buffer has a block on the second row and two in one column, or its rows in series */
     var guardsColumns = false
-    private fun guarded() = guardsColumns && buffer.keepsOthersOut
+    /** More Blocks since 23/12/2026: such a preset is taken when it has two blocks in one column itself, or its rows in series or with a tail */
+    var guardsRows = false
+    private fun guarded(sent: Preset) = buffer.keepsOthersOut &&
+        (guardsColumns || guardsRows && sent.rows == Preset.PARALLEL && sent.blocks.groupBy { it.column }.none { it.value.size > 1 })
+    /**
+     * A document as a firmware with More Blocks holds it once loaded: in series the merge goes to the end; a tail is one only
+     * with the split and the merge there and the merge after column 4 to 7, else the rows are in parallel.
+     */
+    private fun Preset.loaded(): Preset = when {
+        !guardsColumns && !guardsRows -> this
+        rows == Preset.SERIAL && routingPosition(Preset.MERGE) != 9 -> withRoutingPosition(Preset.MERGE, 9)
+        rows == Preset.TAIL && (routingPosition(Preset.MERGE) !in 5..8 || routing(Preset.SPLIT) == null) -> withRows(Preset.PARALLEL)
+        else -> this
+    }
     /**
      * whether the firmware's loader takes a preset; one it does not take leaves the edit buffer empty, from a slot or from a
      * write, with no word of it. Line 6's firmware does so to a block with more values than its model has.
@@ -217,7 +230,7 @@ class FakeUnit(slots: Int = 126) : Link {
         extras = Mp.map(0L to Mp.Int(1), 1L to Mp.Int(5), 2L to Mp.Int(40), 5L to Mp.Int(0))
         for (id in listOf(210, 229, 244, 253)) globals[id] = Mp.Int(0)
         globals[245] = Mp.Int(if (moreBlocks) 1 else 0)
-        if (moreBlocks) maxBlocks = 16
+        if (moreBlocks) { maxBlocks = 16; guardsRows = true }
         return this
     }
     /** a command answered with this status and error instead of being done; (service, command) */
@@ -368,9 +381,9 @@ class FakeUnit(slots: Int = 126) : Link {
             val blob = (params.map?.get(BLOB) as? Mp.Str)?.bytes ?: no()
             if (params.map?.get(BLOB).let { it is Mp.Str && it.format != 0xda && it.format != 0xdb }) no()
             val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
-            if (ignoreWrites > 0 || guarded()) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
+            if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
-            if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent.withoutOwnKeys(); dropped = false }
+            if (dropWrites > 0 || !takes(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = sent.withoutOwnKeys().loaded(); dropped = false }
             if (liveBank == 1) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent.secondBank) }       // or takes the one the document says, or that it has none
             modified = true

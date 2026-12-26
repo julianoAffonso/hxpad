@@ -137,6 +137,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val app = androidx.compose.ui.platform.LocalResources.current
     var choosing by remember(st.preset, st.selected, st.end) { mutableStateOf(false) }       // the list of values one is picked from to be controlled
     var splitPick by remember(st.preset) { mutableStateOf(false) }
+    var rowsPick by remember(st.preset) { mutableStateOf(false) }
     val modelText = stringResource(R.string.model)
     val moveText = stringResource(R.string.move)
     val fsNone = stringResource(R.string.fs_none_short)
@@ -331,7 +332,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.IN)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead,
                 actions = endActions(HxViewModel.IN, stringResource(R.string.input), PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }))
             st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.OUT)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output)))
+                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.OUT)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output),
+                if (st.rowChoices.isEmpty()) null else PanelAction(stringResource(R.string.rows_now, stringResource(rowsName(st.rows)).replaceFirstChar { it.lowercase() }), keep = 3) { rowsPick = true }))
             st.end == HxViewModel.SPLIT && st.split != null -> {
                 val m = model.catalog[st.split.model]
                 // the last value is the split's own off switch, which the unit's screen does not show either
@@ -457,6 +459,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             },
             confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } })
     }
+    if (rowsPick) RowsDialog(st, onPick = { rowsPick = false; model.setRows(it) }) { rowsPick = false }
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split") },
         text = {
             Column(Modifier.rolling()) {
@@ -668,6 +671,28 @@ private fun Measured(of: kotlinx.coroutines.flow.StateFlow<Int>) {
 
 @Composable
 private fun endName(end: Int) = when (end) { HxViewModel.IN -> stringResource(R.string.input); HxViewModel.OUT -> stringResource(R.string.output); HxViewModel.SPLIT -> "Split"; else -> "Mixer" }
+
+private fun rowsName(rows: Int) = when (rows) { Preset.SERIAL -> R.string.rows_serial; Preset.TAIL -> R.string.rows_tail; else -> R.string.rows_parallel }
+
+/** How the two rows run, on a unit with HXtra's More Blocks: the ways it has for this preset, each with what it does. */
+@Composable
+private fun RowsDialog(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit) = AppDialog(onDismissRequest = onClose, title = { Text(stringResource(R.string.rows_title)) },
+    text = {
+        Column(Modifier.rolling()) {
+            for (rows in st.rowChoices) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { if (rows == st.rows) onClose() else onPick(rows) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.RadioButton(selected = st.rows == rows, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
+                Column {
+                    Text(stringResource(rowsName(rows)))
+                    Text(stringResource(when (rows) { Preset.SERIAL -> R.string.rows_serial_how; Preset.TAIL -> R.string.rows_tail_how; else -> R.string.rows_parallel_how }), Modifier.alpha(0.8f), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            // the firmware takes no preset in parallel over this one once it is in series: said before, not after
+            val low = st.blocks.filter { it.row == 1 }
+            if (st.rows == Preset.PARALLEL && low.isNotEmpty() && st.blocks.none { a -> a.row == 0 && low.any { it.column == a.column } })
+                Text(stringResource(R.string.rows_way_back), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodySmall)
+        }
+    },
+    confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
 
 /** With nothing open: what to tap, and the parts of the chain that are no block, by name. */
 @OptIn(ExperimentalLayoutApi::class)
