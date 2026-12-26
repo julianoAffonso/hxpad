@@ -612,4 +612,15 @@ class PresetSafetyTest {
         vm.exportSetlist(); vm.exportTo(all); until("the setlist", 60000) { st.notice.isNotEmpty() }
         assertTrue(st.notice, app.getString(R.string.export_no_rows, "009") in st.notice)
     }
+
+    @Test fun `a file the unit does not take while snapshot 5 plays is no step to undo`() {
+        banked()
+        vm.recallSnapshot(4); done()
+        unit.ignoreWrites = 1
+        open("no.hxp", FakeUnit.empty().encode()); rested()
+        assertTrue(st.notice, st.notice.startsWith("!")); assertEquals(4, st.snapshot)
+        assertFalse("nothing was changed", st.canUndo); assertEquals(Mp.F32(0.25f), shown().values[0])
+        vm.setValue(knob, 0, Mp.F32(0.7f)); rested(); vm.undo(); rested()
+        assertEquals(Mp.F32(0.25f), shown().values[0]); assertFalse(st.canUndo); assertEquals(4, st.snapshot)
+    }
 }

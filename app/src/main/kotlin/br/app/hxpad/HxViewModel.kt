@@ -1679,7 +1679,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (s.banks?.other == true) s.preset().let { h.rebase(it.snapshot, it) }
         val kept = if (s.banks?.more == true) s.stored(s.current().preset)?.let(Preset::decode)?.openingFirst() else null
         h.secondBank(kept?.secondBank, kept?.thirdBank)
-        try { work() } catch (e: Exception) { if (has() == had) h.sameSecondBank(); throw e }
+        try { work() } catch (e: Exception) {
+            // it did not come: what plays is what played, and the next reading is compared with that
+            runCatching { if (has() == had) { h.sameSecondBank(); if (s.banks?.other == true) h.rebase(s.banks!!.current, s.preset(asPlayed = true)) } }
+            throw e
+        }
         run.asked = true
         s.snapBanks()
         step(run, s)

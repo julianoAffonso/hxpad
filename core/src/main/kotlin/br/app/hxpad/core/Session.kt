@@ -499,9 +499,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         // nothing of what was changed in the snapshot that plays goes on into the other preset
         val mine = LinkedHashMap(own)
         own.clear()
+        val played = banks?.takeIf { it.other }?.current
         // an empty key is only for a unit that has a bank to lose
         val sent = if (had && !preset.saysSecondBank) preset.withSecondBank(null) else if (!had && !preset.hasMoreSnapshots) preset.withoutMoreBanks() else preset
-        try { put(sent) } catch (e: NotAppliedException) { own.putAll(mine); kept { }; throw e } finally { replaced = emptySet() }
+        try { put(sent) } catch (e: NotAppliedException) {
+            // the way round may have left the snapshot that played ([around])
+            if (played != null && snapBanks()?.let { it.current != played && it.has(played) } == true) selectSnapshot(played)
+            own.putAll(mine); kept { }; throw e
+        } finally { replaced = emptySet() }
         if (banks == null) return
         val now = snapBanks()
         if (was == null || !(now?.second == true && preset.secondBank == null || now?.third == true && preset.thirdBank == null)) return
