@@ -233,7 +233,8 @@ object Backup {
             a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
         return got.blocks.size == want.blocks.size && got.blocks.zip(want.blocks).all { same(it.first, it.second) } &&
             got.switches.map { it.copy(label = "") } == want.switches.map { it.copy(label = "") } &&
-            got.controllers.toSet() == want.controllers.toSet() && got.commands == want.commands &&
+            // the number is the unit's bookkeeping: a write closes a gap in them ([Preset.dense])
+            got.controllers.map { it.copy(index = 0) }.toSet() == want.controllers.map { it.copy(index = 0) }.toSet() && got.commands == want.commands &&
             got.snapshots.map { it.name to it.colour } == want.snapshots.map { it.name to it.colour } &&
             want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshotStates(it) == want.snapshotStates(it) } &&
             got.inputSource == want.inputSource && got.tempo == want.tempo &&

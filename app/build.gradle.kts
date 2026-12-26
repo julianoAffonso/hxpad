@@ -71,6 +71,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.maxHeapSize = "2g"
+            test.setForkEvery(12)              // what a class leaves in memory (each view model holds its catalogs) ends with its process
             test.maxParallelForks = 2          // the pictures and the view model's tests take most of the time and share nothing
             test.systemProperty("roborazzi.test.record", "true")
             test.systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)

@@ -172,7 +172,7 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onP
             return s.cellAt(x, y).takeIf { it != carry.cell } ?: 0
         }
         // the cell under the finger, not the finger: the strip is made again when it comes over another one, not at every step
-        val over by remember(density) { derivedStateOf { under() } }
+        val over by remember(density, carry) { derivedStateOf { under() } }
         // carried into either side of the window, it takes the strip along
         LaunchedEffect(carry.cell) {
             if (carry.cell == 0) return@LaunchedEffect
