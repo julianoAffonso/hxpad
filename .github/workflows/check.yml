@@ -40,7 +40,8 @@ jobs:
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
 
-  check:
+  # three parts at once: each builds what it needs
+  core:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
@@ -65,12 +66,84 @@ jobs:
           java-version: 21
       # GitHub's Ubuntu already has the Android SDK (ANDROID_HOME)
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
-      # the protocol's tests, the command-line tool, the app and its lint
-      - run: ./gradlew --build-cache :core:test :bridge:test :desk:assemble :app:assembleDebug :app:lintDebug
+      # the protocol's and the bridge's tests, and the command-line tool
+      - run: ./gradlew --build-cache :core:test :bridge:test :desk:assemble
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: reports
           path: |
             core/build/reports/
+            bridge/build/reports/
+
+  app:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0   # the version comes from the commit count
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      # the Android images the app's tests run on: Robolectric asks Maven for them itself, and on 26/12 Maven refused (429)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
+      - run: ./gradlew --build-cache :app:testDebugUnitTest
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: app-reports
+          path: |
             app/build/reports/
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0   # the version comes from the commit count
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: ./gradlew --build-cache :app:assembleDebug :app:lintDebug
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: lint-reports
+          path: |
+            app/build/reports/
+
+  # the one GitHub asks for before a merge: every part passed, or none was needed
+  check:
+    needs: [changes, core, app, lint]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          APP: ${{ needs.changes.outputs.app }}
+          PARTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "changes: $CHANGES, app: $APP, all: $PARTS"
+          [ "$CHANGES" = success ] || exit 1
+          for r in $PARTS; do
+            case "$r" in
+              success) ;;
+              skipped) [ "$APP" = false ] || exit 1 ;;
+              *) exit 1 ;;
+            esac
+          done
