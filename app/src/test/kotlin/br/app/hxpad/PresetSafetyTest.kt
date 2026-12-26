@@ -124,6 +124,56 @@ class PresetSafetyTest {
 
     private fun open(name: String, bytes: ByteArray) { val uri = Uri.parse("content://test/$name"); from(uri, bytes); vm.clearNotice(); vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() || st.restore.isNotEmpty() }; done() }
 
+    @Test fun `an imported preset has no snapshots 4 to 6 of the one that was loaded, and a save goes to the slot the user was on`() {
+        banked()
+        for (playing in listOf(0, 4)) {
+            vm.selectPreset(7); done(); vm.recallSnapshot(playing); done()
+            open("one$playing.hxp", FakeUnit.sample().encode())
+            assertTrue(st.notice, st.notice.startsWith("✓"))
+            assertEquals(7, unit.current); assertEquals(7, st.preset)
+            assertFalse(unit.secondBank); assertNull(st.secondBank); assertEquals(0, unit.liveBank)
+            assertEquals(FakeUnit.sample().blocks, st.blocks)
+        }
+        vm.save(7, "New"); done()
+        assertNull(stored(7).secondBank); assertEquals(FakeUnit.sample().blocks, stored(7).blocks)
+    }
+
+    @Test fun `undo after an import brings the preset back with its snapshots 4 to 6, and redo the imported one without`() {
+        banked()
+        open("two.hxp", sample.withoutBlock(sample.blocks.last().cell).encode())
+        rested()
+        vm.undo(); done()
+        assertEquals(sample.blocks, st.blocks); assertTrue(unit.secondBank)
+        vm.recallSnapshot(4); done()
+        assertEquals(Mp.F32(0.25f), shown().values[0])
+        vm.recallSnapshot(0); done()
+        vm.redo(); done()
+        assertEquals(sample.blocks.size - 1, st.blocks.size); assertFalse(unit.secondBank)
+    }
+
+    @Test fun `a preset file with six snapshots brings them, and says so where the firmware has none`() {
+        banked(); vm.selectPreset(8); done()
+        open("six.hxp", six().encode())
+        assertTrue(unit.secondBank); assertEquals("Solo", unit.secondNames[1]); assertEquals(8, unit.current)
+        vm.lend(); unit.again(); unit.moreSnapshots = false; connect()
+        open("six2.hxp", six().encode())
+        assertTrue(st.notice, "4" in st.notice)
+    }
+
+    @Test fun `a file of HX Edit is built in the first bank whatever plays`() {
+        banked()
+        val uri = Uri.parse("content://test/out.hlx"); val out = into(uri)
+        vm.exportPreset(8, hlx = true); vm.exportTo(uri); until("exported") { st.notice.isNotEmpty() }
+        vm.recallSnapshot(4); done()
+        open("in.hlx", out.toByteArray())
+        assertTrue(st.notice, st.notice.startsWith("✓"))
+        assertEquals(0, unit.liveBank); assertFalse(unit.secondBank); assertEquals(7, unit.current)
+        assertEquals(sample.blocks.map { it.cell to it.on }, unit.buffer.blocks.map { it.cell to it.on })
+        for (i in sample.snapshots.indices) if (sample.snapshots[i].valid) assertEquals("snapshot ${i + 1}", sample.blocks.map { sample.snapshotStates(i)[it.cell] }, sample.blocks.map { unit.buffer.snapshotStates(i)[it.cell] })
+    }
+
+    // --- undo between the banks
+
     @Test fun `undo of a change made in snapshot 5 goes back there, and one of the first bank leaves 5 alone`() {
         banked()
         vm.setValue(knob, 0, Mp.F32(0.7f)); rested()                       // in snapshot 1

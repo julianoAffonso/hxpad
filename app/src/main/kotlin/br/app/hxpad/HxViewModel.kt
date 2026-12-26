@@ -27,6 +27,8 @@ import br.app.hxpad.core.RamRun
 import br.app.hxpad.core.RamRunException
 import br.app.hxpad.core.RefusedException
 import br.app.hxpad.core.Session
+import br.app.hxpad.core.openingFirst
+import br.app.hxpad.core.secondBank
 import br.app.hxpad.core.withoutOwnKeys
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1451,7 +1453,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         val left = (file.left + plan.left).toMutableList()
         var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels) else it }
         for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { it.cell == c }) p = p.withoutBlock(c)
-        s.write(p)
+        s.write(p, whole = true)          // in the first bank from here on, whatever played, and with no snapshots 4 to 6
         val placed = HashMap<Pair<Int, Int>, Int>()
         for (b in plan.blocks) {
             val name = catalog[b.model]?.name ?: b.block.model
@@ -1507,6 +1509,39 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         return left
     }
 
+    /**
+     * A preset of a file into the edit buffer, in the place of the loaded one: the unit stays on the same position, and snapshots
+     * 4 to 6 are the file's or none ([Session.write], whole). It is one step of undo, which brings back also the 4 to 6 the
+     * preset has in its slot; what was changed in them and not saved is gone, as the rest of an unsaved preset is.
+     */
+    private fun inPlace(s: Session, bank: ByteArray? = null, work: () -> Unit) {
+        val run = live
+        val h = run?.history
+        if (s.banks == null || h == null) return work()
+        step(run, s)
+        val had = s.snapBanks()?.second == true
+        if (s.banks?.other == true) s.preset().let { h.rebase(it.snapshot, it) }
+        h.secondBank(if (had) s.stored(s.current().preset)?.let(Preset::decode)?.openingFirst()?.secondBank else null)
+        try { work() } catch (e: Exception) { if (s.snapBanks()?.second == had) h.sameSecondBank(); throw e }
+        run.asked = true
+        s.snapBanks()
+        step(run, s)
+        h.secondBank(bank)
+    }
+
+    /** One of the unit's own documents that way; what the screen says once it is there. */
+    private fun inPlace(s: Session, doc: ByteArray): String {
+        val p = taken(Preset.decode(doc)).openingFirst()
+        inPlace(s, p.secondBank) { s.write(p, whole = true) }
+        val app = getApplication<Application>()
+        return app.getString(R.string.import_done) + if (p.secondBank != null && s.banks == null) "\n\n" + app.getString(R.string.import_no_second) else ""
+    }
+    private fun inPlace(s: Session, file: Hlx.Preset): String {
+        var left = emptyList<Hlx.Left>()
+        inPlace(s) { left = build(s, file) }
+        return imported(left)
+    }
+
     /** A preset file into the edit buffer: it sounds at once and is not saved anywhere until the user saves it. */
     fun importPreset(uri: android.net.Uri?) {
         if (uri == null || unknownFirmware()) return
@@ -1534,15 +1569,14 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
                 if (doc.firstOrNull { !it.toInt().toChar().isWhitespace() } == '{'.code.toByte()) doc.toString(Charsets.UTF_8).let { text ->
                     // a setlist or a bundle of them is listed like a backup's presets; a preset file goes into the edit buffer
                     val list = Hls.open(text)
-                    if (list == null) imported(build(s, Hlx.read(text))) else {
+                    if (list == null) inPlace(s, Hlx.read(text)) else {
                         openedHxb = list.backup; opened = null
                         _state.update { it.copy(restore = list.backup.presets.map { p -> "%03d  %s".format(p.slot, p.name).trim() to NO_DOC }, restoreWhole = false, restoreList = true, restoreOne = list.setlists > 1) }
                         ""
                     }
                 }
                 else {
-                s.write(taken(Preset.decode(doc)))
-                app.getString(R.string.import_done)
+                inPlace(s, doc)
                 }
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said, selected = 0, end = 0) }
@@ -1567,7 +1601,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(restore = emptyList()) }
         openedHxb = null
         jobs += { s ->
-            val said = try { imported(build(s, Hlx.of(entry.data))) } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
+            val said = try { inPlace(s, Hlx.of(entry.data)) } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said, selected = 0, end = 0) }
             refresh(s)
         }
@@ -1646,7 +1680,7 @@ class HxViewModel(app: Application) : AndroidViewModel(app) {
         if (doc == null || doc === NO_DOC) return
         val app = getApplication<Application>()
         jobs += { s ->
-            val said = try { s.write(taken(Preset.decode(doc))); app.getString(R.string.import_done) } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
+            val said = try { inPlace(s, doc) } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             _state.update { it.copy(notice = said, selected = 0, end = 0) }
             refresh(s)
         }
