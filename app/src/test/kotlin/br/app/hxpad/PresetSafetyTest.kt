@@ -576,6 +576,16 @@ class PresetSafetyTest {
         "Snapshot Bypass" to paired.withSnapshotFollows(knob, !paired.snapshotFollows(knob)),
         "a value in a snapshot" to paired.withSnapshotValue(1, c.index, Mp.F32(0.123f))) } }
     private fun moved(from: Int, to: Int, swap: Boolean) { vm.clearNotice(); vm.carryPreset(from); vm.movePreset(to, swap); until("moved", 60000) { !st.reordering && st.carried < 0 && st.backup == null }; done() }
+    @Test fun `a cell with nothing in it is on or off to nobody, a block and the mark of a visited snapshot are not`() {
+        val p = sample.withSnapshotValid(1, true); val block = p.blocks.first().cell
+        val empty = (Preset.ROW_A + Preset.ROW_B).first { c -> p.blocks.none { it.cell == c } }
+        fun flipped(cell: Int) = p.withSnapshotState(1, cell, !p.snapshotStates(1)[cell])
+        assertTrue(alike(p, flipped(empty).encode()))
+        assertFalse(alike(p, flipped(block).encode()))
+        assertFalse(alike(p, p.withSnapshotValid(1, false).encode()))
+        assertTrue("one the backup never visited says nothing", alike(p.withSnapshotValid(1, false), p.encode()))
+    }
+
     private fun alike(a: Preset, b: ByteArray?) = Backup.sameForAPlayer(b!!, a.encode())
 
     @Test fun `two presets that differ in one thing are two presets`() {

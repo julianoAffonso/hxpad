@@ -189,6 +189,7 @@ object HxbRestore {
 
     // the label is what the unit writes by itself on any load; the name its owner gave is `custom`
     private fun looks(p: Preset) = p.switches.map { it.copy(place = 0, label = "") }.sortedBy { it.toString() }
+    private fun firsts(p: Preset) = p.switches.filter { it.place == 0 }.map { listOf(it.switch, it.kind, it.cell, it.param, it.part) }.toSet()
     private fun moves(p: Preset, midi: Boolean) = p.controllers.filter { (it.source == Preset.MIDI_CC) == midi }
         .map { c -> c.copy(index = 0) to (if (midi) emptyList() else (0 until p.snapshots.size).map { p.snapshotValue(it, c.index) }) }.sortedBy { it.first.toString() }
 
@@ -254,6 +255,8 @@ object HxbRestore {
         check("the input", listOf(rounded(unit.endValues(0)), unit.inputImpedance, unit.inputPad, unit.inputSource), listOf(rounded(dressed.endValues(0)), dressed.inputImpedance, dressed.inputPad, dressed.inputSource))
         check("the output", rounded(unit.endValues(9)), rounded(dressed.endValues(9)))
         check("the footswitches", looks(unit), looks(dressed))
+        // what names a footswitch, where the file says which: only the first of all it holds does
+        check("what names a footswitch", firsts(unit), firsts(Hlx.settled(unit, file, models)))
         check("what moves a value", moves(unit, false), moves(dressed, false))
         check("Snapshot Bypass", unit.blocks.map { unit.snapshotFollows(it.cell) }, unit.blocks.map { dressed.snapshotFollows(it.cell) })
         check("the commands", unit.commands, dressed.commands)

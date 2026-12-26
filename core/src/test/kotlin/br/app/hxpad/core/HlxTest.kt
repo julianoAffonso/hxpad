@@ -90,7 +90,7 @@ class HlxTest {
         assertEquals(1 to 5, p.split!!.position to p.join!!.position)
         assertEquals(true, p.join!!.values["B Polarity"])
         // the name its owner gave a footswitch is a text of its own, beside the name of what it holds
-        assertEquals(setOf(Hlx.Switch(0, 0, 2, true, "Horizon Drive", "Boost", 0), Hlx.Switch(1, 1, 3, false, "Plate", "", 0)), p.switches.toSet())
+        assertEquals(setOf(Hlx.Switch(0, 0, 2, true, "Horizon Drive", "Boost", 0, true), Hlx.Switch(1, 1, 3, false, "Plate", "", 0, true)), p.switches.toSet())
         assertEquals(listOf("LIMPO", "SOLO", "SNAPSHOT 3"), p.snapshots.map { it.name })
         assertEquals(6, p.snapshots[0].colour)
         assertEquals(mapOf((0 to 0) to false, (0 to 2) to true, (0 to 3) to false, (1 to 1) to true, (1 to 2) to true), p.snapshots[0].states)
@@ -108,7 +108,7 @@ class HlxTest {
         // a cab's value is found by the block that names the cab
         assertEquals(Hlx.Controller("block", 0, 2, 1, "Level", 2, -60.0, 6.0, listOf(Hlx.Step(-3.0, false), Hlx.Step(-3.0, false), null), null), c["Level"])
         assertEquals(Hlx.Controller("block", 0, 3, 0, "TempoSync1", 6, false, true, listOf(Hlx.Step(true, true), Hlx.Step(false, false), null),
-            Hlx.Look("Tempo Sync", "Sync", 5, false, true)), c["TempoSync1"])
+            Hlx.Look("Tempo Sync", "Sync", 5, false, true, true)), c["TempoSync1"])
         assertEquals("join", c["B Level"]!!.where)
     }
 

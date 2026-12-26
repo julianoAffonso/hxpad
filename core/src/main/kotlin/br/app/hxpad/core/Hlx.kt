@@ -37,14 +37,16 @@ object Hlx {
                      /** false: the snapshots leave it on or off as it is ("@no_snapshot_bypass") */
                      val follows: Boolean = true)
     /** `index` counts the footswitches from 1, as the file does. `custom` is the name its owner gave it; `colour` a place in the unit's list, 0 its own. */
-    data class Switch(val path: Int, val position: Int, val index: Int, val momentary: Boolean, val label: String, val custom: String, val colour: Int)
+    data class Switch(val path: Int, val position: Int, val index: Int, val momentary: Boolean, val label: String, val custom: String, val colour: Int,
+                      /** the one of all a footswitch holds that names and colours it ("@fs_primary") */
+                      val primary: Boolean = false)
     data class Snapshot(val name: String, val colour: Int, val valid: Boolean, val states: Map<Pair<Int, Int>, Boolean>, val tempo: Double? = null)
     /** `position`: where the split leaves the first row or the merge comes back to it, counted as the file counts the row's places. */
     data class Routing(val model: String, val values: Map<String, Any>, val position: Int = 0, val follows: Boolean = true)
     /** What a snapshot keeps for a controller: the value, and whether its footswitch is lit. */
     data class Step(val value: Any, val lit: Boolean)
     /** How the footswitch of a controller looks. */
-    data class Look(val label: String, val custom: String, val colour: Int, val momentary: Boolean, val lit: Boolean)
+    data class Look(val label: String, val custom: String, val colour: Int, val momentary: Boolean, val lit: Boolean, val primary: Boolean = false)
     /**
      * A value moved between `min` and `max` by `source`, numbered as the unit numbers it (1 and 2 the pedals, 3 to 7 the
      * footswitches, 8 a MIDI CC, whose number is `cc`, 9 the snapshots). `where` is "block" (with its path and position;
@@ -139,7 +141,7 @@ object Hlx {
             // a block turned on and off by a MIDI CC: HX Edit keeps the CC here; what else it writes for one was not read, so it is said and not made
             o["@cc"].int()?.let { left += Left(What.SWITCH, named[key]?.model.orEmpty(), "MIDI CC $it") }
             Switch(path, position, o["@fs_index"].int() ?: return@mapNotNull null, o["@fs_momentary"] as? Boolean ?: false,
-                o["@fs_label"] as? String ?: "", o["@fs_customlabel"] as? String ?: "", o["@fs_customcolor"].int() ?: 0)
+                o["@fs_label"] as? String ?: "", o["@fs_customlabel"] as? String ?: "", o["@fs_customcolor"].int() ?: 0, o["@fs_primary"] == true)
         } ?: emptyList()
         val shots = (0..2).map { tone["snapshot$it"].obj() }
         val controllers = ArrayList<Controller>()
@@ -155,7 +157,7 @@ object Hlx {
             if (c["@snapshot_disable"] == true) left += Left(What.SNAPSHOT_DISABLE, "${(dsp[key].obj()?.get("@model") as? String).orEmpty()}: $knob")
             val steps = shots.map { s -> s?.get("controllers").obj()?.get("dsp0").obj()?.get(key).obj()?.get(knob).obj()?.let { o -> o["@value"]?.let { Step(it, o["@fs_enabled"] as? Boolean ?: false) } } }
             val look = if ("@fs_label" !in c) null else Look(c["@fs_label"] as? String ?: "", c["@fs_customlabel"] as? String ?: "", c["@fs_customcolor"].int() ?: 0,
-                c["@fs_momentary"] as? Boolean ?: false, c["@fs_enabled"] as? Boolean ?: false)
+                c["@fs_momentary"] as? Boolean ?: false, c["@fs_enabled"] as? Boolean ?: false, c["@fs_primary"] == true)
             controllers += Controller(where, at?.first ?: 0, at?.second ?: 0, if (key.startsWith("cab")) 1 else 0, knob, source, min, max, steps, look, c["@cc"].int() ?: 0)
         }
         val commands = ArrayList<Command>()
@@ -399,7 +401,22 @@ object Hlx {
             c.snapshots.forEachIndexed { s, v -> if (v != null && s < n.snapshots.size) n = n.withSnapshotCommand(s, c.slot, v) }
             n
         }
-        return q to left
+        return firsts(q, file, models) to left
+    }
+
+    /** What the file says is the first thing of each footswitch in the first place: it names the footswitch and colours it. */
+    private fun firsts(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): br.app.hxpad.core.Preset {
+        var q = preset
+        fun cell(path: Int, position: Int) = (if (path == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(position)
+        for (f in file.switches) if (f.primary) q.switches.firstOrNull { it.kind == 1 && it.switch == f.index - 1 && it.cell == cell(f.path, f.position) }?.let { q = q.withFirst(it) }
+        for (c in file.controllers) if (c.look?.primary == true) {
+            val at = when (c.where) { "split" -> br.app.hxpad.core.Preset.SPLIT; "join" -> br.app.hxpad.core.Preset.MERGE; else -> cell(c.path, c.position) }
+            val b = q.blocks.firstOrNull { it.cell == at }
+            val model = (if (b != null) (if (c.part == 1) b.secondModel else b.model) else at?.let { q.routing(it)?.model }) ?: continue
+            val i = if (model < 0) -1 else knob(models, model, c.knob)
+            q.switches.firstOrNull { it.kind == 2 && it.switch == c.source - 3 && it.cell == at && it.param == i && it.part == c.part }?.let { q = q.withFirst(it) }
+        }
+        return q
     }
 
     /**
@@ -430,7 +447,7 @@ object Hlx {
             if (values.any { it == null } || (id == now.model && values == now.values)) continue
             q = q.withRouting(at, id, values.map { it!! })
         }
-        return q
+        return firsts(q, file, models)
     }
 
     private fun slotName(slot: Int) = COMMAND_SLOTS.getOrNull(slot)?.removePrefix("command") ?: "$slot"

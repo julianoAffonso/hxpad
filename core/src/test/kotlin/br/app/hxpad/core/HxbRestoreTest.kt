@@ -207,6 +207,16 @@ class HxbRestoreTest {
         assertTrue("one the unit has not marked is written again", "snapshot 3: never visited" in HxbRestore.differences(q.withSnapshotValid(2, false), f, models))
     }
 
+    @Test fun `of all a footswitch holds the file's first one names it, and another in its place is told`() {
+        fun said(blockFirst: Boolean) = preset("Limpo", 0.25).replace("\"global\":", """"footswitch": {"dsp0": {"block0": {"@fs_index": 1, "@fs_label": "Horizon", "@fs_momentary": false, "@fs_enabled": true, "@fs_primary": $blockFirst}}},
+            "controller": {"dsp0": {"block0": {"Drive": {"@min": 0.1, "@max": 0.9, "@controller": 3, "@fs_label": "Drive", "@fs_momentary": false, "@fs_enabled": false, "@fs_primary": ${!blockFirst}}}}}, "global":""")
+        fun first(p: Preset) = p.switches.single { it.switch == 0 && it.place == 0 }.kind
+        assertEquals("the block's on and off", 1, first(stored(said(true)))); assertEquals("the value it steps", 2, first(stored(said(false))))
+        for (p in listOf(stored(said(true)), stored(said(false)))) assertEquals(listOf(0, 1), p.switches.map { it.place }.sorted())
+        assertEquals(emptyList<String>(), HxbRestore.differences(stored(said(false)), file(entry(0, said(false))), models))
+        assertEquals(listOf("what names a footswitch"), HxbRestore.differences(stored(said(true)), file(entry(0, said(false))), models))
+    }
+
     @Test fun `with nothing in the second row the merge is the file's, not the one of the preset before`() {
         val said = preset("Limpo", 0.25)
         val f = file(entry(0, said)).let { it.copy(join = Hlx.Routing("HD2_AppDSPFlowJoin", mapOf("A Level" to 0.0, "A Pan" to 0.5, "B Level" to 0.0, "B Pan" to 0.5, "B Polarity" to false, "Level" to 3.0), 8)) }

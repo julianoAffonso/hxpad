@@ -313,6 +313,16 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             }
         }
 
+    /** This preset with that thing a footswitch holds in the first place, which names and colours it; what was there takes the place it had. */
+    fun withFirst(s: Switch): Preset {
+        if (s.place == 0) return this
+        val s3 = sections[3]?.map ?: throw ProtocolException("the preset has no footswitch section")
+        val lists = s3[8] as? Mp.Arr ?: throw ProtocolException("the preset has no footswitch lists")
+        val out = lists.items.mapIndexed { fs, l -> if (fs != s.switch || l !is Mp.Arr) l else l.copy(items = l.items.map { n ->
+            when (n.map?.get(10)?.long) { s.place.toLong() -> n.map!!.with(10, Mp.Int(0)); 0L -> n.map!!.with(10, Mp.Int(s.place.toLong())); else -> n } }) }
+        return Preset(magic, sections.with(3, s3.with(8, lists.copy(items = out))))
+    }
+
     /** This preset with the footswitch's own name (empty: what it does names it) and colour (0: the category's) on all it holds. */
     fun withSwitchLook(switch: Int, label: String, colour: Int): Preset {
         val s3 = sections[3]?.map ?: throw ProtocolException("the preset has no footswitch section")
@@ -683,6 +693,10 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     /** Whether each grid cell's block is on in a snapshot (the record's key 3: one pair a cell, its second the state). */
     fun snapshotStates(index: Int): List<Boolean> =
         sections[10]?.map?.get(10)?.list?.getOrNull(index)?.map?.get(3)?.list.orEmpty().map { (it.list?.getOrNull(1) as? Mp.Bool)?.value ?: false }
+
+    /** That for the blocks there are, and the split and the merge where a second row runs: a cell with nothing in it is on or off to nobody, and the unit changes it as it likes. */
+    fun heardStates(index: Int): Map<Int, Boolean> = snapshotStates(index).let { s ->
+        (blocks.map { it.cell } + if (blocks.any { it.row == 1 }) listOf(SPLIT, MERGE) else emptyList()).associateWith { s.getOrElse(it) { false } } }
 
     /**
      * This preset with the block of a grid cell on or off in a snapshot: the second of the cell's pair in the record's key 3

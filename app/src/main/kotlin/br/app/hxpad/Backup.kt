@@ -235,10 +235,10 @@ object Backup {
         fun same(a: Preset.Block, b: Preset.Block) = a.row == b.row && a.column == b.column && a.model == b.model && a.secondModel == b.secondModel &&
             a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
         return got.blocks.size == want.blocks.size && got.blocks.zip(want.blocks).all { same(it.first, it.second) } &&
-            got.switches.map { it.copy(label = "") } == want.switches.map { it.copy(label = "") } &&
+            switches(got) == switches(want) &&
             (got.hasMoreSnapshots && want.hasMoreSnapshots).let { assigned(got, it) == assigned(want, it) } && got.commands == want.commands &&
             got.snapshots.map { it.name to it.colour } == want.snapshots.map { it.name to it.colour } &&
-            want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshotStates(it) == want.snapshotStates(it) } &&
+            want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshots.getOrNull(it)?.valid == true && got.heardStates(it) == want.heardStates(it) } &&
             got.inputSource == want.inputSource && got.tempo == want.tempo &&
             listOf(Preset.SPLIT, Preset.MERGE).all { got.routing(it) == want.routing(it) }
     }
@@ -247,6 +247,8 @@ object Backup {
      * their values by it, so where both presets have some ([byNumber]) the same value under another number is another's value.
      */
     private fun assigned(p: Preset, byNumber: Boolean) = p.controllers.map { if (byNumber) it else it.copy(index = 0) }.toSet()
+    /** What each footswitch holds; of the order only the first counts, which names and colours it. */
+    private fun switches(p: Preset) = p.switches.map { it.copy(label = "", place = minOf(it.place, 1)) }.toSet()
     private fun ends(p: Preset) = listOf(p.endValues(0), p.endValues(9), p.inputImpedance, p.inputPad)
     /** How the rows run and where the second one leaves the first and comes back, as a unit that knows of it holds them once loaded. */
     private fun routes(p: Preset, known: Boolean): List<Int> {
