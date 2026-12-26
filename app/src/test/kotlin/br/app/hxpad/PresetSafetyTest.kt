@@ -118,7 +118,12 @@ class PresetSafetyTest {
         vm.lend()
         val stock = FakeUnit().also { it.store(7, "Six", six().withoutBlock(sample.blocks.last().cell)); it.store(8, "Three", sample) }
         connect(stock)
-        vm.carryPreset(7); vm.movePreset(8, swap = true); until("moved there", 60000) { !st.reordering && st.carried < 0 }
+        vm.carryPreset(7); vm.movePreset(8, swap = true); until("asked", 60000) { !st.reordering && st.moveLoses != null }; done()
+        assertTrue(st.moveLoses!!.names, "Six" in st.moveLoses!!.names && "Three" !in st.moveLoses!!.names)
+        vm.answerMoveLoss(false); done(); assertTrue("nothing is written unasked", stock.saves.isEmpty()); assertNotNull(Preset.decode(stock.stored[7]!!).secondBank)
+        vm.carryPreset(7); vm.movePreset(8, swap = true); until("asked again", 60000) { !st.reordering && st.moveLoses != null }; done()
+        assertTrue("no file is left behind", Reorder.files(app.filesDir).isEmpty())
+        vm.answerMoveLoss(true); until("moved there", 60000) { !st.reordering && stock.saves.size == 2 && st.backup == null }; done()
         assertEquals(0, st.unfinishedMove); assertEquals(sample.blocks.size - 1, Preset.decode(stock.stored[8]!!).blocks.size)
     }
 
@@ -512,7 +517,8 @@ class PresetSafetyTest {
         assertTrue(st.notice, "007" in st.notice && "009" in st.notice)
         restoreAll(zip); assertEquals("not again and again", 2, unit.saves.size); assertFalse(st.notice, "007" in st.notice)
         unit.store(7, "Nine", nine())
-        vm.carryPreset(7); vm.movePreset(8, swap = true); until("moved", 60000) { !st.reordering && st.carried < 0 }; done()
+        vm.carryPreset(7); vm.movePreset(8, swap = true); until("asked", 60000) { !st.reordering && st.moveLoses != null }; done()
+        vm.answerMoveLoss(true); until("moved", 60000) { !st.reordering && unit.saves.size == 4 && st.backup == null }; done()
         assertEquals(0, st.unfinishedMove); assertNotNull(stored(8).secondBank)
         open("nine2.hxp", nine().encode())
         assertTrue(st.notice, st.notice != app.getString(R.string.import_done) && "4" in st.notice)
@@ -659,5 +665,18 @@ class PresetSafetyTest {
         assertTrue(st.canUndo); assertEquals("File", st.secondBank?.get(1))
         vm.selectPreset(7); rested()
         assertFalse(st.canUndo); assertEquals("Solo", st.secondBank?.get(1)); assertEquals(sample.blocks.size, st.blocks.size)
+    }
+
+    @Test fun `a move cut short is not finished without the snapshots a firmware lacks before the user says so`() {
+        unit.store(11, "Six", six())
+        val file = File(app.filesDir, "preset-move.zip")
+        Reorder.keep(file, listOf(Reorder.Place(10, "Six", six().encode()), Reorder.Place(11, "Three", sample.encode())))
+        connect(); until("offered") { st.unfinishedMove == 2 }
+        vm.finishMove(); until("asked", 60000) { !st.reordering && st.moveLoses != null }; done()
+        assertTrue(unit.saves.isEmpty()); assertTrue(file.exists())
+        vm.answerMoveLoss(false); done(); assertEquals("it is still offered", 2, st.unfinishedMove)
+        vm.finishMove(); until("asked", 60000) { !st.reordering && st.moveLoses != null }; done()
+        vm.answerMoveLoss(true); until("finished", 60000) { !st.reordering && !file.exists() }; done()
+        assertEquals(sample.blocks, stored(10).blocks)
     }
 }

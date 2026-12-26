@@ -144,6 +144,9 @@
     <string name="move_swap">Trocar de lugar</string>
     <string name="move_running">Movendo os presets</string>
     <string name="move_stopped">! A mudança parou no meio\n\n%1$s\n\nNenhum preset se perdeu: todos estão guardados neste dispositivo.\n\n→ Reconecte o aparelho e toque em Terminar.</string>
+    <string name="move_loses_title">Mover sem os snapshots do 4 em diante?</string>
+    <string name="move_loses">Este firmware não guarda todos os snapshots destes presets. Ao mover, os do 4 em diante que ele não tem se perdem:\n\n%1$s\n\nNada foi movido ainda. Para não perder, faça um backup antes, ou mova os presets com o firmware que tem esses snapshots.</string>
+    <string name="move_loses_go">Mover sem eles</string>
     <string name="move_unfinished_title">Terminar de mover os presets?</string>
     <string name="move_unfinished">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo, e o app pode colocá-los no lugar agora.</string>
     <string name="move_unfinished_unsure">Uma mudança de posição parou no meio. Todos os presets estão guardados neste dispositivo. As posições para onde eles vão estão vazias neste aparelho, e o app não sabe se a mudança foi feita nele.\n\n→ Termine só se o aparelho for este.</string>

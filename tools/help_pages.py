@@ -300,12 +300,12 @@ SECTIONS = [
         ], fig("save_as", "Salvar no aparelho", "Saving to the unit")),
         topic("move-preset", "Copiar, mudar de lugar e apagar", "Copying, moving and deleting", [
             "**Copiar:** segure um preset → Copiar. Depois segure a posição de destino → Colar. O preset que estava lá é substituído, e não dá para desfazer.",
-            "**Mover:** segure um preset → Mover para outra posição… e toque no destino. Com **Mover para cá**, os presets do caminho andam uma posição. Com **Trocar de lugar**, só os dois mudam. Nenhum preset é apagado.",
+            "**Mover:** segure um preset → Mover para outra posição… e toque no destino. Com **Mover para cá**, os presets do caminho andam uma posição. Com **Trocar de lugar**, só os dois mudam. Nenhum preset é apagado. Se um deles tem snapshots que o firmware do aparelho não guarda, o app pergunta antes.",
             "**Apagar:** segure um preset → Apagar…. A posição vira um “New Preset” vazio, e não dá para desfazer. Os outros presets ficam onde estão.",
             "Se o cabo cair no meio de uma mudança, reconecte e toque em Terminar. O tablet ou celular guarda uma cópia dos presets. Com **Agora não**, a cópia continua guardada e o app pergunta de novo na próxima conexão.",
         ], [
             "**Copy:** hold a preset → Copy. Then hold the destination → Paste. This replaces the preset that was there and can't be undone.",
-            "**Move:** hold a preset → Move to another position… and tap where it goes. **Move here** shifts the presets in between by one position. **Swap places** only affects the two. No preset is erased.",
+            "**Move:** hold a preset → Move to another position… and tap where it goes. **Move here** shifts the presets in between by one position. **Swap places** only affects the two. No preset is erased. If one of them has snapshots the unit's firmware doesn't keep, the app asks first.",
             "**Delete:** hold a preset → Delete…. The position becomes an empty “New Preset”, and this can't be undone. The other presets stay where they are.",
             "If the cable comes out during a move, reconnect and tap Finish. The tablet or phone keeps a copy of the presets. With **Not now** the copy is kept and the app asks again the next time you connect.",
         ], fig("preset_move", "Mover ou trocar de lugar", "Move here or swap places")),

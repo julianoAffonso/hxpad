@@ -153,6 +153,8 @@ data class UiState(
     val unfinishedMove: Int = 0,
     /** nothing on the unit says that the move is its own */
     val moveUnsure: Boolean = false,
+    /** the move asked for, or half done, would lose snapshots this firmware does not have: asked first */
+    val moveLoses: MoveLoss? = null,
     /** the snapshot the unit holds as copied (its number), or -1; a preset change forgets it here */
     val snapCopied: Int = -1,
     /**
@@ -211,7 +213,10 @@ internal val UiState.movesBlock get() = moving % 10 in 1..8
 /** The value of a block whose list of IRs or captures is open, and whether at TONE3000's side. */
 data class PickAgain(val cell: Int, val index: Int, val kind: String, val tones: Boolean)
 
-internal fun UiState.idle() = copy(backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1, target = -1, busy = false)
+/** A move not begun, or not finished, because the presets [names] have snapshots 4 to 9 that the unit's firmware would drop. [from] below 0: the one cut short. */
+data class MoveLoss(val names: String, val from: Int = -1, val to: Int = -1, val swap: Boolean = false)
+
+internal fun UiState.idle() = copy(moveLoses = null, backup = null, restoring = false, reordering = false, importing = "", settingsLoading = false, moving = 0, pendingPreset = -1, target = -1, busy = false)
 
 /**
  * The session with the unit. Everything that touches USB runs on one thread, one command at a time (commands sent on top of each
@@ -1963,8 +1968,17 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun carryPreset(n: Int) = _state.update { it.copy(carried = n, copied = -1) }
 
     /** The picked preset to that position, the ones between one step along; or the two exchanged. */
-    fun movePreset(to: Int, swap: Boolean) {
-        val from = _state.value.carried
+    fun movePreset(to: Int, swap: Boolean) = movePreset(_state.value.carried, to, swap, sure = false)
+
+    /** The answer to [UiState.moveLoses]: the move goes on without the snapshots this firmware does not have, or is left. */
+    fun answerMoveLoss(go: Boolean) {
+        val l = _state.value.moveLoses ?: return
+        _state.update { it.copy(moveLoses = null) }
+        if (go) if (l.from < 0) finishMove(sure = true) else movePreset(l.from, l.to, l.swap, sure = true)
+    }
+    private fun losing(s: Session, places: List<Reorder.Place>) = places.filter { Backup.lacks(s, Preset.decode(it.doc)) }.joinToString("\n") { "• " + it.name.ifBlank { "%03d".format(it.slot) } }
+
+    private fun movePreset(from: Int, to: Int, swap: Boolean, sure: Boolean) {
         _state.update { it.copy(carried = -1) }
         if (from < 0 || from == to || unknownFirmware()) return
         val plan = Reorder.plan(from, to, swap)
@@ -1974,7 +1988,16 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val then = plan.entries.firstOrNull { it.value == was }?.key ?: was
             // the demonstration's presets are not kept for a unit
             val file = Reorder.free(getApplication<Application>().let { if (demo) it.cacheDir else it.filesDir })
-            val places = try { Reorder.read(s, plan, s.presetNames()).also { Reorder.keep(file, it) } } catch (e: Exception) {
+            val places = try {
+                val read = Reorder.read(s, plan, s.presetNames())
+                val loses = if (sure) "" else losing(s, read)
+                if (loses.isEmpty()) read.also { Reorder.keep(file, it) } else {
+                    // nothing was written; reading a position with no document loads it
+                    if (s.current().preset != was) { s.select(was); refresh(s) }
+                    _state.update { it.copy(moveLoses = MoveLoss(loses, from, to, swap)) }
+                    null
+                }
+            } catch (e: Exception) {
                 // nothing was written yet
                 _state.update { it.copy(backup = null, reordering = false, message = why(e)) }
                 runCatching { s.select(was); refresh(s) }
@@ -2014,7 +2037,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun leaveMove() = _state.update { it.copy(unfinishedMove = 0) }
 
     /** The move that was cut short, taken to its end. */
-    fun finishMove() {
+    fun finishMove() = finishMove(sure = false)
+    private fun finishMove(sure: Boolean) {
         if (demo) return leaveMove()
         val file = unfinished
         val places = file?.let(Reorder::kept) ?: return _state.update { it.copy(unfinishedMove = 0) }
@@ -2026,6 +2050,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 belongs == Reorder.Whose.ANOTHER -> _state.update { it.copy(backup = null, reordering = false) }
                 lacking.isNotEmpty() -> _state.update { it.copy(backup = null, reordering = false, unfinishedMove = places.size,
                     notice = getApplication<Application>().getString(R.string.move_stopped, why(LackingBlockException(lacking.map(OwnBlock::name))))) }
+                !sure && losing(s, places).isNotEmpty() -> _state.update { it.copy(backup = null, reordering = false, unfinishedMove = places.size, moveLoses = MoveLoss(losing(s, places))) }
                 else -> reorder(s, file, places, s.current().preset)
             }
         }

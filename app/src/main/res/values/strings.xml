@@ -145,6 +145,9 @@
     <string name="move_swap">Swap places</string>
     <string name="move_running">Moving the presets</string>
     <string name="move_stopped">! The move stopped halfway\n\n%1$s\n\nNo preset was lost: they are all kept on this device.\n\n→ Reconnect the unit and tap Finish.</string>
+    <string name="move_loses_title">Move without the snapshots from 4 up?</string>
+    <string name="move_loses">This firmware does not keep all the snapshots of these presets. Moving them would lose the ones from 4 up that it does not have:\n\n%1$s\n\nNothing was moved yet. To keep them, make a backup first, or move the presets with the firmware that has those snapshots.</string>
+    <string name="move_loses_go">Move without them</string>
     <string name="move_unfinished_title">Finish moving the presets?</string>
     <string name="move_unfinished">A move stopped halfway. All the presets are kept on this device, and the app can put them in their places now.</string>
     <string name="move_unfinished_unsure">A move stopped halfway. All the presets are kept on this device. The positions they go to are empty on this unit, so the app cannot tell whether they were moved here.\n\n→ Finish only if this is the unit.</string>
