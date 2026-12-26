@@ -597,6 +597,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             if (!demo) lookForUnfinishedMove(s)      // a made-up unit has no presets of anybody's
             if (visible) meter.start()
             while (live === run) {
+                // held by the system for some seconds (another app in front, the screen off): the unit has ended this session
+                if (s.hushed && !demo) throw ProtocolException("the app was held, and the unit ended the session", ProtocolException.Limit.SILENT)
                 val job = run.jobs.poll()
                 if (job != null) try { job(s) } catch (e: RefusedException) {
                     // the unit said no (a full DSP, a wrong value): the session goes on, the screen shows what the unit holds
@@ -626,6 +628,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             // work that was cut is told, also when the session comes back by itself; a restore or a move has already said where it stopped
             if (run.cut === e) _state.update { if (it.notice.isEmpty() && it.backupResult.isEmpty()) it.copy(notice = getApplication<Application>().getString(R.string.cut_off)) else it }
             if (session?.laterLost() == true) laterLost()
+            val held = !pulled && since > 0 && session?.hushed == true
             val wanted = synchronized(turn) {
                 if (live !== run) return@synchronized false
                 live = null
@@ -633,7 +636,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 // done for him, once. A unit that is silent again so soon is told, as is one that never connected
                 val now = System.currentTimeMillis()
                 val silent = (e as? ProtocolException)?.limit == ProtocolException.Limit.SILENT
-                if (since > 0 && now - since > steadyMs && silent) again = now + AGAIN_MS
+                if (held || since > 0 && now - since > steadyMs && silent) again = now + AGAIN_MS
                 // on the way back: the network may take a while, and the bridge may not have noticed yet that the last session is over
                 else if (since == 0L && now < run.until && (silent || (e as? BridgeException)?.reason in COMING_BACK)) again = run.until
                 if (again > 0) { _state.update { it.idle().copy(link = Link.Connecting, error = "") }; return@synchronized false }
@@ -647,8 +650,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 BridgeException.Reason.APP_OLD -> checkUpdate(needed = true)
                 else -> Unit
             }
-            // a cable that fails with the unit still on it is opened again without a word to the user, but the maker is to know
-            if (again > 0 && bridge == null && !demo) ErrorReports.background(e)
+            // a cable that fails with the unit still on it is opened again without a word to the user, but the maker is to know.
+            // An app the system held is no failure
+            if (again > 0 && !held && bridge == null && !demo) ErrorReports.background(e)
             // a cable pulled is not news; anything else that ends the session is
             if (wanted && !pulled && e !is java.io.IOException) ErrorReports.background(e)
         } finally {

@@ -372,6 +372,30 @@ class HxViewModelTest {
         assertEquals("not tried for ever", 2, links.size)
     }
 
+    /** The unit behind an app the system holds: nothing of the app runs, on either side of the link, until it is let go. */
+    private inner class Held : br.app.hxpad.core.Link by unit {
+        @Volatile var holdMs = 0L
+        override fun read(timeoutMs: Int): ByteArray { if (holdMs > 0) { val ms = holdMs; holdMs = 0; Thread.sleep(ms) }; return unit.read(timeoutMs) }
+    }
+
+    @Test fun `an app held by the system is connected again when it is back, with no error and no report`() {
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String>(); val dir = java.nio.file.Files.createTempDirectory("reports").toFile()
+        val post = ErrorReports.post
+        ErrorReports.post = { t, _ -> sent += t; true }; ErrorReports.setUp(dir, "a-topic", "1", { true }) { true }
+        try {
+            vm.newSession = { Session(it, 300, 20, hushMs = 1500) }
+            unit.dropsSilentMs = 1400
+            val links = java.util.concurrent.CopyOnWriteArrayList<Held>()
+            vm.steadyMs = 60_000                    // not the way back of a unit that went silent: this one is at any time
+            vm.connectTo { unit.again(); Held().also { links += it } }
+            until("connected") { st.link == Link.Connected }
+            links[0].holdMs = 1800
+            until("connected again by itself") { links.size == 2 && st.link == Link.Connected }
+            Thread.sleep(300)
+            assertEquals("", st.error); assertEquals(Link.Connected, st.link); assertEquals(2, links.size); assertEquals(emptyList<String>(), sent.toList())
+        } finally { ErrorReports.setUp(dir, "", "", { false }) { false }; ErrorReports.post = post; dir.deleteRecursively() }
+    }
+
     // --- HXtra's More Snapshots
 
     private fun banked() {
