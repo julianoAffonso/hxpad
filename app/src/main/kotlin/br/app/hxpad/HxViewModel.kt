@@ -1179,9 +1179,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         _state.update { it.copy(moving = 0) }
         if (changing || position == (if (end == SPLIT) st.splitAt.coerceIn(1, 8) else st.mergeAt.coerceIn(1, 9))) return
         val r = routed(st, end, position)
-        val to = r.moves.toMap()
+        val to = r.moves.toMap(); val on = visits
         _state.update { u -> u.copy(splitAt = r.split, mergeAt = r.merge, selected = to[u.selected] ?: u.selected, blocks = u.blocks.map { b -> to[b.cell]?.let { b.copy(column = b.column + it - b.cell) } ?: b }) }
         edit { s ->
+            if (!still(s, on)) return@edit
             val done = mutableListOf<Pair<Int, Int>>()
             try {
                 for (m in r.moves) { s.move(m.first, m.second); done += m }
@@ -1404,8 +1405,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      */
     fun pasteEnds(ends: Set<Int>) {
         if (changing || unknownFirmware()) return
-        val clips = _endClips.value.filterKeys { it in ends }
+        val clips = _endClips.value.filterKeys { it in ends }; val on = visits
         edit { s ->
+            if (!still(s, on)) return@edit
             saying {
                 val p = s.preset()
                 val parted = p.blocks.any { it.row == 1 }

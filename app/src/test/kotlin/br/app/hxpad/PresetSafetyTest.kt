@@ -679,4 +679,16 @@ class PresetSafetyTest {
         vm.answerMoveLoss(true); until("finished", 60000) { !st.reordering && !file.exists() }; done()
         assertEquals(sample.blocks, stored(10).blocks)
     }
+
+    @Test fun `the split moved, and ends pasted, as the unit goes to another preset are not that one's`() {
+        val two = oneThing.getValue("the split's place")
+        for (n in 7..8) unit.store(n, "P$n", two)
+        connect(); vm.selectPreset(7); done()
+        vm.copyEnd(HxViewModel.OUT); done()
+        for (act in listOf({ vm.setRoutingPosition(HxViewModel.SPLIT, 1) }, { vm.pasteEnds(setOf(HxViewModel.OUT)) })) {
+            vm.selectPreset(7); done(); vm.clearNotice(); unit.calls.clear()
+            unit.current = 8; act(); done()
+            assertEquals(0, count(0x15) + count(0x2b)); assertEquals(app.getString(R.string.edit_elsewhere), st.notice)
+        }
+    }
 }
