@@ -82,9 +82,14 @@ internal fun moves(values: List<Moved>) = values.joinToString(", ") { it.name }.
 /** What pressing footswitch [n] does in this preset, in a few letters: its command, the blocks it turns on and off, or its function on the unit. */
 internal fun pressShort(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: Refs): String {
     holds.taken(n)?.let { return labels(it) }      // the preset's own does not act while a function of the unit has the footswitch
+    return given(res, labels, holds, n, blocks).ifEmpty { holds.function(n)?.takeIf { it != Holds.stomp(n) }?.let { labels(it) }.orEmpty() }
+}
+
+/** What the preset that is on gives footswitch [n], whatever the unit's own function does with it. */
+private fun given(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: Refs): String {
     val parts = listOfNotNull(holds.command(n)?.let { Commands.short(res, labels, it) }, names(holds.cells(n), blocks).ifEmpty { null }, moves(blocks.by(n)))
     // under the name the preset gives it, as the unit's own screen has it
-    return parts.joinToString(" + ").let { what -> holds.own(n).let { if (it.isEmpty() || what.isEmpty() || it.equals(what, true)) what else "$it: $what" } }.ifEmpty { holds.function(n)?.takeIf { it != Holds.stomp(n) }?.let { labels(it) }.orEmpty() }
+    return parts.joinToString(" + ").let { what -> holds.own(n).let { if (it.isEmpty() || what.isEmpty() || it.equals(what, true)) what else "$it: $what" } }
 }
 
 /** What holding footswitch [n] does, in a few letters; null where the unit has no hold functions, or they are not read yet. */
@@ -96,6 +101,18 @@ internal fun holdShort(res: Resources, labels: Labels, holds: Holds, n: Int, blo
         !now.stomp -> labels(now.function ?: "…")
         else -> listOfNotNull(now.command?.let { Commands.short(res, labels, it) }, names(now.cells, blocks).ifEmpty { null }, moves(blocks.by(now.via))).joinToString(" + ")
     }
+}
+
+/** What a press, or a hold ([held]), of footswitch [n] is for every preset, whatever the one that is on gives it: null while it is not known. */
+internal fun everywhere(res: Resources, labels: Labels, holds: Holds, st: UiState, defs: List<Settings.Def>, n: Int, held: Boolean): String? {
+    if (held) return when (val now = holds.now(n)) {
+        Holds.Unknown -> null
+        Holds.Idle -> res.getString(R.string.cmd_none)
+        is Holds.Function -> labels(now.text)
+        is Holds.Through -> if (now.stomp) res.getString(R.string.fs_by_preset) else labels(now.function ?: "…")
+    }
+    val d = Holds.functionId(n)?.let { id -> defs.firstOrNull { it.id == id } } ?: return res.getString(R.string.fs_by_mode)
+    return number(st.settings[d.id])?.let { v -> d.options.firstOrNull { it.first == v }?.let { labels(it.second) } }
 }
 
 /** The same in a sentence that says for which presets it holds. */
@@ -122,7 +139,7 @@ internal fun holdSentence(res: Resources, labels: Labels, holds: Holds, n: Int, 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FootswitchPanel(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, blocks: Refs, actions: FsActions, modifier: Modifier = Modifier, startHeld: Boolean = false,
-                             /** opened from the global settings: what is for every preset comes first */ global: Boolean = false) {
+                             /** opened from the global settings: what is for every preset, and of the preset that is on only a line that leads to it */ global: Boolean = false) {
     val res = LocalResources.current
     val holds = remember(defs, st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(defs, st) }
     // a hold does something only on a customised firmware with the held footswitches: without them there is the press alone
@@ -131,11 +148,11 @@ internal fun FootswitchPanel(n: Int, st: UiState, defs: List<Settings.Def>, labe
     val usbMidi = (st.settings[11] as? br.app.hxpad.core.Mp.Bool)?.value
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (holdable) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HalfTab(stringResource(R.string.commands_press), "press", pressShort(res, labels, holds, n, blocks).ifEmpty { stringResource(R.string.fs_choose) }, !held, Modifier.weight(1f).fillMaxHeight()) { held = false }
-            HalfTab(stringResource(R.string.commands_hold), "hold", holdShort(res, labels, holds, n, blocks)?.ifEmpty { stringResource(R.string.fs_choose) } ?: if (st.settingsLoading) "…" else "—", held, Modifier.weight(1f).fillMaxHeight()) { held = true }
+            HalfTab(stringResource(R.string.commands_press), "press", (if (global) everywhere(res, labels, holds, st, defs, n, false) ?: "…" else pressShort(res, labels, holds, n, blocks)).ifEmpty { stringResource(R.string.fs_choose) }, !held, Modifier.weight(1f).fillMaxHeight()) { held = false }
+            HalfTab(stringResource(R.string.commands_hold), "hold", (if (global) everywhere(res, labels, holds, st, defs, n, true) else holdShort(res, labels, holds, n, blocks))?.ifEmpty { stringResource(R.string.fs_choose) } ?: if (st.settingsLoading) "…" else "—", held, Modifier.weight(1f).fillMaxHeight()) { held = true }
 
         }
-        if (!held) Press(n, st, defs, labels, holds, blocks, usbMidi, actions, global) else Hold(n, st, defs, labels, holds, blocks, usbMidi, actions)
+        if (!held) Press(n, st, defs, labels, holds, blocks, usbMidi, actions, global) else Hold(n, st, defs, labels, holds, blocks, usbMidi, actions, global)
     }
 }
 
@@ -174,8 +191,30 @@ private fun GlobalPick(d: Settings.Def, st: UiState, labels: Labels, enabled: Bo
 
 @Composable
 private fun Press(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: Refs, usbMidi: Boolean?, actions: FsActions, global: Boolean) {
-    val parts = listOf<@Composable () -> Unit>({ PressHere(n, st, defs, labels, holds, blocks, usbMidi, actions) }, { PressEverywhere(n, st, defs, labels, actions) })
-    for (part in if (global) parts.reversed() else parts) part()
+    if (global) PressEverywhere(n, st, defs, labels, actions) else PressHere(n, st, defs, labels, holds, blocks, usbMidi, actions)
+    Across(n, st, defs, labels, holds, blocks, actions, global, held = false)
+}
+
+/** The other half of what footswitch [n] does, in one line that leads to where it is chosen: from the global settings, the preset's; from the preset, the global. */
+@Composable
+private fun Across(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: Refs, actions: FsActions, global: Boolean, held: Boolean) {
+    val res = LocalResources.current
+    val title = if (global) stringResource(R.string.fs_in_preset, presetSaid(st)) else stringResource(R.string.fs_p_function)
+    val said = if (!global) everywhere(res, labels, holds, st, defs, n, held) ?: "…" else {
+        val now = holds.now(n)
+        // the unit's own function is not the preset's doing
+        if (held) (if (now is Holds.Through && now.stomp) holdShort(res, labels, holds, n, blocks) else null) else given(res, labels, holds, n, blocks)
+    }.orEmpty().ifEmpty { stringResource(R.string.cmd_none) }
+    val go = actions.across
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        .then(if (go != null) Modifier.clickable(role = Role.Button) { go(n) } else Modifier).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Caps(title)
+            Text(said, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            if (go != null) Text(if (global) stringResource(R.string.fs_across_preset) else stringResource(R.string.fs_across_global), Modifier.alpha(0.75f), style = MaterialTheme.typography.bodySmall)
+        }
+        if (go != null) Text("›", Modifier.clearAndSetSemantics {}, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+    }
 }
 
 /** What a press does in the preset that is on, by its name: it goes with the preset, so it is kept by saving it. */
@@ -248,7 +287,7 @@ internal class Asked(val plan: Holds.Plan, val again: (Int) -> Holds.Plan?, val 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: Refs, usbMidi: Boolean?, actions: FsActions) {
+private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: Refs, usbMidi: Boolean?, actions: FsActions, global: Boolean) {
     val res = LocalResources.current
     val fs = "FS$n"
     var asked by remember { mutableStateOf<Asked?>(null) }
@@ -297,8 +336,9 @@ private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, 
     val kind = when (now) { Holds.Idle -> 0; is Holds.Function -> 1; is Holds.Through -> if (!now.stomp) 1 else if (now.via >= 6) 2 else 3; else -> -1 }
     var open by rememberSaveable(n) { mutableStateOf(kind) }
     Text(stringResource(R.string.hold_choose, fs), Modifier.padding(top = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Choice(stringResource(R.string.hold_c_off), "", "cmd none", kind == 0, false, { open = 0; go(holds.off(n), { null }) { done = res.getString(R.string.hold_done_off, fs) } }) {}
-    Choice(stringResource(R.string.hold_c_function), stringResource(R.string.hold_scope_all), "unit", kind == 1, open == 1, { open = 1 }) {
+    // what is for every preset is chosen in the global settings, and what is one preset's with the preset
+    if (global) Choice(stringResource(R.string.hold_c_off), "", "cmd none", kind == 0, false, { open = 0; go(holds.off(n), { null }) { done = res.getString(R.string.hold_done_off, fs) } }) {}
+    if (global) Choice(stringResource(R.string.hold_c_function), stringResource(R.string.hold_scope_all), "unit", kind == 1, open == 1, { open = 1 }) {
         val mine = when (now) { is Holds.Function -> now.text; is Holds.Through -> now.function.takeIf { !now.stomp }; else -> null }
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (f in holds.functions(n)) Pill(labels(f), f == mine, FS_TINT) {
@@ -308,7 +348,7 @@ private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, 
             }
         }
     }
-    Choice(stringResource(R.string.hold_c_block), stringResource(R.string.fs_in_preset, presetSaid(st)), "Footswitches", kind == 2, open == 2, { open = 2 }) {
+    if (!global) Choice(stringResource(R.string.hold_c_block), stringResource(R.string.fs_in_preset, presetSaid(st)), "Footswitches", kind == 2, open == 2, { open = 2 }) {
         if (blocks.isEmpty()) Text(stringResource(R.string.hold_block_none), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
         val on = (now as? Holds.Through)?.takeIf { it.stomp && it.via >= 6 }?.cells.orEmpty()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -319,7 +359,7 @@ private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, 
         }
         SaveNote()
     }
-    Choice(stringResource(R.string.hold_c_command), stringResource(R.string.fs_in_preset, presetSaid(st)), "cmd cc", kind == 3, open == 3, { open = 3 }) {
+    if (!global) Choice(stringResource(R.string.hold_c_command), stringResource(R.string.fs_in_preset, presetSaid(st)), "cmd cc", kind == 3, open == 3, { open = 3 }) {
         Text(stringResource(R.string.hold_command_note), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
         val via = (now as? Holds.Through)?.takeIf { it.stomp && it.via in 4..5 }?.via
         val c = via?.let { st.commands.getOrNull(it + 5) }
@@ -330,10 +370,11 @@ private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, 
         SaveNote()
     }
 
+    Across(n, st, defs, labels, holds, blocks, actions, global, held = true)
     About()
     // for who wants it: the settings behind all this, as the unit has them
-    TextButton(onClick = { wiring = !wiring }) { Text(stringResource(if (wiring) R.string.hold_wiring_hide else R.string.hold_wiring_show)) }
-    if (wiring) SettingsCard(stringResource(R.string.hold_virtual_title), FS_TINT, intro = stringResource(R.string.hold_virtual_note)) {
+    if (global) TextButton(onClick = { wiring = !wiring }) { Text(stringResource(if (wiring) R.string.hold_wiring_hide else R.string.hold_wiring_show)) }
+    if (global && wiring) SettingsCard(stringResource(R.string.hold_virtual_title), FS_TINT, intro = stringResource(R.string.hold_virtual_note)) {
         defs.firstOrNull { it.id == Holds.holdId(n) }?.let { GlobalPick(it, st, labels, true, actions) }
         (now as? Holds.Through)?.let { t -> Holds.functionId(t.via)?.let { id -> defs.firstOrNull { it.id == id } } }?.let { GlobalPick(it, st, labels, true, actions) }
         HeldBehind(holds, labels, Modifier.padding(top = 8.dp))

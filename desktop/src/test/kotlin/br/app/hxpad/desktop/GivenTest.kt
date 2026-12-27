@@ -47,7 +47,7 @@ class GivenTest {
     private fun said() = scene!!.looked { owners -> owners.flatMap { all(it.rootSemanticsNode) }.mapNotNull { n -> (n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text })?.takeIf { it.isNotEmpty() } } }
     private fun open(name: String, w: Int, h: Int, start: Int = -1, list: Boolean = false) {
         val st = state(); scene?.close()
-        scene = Drawn(w, h, Density(1f)) { MaterialTheme(darkColorScheme()) { Surface { CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }) {}, {}, start, startList = list) } } }
+        scene = Drawn(w, h, Density(1f)) { MaterialTheme(darkColorScheme()) { Surface { CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }, show = {}), {}, start, startList = list) } } }
         repeat(30) { clock += 16_000_000L; scene!!.render(clock) }
         System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); java.io.File(d, "cc-$name.png").writeBytes(scene!!.render(clock).encodeToData()!!.bytes) }
     }

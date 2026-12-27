@@ -50,7 +50,7 @@ class FootswitchScopeTest {
             val read by model.state.collectAsState()
             val now = read.copy(runs = Firmware(Firmware.Kind.HXTRA_UNTOLD, version = Firmware.KNOWN_VERSION, device = Firmware.KNOWN_DEVICE), writesOwnSettings = true,
                 settings = read.settings + defs.filter { it.id in 210..214 }.associate { d -> d.id to Mp.Int(d.options.first { it.second == "Off" }.first.toLong()) })
-            FootswitchDialog(3, now, defs, model.labels, blockRefs(now, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), startHeld = held, global = global) {} } } }
+            FootswitchDialog(3, now, defs, model.labels, blockRefs(now, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, across = { went = it }), startHeld = held, global = global) {} } } }
         draw(30)
         System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); scene!!.render(clock).encodeToData()?.let { p -> java.io.File(d, "footswitch-${if (held) "hold" else "press"}-${if (global) "settings" else "preset"}.png").writeBytes(p.bytes) } }
     }
@@ -62,16 +62,33 @@ class FootswitchScopeTest {
     private val every get() = app.getString(R.string.fs_p_function)
     private val here get() = app.getString(R.string.fs_in_preset, "%03d · %s".format(st.preset, st.names[st.preset].trim()))
 
-    @Test fun `a press tells the two apart, the preset by its name, and the global settings start by what is global`() {
+    @Test fun `the global settings change what is global, and of the preset say it in one line, by its name`() {
         open(global = true, held = false); assertTrue(st.names[st.preset].isNotBlank())
-        assertTrue(down(every) < down(here)); assertTrue("what is the preset's own is to be saved", down(app.getString(R.string.fs_save_note)) > down(here))
-        open(global = false, held = false); assertTrue(down(here) < down(every))
+        assertTrue(down(every) < down(here)); assertTrue("one line that leads there", down(app.getString(R.string.fs_across_preset)) > down(here))
+        assertTrue("no command is made here", seen().none { it.first == app.getString(R.string.fs_save_note) })
     }
 
-    @Test fun `a hold names the preset at the block and at the command`() {
-        open(global = true, held = true)
-        assertEquals("${seen()}", 2, seen().count { it.first.equals(here, ignoreCase = true) })
-        assertTrue(down(app.getString(R.string.hold_scope_all)) < down(here))
+    @Test fun `with the preset it is the other way round`() {
+        open(global = false, held = false)
+        assertTrue(down(here) < down(every)); assertTrue(down(app.getString(R.string.fs_across_global)) > down(every))
+        assertTrue("what is the preset's own is to be saved", down(app.getString(R.string.fs_save_note)) < down(every))
+    }
+
+    @Test fun `a hold offers the unit's functions in the global settings, a block or a command with the preset`() {
+        val unit = app.getString(R.string.hold_c_function); val block = app.getString(R.string.hold_c_block); val command = app.getString(R.string.hold_c_command)
+        open(global = true, held = true); assertTrue(seen().any { it.first == unit } && seen().none { it.first == block || it.first == command })
+        open(global = false, held = true); assertTrue(seen().none { it.first == unit } && seen().any { it.first == block } && seen().any { it.first == command })
+    }
+
+    @Test fun `each leads to the other at the same footswitch`() {
+        for ((global, key) in listOf(true to R.string.fs_across_preset, false to R.string.fs_across_global)) {
+            went = 0; open(global = global, held = false); tap(app.getString(key)); assertEquals(3, went)
+        }
+    }
+    private var went = 0
+    private fun tap(text: String) {
+        val at = scene!!.looked { owners -> owners.flatMap { o -> all(o.unmergedRootSemanticsNode) }.first { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == text } }.boundsInRoot.center }
+        for (what in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) { scene!!.sendPointerEvent(what, at); draw(2) }
     }
 
     @Test fun `a function of the unit takes the footswitch from the presets, which is said, and one tap gives it back`() {

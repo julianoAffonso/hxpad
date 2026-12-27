@@ -639,8 +639,13 @@
     <string name="fs_taken">O %1$s está como %2$s em todos os presets. Um bloco ou comando dado a ele aqui só funciona com a função %3$s.</string>
     <string name="fs_give">Usar %1$s em todos os presets</string>
     <string name="fs_p_mode">A função do FS1 e do FS2 depende do modo de footswitch, escolhido no aparelho.</string>
+    <string name="fs_by_preset">Conforme o preset</string>
+    <string name="fs_across_preset">Escolher o que é só deste preset</string>
+    <string name="fs_across_global">Mudar nas configurações globais</string>
+    <string name="cmd_menu">Footswitches e pedais deste preset</string>
+    <string name="cmd_title">Footswitches e pedais</string>
     <string name="fs_choose">+ Escolher</string>
-    <string name="fs_page_hint">Toque em um footswitch para escolher as funções de pisar e de segurar. Os blocos e comandos mostrados são do preset %1$s.</string>
+    <string name="fs_page_hint">Vale para todos os presets. Toque em um footswitch para ver tudo sobre ele. O que é só do preset %1$s fica no menu ⋮, em Footswitches e pedais deste preset.</string>
     <string name="fs_said">%1$s. Ao pisar: %2$s. Ao segurar: %3$s</string>
     <string name="fs_held_which">Segurar qual footswitch liga e desliga este bloco?</string>
     <string name="fs_held_row">Segurar FS%1$d</string>

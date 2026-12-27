@@ -224,8 +224,11 @@ class DialogPictures {
      */
     private fun command() {
         val st = preset().let { it.copy(commands = it.commands.map { c -> if (c.slot == 7) c.copy(type = 2, values = listOf(16, 80, 0, 127, 1)) else c }) }
-        compose.setContent { Themed { SettingsScreen(st, model, {}, "Footswitches") } }
-        compose.onNode(androidx.compose.ui.test.hasContentDescription("FS2. Pressed", substring = true)).performScrollTo().performClick()
+        // a command is the preset's: the global settings' window of the same footswitch offers none
+        val global = androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent { Themed { FootswitchDialog(2, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), global = global.value) {} } }
+        compose.onNodeWithContentDescription("CC Toggle").assertDoesNotExist()
+        global.value = false
         compose.waitForIdle()
         compose.onNodeWithContentDescription("CC Toggle").assertExists()
         shoot("command", fields = 0)

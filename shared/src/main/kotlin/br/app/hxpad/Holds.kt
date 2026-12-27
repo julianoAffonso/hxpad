@@ -180,4 +180,5 @@ internal fun blockRefs(st: UiState, catalog: Catalog): Refs {
 
 /** Where what a footswitch panel changes goes: each is one of the writes the app already made, as `HxViewModel` has them. */
 internal class FsActions(val setCommand: (slot: Int, type: Int, values: List<Int>) -> Unit, val setSetting: (id: Int, value: Mp) -> Unit, val setBypassCc: (cell: Int, cc: Int) -> Unit,
-                         /** shows the block (or the split, the mixer…) at that cell in the editor, where what moves its values is chosen */ val show: ((cell: Int) -> Unit)? = null)
+                         /** shows the block (or the split, the mixer…) at that cell in the editor, where what moves its values is chosen */ val show: ((cell: Int) -> Unit)? = null,
+                         /** the same footswitch on the other screen: from the global settings to the preset's footswitches, and back */ val across: ((n: Int) -> Unit)? = null)

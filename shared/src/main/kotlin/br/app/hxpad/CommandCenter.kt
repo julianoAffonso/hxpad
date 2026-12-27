@@ -156,7 +156,7 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
     Column(Modifier.fillMaxSize()) {
         // what this screen is, in a sentence: beside its name where the line has the room, under it where it has not
         val keys = !window.compactWidth
-        ScreenTitle("Command Center", onClose) {
+        ScreenTitle(stringResource(R.string.cmd_title), onClose) {
             if (beside) Text(intro, Modifier.weight(2.6f).padding(horizontal = 16.dp).alpha(0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (keys) ViewKeys(list) { list = it }
             AllClip(st, clip)

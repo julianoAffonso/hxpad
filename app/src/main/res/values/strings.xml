@@ -641,8 +641,13 @@
     <string name="fs_taken">%1$s is set to %2$s in every preset. A block or command given to it here works only with the function %3$s.</string>
     <string name="fs_give">Use %1$s in every preset</string>
     <string name="fs_p_mode">What FS1 and FS2 do depends on the footswitch mode, chosen on the unit.</string>
+    <string name="fs_by_preset">Set by each preset</string>
+    <string name="fs_across_preset">Choose what is only this preset’s</string>
+    <string name="fs_across_global">Change it in the global settings</string>
+    <string name="cmd_menu">This preset’s footswitches and pedals</string>
+    <string name="cmd_title">Footswitches and pedals</string>
     <string name="fs_choose">+ Choose</string>
-    <string name="fs_page_hint">Tap a footswitch to choose its press and hold functions. The blocks and commands shown are those of preset %1$s.</string>
+    <string name="fs_page_hint">This holds for every preset. Tap a footswitch to see it whole. What only preset %1$s does is in the ⋮ menu, This preset’s footswitches and pedals.</string>
     <string name="fs_said">%1$s. Pressed: %2$s. Held: %3$s</string>
     <string name="fs_held_which">Holding which footswitch turns this block on and off?</string>
     <string name="fs_held_row">Hold FS%1$d</string>

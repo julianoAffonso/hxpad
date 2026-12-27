@@ -259,7 +259,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         val label = stringResource(R.string.fs_hold)
         Caps(label, Modifier.padding(bottom = 3.dp))
         val name = stringResource(R.string.fs_function, "FS$n", label)
-        val text = holdShort(res, context.labels, holds, n, context.blocks)?.ifEmpty { "—" } ?: "…"
+        val text = everywhere(res, context.labels, holds, context.st, context.raw, n, held = true) ?: "…"
         val shape = RoundedCornerShape(12.dp)
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).border(1.dp, look.tint.copy(alpha = 0.6f), shape).clickable(role = Role.Button) { open = n to true }
             .semantics(mergeDescendants = true) { contentDescription = name; stateDescription = text }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -278,7 +278,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         if (caption != null) Caps(caption, Modifier.padding(bottom = 4.dp))
         val cap = MaterialTheme.colorScheme.surfaceContainerHighest
         val ink = MaterialTheme.colorScheme.onSurface
-        val said = if (extra) "FS$n" else stringResource(R.string.fs_said, "FS$n", pressShort(res, context.labels, holds, n, context.blocks).ifEmpty { "—" }, holdShort(res, context.labels, holds, n, context.blocks)?.ifEmpty { "—" } ?: "…")
+        val said = if (extra) "FS$n" else stringResource(R.string.fs_said, "FS$n", everywhere(res, context.labels, holds, context.st, context.raw, n, held = false) ?: "…", everywhere(res, context.labels, holds, context.st, context.raw, n, held = true)?.ifEmpty { "—" } ?: "…")
         Column((if (extra) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { open = n to false }).widthIn(min = 56.dp).heightIn(min = 44.dp)
             .semantics(mergeDescendants = true) { contentDescription = said }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (drawn) Box(Modifier.size(if (extra) 44.dp else 54.dp).drawBehind {

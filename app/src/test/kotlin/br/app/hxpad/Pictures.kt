@@ -330,12 +330,16 @@ class Pictures {
     @Config(qualifiers = "pt-rBR-$TABLET") @Test fun commandsTabletPt() = commandCenter("tablet-pt")
     @Config(qualifiers = "pt-rBR-$PHONE") @Test fun commandsPhonePt() = commandCenter("phone-standing-pt")
 
+    /** FS1 at its hold as the global settings open it. */
+    @Composable
+    private fun HoldOf(st: UiState, actions: FsActions = nowhere) = FootswitchDialog(1, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), actions, startHeld = true, global = true) {}
+
     /**
      * A hold given a function none of the footswitches behind a hold has yet, where the one this footswitch acts as is shared:
      * the app asks first, says who else the change reaches, and offers a footswitch that reaches nobody.
      */
     private fun holdAsks(name: String, choice: String, function: String, other: String) {
-        compose.setContent { Themed { CommandsOf(shared(), start = 6, held = true) } }
+        compose.setContent { Themed { HoldOf(shared()) } }
         compose.onNodeWithText(choice).performScrollTo().performClick()
         compose.onNodeWithText(function).performScrollTo().performClick()
         compose.waitForIdle()
@@ -352,7 +356,7 @@ class Pictures {
         val settings = mutableListOf<Pair<Int, Mp>>()
         val others = mutableListOf<String>()
         val actions = FsActions({ slot, _, _ -> others += "command $slot" }, { id, v -> settings += id to v }, { cell, cc -> others += "cc $cell $cc" })
-        compose.setContent { Themed { CommandsOf(withCommands(), start = 6, held = true, actions = actions) } }
+        compose.setContent { Themed { HoldOf(withCommands(), actions) } }
         // FS1's hold is Preset down; Snapshot up is another function the hold setting has itself: one setting
         compose.onNodeWithText("Snapshot up").performScrollTo().performClick()
         compose.waitForIdle()
