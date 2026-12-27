@@ -774,6 +774,25 @@ class HxViewModelTest {
         assertEquals(7, unit.current); assertTrue(unit.saves.isEmpty())
     }
 
+    /** The owner's preset 122 on the tablet, 27/12/2026: its snapshots 2 and 3 were never saved, and going to them made the app ask. */
+    @Test fun `a snapshot never saved is no edit to ask about either, and an edit made in it is`() {
+        var p = FakeUnit.snapshotSample().withSnapshotValid(0, true).withSnapshotValid(1, false).withSnapshotValid(2, false)
+        for (b in p.blocks) p = p.withSnapshotState(0, b.cell, b.on)
+        for (c in p.controllers.filter { it.source == 9 }) p.blocks.firstOrNull { it.cell == c.cell }?.let { p = p.withSnapshotValue(0, c.index, it.values[c.param]) }
+        unit.store(7, "Sample", p)
+        connect(); vm.selectPreset(7); done()
+        for (n in listOf(1, 2, 0, 2)) { vm.recallSnapshot(n); done(); until("snapshot ${n + 1}") { st.modified && st.snapshot == n } }
+        vm.changePreset(30)
+        until("left without a question") { st.preset == 30 && st.pendingPreset < 0 }
+        // edited in the one never saved, and gone back to the first: the app has had no word of it
+        vm.selectPreset(7); done(); vm.recallSnapshot(1); done()
+        unit.buffer = unit.buffer.blocks.first().let { unit.buffer.withOn(it.cell, !it.on) }
+        vm.recallSnapshot(0); done()
+        vm.changePreset(30)
+        until("asked") { st.pendingPreset == 30 }
+        assertTrue(unit.saves.isEmpty())
+    }
+
     @Test fun `the question about unsaved edits goes away when the unit leaves the preset`() {
         connect(); vm.selectPreset(7); done()
         vm.setSnapshotColour(0, 3); until("edited") { st.modified }

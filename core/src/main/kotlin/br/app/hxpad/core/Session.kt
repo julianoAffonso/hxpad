@@ -924,8 +924,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * Whether all that the edit buffer has over its slot is another snapshot recalled. The unit says "edited" (key 117) for that
      * alone, Line 6's firmware too (kazt81 on stock 3.80, hxpad issue 7, 27/12/2026). True only when each thing that is on and
      * each value is what the slot's document gives that snapshot, and the rest is the document's own; a pedal's value is where
-     * the pedal stands. Anything that cannot be told is false: with a snapshot never visited, which the document says nothing of,
-     * and with snapshots after the third, whose edits no document shows, unless they were [followed]: the caller has seen all that
+     * the pedal stands. A snapshot never saved plays on as the one before it (seen on a unit, 27/12/2026), so it is one of the
+     * saved ones. Anything that cannot be told is false: with snapshots after the third, whose edits no document shows, unless they were [followed]: the caller has seen all that
      * the unit said since it called the preset not edited, and none of it was an edit.
      */
     fun onlyRecalled(followed: Boolean = false): Boolean {
@@ -936,24 +936,27 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         // the unit's own word for which one plays: the document's need not follow a recall
         val n = currentRaw()[92]?.long?.toInt() ?: return false
         // while one after the third plays the document is the first bank's, as one of its three left it
-        return (if (banks?.other == true) slot.snapshots.indices.toList() else listOf(n)).any { recalled(slot, now, it) }
+        return (if (banks?.other == true) slot.snapshots.indices.toList() else listOf(n)).any { plays ->
+            val saved = slot.snapshots.indices.filter { slot.snapshots[it].valid }
+            (if (plays in saved) listOf(plays) else saved).any { recalled(slot, now, plays, it) } }
     }
-    private fun recalled(slot: Preset, now: Preset, n: Int): Boolean {
-        if (slot.snapshots.getOrNull(n)?.valid != true) return false
+    /** [n] plays, with what [slot] has for its snapshot [from]. */
+    private fun recalled(slot: Preset, now: Preset, n: Int, from: Int): Boolean {
         if (differs(now, slot.withPlayOf(now)) || now.inputImpedance != slot.inputImpedance || now.inputPad != slot.inputPad) return false
         val moved = slot.controllers.filter { !it.bypass }.associateBy { key(it) }
         fun stands(cell: Int, part: Int, a: List<Mp>, b: List<Mp>) = a.size == b.size && b.indices.all { i ->
             val c = moved[Triple(cell, part, i)]
-            if (c != null && !c.recalled) true else a[i] == (if (c == null) b[i] else slot.snapshotValue(n, c.index)?.first) }
-        val states = slot.snapshotStates(n)
+            if (c != null && !c.recalled) true else a[i] == (if (c == null) b[i] else slot.snapshotValue(from, c.index)?.first) }
+        val states = slot.snapshotStates(from)
         val blocks = now.blocks.associateBy { it.cell }
         if (!slot.blocks.all { b -> blocks[b.cell].let { a -> a != null && a.on == (if (slot.snapshotFollows(b.cell)) states.getOrNull(b.cell) else b.on) &&
                 stands(b.cell, 0, a.values, b.values) && stands(b.cell, 1, a.second, b.second) } }) return false
         if (!listOf(0, 9, Preset.SPLIT, Preset.MERGE).all { stands(it, 0, now.pathValues(it), slot.pathValues(it)) }) return false
-        if (!slot.snapshots.indices.all { m -> now.snapshots[m].tempo == slot.snapshots[m].tempo && (m == n || !slot.snapshots[m].valid ||
-                now.heardStates(m) == slot.heardStates(m) && given(now, m) == given(slot, m)) &&
+        // one never saved holds what it had, or what played as it was gone to
+        fun kept(m: Int) = if (slot.snapshots[m].valid) listOf(m) else slot.snapshots.indices.filter { it == m || slot.snapshots[it].valid }
+        if (!slot.snapshots.indices.all { m -> now.snapshots[m].tempo == slot.snapshots[m].tempo && (m == n || kept(m).any { now.heardStates(m) == slot.heardStates(it) && given(now, m) == given(slot, it) }) &&
                 slot.commands.all { now.snapshotCommand(m, it.slot) == slot.snapshotCommand(m, it.slot) } }) return false
-        val tempos = setOf(slot.tempo, slot.snapshots[n].tempo)
+        val tempos = setOf(slot.tempo, slot.snapshots[from].tempo)
         return now.tempo in tempos && (global(TEMPO) as? Mp.F32)?.value in tempos
     }
 

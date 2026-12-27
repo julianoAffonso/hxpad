@@ -828,8 +828,8 @@ class FakeUnit(slots: Int = 126) : Link {
         keepStates()
         val left = snapshot; val was = buffer.blocks.associate { it.cell to it.on }
         snapshot = index
-        snap(index) { it.with(0, Mp.Bool(true)) }
-        applyStates(index)
+        // one never saved plays on as the one before it, and is not marked as saved for that (seen on a unit, 27/12/2026)
+        if (buffer.snapshots[index].valid) applyStates(index) else keepStates()
         if (lateRecalls) late = was.entries.fold(if (left == index) buffer else buffer.withSnapshotValid(left, false)) { p, (cell, on) -> p.withOn(cell, on) }
     }
 
