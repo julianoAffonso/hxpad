@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import br.app.hxpad.bridge.Os
 import br.app.hxpad.bridge.Updates
+import br.app.hxpad.bridge.windows.FolderUpdate
 import br.app.hxpad.core.PublishedVersion
 import br.app.hxpad.platform.Context
 import br.app.hxpad.platform.onMain
@@ -15,7 +16,8 @@ import kotlin.concurrent.thread
 /**
  * The program's own update, from the GitHub release "desktop": the package of this system is downloaded, checked against the
  * published SHA-256, unpacked beside this program and asked its version. Installing is then two renames, done by a small script
- * once this program has ended, which opens the new one; where the second rename fails the old copy goes back.
+ * once this program has ended, which opens the new one; where the second rename fails the old copy goes back. On Windows a
+ * running program's folder cannot be moved, and the new copy does it itself (bridge/…/windows/FolderUpdate.kt).
  */
 class AppUpdater(
     context: Context,
@@ -34,16 +36,19 @@ class AppUpdater(
     /** the whole program: the .app on a Mac, the folder that has bin/ on Linux */
     private val root: File? = launcher?.let { l -> if (os == Os.MAC) l.parentFile?.parentFile?.parentFile?.takeIf { it.name.endsWith(".app") } else l.parentFile?.parentFile }
         ?.takeIf { packaged && os != Os.WINDOWS && !File(it, DEB).exists() && it.parentFile?.canWrite() == true && it.canWrite() }
+    /** Windows: the program's folder, the one with HXpad.exe */
+    private val folder: File? = if (packaged && os == Os.WINDOWS) FolderUpdate.folder(launcher) else null
     /** where the new copy is made whole: on the program's own disk, so that taking its place is a rename */
     private val stage = root?.let { File(it.parentFile, ".hxpad-update") }
 
-    /** a copy put somewhere this user cannot write, one the system's packages own, or one on Windows, is the person's to replace */
-    override val page get() = PAGE.takeIf { root == null }
+    /** a copy put somewhere this user cannot write or one the system's packages own, is the person's to replace */
+    override val page get() = PAGE.takeIf { root == null && folder == null }
     override fun published(maxAgeMs: Long): PublishedVersion? = if (packaged || versionUrl != "$RELEASE/desktop-version.json") super.published(maxAgeMs) else null
     override fun publishedBridge(): String? = if (packaged || bridgeUrl != br.app.hxpad.core.BridgeVersion.URL) super.publishedBridge() else null
 
     /** Downloads and checks the published package; gives the new program, ready to take this one's place. Never on the main thread. */
     fun download(progress: (Int) -> Unit): File {
+        folder?.let { return FolderUpdate.prepare(it, launcher!!.name, launcher.name, base, "hxpad-desktop-windows-x64.zip", installedCode, progress) }
         val root = root ?: throw IOException("this copy of the program cannot be replaced")
         val stage = stage!!
         clean()
@@ -80,6 +85,7 @@ class AppUpdater(
 
     /** The script that waits for the process [pid] to end and puts [new] in the program's place. */
     internal fun swap(new: File, pid: Long): Process {
+        folder?.let { return FolderUpdate.start(new, launcher!!.name, it, if (pid == ProcessHandle.current().pid()) FolderUpdate.mine(launcher) else listOf(pid), emptyList()) }
         val root = root ?: throw IOException("this copy of the program cannot be replaced")
         val open = if (os == Os.MAC) "open -n \"\$dest\"" else "\"\$dest/${launcher!!.relativeTo(root).path}\" > /dev/null 2>&1 < /dev/null &"
         val script = "pid=\$1 new=\$2 dest=\$3 stage=\$4\n" +
@@ -95,7 +101,7 @@ class AppUpdater(
     fun forget(@Suppress("UNUSED_PARAMETER") ended: (Boolean) -> Unit) {}
 
     /** What an update that was left half way had brought; the old program is never in there while its place is empty. */
-    fun clean() { stage?.takeIf { root!!.exists() }?.deleteRecursively() }
+    fun clean() { folder?.let(FolderUpdate::clean); stage?.takeIf { root!!.exists() }?.deleteRecursively() }
 
     private fun sum(f: File): String = MessageDigest.getInstance("SHA-256").let { d ->
         f.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }

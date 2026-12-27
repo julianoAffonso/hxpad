@@ -9,6 +9,11 @@ HXpad para computadores: as mesmas telas do app Android, com o HX Stomp no USB d
 | Debian, Ubuntu (PC) | `hxpad-desktop-linux-x64.deb` |
 | Raspberry Pi OS 64-bit | `hxpad-desktop-linux-arm64.deb` |
 | Other Linux · Outros Linux | `hxpad-desktop-linux-x64.tar.gz`, `hxpad-desktop-linux-arm64.tar.gz` |
+| Windows 64-bit, not tried on a PC with a unit · não testado num PC com um aparelho | `hxpad-desktop-windows-x64.zip` |
+
+On Windows, unzip and open `HXpad\HXpad.exe`; without Line 6's driver it offers Prepare Windows.
+
+No Windows, descompacte e abra `HXpad\HXpad.exe`; sem o driver da Line 6 ele oferece Preparar o Windows.
 
 **Linux has not been tried with an HX Stomp yet.** The `.deb` brings what it needs and adds HXpad to the menu; the program then only tells of a new version, which you install the same way. With a `.tar.gz`, install your system's libusb 1.0, run `sh install.sh` in the unpacked folder (menu entry, no sudo), then the command it shows, so that your user may open the unit; this copy updates itself. The programs are not signed, so the computer may ask before opening them. From then on the program says when a newer version is out.
 

@@ -123,7 +123,10 @@ class Store(private val file: File) {
             changes.forEach { it(values) }
             val next = java.nio.file.Files.createTempFile(file.parentFile.toPath(), file.name, ".new").toFile()      // made for the user's eyes alone (File's own is not)
             next.outputStream().use { values.store(it, null) }
-            java.nio.file.Files.move(next.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            // on Windows an antivirus may be reading the file for a moment, and it cannot be replaced meanwhile
+            var tries = 0
+            while (true) try { java.nio.file.Files.move(next.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); break }
+                catch (e: java.nio.file.AccessDeniedException) { if (++tries > 20) throw e; Thread.sleep(50) }
             true
         }
     }
@@ -192,7 +195,9 @@ object Files {
     }
     fun open(): Uri? = ask(FileDialog.LOAD).firstOrNull()
     fun openMany(): List<Uri> = ask(FileDialog.LOAD, many = true)
-    fun save(name: String): Uri? = ask(FileDialog.SAVE, name).firstOrNull()
+    fun save(name: String): Uri? = ask(FileDialog.SAVE, fileName(name)).firstOrNull()
+    /** A suggested name Windows takes: a preset's name may have what it refuses. */
+    fun fileName(name: String, os: String = System.getProperty("os.name")) = if (!os.startsWith("Windows")) name else name.replace(Regex("""[<>:"/\\|?*\x00-\x1F]"""), "_").trimEnd(' ', '.').ifEmpty { "HXpad" }
 }
 
 /** The system's window to pick one file; the picked one, or null. */
@@ -200,21 +205,32 @@ object Files {
 
 /** Whether a QR code can be read here. */
 const val READS_QR = false
-/** Whether a page in the browser can hand the program a link (hxpad://): a Mac does, by the package's Info.plist, and Linux by its menu entry. Elsewhere TONE3000 is signed in to with a code. */
-val TAKES_LINKS get() = "mac" in System.getProperty("os.name").lowercase() || Linux.here && Linux.takesLinks(System.getProperty("jpackage.app-path"))
+/**
+ * Whether a page in the browser can hand the program a link (hxpad://): a Mac does, by the package's Info.plist, the Windows
+ * package by what it writes in the registry, and Linux by its menu entry. Elsewhere TONE3000 is signed in to with a code.
+ */
+val TAKES_LINKS get() = System.getProperty("os.name").let { os -> val launcher = System.getProperty("jpackage.app-path")
+    "mac" in os.lowercase() || os.startsWith("Windows") && launcher != null || Linux.here && Linux.takesLinks(launcher) }
 
 /** The right to reach the local network: a computer's program has it (macOS asks by itself, on the first try). */
 class NetworkAccess internal constructor(val allowed: () -> Boolean, val ask: () -> Unit)
 @Composable fun rememberNetworkAccess(onAnswer: (Boolean) -> Unit): NetworkAccess = NetworkAccess({ true }, { onAnswer(true) })
 
-/** Keeps a Mac or a Linux computer from going to sleep while there is work on the unit; the program itself no system here ends. */
+/** Keeps the computer from going to sleep while there is work on the unit; the program itself no system here ends. */
 fun Context.keepAlive() = Awake.whileWorking()
 private object Awake {
     private var on = false
     @Synchronized private fun over(): Boolean = (br.app.hxpad.UnitWork.running.value == 0).also { if (it) on = false }
     @Synchronized fun whileWorking() {
+        if (on) return
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            on = true
+            // Windows ties it to the thread that asked
+            kotlin.concurrent.thread(name = "awake", isDaemon = true) { br.app.hxpad.bridge.windows.Windows.awake { while (!over()) Thread.sleep(500) } }
+            return
+        }
         val mac = "mac" in System.getProperty("os.name").lowercase()
-        if (on || !mac && !Linux.here) return
+        if (!mac && !Linux.here) return
         val command = if (mac) listOf("caffeinate", "-is", "-w", "${ProcessHandle.current().pid()}") else Linux.INHIBIT
         // a Linux with no systemd has no such tool: the work goes on all the same
         val p = runCatching { ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start() }.getOrNull() ?: return

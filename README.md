@@ -44,7 +44,8 @@ systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge)
 
 ## On a computer
 
-The same editor runs on a Mac and on Linux. There is no Windows version yet. Download it from the
+The same editor runs on a Mac and on Linux; a Windows package, not tried on a Windows PC with a unit, comes with the next
+publication. Download it from the
 [computer version's page](https://github.com/julianoAffonso/hxpad/releases/tag/desktop); Java is not needed. The program is not
 signed by Apple, so a Mac blocks it the first time: close the warning, then System Settings → Privacy & Security → **Open Anyway**.
 For Linux there is a `.deb` (Debian, Ubuntu, Raspberry Pi OS 64-bit) and a `.tar.gz` with `install.sh`; neither has been tried with an

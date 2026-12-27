@@ -124,10 +124,26 @@ internal object Logo {
         return bytes.toByteArray()
     }
 
+    /** Windows' .ico: each size as a PNG, after a table of them; 256 is written as 0. */
+    fun ico(): ByteArray {
+        val parts = listOf(16, 20, 24, 32, 40, 48, 64, 128, 256).map { it to png(image(it)) }
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).apply {
+            fun le16(n: Int) { write(n); write(n shr 8) }
+            fun le32(n: Int) { le16(n); le16(n shr 16) }
+            le16(0); le16(1); le16(parts.size)
+            var at = 6 + 16 * parts.size
+            for ((size, data) in parts) { write(size % 256); write(size % 256); write(0); write(0); le16(1); le16(32); le32(data.size); le32(at); at += data.size }
+            parts.forEach { write(it.second) }
+        }
+        return bytes.toByteArray()
+    }
+
     fun write(folder: File) {
         folder.mkdirs()
         File(folder, "hxpad.icns").writeBytes(icns())
         File(folder, "hxpad.png").writeBytes(png(image(512)))
+        File(folder, "hxpad.ico").writeBytes(ico())
     }
 }
 

@@ -6,7 +6,7 @@ O programa para o computador que está com o HX Stomp no USB. Com ele aberto, o 
 |---|---|---|
 | Mac, Apple silicon (M1 or newer · M1 ou mais novo) | `hxpad-bridge-mac-arm64.zip` | with a real HX Stomp · com um HX Stomp de verdade |
 | Mac, Intel | `hxpad-bridge-mac-x64.zip` | not with a unit yet · ainda não com um aparelho |
-| Windows 64-bit | `hxpad-bridge-windows-x64.zip` | not tried with a unit · não testado com um aparelho. With Line 6's driver installed it may open as is (HX Edit closed; do not use Zadig) · Com o driver da Line 6 instalado, pode abrir sem trocar nada (HX Edit fechado; não use o Zadig) |
+| Windows 64-bit | `hxpad-bridge-windows-x64.zip` | not tried on a Windows PC with a unit · não testado num PC com Windows e um aparelho. Without Line 6's driver, the icon's menu offers Prepare Windows · Sem o driver da Line 6, o menu do ícone oferece Preparar o Windows |
 | Debian, Ubuntu | `hxpad-bridge-linux-x64.deb` | not with a unit yet · ainda não com um aparelho |
 | Raspberry Pi OS 64-bit | `hxpad-bridge-linux-arm64.deb` | not with a unit yet · ainda não com um aparelho |
 | Other Linux · Outros Linux | the `.tar.gz` files · os arquivos `.tar.gz` | not with a unit yet · ainda não com um aparelho |

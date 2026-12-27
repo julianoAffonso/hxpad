@@ -1,5 +1,8 @@
 package br.app.hxpad.bridge
 
+import br.app.hxpad.bridge.windows.Prepare
+import br.app.hxpad.bridge.windows.Windows
+import br.app.hxpad.bridge.windows.WindowsCheck
 import br.app.hxpad.core.BridgeServer
 import br.app.hxpad.core.BridgeServerListener
 import br.app.hxpad.core.BridgeWire
@@ -95,16 +98,21 @@ object BridgeCommand {
         "       (with a screen it opens in the bar; --terminal keeps it in the terminal, as it is with no screen; --in-bar opens no window)\n" +
         "       bridge code [--config DIR]       shows the pairing code kept by an earlier start\n" +
         "       bridge --check-libusb            whether libusb is found, and where (touches no USB device)\n" +
+        "       bridge --windows-check           Windows: what the system has for the unit, to paste in a report (only reads)\n" +
+        "       bridge --prepare-windows | --undo-windows   Windows: Microsoft's WinUSB for the unit's interface 0, when it has no driver\n" +
         "       bridge --version"
 
     /** What [parse] makes of the arguments: the options, or the sentence to show instead. */
-    class Parsed(val options: BridgeOptions?, val show: String?, val exit: Int, val code: Boolean = false, val checkLibusb: Boolean = false, val terminal: Boolean = false)
+    class Parsed(val options: BridgeOptions?, val show: String?, val exit: Int, val code: Boolean = false, val checkLibusb: Boolean = false, val terminal: Boolean = false,
+        /** --windows-check, --prepare-windows or --undo-windows */
+        val windows: String? = null)
 
     fun parse(args: List<String>): Parsed {
         var o = BridgeOptions()
         var code = false
         var check = false
         var terminal = false
+        var windows: String? = null
         val rest = args.iterator()
         fun value() = if (rest.hasNext()) rest.next() else null
         fun bad(why: String? = null) = Parsed(null, (if (why != null) "bridge: $why\n" else "") + USAGE, 2)
@@ -126,13 +134,14 @@ object BridgeCommand {
                 "--no-usb" -> o.copy(source = UnitSource.NONE)
                 "code" -> { code = true; o }
                 "--check-libusb" -> { check = true; o }
+                "--windows-check", Prepare.PREPARE, Prepare.UNDO -> { windows = a; o }
                 "--terminal" -> { terminal = true; o }
                 "--version" -> return Parsed(null, "HXpad Bridge ${version()}", 0)
                 "--help", "-h" -> return Parsed(null, USAGE, 0)
                 else -> return bad("what is \"$a\"?")
             }
         }
-        return Parsed(o, null, 0, code, check, terminal)
+        return Parsed(o, null, 0, code, check, terminal, windows)
     }
 
     fun version(): String = BridgeCommand::class.java.`package`?.implementationVersion ?: "development"
@@ -143,6 +152,10 @@ object BridgeCommand {
         val o = p.options ?: return p.exit.also { out.println(p.show) }
         if (p.code) return showCode(o, out)
         if (p.checkLibusb) return LibUsbLocator.check(out)
+        when (p.windows) {
+            "--windows-check" -> return WindowsCheck.main(out)
+            Prepare.PREPARE, Prepare.UNDO -> return Prepare.command(p.windows == Prepare.UNDO, Config.dir(o.config), out)
+        }
         val running = start(o, out) ?: return 1
         if (o.updates) Updates().daily { v -> out.println(stamp() + "  " + Updates.told(v)) }
         val stopped = CountDownLatch(1)
@@ -184,7 +197,7 @@ object BridgeCommand {
 
     /** A bridge that is running. */
     class Running(
-        private val server: BridgeServer, val port: Int, val code: PairingCode, private val announced: Process?, private val watcher: Thread?,
+        private val server: BridgeServer, val port: Int, val code: PairingCode, private val announced: AutoCloseable?, private val watcher: Thread?,
         val addresses: List<InetAddress>,
     ) : AutoCloseable {
         /** the first address, the one in [link] */
@@ -202,7 +215,7 @@ object BridgeCommand {
         val connected: String? get() = server.connected
         override fun close() {
             watcher?.interrupt()
-            announced?.let(::untie)
+            announced?.close()
             server.close()
         }
     }
@@ -283,8 +296,8 @@ object BridgeCommand {
         }
         out.println()
 
-        val announced = if (o.announce) announce("${o.title} ($name)", addresses.first().hostAddress, listening, code.id) else null
-        if (o.announce && announced == null) out.println("(Not announced on the network: no dns-sd or avahi-publish-service here. The app needs the address typed.)")
+        val announced = if (o.announce) announce("${o.title} ($name)", addresses.first(), listening, code.id, os) else null
+        if (o.announce && announced == null) out.println("(Not announced on the network: " + (if (os == Os.WINDOWS) "it could not be" else "no dns-sd or avahi-publish-service here") + ". The app needs the address typed.)")
 
         // the unit's state, told when it changes: it only looks at the USB list, it does not open the unit
         val look: () -> Boolean? = presence ?: when (o.source) {
@@ -359,10 +372,10 @@ object BridgeCommand {
 
     /**
      * Keeps a Mac from going to sleep for as long as [work] takes, also past a Ctrl-C, which the program itself waits out while
-     * a firmware is installed. Elsewhere the program can only ask the user (docs/BRIDGE.md). */
+     * a firmware is installed. Windows is told the same (windows/Kernel.kt); on Linux the program can only ask the user. */
     internal fun <T> awake(work: () -> T): T {
         val p = if (Os.current() == Os.MAC) runCatching { tied(awakeCommand()) }.getOrNull() else null
-        try { return work() } finally { p?.let(::untie) }
+        try { return Windows.awake(work) } finally { p?.let(::untie) }
     }
 
     /**
@@ -384,18 +397,23 @@ object BridgeCommand {
             .toList()
     }
 
-    /** Announces the bridge with the system's own DNS-SD tool, which runs for as long as the announcement lasts. */
-    private fun announce(title: String, address: String, port: Int, id: String): Process? {
+    /**
+     * Announces the bridge with the system's own DNS-SD tool, which runs for as long as the announcement lasts. Windows has
+     * none unless Apple's Bonjour is there: without it the program answers for itself (Mdns.kt).
+     */
+    private fun announce(title: String, at: InetAddress, port: Int, id: String, os: Os): AutoCloseable? {
+        val address = at.hostAddress
         // the address goes along: the bridge listens on IPv4, and a name may resolve to the computer's IPv6 address
         val txt = listOf("v=${BridgeWire.VERSION}", "id=$id", "a=$address")
         for (command in listOf(listOf("dns-sd", "-R", title, BridgeWire.SERVICE, "local", port.toString()) + txt,            // macOS (and Windows with Bonjour)
             listOf("avahi-publish-service", title, BridgeWire.SERVICE, port.toString()) + txt)) {                             // Linux (avahi-utils)
             val p = runCatching { tied(command) }.getOrNull() ?: continue
             Thread.sleep(300)
-            if (p.isAlive) return p
+            if (p.isAlive) return AutoCloseable { untie(p) }
             runCatching { p.outputStream.close() }
         }
-        return null
+        if (os != Os.WINDOWS || at !is Inet4Address || at.isLoopbackAddress) return null
+        return runCatching { Mdns.Responder(Mdns.Service(title, "hxpad-${id.lowercase()}", at, port, txt)) }.getOrNull()
     }
 
     /**

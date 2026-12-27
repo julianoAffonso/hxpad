@@ -43,7 +43,8 @@ sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge).
 
 ## No computador
 
-O mesmo editor roda no Mac e no Linux. Ainda não há versão para Windows. Baixe na
+O mesmo editor roda no Mac e no Linux; um pacote para Windows, não testado num PC com Windows e um aparelho, vem na próxima
+publicação. Baixe na
 [página da versão de computador](https://github.com/julianoAffonso/hxpad/releases/tag/desktop); não precisa de Java. O programa não é
 assinado pela Apple, então o Mac bloqueia na primeira vez: feche o aviso e vá em Ajustes do Sistema → Privacidade e Segurança →
 **Abrir Mesmo Assim**. Para Linux há um `.deb` (Debian, Ubuntu, Raspberry Pi OS 64 bits) e um `.tar.gz` com `install.sh`; nenhum foi

@@ -74,7 +74,7 @@ class BridgeKeeper(
 
     fun restart() {
         stop()
-        synchronized(order) { generation++; tell { ViewState(hidden = it.hidden, newer = it.newer) } }
+        synchronized(order) { generation++; tell { ViewState(hidden = it.hidden, newer = it.newer, prepare = it.prepare) } }
         serve()
     }
 

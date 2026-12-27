@@ -136,6 +136,7 @@ compose.desktop {
                 infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" }
             }
             linux { iconFile.set(layout.projectDirectory.file("package/icons/hxpad.png")) }
+            windows { iconFile.set(layout.projectDirectory.file("package/icons/hxpad.ico")) }
         }
     }
 }

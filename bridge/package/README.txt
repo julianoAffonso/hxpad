@@ -9,6 +9,7 @@ EN  The bridge lets the HXpad app on a phone or tablet reach an HX Stomp that is
     Whoever has the pairing code can change everything on the unit: keep it to yourself.
     Step by step, for each system, and what to do when something does not work: docs/BRIDGE.md in the HXpad repository.
     A new version: the window says so and offers Update.
+    Windows, without Line 6's driver: the menu offers Prepare Windows (not tried on a Windows PC yet).
     In a terminal instead: add --terminal (Windows: hxpad-bridge-cli.exe). With no HX Stomp at all: --fake
 
 PT  A ponte deixa o app HXpad, num celular ou tablet, falar com um HX Stomp ligado neste computador, pelo seu Wi-Fi.
@@ -20,6 +21,7 @@ PT  A ponte deixa o app HXpad, num celular ou tablet, falar com um HX Stomp liga
     Quem tem o código de pareamento muda tudo no aparelho: guarde só pra você.
     Passo a passo de cada sistema e o que fazer quando algo não funciona: docs/BRIDGE.pt-BR.md, no repositório do HXpad.
     Versão nova: a janela avisa e oferece Atualizar.
+    Windows sem o driver da Line 6: o menu oferece Preparar o Windows (ainda não testado num PC com Windows).
     No terminal: acrescente --terminal (Windows: hxpad-bridge-cli.exe). Sem HX Stomp nenhum: --fake
 
 Licenses / Licenças: licenses/ (inside the program's app folder / dentro da pasta app do programa).

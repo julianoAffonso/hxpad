@@ -1,5 +1,6 @@
 package br.app.hxpad.bridge
 
+import br.app.hxpad.bridge.windows.FolderUpdate
 import br.app.hxpad.core.BridgeVersion
 import br.app.hxpad.core.PublishedVersion
 import java.io.File
@@ -12,8 +13,9 @@ import java.util.concurrent.TimeUnit
 /**
  * A newer version of the Bridge: looked for in its GitHub release, once a day. Nothing of the person or of the computer is sent,
  * only the request for the file. On a Mac and on Linux the copy docs/bridge.sh installed is replaced by that same script, which
- * goes in this program and checks what it downloads against the published SHA-256; any other copy (unzipped somewhere, a .deb,
- * Windows) is the person's to replace, and the page that says how is opened.
+ * goes in this program and checks what it downloads against the published SHA-256; on Windows the program's folder is replaced
+ * (windows/FolderUpdate.kt). Any other copy (unzipped somewhere on a Mac or Linux, a .deb) is the person's to replace, and the
+ * page that says how is opened.
  */
 class Updates(
     private val running: String = BridgeCommand.version(),
@@ -55,17 +57,22 @@ class Updates(
         return place.takeIf { runCatching { it.canonicalFile == File(mine).canonicalFile }.getOrDefault(false) }
     }
 
+    /** Windows: the program's own folder, when it is a package that may be replaced */
+    private val folder: File? get() = if (os != Os.WINDOWS) null else FolderUpdate.folder(property("jpackage.app-path")?.let(::File))
+
     /** Whether [replace] can do it here. */
-    val able: Boolean get() = installed != null
+    val able: Boolean get() = installed != null || folder != null
 
     /**
      * [quietly]: it was not asked for at this computer, so no window opens.
      *
      * Runs the script and, once the new copy is in its place, starts it with [args]: it waits for this process to end before it
      * serves. True: end this program now. False: nothing changed (the script undoes what it began), and [log] was told why.
-     * One command does both, so that nothing is asked of this copy's files after they are gone.
+     * One command does both, so that nothing is asked of this copy's files after they are gone. On Windows the new copy is only
+     * ready and waiting at the return: it takes the place once this program has ended.
      */
     fun replace(args: List<String>, quietly: Boolean = false, log: (String) -> Unit): Boolean {
+        folder?.let { return replaceFolder(it, args, quietly, log) }
         val program = installed ?: return false
         var script: File? = null
         try {
@@ -80,6 +87,19 @@ class Updates(
             log(e.message ?: e.toString())
             return false
         } finally { script?.delete() }
+    }
+
+    private fun replaceFolder(dest: File, args: List<String>, quietly: Boolean, log: (String) -> Unit): Boolean = try {
+        val launcher = File(property("jpackage.app-path")!!)
+        log("downloading the new version")
+        val new = FolderUpdate.prepare(dest, launcher.name, "hxpad-bridge-cli.exe", base ?: BridgeVersion.URL.substringBeforeLast('/'),
+            "hxpad-bridge-windows-x64.zip", running.substringAfterLast('.').toLongOrNull() ?: Long.MAX_VALUE)
+        FolderUpdate.start(new, launcher.name, dest, FolderUpdate.mine(launcher), br.app.hxpad.bridge.gui.Autostart.again(args) + listOfNotNull("--in-bar".takeIf { quietly }))
+        log("it goes in when this one has closed")
+        true
+    } catch (e: IOException) {
+        log(e.message ?: e.toString())
+        false
     }
 
     companion object {
