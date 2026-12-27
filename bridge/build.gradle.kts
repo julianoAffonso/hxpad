@@ -106,4 +106,7 @@ val jpackageBridge by tasks.registering(Exec::class) {
 }
 
 // the guard test reads this module's own sources
-tasks.test { systemProperty("hxpad.bridge.src", file("src/main").path) }
+tasks.test {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }      // GitHub's log says why, not only where
+    systemProperty("hxpad.bridge.src", file("src/main").path)
+}

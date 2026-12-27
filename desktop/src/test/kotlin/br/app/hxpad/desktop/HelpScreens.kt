@@ -70,11 +70,15 @@ class HelpScreens {
 
     private fun until(what: String, done: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!done()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(20) } }
 
-    private fun ImageComposeScene.settle() { val from = System.nanoTime(); repeat(40) { render(System.nanoTime() - from); Thread.sleep(16) } }
+    /** a scene's clock only goes forward: started again at each step, an animation would be asked for a moment before its start */
+    private val began = System.nanoTime()
+    private fun now() = System.nanoTime() - began
+
+    private fun ImageComposeScene.settle() { repeat(40) { render(now()); Thread.sleep(16) } }
 
     private fun ImageComposeScene.save(name: String) {
         settle()
-        File(System.getProperty("pictures.dir"), "help/$language").apply { mkdirs() }.resolve("pc_$name.png").writeBytes(render(System.nanoTime()).encodeToData()!!.bytes)
+        File(System.getProperty("pictures.dir"), "help/$language").apply { mkdirs() }.resolve("pc_$name.png").writeBytes(render(now()).encodeToData()!!.bytes)
     }
 
     /** the mouse, at a place given in dp */

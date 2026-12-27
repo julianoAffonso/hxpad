@@ -22,6 +22,7 @@ dependencies {
 }
 
 tasks.test {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }      // GitHub's log says why, not only where
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)      // the classes share nothing: each has a unit of its own
     // presets read from a unit, for round-trip tests; never in git (they are the owner's)
     systemProperty("hxpad.presets", System.getProperty("user.home") + "/Documents/hx-stomp-backup-2026-12-20")

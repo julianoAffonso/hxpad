@@ -149,6 +149,7 @@ tasks.register<JavaExec>("icons") {
 }
 
 tasks.test {
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }      // GitHub's log says why, not only where
     maxHeapSize = "2g"
     setForkEvery(12)
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
