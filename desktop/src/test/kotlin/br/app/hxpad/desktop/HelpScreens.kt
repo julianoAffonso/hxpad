@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
@@ -74,15 +73,15 @@ class HelpScreens {
     private val began = System.nanoTime()
     private fun now() = System.nanoTime() - began
 
-    private fun ImageComposeScene.settle() { repeat(40) { render(now()); Thread.sleep(16) } }
+    private fun Drawn.settle() { repeat(40) { render(now()); Thread.sleep(16) } }
 
-    private fun ImageComposeScene.save(name: String) {
+    private fun Drawn.save(name: String) {
         settle()
         File(System.getProperty("pictures.dir"), "help/$language").apply { mkdirs() }.resolve("pc_$name.png").writeBytes(render(now()).encodeToData()!!.bytes)
     }
 
     /** the mouse, at a place given in dp */
-    private fun ImageComposeScene.click(x: Float, y: Float) {
+    private fun Drawn.click(x: Float, y: Float) {
         val at = Offset(x * 2, y * 2)
         sendPointerEvent(PointerEventType.Move, at); sendPointerEvent(PointerEventType.Press, at); sendPointerEvent(PointerEventType.Release, at)
         settle()
@@ -90,16 +89,16 @@ class HelpScreens {
 
     /** what a click on the words given does, with no mouse over them to leave them lit */
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun ImageComposeScene.press(words: String) {
+    private fun Drawn.press(words: String) {
         fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
         fun says(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text)?.any { words in it.text } == true
-        semanticsOwners.flatMap { all(it.rootSemanticsNode) }.first { n -> SemanticsActions.OnClick in n.config && all(n).any(::says) }
-            .config[SemanticsActions.OnClick].action!!.invoke()
+        looked { owners -> owners.flatMap { all(it.rootSemanticsNode) }.first { n -> SemanticsActions.OnClick in n.config && all(n).any(::says) }
+            .config[SemanticsActions.OnClick].action!!.invoke() }
         settle()
     }
 
     /** the window as it first opens */
-    private fun window(content: @Composable () -> Unit) = ImageComposeScene(1180 * 2, 780 * 2, Density(2f)) {
+    private fun window(content: @Composable () -> Unit) = Drawn(1180 * 2, 780 * 2, Density(2f)) {
         MaterialTheme(colorScheme = darkColorScheme()) { Surface { content() } }
     }
 

@@ -2,7 +2,6 @@ package br.app.hxpad.desktop
 
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.testApp
-import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
@@ -22,14 +21,14 @@ class ScreenTest {
 
     private fun until(what: String, done: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!done()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(20) } }
 
-    private fun ImageComposeScene.settle(name: String? = null) {
+    private fun Drawn.settle(name: String? = null) {
         val from = System.nanoTime()
         repeat(40) { render(System.nanoTime() - from); Thread.sleep(16) }
         if (name != null) File(System.getProperty("pictures.dir")).apply { mkdirs() }.resolve("$name.png").writeBytes(render(System.nanoTime() - from).encodeToData()!!.bytes)
     }
 
     /** the mouse, at a place given in dp */
-    private fun ImageComposeScene.click(x: Float, y: Float) {
+    private fun Drawn.click(x: Float, y: Float) {
         val at = Offset(x * 2, y * 2)
         sendPointerEvent(PointerEventType.Move, at); sendPointerEvent(PointerEventType.Press, at); sendPointerEvent(PointerEventType.Release, at)
         settle()
@@ -37,7 +36,7 @@ class ScreenTest {
 
     @Test fun `the editor opens on the unit, changes preset and turns a block off`() {
         until("no unit at first") { model.state.value.link == Link.NoUnit }
-        val scene = ImageComposeScene(1180 * 2, 780 * 2, Density(2f)) { Content(app, model, remote, Words(), open.value, { open.value = it }) }
+        val scene = Drawn(1180 * 2, 780 * 2, Density(2f)) { Content(app, model, remote, Words(), open.value, { open.value = it }) }
         scene.settle("waiting")
         open.value = true; scene.settle("remote-off"); open.value = false; scene.settle()
         model.connectDemo()
@@ -61,7 +60,7 @@ class ScreenTest {
     }
 
     @Test fun `over the whole screen the knobs have more room than the chain`() {
-        val scene = ImageComposeScene(1920, 1000, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
+        val scene = Drawn(1920, 1000, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
         model.connectDemo()
         until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
         model.select(model.state.value.blocks.first().cell); scene.settle("editor-whole-screen")
@@ -71,7 +70,7 @@ class ScreenTest {
     /** the list of blocks over a whole screen and on a tablet lying down: columns side by side, and path B out by the Send */
     @Test fun `the list of blocks fills the width, and path B goes to the Send`() {
         for ((name, size) in listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 800))) {
-            val scene = ImageComposeScene(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
+            val scene = Drawn(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
                 br.app.hxpad.Browser(model.catalog, model.labels, 3000, 10000, model.catalog.id("HD2_CabMicIr_4x12CaliV30"), {}, {}) } } }
             scene.settle("browser-$name"); scene.close()
         }
@@ -80,7 +79,7 @@ class ScreenTest {
         model.setOwnSend(true); until("out by the Send") { model.state.value.ownSend }
         model.selectEnd(br.app.hxpad.HxViewModel.MERGE)
         for ((name, size) in listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 800))) {
-            val scene = ImageComposeScene(size.first, size.second, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
+            val scene = Drawn(size.first, size.second, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
             scene.settle("own-send-$name"); scene.close()
         }
     }
@@ -90,7 +89,7 @@ class ScreenTest {
         model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
         val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860))
         fun pictures(what: String) { for ((name, size) in sizes) {
-            val scene = ImageComposeScene(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
+            val scene = Drawn(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
                 br.app.hxpad.RoutingDialog(model.state.value, {}, {}, {}, model.catalog) } } }
             scene.settle("$what-$name"); scene.close()
         } }
@@ -118,7 +117,7 @@ class ScreenTest {
         val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860))
         fun pictures(what: String) { model.selectEnd(br.app.hxpad.HxViewModel.MERGE); until("the mixer") { model.state.value.end == br.app.hxpad.HxViewModel.MERGE }
             for ((name, size) in sizes) {
-                val scene = ImageComposeScene(size.first, size.second, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
+                val scene = Drawn(size.first, size.second, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
                 scene.settle("$what-$name"); scene.close()
             }
             model.selectEnd(br.app.hxpad.HxViewModel.MERGE) }
@@ -133,7 +132,7 @@ class ScreenTest {
         val folder = kotlin.io.path.createTempDirectory("remote").toFile()
         val served = RemoteControl(app.kept("pictures"), { false }, {}, {}, br.app.hxpad.bridge.BridgeOptions(port = 0, bind = "127.0.0.1", announce = false, config = folder, source = br.app.hxpad.bridge.UnitSource.FAKE, updates = false))
         try {
-            val scene = ImageComposeScene(1180 * 2, 780 * 2, Density(2f)) { Content(app, model, served, Words(), open.value, { open.value = it }) }
+            val scene = Drawn(1180 * 2, 780 * 2, Density(2f)) { Content(app, model, served, Words(), open.value, { open.value = it }) }
             served.set(true); until("it serves") { served.view.value.serving != null }
             open.value = true; scene.settle("remote-on"); open.value = false
             val s = served.view.value.serving!!
@@ -147,9 +146,9 @@ class ScreenTest {
     @Test fun `staying by the clock is said, and the unit is taken back, in a narrow window`() {
         for (pt in listOf(false, true)) {
             val words = Words(pt); val name = if (pt) "pt" else "en"
-            val told = ImageComposeScene(480 * 2, 400 * 2, Density(2f)) { Content(app, model, remote, words, false, {}, onToldStays = {}) }
+            val told = Drawn(480 * 2, 400 * 2, Density(2f)) { Content(app, model, remote, words, false, {}, onToldStays = {}) }
             told.settle("told-stays-$name"); told.close()
-            val away = ImageComposeScene(480 * 2, 400 * 2, Density(2f)) {
+            val away = Drawn(480 * 2, 400 * 2, Density(2f)) {
                 androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface { androidx.compose.runtime.CompositionLocalProvider(br.app.hxpad.platform.LocalContext provides app) { Away(remote, words) } } }
             }
             away.settle("in-use-$name"); away.close()
