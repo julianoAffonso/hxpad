@@ -94,7 +94,22 @@ dependencies {
     testImplementation(libs.junit)
 }
 
-compose.desktop { application { mainClass = "br.app.hxpad.desktop.MainKt" } }
+val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim()
+
+compose.desktop {
+    application {
+        mainClass = "br.app.hxpad.desktop.MainKt"
+        // the Java that goes in the package, as the Bridge's: 21, which still comes with what jlink cuts it from
+        javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.get().metadata.installationPath.asFile.path
+        jvmArgs("--enable-native-access=ALL-UNNAMED", "-Dhxpad.version=0.1.$commits")
+        nativeDistributions {
+            packageName = "HXpad"
+            packageVersion = "1.0.$commits"      // macOS refuses a first number of 0
+            modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
+            macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(rootProject.file("bridge/package/icons/hxpad-bridge.icns")) }
+        }
+    }
+}
 
 tasks.test {
     systemProperty("hxpad.nousb", "1")
