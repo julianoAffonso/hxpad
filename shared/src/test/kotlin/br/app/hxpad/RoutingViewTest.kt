@@ -9,6 +9,15 @@ import br.app.hxpad.core.Routes
 import br.app.hxpad.core.Side
 import br.app.hxpad.core.ToB
 import br.app.hxpad.core.routes
+import br.app.hxpad.core.wiring
+import br.app.hxpad.core.Shape
+import br.app.hxpad.core.Blocked
+import br.app.hxpad.core.JackOut
+import br.app.hxpad.core.LineIn
+import br.app.hxpad.core.LineOut
+import br.app.hxpad.core.Parting
+import br.app.hxpad.core.Why
+import br.app.hxpad.core.Wiring
 import br.app.hxpad.platform.SystemRunner
 import br.app.hxpad.platform.testApp
 import org.junit.After
@@ -30,8 +39,8 @@ class RoutingViewTest {
     @After fun end() { vm.lend(); assertEquals("what a unit must never be sent", emptyList<String>(), unit.violations.toList()) }
     private fun until(what: String, done: () -> Boolean) { val end = System.currentTimeMillis() + 20000; while (!done()) { assertTrue("$what (${st.message} ${st.notice} ${st.route?.routes})", System.currentTimeMillis() < end); Thread.sleep(10) } }
 
-    /** the sample with a Y split at the start and the mixer's pans in the middle, both paths joining */
-    private fun plain(): Preset = FakeUnit.sample().let { s -> listOf(7, 8).fold(s) { q, c -> q.withoutAssignments(c).withoutBlock(c) } }.let { p ->
+    /** the sample without its Pan (which is a side of the input), a Y split at the start and the mixer's pans in the middle: both paths joining */
+    private fun plain(): Preset = FakeUnit.sample().let { s -> listOf(1, 7, 8).fold(s) { q, c -> q.withoutAssignments(c).withoutBlock(c) } }.let { p ->
         val mixer = p.routing(Preset.MERGE)!!
         p.withSplit(257, listOf(half, half, Mp.Bool(false)))
             .withRouting(Preset.MERGE, mixer.model, mixer.values.toMutableList().also { it[1] = half; it[3] = half })
@@ -68,8 +77,8 @@ class RoutingViewTest {
         unit.cost = { st.runs.dspLimit - 100 }      // one per cent left: less than any Return
         open()
         val asked = now.copy(fromB = FromB.RETURN_1); val bytes = unit.buffer.encode()
-        assertEquals(br.app.hxpad.core.Blocked.NO_DSP, st.route!!.blocked[asked])
-        vm.addReturn(FromB.RETURN_1); Thread.sleep(300)
+        assertEquals(br.app.hxpad.core.Blocked.NO_DSP, st.route!!.blocked(asked.wiring))
+        vm.setWiring(st.route!!.wiring!!.returnFor(Side.LEFT)); Thread.sleep(300)
         assertTrue(bytes.contentEquals(unit.buffer.encode()))
     }
 
@@ -77,7 +86,7 @@ class RoutingViewTest {
         open()
         val bytes = unit.buffer.encode()
         unit.refuse[6 to 0x28] = 2L to -306L
-        vm.addReturn(FromB.RETURN_1); until("said") { st.message.isNotEmpty() && !st.busy }
+        vm.setWiring(st.route!!.wiring!!.returnFor(Side.LEFT)); until("said") { st.message.isNotEmpty() && !st.busy }
         assertEquals(testApp().getString(R.string.why_no_dsp), st.message)
         assertTrue(bytes.contentEquals(unit.buffer.encode()))
     }
@@ -88,8 +97,8 @@ class RoutingViewTest {
     private fun waits() {
         open(oneLine())
         val bytes = unit.buffer.encode(); val asked = writes()
-        vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE); Thread.sleep(200)
-        assertEquals(FromB.RIGHT_SIDE, st.wish); assertEquals(asked, writes()); assertTrue(bytes.contentEquals(unit.buffer.encode()))
+        vm.setShape(Shape.TWO_IN); Thread.sleep(200)
+        assertEquals(Shape.TWO_IN, st.wish); assertEquals(asked, writes()); assertTrue(bytes.contentEquals(unit.buffer.encode()))
         vm.setModel(Preset.cell(1, 2), id("HD2_DistHorizonDriveMono"))
         until("two instruments") { st.wish == null && st.route?.routes?.fromB == FromB.RIGHT_SIDE && st.canUndo }
         assertEquals(st.route!!.routes, unit.buffer.routes(symbol)); counted()
@@ -109,7 +118,7 @@ class RoutingViewTest {
 
     @Test fun `the wish goes with the preset, and one line takes no block away`() {
         open(oneLine())
-        vm.setLines(Lines.TWO); assertEquals(FromB.SAME, st.wish)
+        vm.setShape(Shape.JOINED); assertEquals(Shape.JOINED, st.wish)
         vm.selectPreset(0); until("another") { st.preset == 0 && !st.busy && st.wish == null }
         val was = unit.buffer.encode(); val asked = writes()
         vm.setLines(Lines.ONE); Thread.sleep(200)
@@ -120,7 +129,7 @@ class RoutingViewTest {
         unit.hxtra(moreBlocks = true); unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1); open(oneLine())
         until("offered") { Preset.SERIAL in st.rowChoices }
         vm.setLines(Lines.LONG); until("in series") { st.rows == Preset.SERIAL && unit.buffer.rows == Preset.SERIAL }
-        vm.setLines(Lines.ONE); until("parallel") { st.rows == Preset.PARALLEL && unit.buffer.rows == Preset.PARALLEL }
+        vm.setShape(Shape.ONE); until("parallel") { st.rows == Preset.PARALLEL && unit.buffer.rows == Preset.PARALLEL }
         assertEquals(null, st.wish)
     }
 
@@ -150,7 +159,7 @@ class RoutingViewTest {
     private fun ownReturn() {
         open()
         val was = unit.buffer.blocks
-        vm.addReturn(FromB.RETURN_2); until("a Return on B") { st.route?.routes?.fromB == FromB.RETURN_2 && st.canUndo }
+        vm.setWiring(st.route!!.wiring!!.returnFor(Side.RIGHT)); until("a Return on B") { st.route?.routes?.fromB == FromB.RETURN_2 && st.canUndo }
         rest()
         val block = unit.buffer.blocks.filter { it.row == 1 }.minByOrNull { it.cell }!!
         assertEquals(id("HD2_ReturnMono2") to Mp.F32(1f), block.model to block.values[1])
@@ -167,7 +176,7 @@ class RoutingViewTest {
         val p = plain().let { p -> p.blocks.filter { it.row == 1 }.fold(p) { q, b -> q.withoutAssignments(b.cell).withoutBlock(b.cell) } }.withRowClosed()
         open(p)
         assertEquals(null, now.toB)
-        vm.addReturn(FromB.RETURN_BOTH); until("made") { st.route?.routes?.fromB == FromB.RETURN_BOTH }
+        vm.setWiring(st.route!!.wiring!!.returnFor(Side.BOTH)); until("made") { st.route?.routes?.fromB == FromB.RETURN_BOTH }
         assertEquals(ToB.MIXER, now.toB)
     }
 
@@ -183,7 +192,7 @@ class RoutingViewTest {
         open()
         val was = unit.buffer.blocks
         unit.takes = { p -> p.blocks.none { it.row == 1 && it.model == id("HD2_ReturnMono1") && it.values[1] == Mp.F32(1f) } }
-        vm.addReturn(FromB.RETURN_1); until("said") { st.message.isNotEmpty() && !st.busy }
+        vm.setWiring(st.route!!.wiring!!.returnFor(Side.LEFT)); until("said") { st.message.isNotEmpty() && !st.busy }
         until("the block gone") { unit.buffer.blocks == was }
     }
 
@@ -197,8 +206,8 @@ class RoutingViewTest {
 
     @Test fun `a Return added while two instruments were asked for keeps its routing`() {
         open(oneLine())
-        vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE)
-        vm.addReturn(FromB.RETURN_1); until("a Return on B") { st.blocks.any { it.row == 1 } && !st.busy }
+        vm.setShape(Shape.TWO_IN)
+        vm.setWiring(st.route!!.wiring!!.returnFor(Side.LEFT)); until("a Return on B") { st.blocks.any { it.row == 1 } && !st.busy }
         Thread.sleep(200)
         assertEquals(st.message, FromB.RETURN_1, unit.buffer.routes(symbol)?.fromB)
         assertEquals(null, st.wish)
@@ -212,7 +221,7 @@ class RoutingViewTest {
         open(own)
         for (b in own.blocks.filter { it.row == 1 }) { vm.remove(b.cell); until("removed") { st.blocks.none { it.cell == b.cell } && !st.busy } }
         rest()
-        vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE)
+        vm.setShape(Shape.TWO_IN)
         return own
     }
     private fun untouched(own: Preset) {
@@ -251,11 +260,66 @@ class RoutingViewTest {
     @Test fun `over stacked blocks an older More Blocks takes the sides and refuses the Send, and says so`() {
         unit.hxtra(moreBlocks = true); unit.guardsColumns = true
         open()
-        vm.setModel(Preset.cell(1, 0), id("HD2_DistHorizonDriveMono")); until("a block under another") { unit.buffer.keepsOthersOut && st.route?.routes != null && !st.busy }
+        vm.setModel(Preset.cell(1, 1), id("HD2_DistHorizonDriveMono")); until("a block under another") { unit.buffer.keepsOthersOut && st.route?.routes != null && !st.busy }
         pick(now.goingTo(ToB.MAIN_RIGHT))
         pick(now.copy(fromB = FromB.RIGHT_SIDE))
         val bytes = unit.buffer.encode()
         vm.setRoutes(now.goingTo(ToB.SEND_BOTH)); until("said") { st.message.isNotEmpty() && !st.busy }
         assertTrue(bytes.contentEquals(unit.buffer.encode()))
+    }
+
+    // ---- the shapes, a side alone and the blocks that takes
+
+    private val w get() = st.route!!.wiring!!
+    private fun choose(to: Wiring) { assertEquals("$to", null, st.route!!.blocked(to)); vm.setWiring(to); until("$to") { st.route?.wiring == to && !st.busy }; assertEquals(to, unit.buffer.wiring(symbol)) }
+    /** the models put, by the catalog's names */
+    private fun put() = st.route!!.put.map { (cell, why) -> vm.catalog[st.blocks.first { it.cell == cell }.model]!!.symbol to why }.toSet()
+
+    /** one line by one side, crossed, to the Send and back: each block comes when it is needed, goes when it is not, and each choice is one undo */
+    private fun sides() {
+        open(oneLine())
+        val was = st.blocks.map { it.model }
+        choose(w.into(false, LineIn(JackIn.MAIN, Side.LEFT))); assertEquals(setOf("HD2_VolPanPanStereo" to Why.SIDE), put()); counted()
+        assertEquals("the Pan comes without the pedal and the footswitch the unit gives it", emptyList<Int>(), unit.buffer.controllers.filter { it.cell == 1 }.map { it.param } + unit.buffer.switches.filter { it.cell == 1 }.map { it.kind })
+        rest()
+        val one = w
+        choose(w.out(false, LineOut(JackOut.SEND, Side.LEFT))); assertEquals(setOf("HD2_VolPanPanStereo" to Why.SIDE, "HD2_SendMono1" to Why.SEND), put()); counted()
+        rest(); vm.undo(); until("one undo") { st.route?.wiring == one && !st.busy }; vm.redo(); until("again") { st.route?.wiring?.a?.to?.jack == JackOut.SEND && !st.busy }
+        choose(w.out(false, LineOut(JackOut.MAIN))); choose(w.into(false, LineIn(JackIn.MAIN)))
+        assertEquals(was, st.blocks.map { it.model }); assertEquals(emptySet<Any>(), put()); counted()
+    }
+    @Test fun `one side alone on Line 6's firmware`() = sides()
+    @Test fun `one side alone on HXtra`() { unit.hxtra(); sides() }
+    @Test fun `one side alone on HXtra with More Blocks`() { unit.hxtra(moreBlocks = true); sides() }
+
+    /** the sample as it is: a player's Pan, a Send for another use and a crossover */
+    private fun ownSplit() {
+        open(FakeUnit.sample())
+        val p = unit.buffer; val split = p.routing(Preset.SPLIT)
+        assertEquals(Parting.CROSSOVER to Shape.TWO_OUT, w.split to w.shape); assertEquals(LineIn(JackIn.MAIN, Side.RIGHT), w.a.from); assertEquals("L" to "R", st.ownEnds)
+        assertEquals("nothing here is the app's", emptySet<Any>(), put())
+        for (to in listOf(w.going(ToB.MAIN_LEFT)!!, w.shaped(Shape.JOINED)!!, w.shaped(Shape.TWO_OUT)!!)) { choose(to); assertEquals(split, unit.buffer.routing(Preset.SPLIT)); assertEquals(p.blocks, unit.buffer.blocks) }
+        // the other instrument: the Pan is turned, not taken out
+        choose(w.intoBoth(LineIn(JackIn.MAIN, Side.LEFT))); assertEquals(Mp.F32(0f), unit.buffer.blocks[0].values[0])
+        choose(w.intoBoth(LineIn(JackIn.MAIN))); assertEquals(p.blocks.map { it.model }, unit.buffer.blocks.map { it.model }); assertEquals(split, unit.buffer.routing(Preset.SPLIT))
+        assertEquals(p.controllers.map { it.cell to it.param }, unit.buffer.controllers.map { it.cell to it.param })
+    }
+    @Test fun `a split of the player's own on Line 6's firmware`() = ownSplit()
+    @Test fun `a split of the player's own on HXtra`() { unit.hxtra(); ownSplit() }
+    @Test fun `a split of the player's own on HXtra with More Blocks`() { unit.hxtra(moreBlocks = true); ownSplit() }
+
+    @Test fun `one in and two out waits for the second line and is each side of the Main then`() {
+        open(oneLine())
+        val sends = st.blocks.count { vm.catalog[it.model]!!.symbol.startsWith("HD2_Send") }
+        vm.setShape(Shape.TWO_OUT); vm.setModel(Preset.cell(1, 4), id("HD2_DistHorizonDriveMono"))
+        until("apart") { st.wish == null && st.ownEnds == "L" to "R" && !st.busy }
+        assertEquals(Parting.SIDES, w.split); assertEquals(sends, st.blocks.count { vm.catalog[it.model]!!.symbol.startsWith("HD2_Send") })
+        rest(); vm.undo(); until("one step") { st.blocks.none { it.row == 1 } }
+    }
+
+    @Test fun `with snapshots nobody can see here nothing is taken out as the app's`() {
+        open(oneLine()); choose(w.out(false, LineOut(JackOut.SEND, Side.LEFT)))
+        val to = w.out(false, LineOut(JackOut.MAIN)); val sure = br.app.hxpad.core.Models(symbol, { vm.catalog.id(it) }, { null }); val not = br.app.hxpad.core.Models(symbol, { vm.catalog.id(it) }, { null }, certain = false)
+        assertEquals(null to Blocked.NOT_OURS, RouteState.of(unit.buffer, sure).blocked(to) to RouteState.of(unit.buffer, not).blocked(to))
     }
 }

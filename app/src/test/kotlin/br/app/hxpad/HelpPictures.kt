@@ -24,11 +24,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import br.app.hxpad.core.JackIn
+import br.app.hxpad.core.LineIn
+import br.app.hxpad.core.Shape
+import br.app.hxpad.core.Side
+import br.app.hxpad.core.ToB
+import br.app.hxpad.core.Wiring
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.core.FakeUnit
-import br.app.hxpad.core.FromB
-import br.app.hxpad.core.Routes
-import br.app.hxpad.core.ToB
 import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
@@ -101,17 +104,19 @@ class HelpPictures {
      * put in one by one, the paths chosen as the window chooses them, so that what is drawn is what a unit would be told.
      * Cells 1 to 8 are path A, 11 to 18 path B; [split] is the cell the split stands before.
      */
-    private class Scene(val preset: String, val split: Int, val blocks: Map<Int, String>, val said: (Routes) -> Routes)
+    private class Scene(val preset: String, val split: Int, val blocks: Map<Int, String>, val said: (Wiring) -> Wiring)
     private val scenes = mapOf(
         "empty" to Scene("New Preset", 0, emptyMap()) { it },
+        // the instrument in the R alone: the Pan block that takes is put by the app
+        "side" to Scene("Rock Lead", 0, mapOf(2 to "Scream 808", 3 to "US Deluxe Nrm", 4 to "1x12 US Deluxe", 5 to "Plate")) { it.into(false, LineIn(JackIn.MAIN, Side.RIGHT)) },
         "one_line" to Scene("Rock Lead", 0, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate")) { it },
         "two" to Scene("Guitar + Bass", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate",
-            11 to "Deluxe Comp", 12 to "Ampeg SVT Nrm", 13 to "8x10 SVT AV")) { it.copy(fromB = FromB.RIGHT_SIDE).goingTo(ToB.MAIN_RIGHT) },
+            11 to "Deluxe Comp", 12 to "Ampeg SVT Nrm", 13 to "8x10 SVT AV")) { it.shaped(Shape.APART)!! },
         "amps" to Scene("Two Amps", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate",
-            11 to "Essex A30", 12 to "2x12 Blue Bell", 13 to "Transistor Tape")) { it.goingTo(ToB.MAIN_RIGHT) },
-        // path B's first cell is free here: room for a Return block of its own
-        "joined" to Scene("Two Amps", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 12 to "Essex A30", 13 to "2x12 Blue Bell")) { it },
-        "send" to Scene("Amp + Pedals", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 11 to "Transistor Tape", 12 to "Plate")) { it.goingTo(ToB.SEND_BOTH) },
+            11 to "Essex A30", 12 to "2x12 Blue Bell", 13 to "Transistor Tape")) { it.shaped(Shape.TWO_OUT)!! },
+        // path B's first cell is free here, and has the Return block of its own
+        "joined" to Scene("Two Amps", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 12 to "Essex A30", 13 to "2x12 Blue Bell")) { it.returnFor(Side.LEFT) },
+        "send" to Scene("Amp + Pedals", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 11 to "Transistor Tape", 12 to "Plate")) { it.going(ToB.SEND_BOTH)!! },
     )
 
     private val routedStates = HashMap<String, Pair<HxViewModel, UiState>>()
@@ -148,10 +153,10 @@ class HelpPictures {
             until("the split") { m.state.value.let { !it.busy && it.splitAt == scene.split } }
         }
         m.readRoutes()
-        until("read") { m.state.value.route?.routes != null }
-        val to = scene.said(m.state.value.route!!.routes!!)
-        m.setRoutes(to)
-        until("routed") { m.state.value.let { !it.busy && it.route?.routes == to } }
+        until("read") { m.state.value.route?.wiring != null }
+        val to = scene.said(m.state.value.route!!.wiring!!)
+        m.setWiring(to)
+        until("routed") { m.state.value.let { !it.busy && it.route?.wiring == to } }
         // past the first cell of path A, so that a block's knobs are under the window
         if (2 in scene.blocks) m.select(2)
         until("selected") { !m.state.value.busy }
@@ -165,9 +170,10 @@ class HelpPictures {
     private fun routingShot(name: String, scene: String, act: () -> Unit = {}) = Shot(name, act) {
         val (m, st) = routed(scene)
         EditorOf(st, m)
-        RoutingDialog(st, {}, {}, {}, m.catalog)
+        RoutingDialog(st, {}, {}, m.catalog)
     }
-    private fun moreOptions() { compose.onNode(hasText(say(R.string.route_more), substring = true)).performScrollTo().performClick(); compose.waitForIdle() }
+    /** the outputs in sight: a tab on a phone, where a wide screen has both side by side */
+    private fun outputs() { compose.onAllNodes(hasText(say(R.string.route_out)))[0].performClick(); compose.waitForIdle() }
     /** a panel of the editor under one of those presets: the input, the split or the mixer chosen */
     private fun panel(name: String, scene: String, end: Int) = Shot(name) { val (m, st) = routed(scene); EditorOf(st.copy(end = end, selected = 0), m) }
 
@@ -205,10 +211,10 @@ class HelpPictures {
             panel("routing_in", "empty", HxViewModel.IN),
             routingShot("routing_one_line", "one_line"),
             routingShot("routing_two", "two"),
-            routingShot("routing_amps", "amps"),
-            routingShot("routing_send", "send"),
-            routingShot("routing_more", "joined") { moreOptions(); compose.onNodeWithText("Return 1/2").performScrollTo() },
-            routingShot("routing_return", "joined") { moreOptions(); compose.onNodeWithText("Return 1 (L)").performScrollTo().performClick() },
+            routingShot("routing_amps", "amps") { outputs() },
+            routingShot("routing_send", "send") { outputs() },
+            routingShot("routing_side", "side"),
+            routingShot("routing_return", "joined"),
             Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, st.blocks.first { it.cell == 1 }.let { stock.catalog[it.model]?.name }.orEmpty(), blockRefs(st, stock.catalog), { _, _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },
             Shot("snapshot", { compose.onNodeWithText("Lead").performScrollTo().performClick() }) { EditorOf(preset(stock, chain)) },
             Shot("irs", { compose.onNode(hasText("4x12 SM57", substring = true)).performScrollTo().performClick() }) { EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1)) },

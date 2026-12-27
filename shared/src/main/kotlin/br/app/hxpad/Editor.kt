@@ -361,7 +361,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 val m = model.catalog[st.split.model]
                 Column(Modifier.fillMaxSize()) {
                 // where there is room for it over the split's own values; the mixer's panel always has it
-                if (!window.compactWidth && !window.compactHeight) PathsOut(st, model::setRoutes)
+                if (!window.compactWidth && !window.compactHeight) PathsOut(st, model::setWiring)
                 Box(Modifier.weight(1f)) {
                 // the last value is the split's own off switch, which the unit's screen does not show either
                 Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
@@ -372,20 +372,20 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             st.end == HxViewModel.MERGE && st.merge != null && st.ownSend ->
                 Column(Modifier.fillMaxSize().rolling().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.b_send_how), textAlign = TextAlign.Center)
-                    PathsOut(st, model::setRoutes)
+                    PathsOut(st, model::setWiring)
                     // a routing of its own has no choice to tap there: the two places of B are still chosen from a list
-                    if (st.route?.routes == null) OutlinedButton(onClick = { sendPick = true }) { Text(stringResource(R.string.b_out, stringResource(R.string.b_send))) }
+                    if (st.route?.wiring == null) OutlinedButton(onClick = { sendPick = true }) { Text(stringResource(R.string.b_out, stringResource(R.string.b_send))) }
                     androidx.compose.material3.TextButton(onClick = openRouting) { Text(routingText) }
                 }
             st.end == HxViewModel.MERGE && st.merge != null -> {
                 val m = model.catalog[st.merge.model]
                 Column(Modifier.fillMaxSize()) {
-                PathsOut(st, model::setRoutes)
+                PathsOut(st, model::setWiring)
                 Box(Modifier.weight(1f)) {
                 Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
                     { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
                     // a routing of its own keeps the choice of where B goes, and the line as it was: Routing is then in the other panels and the top menu
-                    actions = if (st.rows != Preset.PARALLEL || st.route?.routes != null) endActions(HxViewModel.MERGE, "Mixer")
+                    actions = if (st.rows != Preset.PARALLEL || st.route?.wiring != null) endActions(HxViewModel.MERGE, "Mixer")
                         else endActions(HxViewModel.MERGE, "Mixer", PanelAction(stringResource(R.string.b_out, "Mixer"), keep = 3) { sendPick = true }).filter { it.text != routingText })
                 } }
             }
@@ -516,7 +516,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { sendPick = false }) { Text(stringResource(R.string.cancel)) } })
-    if (routing) RoutingDialog(st, onPick = model::setRoutes, onReturn = model::addReturn, onDismiss = { routing = false }, catalog = model.catalog, onLines = model::setLines, onWish = model::wishFrom)
+    if (routing) RoutingDialog(st, onPick = model::setWiring, onDismiss = { routing = false }, catalog = model.catalog, onShape = model::setShape, onLines = model::setLines)
     if (rowsPick) RowsDialog(st, onPick = { rowsPick = false; model.setRows(it) }) { rowsPick = false }
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split  ·  $modeText") },
         text = {

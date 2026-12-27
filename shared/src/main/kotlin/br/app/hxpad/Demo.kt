@@ -38,5 +38,6 @@ object Demo {
         return unit
     }
 
-    const val NAME = "LTD 12"
+    /** one instrument in, a crossover, its highs on the Main L and its lows on the Main R */
+    const val NAME = "Acoustic + Bass"
 }

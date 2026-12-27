@@ -2,12 +2,13 @@ package br.app.hxpad
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import br.app.hxpad.core.wiring
+import br.app.hxpad.core.Wiring
+import br.app.hxpad.core.Models
+import br.app.hxpad.core.route
+import br.app.hxpad.core.ours
 import br.app.hxpad.core.withTwoLines
-import br.app.hxpad.core.routes
 import br.app.hxpad.core.jackClash
-import br.app.hxpad.core.returnCell
-import br.app.hxpad.core.withOwnReturn
-import br.app.hxpad.core.withRoutes
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.Firmware
@@ -117,8 +118,8 @@ data class UiState(
     val mergeAt: Int = 9,
     /** path B goes out by the Send jacks, a chain of its own, and not back at the mixer */
     val ownSend: Boolean = false,
-    /** two lines asked for while path B holds nothing: what B is to listen to, written with its first block; null: not asked */
-    val wish: br.app.hxpad.core.FromB? = null,
+    /** a shape of two lines asked for while path B holds nothing, written with its first block; null: not asked */
+    val wish: br.app.hxpad.core.Shape? = null,
     /** where both paths come in and go out; null until a preset was read */
     val route: RouteState? = null,
     /** how the two rows run (core's `Preset.rows`): HXtra's More Blocks may put the second after the first */
@@ -1254,22 +1255,26 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Path B out by the Send jacks, or back into path A at the mixer. */
     fun setOwnSend(on: Boolean) { if (on != _state.value.ownSend) rewrite { if (it.blocks.any { b -> b.row == 1 }) it.withOwnSend(on) else it } }
 
-    /**
-     * One line, one long line or two, as the Routing window asks ([Lines]). How the rows run is [setRows]; two lines over an
-     * empty path B are only remembered ([UiState.wish]), and written with the first block put there.
-     */
+    /** One line, or the two rows as one of sixteen, as the Routing window asks ([Lines]): how the rows run is [setRows]. */
     fun setLines(lines: Lines) {
         val st = _state.value
-        val onB = st.blocks.any { it.row == 1 }
         // one line leaves no block behind, and takes none away
-        if (lines == Lines.ONE && onB) return
-        if (lines == Lines.LONG) { _state.update { it.copy(wish = null) }; return setRows(Preset.SERIAL) }
-        if (st.rows != Preset.PARALLEL) setRows(Preset.PARALLEL)
-        _state.update { it.copy(wish = if (lines == Lines.TWO && !onB) st.wish ?: br.app.hxpad.core.FromB.SAME else null) }
+        if (lines == Lines.ONE && st.blocks.any { it.row == 1 }) return
+        _state.update { it.copy(wish = null) }
+        setRows(if (lines == Lines.LONG) Preset.SERIAL else Preset.PARALLEL)
     }
 
-    /** What the second line is to listen to once it has its first block. */
-    fun wishFrom(from: br.app.hxpad.core.FromB) = _state.update { if (it.wish == null) it else it.copy(wish = from) }
+    /**
+     * One of the five shapes the Routing window shows. Two lines over an empty path B are only remembered ([UiState.wish]), and
+     * written with the first block put there.
+     */
+    fun setShape(shape: br.app.hxpad.core.Shape) {
+        val st = _state.value
+        if (shape == br.app.hxpad.core.Shape.ONE) return setLines(Lines.ONE)
+        if (st.rows != Preset.PARALLEL) setRows(Preset.PARALLEL)
+        if (st.blocks.any { it.row == 1 }) st.route?.wiring?.shaped(shape)?.let { setWiring(it) }
+        else _state.update { it.copy(wish = shape) }
+    }
 
     /** After something asked here: the first block of path B brings with it the two lines that were asked for. */
     private fun wished(s: Session) {
@@ -1277,47 +1282,52 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val wish = st.wish ?: return
         if (st.rows != Preset.PARALLEL || st.blocks.none { it.row == 1 }) return
         _state.update { it.copy(wish = null) }
-        saying { val p = s.preset(); val to = p.withTwoLines(wish == br.app.hxpad.core.FromB.RIGHT_SIDE); if (to !== p) s.write(to) }
+        saying {
+            val p = s.preset(); val one = p.wiring(::symbolOf)?.a?.from?.side == br.app.hxpad.core.Side.BOTH
+            val to = p.withTwoLines(one && (wish == br.app.hxpad.core.Shape.TWO_IN || wish == br.app.hxpad.core.Shape.APART), ::symbolOf)
+            if (to !== p) s.write(to)
+            s.preset().wiring(::symbolOf)?.shaped(wish)?.let { routed(s, it) }
+        }
         refresh(s)
     }
 
     /** The catalog's name of a model: what tells a Send or a Return from any other block. */
     private fun symbolOf(model: Int): String? = catalog[model]?.symbol
 
-    private fun routeState(p: Preset, st: UiState, dsp: Int) = RouteState.of(p, ::symbolOf, st.maxBlocks, dsp, st.runs.dspLimit) { name -> catalog.id(name)?.let { catalog[it]?.cost } ?: 0 }
+    /** The Pans this app put at the start of a line since the preset came, by their cells: see core's `Models.ours`. */
+    private var ours = emptySet<Int>(); private var oursOn = -1
+    private fun models(st: UiState, dsp: Int) = Models(::symbolOf, { catalog.id(it) },
+        { id -> catalog[id]?.knobs?.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } } },
+        { name -> catalog.id(name)?.let { catalog[it]?.cost } ?: 0 }, st.maxBlocks, dsp, st.runs.dspLimit,
+        // what the snapshots 4 to 9 do to a block no document says
+        certain = st.secondBank == null && st.thirdBank == null, ours = if (oursOn == visits) ours else emptySet())
+    private fun routeState(p: Preset, st: UiState, dsp: Int) = RouteState.of(p, models(st, dsp))
+    private fun dspOf(s: Session) = s.currentRaw()[83]?.list?.firstOrNull()?.long?.toInt() ?: 0
+    private fun routed(s: Session, to: Wiring) {
+        val m = models(_state.value, dspOf(s))
+        val plan = s.route(to, m)
+        ours = plan.ours(m.ours); oursOn = visits
+    }
+
     /** The routing again after a value turned, which reads nothing back: what was turned may be part of it. */
     private fun rerouted() { shown?.let { p -> _state.update { it.copy(route = routeState(p, it, it.dsp)) } } }
 
     /** The routing as the preset is now, the values turned since the last reading included: asked for as its window opens. */
     fun readRoutes() = here { s -> refresh(s) }
 
-    /** Both paths routed as `r` says, in one write; a preset already so is left as it is. */
-    fun setRoutes(r: br.app.hxpad.core.Routes) {
-        if (r == _state.value.route?.routes || unknownFirmware()) return
-        here { s -> flush(s); saying { val p = s.preset(); val to = p.withRoutes(r, ::symbolOf); if (to !== p) s.write(to) }; refresh(s) }      // what was done just before stays a step of its own
-    }
-
-    /**
-     * A Return block put first on path B, with all of it the Return: the block by the unit's own command, the rest in one
-     * write. A write the unit does not take leaves the preset as it was, the block gone with it.
-     */
-    fun addReturn(from: br.app.hxpad.core.FromB) {
-        val model = from.symbol?.let { catalog.id(it) } ?: return
-        if (changing || unknownFirmware()) return
+    /** Both paths routed as `to` says, with the blocks that takes put and taken out, as one step; a preset already so is left as it is. */
+    fun setWiring(to: Wiring) {
+        if (changing || to == _state.value.route?.wiring || unknownFirmware()) return
         here { s ->
-            flush(s)
-            val before = s.preset()
-            val cell = before.returnCell()
-            val asked = before.routes(::symbolOf)?.copy(fromB = from)
-            if (cell == null || asked == null || routeState(before, _state.value, s.currentRaw()[83]?.list?.firstOrNull()?.long?.toInt() ?: 0).blocked[asked] != null || !modelled(s, cell, model)) return@here refresh(s)
-            saying {
-                try { s.write(s.preset().withOwnReturn(cell, before.blocks.none { it.row == 1 })) }
-                catch (e: Exception) { runCatching { s.write(before) }; throw e }
-                _state.update { it.copy(wish = null) }      // B comes in by its Return now, whatever two lines were asked for
-            }
+            flush(s)      // what was done just before stays a step of its own
+            // a Return makes path B: whatever two lines were asked for is answered
+            saying { routed(s, to); if (to.b != null) _state.update { it.copy(wish = null) } }
             refresh(s)
         }
     }
+
+    /** The same in the words of [br.app.hxpad.core.Routes]. */
+    fun setRoutes(r: br.app.hxpad.core.Routes) = setWiring(r.wiring)
 
     /** A model put at a cell; false when the unit's "no DSP" was for a Send or Return jack another block has, which is said. */
     private fun modelled(s: Session, cell: Int, model: Int): Boolean = try { s.setModel(cell, model); true } catch (e: RefusedException) {
