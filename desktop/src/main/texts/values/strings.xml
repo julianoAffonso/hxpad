@@ -12,4 +12,5 @@
     <string name="install_what">Installs a firmware file (.hxf) in an HX Stomp connected to this computer by USB cable.\n\nMake a backup first.</string>
     <string name="install_no_room">There is not enough free space on this computer to copy the firmware file. Free about 50 MB and try again.</string>
     <string name="install_confirm">It takes several minutes and the unit has no sound meanwhile.\n\n• Connect the unit to its own power supply.\n• Keep the computer plugged in, and do not close its lid or let it sleep.\n• Do not turn anything off and do not unplug the cable.</string>
+    <string name="net_how">Connect to an HX Stomp that is on another computer: there, HXpad has its remote control on, or HXpad Bridge is open. Both computers are on the same network. The other one shows its address and code.</string>
 </resources>

@@ -186,6 +186,9 @@ object Files {
 /** The system's window to pick one file; the picked one, or null. */
 @Composable fun rememberFilePicker(onPicked: (Uri?) -> Unit): () -> Unit { val now = rememberUpdatedState(onPicked); return remember { { now.value(Files.open()) } } }
 
+/** Whether a QR code can be read here. */
+const val READS_QR = false
+
 /** The right to reach the local network: a computer's program has it (macOS asks by itself, on the first try). */
 class NetworkAccess internal constructor(val allowed: () -> Boolean, val ask: () -> Unit)
 @Composable fun rememberNetworkAccess(onAnswer: (Boolean) -> Unit): NetworkAccess = NetworkAccess({ true }, { onAnswer(true) })

@@ -66,6 +66,9 @@ fun warn(what: String, e: Throwable? = null) { Log.w("hxpad", what, e) }
     return { launcher.launch(arrayOf("*/*")) }
 }
 
+/** Whether a QR code can be read here. */
+const val READS_QR = true
+
 /** The right to reach the local network, where the system has the user give it. */
 class NetworkAccess internal constructor(val allowed: () -> Boolean, val ask: () -> Unit)
 

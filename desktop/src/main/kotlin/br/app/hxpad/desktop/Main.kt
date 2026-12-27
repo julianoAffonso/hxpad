@@ -26,9 +26,11 @@ import androidx.lifecycle.ViewModelStore
 import br.app.hxpad.App
 import br.app.hxpad.AppDialog
 import br.app.hxpad.HxViewModel
+import br.app.hxpad.Link
 import br.app.hxpad.R
 import br.app.hxpad.UnitWork
 import br.app.hxpad.working
+import br.app.hxpad.core.PairingCode
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.Back
 import br.app.hxpad.platform.Files
@@ -65,9 +67,11 @@ fun main() {
 }
 
 internal fun remoteOf(app: Application, model: HxViewModel) = RemoteControl(app.kept("remote"),
-    busy = { UnitWork.running.value > 0 || model.state.value.working },
+    // a window that edits another computer's unit is not sent away from it either
+    busy = { UnitWork.running.value > 0 || model.state.value.working || model.bridge != null && model.state.value.link.let { it == Link.Connected || it == Link.Connecting } },
     // out of a demonstration first: the session that begins when the unit comes back is the real one's
     lend = { if (model.state.value.demo) model.leaveDemo(); model.lend() }, takeBack = model::takeBack)
+    .also { r -> model.bridgeFinder.own = { r.view.value.serving?.let { PairingCode.parse(it.code)?.id }.orEmpty() } }
 
 @Composable
 internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl, words: Words, remoteOpen: Boolean, openRemote: (Boolean) -> Unit, /** it was asked to close over work on the unit */ onRefusedSeen: (() -> Unit)? = null) {

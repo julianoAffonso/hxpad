@@ -34,7 +34,7 @@ private enum class Screen { Editor, Presets, Browser, Settings, About, Commands,
 
 @Composable
 internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit,
-                 /** opens the remote control; null on Android, which is what controls: there a unit is reached over the network instead */ onRemote: (() -> Unit)? = null) {
+                 /** opens the remote control, on a computer; null on Android */ onRemote: (() -> Unit)? = null) {
     val st by model.state.collectAsStateWithLifecycle()
     val favourites by model.blockPrefs.favourites.collectAsStateWithLifecycle()
     // kept when Android makes the activity again (the language changed, or the app was let go in the background)
@@ -154,7 +154,11 @@ internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout:
             Spacer(Modifier.height(16.dp))
             Button(onClick = retry) { Text(stringResource(R.string.retry)) }
             Spacer(Modifier.height(8.dp))
-            androidx.compose.material3.OutlinedButton(onClick = onRemote ?: onNet) { Text(stringResource(if (onRemote != null) R.string.remote_control else R.string.net_connect)) }
+            androidx.compose.material3.OutlinedButton(onClick = onNet) { Text(stringResource(R.string.net_connect)) }
+            if (onRemote != null) {
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedButton(onClick = onRemote) { Text(stringResource(R.string.remote_control)) }
+            }
             if (onDemo != null) {
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.material3.TextButton(onClick = onDemo) { Text(stringResource(R.string.demo_try)) }

@@ -20,22 +20,13 @@ import java.io.File
 
 object BuildConfig { const val TONE3000_CLIENT_ID = ""; val VERSION_NAME: String = System.getProperty("hxpad.version") ?: "0" }
 
-class BridgeFinder(context: Context) {
-    data class Found(val name: String, val host: String, val port: Int, val id: String) { val address get() = if (port == br.app.hxpad.core.BridgeWire.PORT) host else "$host:$port" }
-    val found = MutableStateFlow<List<Found>>(emptyList())
-    fun start() {}
-    fun stop() {}
-}
-
 /** The levels come from a customised firmware, over USB; the unit's sound is not listened to here. */
 internal fun mayListen(context: Context) = false
 internal fun listen(context: Context, wanted: () -> Boolean, heard: (Meter.Levels) -> Unit) {}
 object AutoBlocker { fun available(c: Context) = false; fun open(c: Context) {} }
 
-@Composable private fun Later(what: String, onClose: () -> Unit) = Column(Modifier.padding(24.dp)) {
-    Text(what); TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-}
-@Composable fun QrScan(onFound: (Bridges.Bridge) -> Unit, onClose: () -> Unit) = Later("Not in this prototype.", onClose)
+/** A computer reads no QR code: the code is typed. */
+@Composable fun QrScan(onFound: (Bridges.Bridge) -> Unit, onClose: () -> Unit) {}
 @Composable internal fun rememberOnline(): State<Boolean> = remember { mutableStateOf(true) }
 
 /** Learning a pedal by moving it: no MIDI is listened to here yet. */

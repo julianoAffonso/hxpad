@@ -406,13 +406,13 @@ object BridgeCommand {
      * A terminal sends its Ctrl-C, and its closing, to everything started from it: the shell and the command pass both by (a
      * command may still choose otherwise), so that when they end is this program's to say.
      */
-    internal fun tied(command: List<String>, os: Os = Os.current(), path: String = System.getenv("PATH").orEmpty()): Process {
+    fun tied(command: List<String>, os: Os = Os.current(), path: String = System.getenv("PATH").orEmpty(), out: ProcessBuilder.Redirect = ProcessBuilder.Redirect.DISCARD): Process {
         val whole = if (os == Os.WINDOWS) command else {
             // said at once, as ProcessBuilder does: the shell would only say it later
             if (path.split(File.pathSeparator).none { File(it, command.first()).canExecute() }) throw java.io.IOException("no ${command.first()} here")
             listOf("/bin/sh", "-c", TIED, "sh") + command
         }
-        return ProcessBuilder(whole).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        return ProcessBuilder(whole).redirectErrorStream(true).redirectOutput(out).start()
     }
 
     /** Ends what [tied] started. */

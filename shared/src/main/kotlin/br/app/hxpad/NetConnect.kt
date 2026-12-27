@@ -27,9 +27,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.app.hxpad.core.PairingCode
+import br.app.hxpad.platform.READS_QR
 import br.app.hxpad.platform.rememberNetworkAccess
 import br.app.hxpad.platform.stringResource
 
@@ -59,6 +62,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     val target = Bridges.address(address)
     val parsed = PairingCode.parse(code)
     fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
+    val typing = remember { FocusRequester() }        // where the code goes
     var scanning by rememberSaveable { mutableStateOf(false) }
     // the bridge touched in the list is the one asked for: its code read, it connects. Any other is asked as a link is
     // (BridgeOffer): the address is seen before anything connects
@@ -72,7 +76,7 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.net_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // always there: some tablets have a camera and do not declare it; with none, the next screen says so
-                Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
+                if (READS_QR) Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 if (refused) Text(stringResource(R.string.net_no_permission), color = MaterialTheme.colorScheme.error)
                 if (saved.isNotEmpty()) {
                     Text(stringResource(R.string.net_saved), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
@@ -92,14 +96,14 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
                 Text(stringResource(if (fresh.isEmpty()) R.string.net_searching else R.string.net_found), style = MaterialTheme.typography.titleSmall,
                     color = if (fresh.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
                 fresh.forEach { f ->
-                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name; scanning = true }.padding(vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { address = f.address; name = f.name; if (READS_QR) scanning = true else typing.requestFocus() }.padding(vertical = 8.dp)) {
                         Text(f.name)
                         Text(f.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 OutlinedTextField(address, { address = it.trim(); name = "" }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.net_address)) },
                     placeholder = { Text("192.168.0.10") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-                OutlinedTextField(code, { code = it.uppercase().take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.net_code)) },
+                OutlinedTextField(code, { code = it.uppercase().take(40) }, Modifier.fillMaxWidth().focusRequester(typing), singleLine = true, label = { Text(stringResource(R.string.net_code)) },
                     supportingText = { Text(stringResource(R.string.net_code_hint)) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
             }
