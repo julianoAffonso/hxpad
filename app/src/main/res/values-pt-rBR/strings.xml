@@ -38,7 +38,7 @@
     <string name="overwrites">O preset %1$s, “%2$s”, será substituído.</string>
     <string name="model">Modelo</string>
     <string name="move">Mover</string>
-    <string name="pick_model">Escolha um modelo</string>
+    <string name="pick_model">Modelos</string>
     <string name="no_settings">Esta versão não tem o catálogo de configurações.</string>
     <string name="version">Versão %1$s</string>
     <string name="about_unit_stock">O aparelho roda o firmware %1$s da Line 6.</string>

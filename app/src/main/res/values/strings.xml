@@ -39,7 +39,7 @@
     <string name="overwrites">This replaces preset %1$s, “%2$s”.</string>
     <string name="model">Model</string>
     <string name="move">Move</string>
-    <string name="pick_model">Pick a model</string>
+    <string name="pick_model">Models</string>
     <string name="no_settings">This build has no settings catalog.</string>
     <string name="version">Version %1$s</string>
     <string name="about_unit_stock">The unit runs Line 6\'s firmware %1$s.</string>
