@@ -66,9 +66,20 @@ fun main(given: Array<String>) {
     // the package's own libusb is with what came beside the program
     System.getProperty("compose.application.resources.dir")?.let { if (System.getProperty("hxpad.libdir") == null) System.setProperty("hxpad.libdir", it) }
     if ("--check-libusb" in args) kotlin.system.exitProcess(br.app.hxpad.bridge.LibUsbLocator.check(System.out))
+    if (NoScreen.OPTION in args) {
+        if (onWindows) javax.swing.JOptionPane.showMessageDialog(null, NoScreen.onlyLinux, "HXpad", javax.swing.JOptionPane.INFORMATION_MESSAGE)       // it has no console to say it in
+        kotlin.system.exitProcess(NoScreen.main(args.filter { it != NoScreen.OPTION }))
+    }
+    val linux = br.app.hxpad.bridge.Os.current() == br.app.hxpad.bridge.Os.LINUX
+    if (linux && java.awt.GraphicsEnvironment.isHeadless()) noWindow()
     // a Mac hands a second launch, and a link, to the program that runs; elsewhere a new one starts, and Single sees to it
     val single = if (br.app.hxpad.bridge.Os.current() == br.app.hxpad.bridge.Os.MAC) null
-        else Single(Context.home, { if (onWindows) br.app.hxpad.bridge.windows.Windows.letForward() }).also { if (!it.claim(Single.message(args))) return }
+        else Single(Context.home, beforeSend = { if (onWindows) br.app.hxpad.bridge.windows.Windows.letForward() }).also {
+            if (!it.claim(Single.message(args))) {
+                if (it.toldBy == Single.TERMINAL) runCatching { javax.swing.JOptionPane.showMessageDialog(null, NoScreen.takenHere, "HXpad", javax.swing.JOptionPane.INFORMATION_MESSAGE) }.onFailure { println(NoScreen.takenHere) }
+                return
+            }
+        }
     var asked: java.awt.desktop.QuitResponse? = null
     if (onWindows) System.getProperty("jpackage.app-path")?.let { exe ->
         kotlin.concurrent.thread(name = "windows-start", isDaemon = true) { WindowsLinks.register(exe) }
@@ -76,7 +87,7 @@ fun main(given: Array<String>) {
     }
     // Linux names a program's windows after the class at the bottom of the thread that first reaches the screen, and the menu entry
     // (install.sh, StartupWMClass) goes by that name: reached here, before the model's own threads can be the first
-    if (br.app.hxpad.bridge.Os.current() == br.app.hxpad.bridge.Os.LINUX) runCatching { java.awt.Toolkit.getDefaultToolkit() }
+    if (linux) try { java.awt.Toolkit.getDefaultToolkit() } catch (e: Throwable) { noWindow() }       // a display is named, and does not answer
     val app = Application()
     ErrorWindow.start(app)
     val model = HxViewModel(app)
@@ -136,6 +147,8 @@ fun main(given: Array<String>) {
     asked?.performQuit()
     kotlin.system.exitProcess(0)
 }
+
+private fun noWindow(): Nothing { System.err.println(NoScreen.noDisplay()); kotlin.system.exitProcess(1) }
 
 @OptIn(ExperimentalComposeUiApi::class)
 private val reporting = WindowExceptionHandlerFactory { window ->

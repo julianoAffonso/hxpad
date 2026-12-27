@@ -6,7 +6,7 @@ body:
     id: system
     attributes:
       label: "Computador e sistema · Computer and system"
-      placeholder: "ex.: MacBook Air M2, macOS 26 · PC, Windows 11 · Raspberry Pi 5, Raspberry Pi OS 64-bit"
+      placeholder: "ex.: MacBook Air M2, macOS 26 · PC, Windows 11 · PC, Ubuntu 24.04"
     validations:
       required: true
   - type: input

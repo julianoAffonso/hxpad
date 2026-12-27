@@ -37,11 +37,10 @@ Download `hxpad.apk` from the [latest release](https://github.com/julianoAffonso
 tablet with a USB host port, install it, and plug the HX Stomp in with a data cable. From then on the app offers each new
 version itself, with what it brings (About → Check for updates).
 
-To use it over your Wi-Fi instead, with the HX Stomp on a computer's USB port, open [HXpad Bridge](https://github.com/julianoAffonso/hxpad/releases/tag/bridge)
-on that computer, then
-tap **Connect over the network** and **Scan QR code** in the app. On macOS and Linux it also installs with one command:
-`curl -fsSL https://hxpad.app.br/bridge.sh | sh`. The connection was tried with a unit on a Mac with Apple silicon; the other
-systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge).
+To use it over your Wi-Fi instead, with the HX Stomp on a computer's USB port, turn on **Remote control** in
+[HXpad on that computer](#on-a-computer), then tap **Connect over the network** and **Scan QR code** in the app. It was tried with
+a unit on a Mac with Apple silicon; the other systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge).
+Remote control took the place of the separate program HXpad Bridge, which [keeps working where it is installed](docs/BRIDGE.md).
 
 ## On a computer
 
@@ -52,12 +51,12 @@ Where each one was tried:
 
 | Where | File | With a real HX Stomp |
 |---|---|---|
-| Android 9+ tablet or phone | `hxpad.apk` | Tried. Firmware install only through the Bridge |
+| Android 9+ tablet or phone | `hxpad.apk` | Tried. Firmware install only over the network |
 | Mac, Apple silicon | `hxpad-desktop-mac-arm64.zip` | Tried |
 | Mac, Intel | `hxpad-desktop-mac-x64.zip` | **Not tried** |
 | Windows 64-bit | `hxpad-desktop-windows-x64.zip` | **Never tried** |
 | Debian, Ubuntu (PC) | `hxpad-desktop-linux-x64.deb` | **Never tried** |
-| Raspberry Pi OS 64-bit | `hxpad-desktop-linux-arm64.deb` | **Never tried** |
+| Debian, Ubuntu (64-bit ARM) | `hxpad-desktop-linux-arm64.deb` | **Never tried** |
 | Other Linux | `hxpad-desktop-linux-x64.tar.gz`, `hxpad-desktop-linux-arm64.tar.gz` | **Never tried** |
 
 None of the programs is signed, so your computer may ask before it opens them.
@@ -66,7 +65,7 @@ None of the programs is signed, so your computer may ask before it opens them.
   Settings → Privacy & Security → **Open Anyway**.
 - **Windows:** unzip and open `HXpad\HXpad.exe`. Without Line 6's driver the program offers **Prepare Windows**, which uses the
   WinUSB driver Windows already has. Neither has been tried on a PC with a unit.
-- **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./hxpad-desktop-linux-x64.deb` (or the `arm64` file).
+- **Debian, Ubuntu:** `sudo apt install ./hxpad-desktop-linux-x64.deb` (or the `arm64` file).
 - **Other Linux:** install libusb 1.0, unpack the `.tar.gz`, run `sh install.sh` in that folder, then the command it shows.
 
 HXpad tells you when a new version is out. It updates itself, except the `.deb` copy, which you install again.
@@ -75,15 +74,16 @@ HXpad tells you when a new version is out. It updates itself, except the `.deb` 
 Plug the HX Stomp into the computer with a data cable. Only one program can have the unit at a time: quit HX Edit, Line 6 Updater
 and HXpad Bridge first.
 
-- **Remote control** (⋮ menu): a phone or tablet edits the unit on this computer's cable. On the same computer it replaces running
-  HXpad Bridge, with the same pairing code. HXpad Bridge stays available as its own program. HXpad has to stay open.
+- **Remote control** (⋮ menu): a phone or tablet edits the unit on this computer's cable. HXpad has to stay open. Devices
+  paired with HXpad Bridge on the same computer stay paired.
+- **On a Linux with no screen**, `hxpad --remote-control` runs only the remote control, in the terminal (not tried with a unit yet).
 - **Connect over the network**: edit an HX Stomp that is on another computer. The address is picked or typed, and so is the code.
 - With remote control on, closing the window leaves HXpad in the menu bar or by the clock. **Take back the HX Stomp** ends the
   other device's turn.
 - MIDI Learn listens to a pedal connected to the computer, and the window comes back where it was.
 
 Tried on a Mac with Apple silicon and a real HX Stomp: the cable, editing and saving, routing, remote control with an Android
-tablet, connecting through the Bridge program, and one firmware install. **Not tried**: MIDI Learn with a real pedal, TONE3000
+tablet, connecting over the network, and one firmware install. **Not tried**: MIDI Learn with a real pedal, TONE3000
 with an account, trying a firmware without installing it, and remote control from one computer to another.
 
 <table>
@@ -128,7 +128,7 @@ favourites HX Edit keeps on the unit.
   remove.
 - Global Settings, page by page as the unit's own menu has them, and the Global EQ.
 - A backup of every preset and setting in one zip, and its way back: one preset or everything.
-- Installing a firmware file (`.hxf`), over the cable or through the bridge. Read the warning above first.
+- Installing a firmware file (`.hxf`), over the cable or the network. Read the warning above first.
 - Undo and redo one change at a time, clear all blocks, and leave a block out of the snapshots' on and off.
 - HX Edit's setlists and bundles: open one, take a preset or restore them all, and export the setlist. User IRs go out as `.wav`
   and can be copied or moved to another slot. Restoring reads each preset back and names any the unit did not keep. Exchanging
@@ -144,7 +144,7 @@ The app asks the unit what it runs as it connects, and offers what that firmware
   it), and driven from a computer with the app's own protocol code: all 126 presets were loaded and every block in them had the
   models and knobs of the app's catalog, and the editing a player does (blocks, values, footswitches, controllers, split and
   merge, snapshots, commands) went into the edit buffer and was read back. The Android app was then used on that firmware, also
-  run from RAM, from a tablet and through the [bridge](docs/BRIDGE.md): it added a block, saved and reloaded a preset, imported an
+  run from RAM, from a tablet and over the network: it added a block, saved and reloaded a preset, imported an
   IR, changed a global setting, made a backup, and restored everything from its own backup and from one made by HX Edit. Nothing of
   a customised firmware is offered: no NAM, no More Blocks, no added blocks, knobs or settings.
 - **HXtra** (a customised firmware made from 3.80.0): installed on the unit the app is made with, where the app
@@ -157,14 +157,14 @@ The app asks the unit what it runs as it connects, and offers what that firmware
 - **Not tried**: a unit with Line 6's firmware installed instead of run from RAM, any other version, and any other device (HX Stomp XL, HX Effects, Helix). On a version or a device it does not know the app says so, shows and
   selects presets, and does not write what it would have to guess.
 
-Installing a firmware from the app has been done on a real unit, through the bridge. It has also been done once from a Mac over the cable. With the
+Installing a firmware from the app has been done on a real unit, over the network. It has also been done once from a Mac over the cable. With the
 cable straight into the tablet or phone it has not been tried yet.
 
 ## Privacy
 
-The app talks to the unit on the USB port, or, when you set one up, through a [bridge](docs/BRIDGE.md) on your own network
-(encrypted, and only for a device you paired). Remote control in the computer version is that same bridge, inside HXpad. It reaches the internet for three things: a tone from TONE3000 when you ask for one;
-the check on GitHub for a new version of the app, the computer program or the bridge; and, when the app itself fails, a short error report to its maker (the error, the screen's
+The app talks to the unit on the USB port, or, when you turn on Remote control in HXpad on a computer, through that computer on your own network
+(encrypted, and only for a device you paired: [who can do what](docs/BRIDGE.md#who-can-do-what)). It reaches the internet for three things: a tone from TONE3000 when you ask for one;
+the check on GitHub for a new version of the app, the computer program or, for those who use it, HXpad Bridge; and, when the app itself fails, a short error report to its maker (the error, the screen's
 name, a small picture of the app's own screen at that moment, the time, the device model, the Android and app versions and the kind of
 firmware on the unit). The picture may show a preset's
 name and values; no preset, IR or setting is sent as a file. A report goes
@@ -184,9 +184,9 @@ through [SECURITY.md](SECURITY.md) instead.
 - `app/`: the Android app (Jetpack Compose, minSdk 28).
 - `shared/`: the screens and the session, one code for the Android app (`app/`) and for the computer's version (`desktop/`).
 - `desktop/`: the computer version (Compose Multiplatform): its window, USB cable, updates and remote control.
-- `bridge/`: the HXpad Bridge program, and the code behind remote control.
+- `bridge/`: the code behind remote control, and the last version of the HXpad Bridge program.
 - `desk/`: a command line that runs `core` against a unit plugged into a computer: `./gradlew :desk:run --args="status"`.
-  Its `bridge` command serves that unit to the app over the network: [docs/BRIDGE.md](docs/BRIDGE.md).
+  Its `bridge` command serves that unit to the app over the network, for development.
 - `tools/catalog.py` and `tools/settings.py`: make the model catalog and the Global Settings catalog the app ships
   (`app/src/main/assets`) from a firmware image.
 

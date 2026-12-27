@@ -19,6 +19,8 @@ interface ViewActions {
     fun newCode() {}
     fun update() {}
     fun quit() {}
+    /** the page of what took this program's place */
+    fun successor() {}
 }
 
 /** The window's content, drawn anew from the state each time it changes. A fixed size, the same in every state, so nothing jumps. */
@@ -118,6 +120,14 @@ class View(private val texts: Texts, private val os: Os, private val tray: Boole
         }
         place(Words(if (!tray) texts.closeStops else if (os == Os.WINDOWS) texts.closeKeepsWindows else texts.closeKeeps, Theme.font(11), theme.muted, WIDTH - 2 * MARGIN), MARGIN, FOOT + 38)
 
+        // what took this program's place
+        val rest = HEIGHT - ENDED - 14
+        cards += intArrayOf(MARGIN, ENDED, WIDTH - 2 * MARGIN, rest)
+        val see = Pill(texts.endedOpen, theme) { actions.successor() }
+        val ended = Words(texts.ended, Theme.font(13), theme.text, WIDTH - 2 * MARGIN - see.width - 52)
+        place(ended, MARGIN + 20, ENDED + (rest - ended.height) / 2)
+        place(see, WIDTH - MARGIN - 16 - see.width, ENDED + (rest - see.height) / 2)
+
         this.cards = cards
         revalidate()
         repaint()
@@ -191,10 +201,11 @@ class View(private val texts: Texts, private val os: Os, private val tray: Boole
     companion object {
         const val WIDTH = 760
         /** room for two lines under the buttons: some systems' letters are wide */
-        const val HEIGHT = 622
+        const val HEIGHT = 694
         private const val MARGIN = 24
         private const val LEFT = 340
         private const val BODY_BOTTOM = 532
         private const val FOOT = 544
+        private const val ENDED = 622
     }
 }

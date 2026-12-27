@@ -3,6 +3,7 @@ package br.app.hxpad.bridge.gui
 import br.app.hxpad.bridge.BridgeCommand
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.Config
+import br.app.hxpad.bridge.Ended
 import br.app.hxpad.bridge.Os
 import br.app.hxpad.bridge.UnitSource
 import br.app.hxpad.bridge.windows.FolderUpdate
@@ -81,9 +82,9 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
 
     // on the worker only (and the shutdown hook)
     private val keeper by lazy {
-        BridgeKeeper(options, ::update,
-            // the app may ask for it too: it proved the code, and what goes in is only ever the published version
-            updater = if (options.updates && updates.able) br.app.hxpad.core.BridgeUpdater({ putNewer(quietly = true) }) { worker.execute(::leave) } else null)
+        // the app may ask for it too: it proved the code, and what goes in is only ever the published version
+        val updater = if (options.updates && updates.able) br.app.hxpad.core.BridgeUpdater({ putNewer(quietly = true) }) { worker.execute(::leave) } else null
+        BridgeKeeper(options, { o, out, listener -> BridgeCommand.start(o, out, listener = listener, updater = updater) }, ::update)
     }
     private val running get() = keeper.running
 
@@ -254,6 +255,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
             Action.UPDATE -> actions.update()
             Action.QUIT -> actions.quit()
             Action.PREPARE -> prepare()
+            Action.SUCCESSOR -> actions.successor()
             Action.START_WITH_COMPUTER, null -> {}
         }
     }
@@ -376,6 +378,8 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
         }
 
         override fun quit() = this@BridgeApp.quit(ask = false)
+
+        override fun successor() { if (runCatching { Desktop.getDesktop().browse(java.net.URI(Ended.PAGE)) }.isFailure) tell(texts.endedByHand) }
     }
 
     companion object {

@@ -90,7 +90,7 @@ fun statusOf(s: ViewState, t: Texts, os: Os): Status {
 }
 
 /** What choosing an entry of the menu does. */
-enum class Action { DISCONNECT, SHOW_CODE, START_WITH_COMPUTER, NEW_CODE, UPDATE, QUIT, PREPARE }
+enum class Action { DISCONNECT, SHOW_CODE, START_WITH_COMPUTER, NEW_CODE, UPDATE, QUIT, PREPARE, SUCCESSOR }
 
 /** The menu of the icon in the bar, as data: a line that only says something has no [action]. */
 data class Entry(val text: String, val action: Action? = null, val checked: Boolean? = null, val separator: Boolean = false)
@@ -113,5 +113,6 @@ fun menuOf(s: ViewState, t: Texts, os: Os, startsWithComputer: Boolean): List<En
     if (!s.installing && !s.updating && s.serving != null) add(Entry(t.newCode, Action.NEW_CODE))
     if (s.canUpdate) add(Entry(t.updateTo(s.newer!!), Action.UPDATE))
     add(SEPARATOR)
+    add(Entry(t.endedMenu, Action.SUCCESSOR))
     add(Entry(t.quit, Action.QUIT))
 }

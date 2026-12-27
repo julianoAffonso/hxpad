@@ -54,8 +54,13 @@ data class BridgeOptions(
     /** what a device on the network sees it named, with this computer's name */
     val title: String = "HXpad bridge",
     /** the version a device is told; the app offers the Bridge's update only over a plain number (core's BridgeVersion) */
-    val says: String = BridgeCommand.version(),
-)
+    val says: String = ownVersion(),
+    /** what starts it, as it is typed: said in what it prints */
+    val command: String = "bridge",
+) {
+    /** what the person at this computer knows it as */
+    val itself: String get() = if (command == "bridge") "the bridge" else "the remote control"
+}
 
 /** What the unit on USB is, as far as a look at the USB list tells. */
 enum class UnitPresence {
@@ -107,15 +112,16 @@ object BridgeCommand {
         /** --windows-check, --prepare-windows or --undo-windows */
         val windows: String? = null)
 
-    fun parse(args: List<String>): Parsed {
-        var o = BridgeOptions()
+    /** [usage] and [command] are those of whoever reads the same options (HXpad's own remote control in a terminal). */
+    fun parse(args: List<String>, usage: String = USAGE, command: String = "bridge"): Parsed {
+        var o = BridgeOptions(command = command)
         var code = false
         var check = false
         var terminal = false
         var windows: String? = null
         val rest = args.iterator()
         fun value() = if (rest.hasNext()) rest.next() else null
-        fun bad(why: String? = null) = Parsed(null, (if (why != null) "bridge: $why\n" else "") + USAGE, 2)
+        fun bad(why: String? = null) = Parsed(null, (if (why != null) "$command: $why\n" else "") + usage, 2)
         while (rest.hasNext()) {
             val a = rest.next()
             o = when (a) {
@@ -137,17 +143,17 @@ object BridgeCommand {
                 "--windows-check", Prepare.PREPARE, Prepare.UNDO -> { windows = a; o }
                 "--terminal" -> { terminal = true; o }
                 "--version" -> return Parsed(null, "HXpad Bridge ${version()}", 0)
-                "--help", "-h" -> return Parsed(null, USAGE, 0)
+                "--help", "-h" -> return Parsed(null, usage, 0)
                 else -> return bad("what is \"$a\"?")
             }
         }
         return Parsed(o, null, 0, code, check, terminal, windows)
     }
 
-    fun version(): String = BridgeCommand::class.java.`package`?.implementationVersion ?: "development"
+    fun version(): String = ownVersion()
 
-    /** The program: returns the exit code once stopped (Ctrl-C or the service being stopped). */
-    fun main(args: List<String>, out: PrintStream = System.out): Int {
+    /** The program: returns the exit code once stopped (Ctrl-C or the service being stopped). [once] is said when it has started. */
+    fun main(args: List<String>, out: PrintStream = System.out, once: String? = null): Int {
         val p = parse(args)
         val o = p.options ?: return p.exit.also { out.println(p.show) }
         if (p.code) return showCode(o, out)
@@ -157,18 +163,24 @@ object BridgeCommand {
             Prepare.PREPARE, Prepare.UNDO -> return Prepare.command(p.windows == Prepare.UNDO, Config.dir(o.config), out)
         }
         val running = start(o, out) ?: return 1
+        if (once != null) out.println("$once\n")
         if (o.updates) Updates().daily { v -> out.println(stamp() + "  " + Updates.told(v)) }
+        untilStopped(out, running::close)
+        return 0
+    }
+
+    /** Until a Ctrl-C, or the service being stopped: then [close], which sends the app away and closes the unit. */
+    fun untilStopped(out: PrintStream, close: () -> Unit) {
         val stopped = CountDownLatch(1)
         val done = CountDownLatch(1)
         Runtime.getRuntime().addShutdownHook(Thread {
-            running.close()             // sends the app away and closes the unit
+            close()
             stopped.countDown()
             done.await(1, TimeUnit.SECONDS)
         })
         stopped.await()
         out.println(stamp() + "  stopped")
         done.countDown()
-        return 0
     }
 
     private val format = DateTimeFormatter.ofPattern("HH:mm:ss")
@@ -179,7 +191,7 @@ object BridgeCommand {
         val file = Config.codeFile(o.config)
         val code = Config.read(file)
         if (code == null) {
-            out.println("There is no pairing code yet: the bridge makes one when it starts for the first time (it keeps it in ${file.parent}).")
+            out.println("There is no pairing code yet: ${o.itself} makes one when it starts for the first time (it keeps it in ${file.parent}).")
             return 1
         }
         out.println("Pairing code  ${code.text}")
@@ -195,33 +207,6 @@ object BridgeCommand {
         return 0
     }
 
-    /** A bridge that is running. */
-    class Running(
-        private val server: BridgeServer, val port: Int, val code: PairingCode, private val announced: AutoCloseable?, private val watcher: Thread?,
-        val addresses: List<InetAddress>,
-    ) : AutoCloseable {
-        /** the first address, the one in [link] */
-        val address: String get() = addresses.first().hostAddress
-        /** what the QR code holds */
-        val link: String get() = pairingLink(address, port, code)
-        /** sends the connected app away; false when there is none or a firmware is being installed */
-        fun disconnect(): Boolean = server.disconnect()
-        val installing: Boolean get() = server.installing
-        /** asked before closing by hand: from here on no install begins; false, and nothing changes, while one is running */
-        fun holdInstalls(): Boolean = server.holdInstalls()
-        /** after [holdInstalls], when it is not closed after all */
-        fun allowInstalls() = server.allowInstalls()
-        /** who is connected (the device's name and address), or null */
-        val connected: String? get() = server.connected
-        override fun close() {
-            watcher?.interrupt()
-            announced?.close()
-            server.close()
-        }
-    }
-
-    fun pairingLink(address: String, port: Int, code: PairingCode) = "hxpad://bridge?a=$address:$port&c=${code.text}"
-
     /**
      * Starts the bridge and says, on [out], how to reach it. Null when it cannot (nothing to listen on, the port taken): the
      * reason is already told. [presence] is the tests' way to say whether the unit is on USB. [lend] is called before the unit is
@@ -231,13 +216,13 @@ object BridgeCommand {
         val name = o.name ?: computerName()
         val addresses = if (o.bind != null) listOf(InetAddress.getByName(o.bind)) else lan()
         if (addresses.isEmpty()) {
-            out.println("This computer has no address on a private network (10.x, 172.16-31.x, 192.168.x), and the bridge does not listen " +
-                "anywhere else by itself. Join the Wi-Fi or plug the network in, or name the address: bridge --bind ADDRESS")
+            out.println("This computer has no address on a private network (10.x, 172.16-31.x, 192.168.x), and ${o.itself} does not listen " +
+                "anywhere else by itself. Join the Wi-Fi or plug the network in, or name the address: ${o.command} --bind ADDRESS")
             listener.failed(StartProblem.NoNetwork)
             return null
         }
         for (a in addresses) if (!a.isSiteLocalAddress && !a.isLoopbackAddress && !a.isLinkLocalAddress)
-            out.println("WARNING: ${a.hostAddress} is not a private network's address. Whoever reaches it can try the bridge; only the pairing code keeps them out.")
+            out.println("WARNING: ${a.hostAddress} is not a private network's address. Whoever reaches it can try to connect; only the pairing code keeps them out.")
 
         val file = Config.codeFile(o.config)
         val code = (if (o.newCode) null else Config.read(file)) ?: PairingCode.random().also { Config.save(file, it) }
@@ -260,7 +245,7 @@ object BridgeCommand {
             }
         }, log = { out.println(stamp() + "  " + it) }, listener = listener, version = o.says, updater = updater)
         val listening = try { server.listen(addresses, o.port) } catch (e: java.io.IOException) {
-            out.println("The bridge could not listen on ${addresses.joinToString { it.hostAddress }} port ${o.port}: ${e.message}. Is another bridge running? Try --port N.")
+            out.println("${o.itself.replaceFirstChar(Char::uppercase)} could not listen on ${addresses.joinToString { it.hostAddress }} port ${o.port}: ${e.message}. Is HXpad or HXpad Bridge open on this computer? Try --port N.")
             server.close()
             val elsewhere = addresses.firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress && NetworkInterface.getByInetAddress(it) == null }
             listener.failed(when {
@@ -274,12 +259,12 @@ object BridgeCommand {
         val where = addresses.first().hostAddress + port
         val link = pairingLink(addresses.first().hostAddress, listening, code)
 
-        out.println("${o.title} \"$name\" ${o.says}")
+        out.println("${o.title} \"$name\" ${o.says.removePrefix("${o.title}.")}")
         out.println()
         out.println("  Address       " + addresses.joinToString("  or  ") { it.hostAddress + port })
-        out.println("  Pairing code  " + if (o.hideCode) "(not shown here: run `bridge code` on this computer)" else code.text)
+        out.println("  Pairing code  " + if (o.hideCode) "(not shown here: run `${o.command} code` on this computer)" else code.text)
         out.println()
-        out.println("In the app, with nothing on the tablet's USB: Connect over the network, then pick this bridge (or type $where) and")
+        out.println("In the app, with nothing on the tablet's USB: Connect over the network, then pick this computer (or type $where) and")
         if (o.hideCode) out.println("type the code.")
         else {
             out.println("type the code. Or point the tablet's camera at this, on the same Wi-Fi:")
@@ -287,7 +272,7 @@ object BridgeCommand {
             Qr.encode(link)?.let { Qr.terminal(it).forEach { line -> out.println("  $line") } }
         }
         out.println()
-        out.println("Whoever has the code can change everything on the unit: keep it to yourself. `bridge --new-code` makes another and")
+        out.println("Whoever has the code can change everything on the unit: keep it to yourself. `${o.command} --new-code` makes another and")
         out.println("turns away every device that had this one. The unit is opened when the app connects: quit HX Edit first. Ctrl-C stops.")
         when (o.source) {
             UnitSource.FAKE -> out.println("\nSIMULATED UNIT (--fake): the app sees a unit that is not one. USB is not touched.")

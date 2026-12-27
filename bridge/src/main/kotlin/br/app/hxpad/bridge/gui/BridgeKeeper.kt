@@ -1,12 +1,12 @@
 package br.app.hxpad.bridge.gui
 
-import br.app.hxpad.bridge.BridgeCommand
 import br.app.hxpad.bridge.BridgeListener
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.Config
+import br.app.hxpad.bridge.Running
 import br.app.hxpad.bridge.StartProblem
+import br.app.hxpad.bridge.Starter
 import br.app.hxpad.bridge.UnitPresence
-import br.app.hxpad.core.BridgeUpdater
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.core.PairingCode
 import java.io.OutputStream
@@ -14,23 +14,23 @@ import java.io.PrintStream
 import java.net.NetworkInterface
 
 /**
- * Keeps a bridge up for a program with a window: the HXpad Bridge's (BridgeApp) and the remote control of HXpad on a computer.
+ * Keeps a bridge up for a program that stays: the HXpad Bridge's window (BridgeApp) and HXpad's remote control, in its window and in
+ * a terminal. How one is started is the system's part ([starter]); nothing here asks anything of a computer's own.
  * One that could not start is tried again at each [look], and one whose address the computer lost is started anew. What happens
  * comes as changes of the [ViewState] the window is drawn from. Everything here but [running] is called from one thread, the
  * program's own for this.
  */
 class BridgeKeeper(
     private val options: BridgeOptions,
+    private val starter: Starter,
     /** hands a change on to the screen's thread, and returns */
     private val tell: ((ViewState) -> ViewState) -> Unit,
-    private val updater: BridgeUpdater? = null,
-    /** called before the unit is opened for a device or an install: whatever else in this program has it lets it go, or throws why not */
-    private val lend: () -> Unit = {},
     /** the program's name, in what it prints */
     private val title: String = "HXpad Bridge",
-    private val presence: (() -> Boolean?)? = null,
+    /** where there is no window: how to reach it, with the code, is printed here at each start, and why it could not start only once */
+    private val terminal: PrintStream? = null,
 ) {
-    @Volatile var running: BridgeCommand.Running? = null
+    @Volatile var running: Running? = null
         private set
     private var renew = options.newCode
     /** the last start failed: the next tries say nothing on the output, which would fill a log with one line every few seconds */
@@ -51,20 +51,23 @@ class BridgeKeeper(
         }
         try {
             if (renew) { Config.save(Config.codeFile(options.config), PairingCode.random()); renew = false }      // once, however many tries
-            val out = if (failing) PrintStream(OutputStream.nullOutputStream()) else System.out
-            val started = BridgeCommand.start(options.copy(newCode = false, hideCode = true), out, presence, listener, updater, lend)
-            if (failing && started != null) println("$title: serving on ${started.address} port ${started.port}")
+            val out = if (terminal != null) Held(terminal, failing) else if (failing) PrintStream(OutputStream.nullOutputStream()) else System.out
+            val started = starter.start(options.copy(newCode = false, hideCode = terminal == null || options.hideCode), out, listener)
+            if (started != null) (out as? Held)?.letGo()
+            if (failing && started != null && terminal == null) println("$title: serving on ${started.address} port ${started.port}")
             failing = started == null
             if (started == null) return
             running = started
             val serving = Serving(started.address, started.port, started.port == BridgeWire.PORT, started.code.text, started.link)
             tell { it.copy(serving = serving, start = null) }
         } catch (e: Exception) {
-            if (!failing) println("$title: could not start: $e")
+            if (!failing) say("could not start: $e")
             failing = true
             tell { it.failed(StartProblem.Other(e.message ?: e.toString())) }
         }
     }
+
+    private fun say(what: String) { if (terminal != null) terminal.println(what) else println("$title: $what") }
 
     fun stop() {
         val was = running ?: return
@@ -93,10 +96,18 @@ class BridgeKeeper(
             if (options.bind != null) return
             if (now.addresses.any { NetworkInterface.getByInetAddress(it) != null }) return
             if (now.connected != null || now.installing) return
-            println("$title: this computer no longer has ${now.address}; starting again")
+            say("this computer no longer has ${now.address}; starting again")
             restart()
         } catch (e: Exception) {
-            println("$title: $e")     // the next look tries again
+            say("$e")     // the next look tries again
         }
     }
+}
+
+/** What a start prints, kept back while it is not known to be more than one more failure. */
+private class Held(private val to: PrintStream, held: Boolean) : PrintStream(OutputStream.nullOutputStream()) {
+    private var kept: ArrayList<String>? = if (held) ArrayList() else null
+    @Synchronized override fun println(x: String?) { kept?.add("$x") ?: to.println(x) }
+    @Synchronized override fun println() = println("")
+    @Synchronized fun letGo() { kept?.forEach(to::println); kept = null }
 }

@@ -267,7 +267,7 @@ class HelpScreens {
         BridgeFinder::class.java.getDeclaredField("os").apply { isAccessible = true }.set(model.bridgeFinder, Os.LINUX)
         window { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onRemote = {}, onDemo = {}); NetConnect(model) {} }.let { scene ->
             scene.settle()
-            model.bridgeFinder.found.value = listOf(BridgeFinder.Found("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "made-up"))
+            model.bridgeFinder.found.value = listOf(BridgeFinder.Found("HXpad (studio)", "192.168.0.10", BridgeWire.PORT, "made-up"))
             scene.save("network")
             scene.close()
         }

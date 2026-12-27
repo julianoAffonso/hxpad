@@ -1,4 +1,7 @@
 #!/bin/sh
+# HXpad Bridge became Remote control in HXpad for computers: https://hxpad.app.br/download/
+# This still installs its last version, updates an older one and removes it.
+#
 # HXpad Bridge for macOS and Linux, installed from a terminal, under your home folder, without sudo.
 #
 #   curl -fsSL https://hxpad.app.br/bridge.sh | sh                       install or update
@@ -195,6 +198,10 @@ install_bridge() {
         say "If the bridge is open, it is still the old version: quit it and open it again (not while it installs a firmware)." \
             "Se a ponte estiver aberta, ela ainda é a versão antiga: feche e abra de novo (não durante a instalação de um firmware)."
     fi
+    echo
+    say "This is the last version of HXpad Bridge. It keeps working, and it became Remote control in HXpad for computers:" \
+        "Esta é a última versão do HXpad Bridge. Ela continua funcionando, e virou o Controle remoto do HXpad para computadores:"
+    echo "  https://hxpad.app.br/download/"
     echo
     name=hxpad-bridge
     case ":${PATH:-}:" in *":$HOME/.local/bin:"*) ;; *) name=$command ;; esac

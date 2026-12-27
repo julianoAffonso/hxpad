@@ -1,6 +1,6 @@
 package br.app.hxpad.desktop
 
-import br.app.hxpad.BuildConfig
+import br.app.hxpad.bridge.BridgeCommand
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.gui.BridgeKeeper
 import br.app.hxpad.bridge.gui.ViewState
@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+
+/** What a device sees it as, in the window and in a terminal alike: HXpad, and no version of the Bridge. */
+internal fun BridgeOptions.named() = copy(title = "HXpad", says = "HXpad.${br.app.hxpad.BuildConfig.VERSION_NAME}")
 
 /**
  * The unit on this computer, edited from a phone or a tablet: what the HXpad Bridge does, inside HXpad, with the Bridge's own code, port
@@ -39,7 +42,7 @@ class RemoteControl(
     /** the unit is with a device, or a firmware one sent is being installed: this window has nothing to edit */
     val away = _away.asStateFlow()
 
-    private val keeper = BridgeKeeper(options.copy(title = "HXpad", says = "HXpad.${BuildConfig.VERSION_NAME}"), { change -> _view.update(change) }, lend = ::lendNow, title = "HXpad, remote control", presence = presence)
+    private val keeper = BridgeKeeper(options.named(), { o, out, listener -> BridgeCommand.start(o, out, presence, listener, lend = ::lendNow) }, { change -> _view.update(change) }, title = "HXpad, remote control")
     private val gate = Any()
     private var freeSince = 0L      // under the gate; 0: somebody has it
     private var hurry = false       // under the gate: the user asked for it back

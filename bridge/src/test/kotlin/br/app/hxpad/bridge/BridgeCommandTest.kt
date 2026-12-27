@@ -24,7 +24,7 @@ class BridgeCommandTest {
     private val dir = Files.createTempDirectory("hxpad-bridge-test").toFile()
     private val text = ByteArrayOutputStream()
     private val out = PrintStream(text, true)
-    private val running = ArrayList<BridgeCommand.Running>()
+    private val running = ArrayList<Running>()
     private val links = ArrayList<NetLink>()
 
     private fun options(source: UnitSource = UnitSource.FAKE, newCode: Boolean = false, hide: Boolean = false) =

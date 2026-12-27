@@ -55,12 +55,12 @@ class ViewStateTest {
     private fun labels(s: ViewState, t: Texts = en, starts: Boolean = false) = menuOf(s, t, Os.LINUX, starts).map { if (it.separator) "-" else it.text }
 
     @Test fun theMenuIsTheStateAndWhatCanBeDone() {
-        assertEquals(listOf("Ready", "-", "Show code", "Start with the computer", "New code…", "-", "Quit"), labels(ready))
+        assertEquals(listOf("Ready", "-", "Show code", "Start with the computer", "New code…", "-", "The Bridge became Remote control in HXpad…", "Quit"), labels(ready))
         assertNull(menuOf(ready, en, Os.LINUX, false).first().action)
-        assertEquals(listOf("Ready", "Connected: tablet (10.0.0.2)", "Disconnect", "-", "Show code", "Start with the computer", "New code…", "-", "Quit"),
+        assertEquals(listOf("Ready", "Connected: tablet (10.0.0.2)", "Disconnect", "-", "Show code", "Start with the computer", "New code…", "-", "The Bridge became Remote control in HXpad…", "Quit"),
             labels(ready.device("tablet (10.0.0.2)")))
         assertEquals(true, menuOf(ready, en, Os.LINUX, true).first { it.action == Action.START_WITH_COMPUTER }.checked)
-        assertEquals(listOf("Pronta", "-", "Mostrar código", "Abrir junto com o computador", "Novo código…", "-", "Sair"), labels(ready, pt))
+        assertEquals(listOf("Pronta", "-", "Mostrar código", "Abrir junto com o computador", "Novo código…", "-", "O Bridge virou o Controle remoto do HXpad…", "Sair"), labels(ready, pt))
     }
 
     @Test fun aBridgeThatIsNotRunningMakesNoNewCode() {

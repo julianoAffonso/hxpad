@@ -3,7 +3,7 @@
 **English** · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
 
 Kotlin and Compose. `core` is the HX Stomp's USB protocol and the preset format (plain Kotlin), `shared` the screens and the
-session, `app` the Android app, `desktop` the computer version, `bridge` the HXpad Bridge program and `desk` a command line that
+session, `app` the Android app, `desktop` the computer version, `bridge` the code of remote control (and the last version of the HXpad Bridge program) and `desk` a command line that
 runs `core` against a unit from a computer. `shared` is compiled by both `app` and `desktop`, and so are its tests; what each
 system does its own way is in a `platform` package of the same names.
 `./gradlew :app:assembleDebug` builds and `./gradlew :core:test :bridge:test :desktop:test` runs those tests (Java 21; the code is
@@ -11,8 +11,8 @@ Java 17 level).
 `./gradlew :app:testDebugUnitTest` draws every screen and its windows at the sizes of a phone and of a tablet, each
 standing and lying down, with no device and no unit, into `app/build/outputs/pictures`: look at them when you change a
 screen, and add yours there when you make one.
-Releases are published by GitHub Actions: the app (**Release**), the bridge (**Bridge packages**) and the
-computer version (**Desktop packages**). Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md). Found a
+Releases are published by GitHub Actions: the app (**Release**) and the computer version (**Desktop packages**).
+**Bridge packages** is kept only for the last version of HXpad Bridge. Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md). Found a
 security problem? See the [security policy](SECURITY.md). Want to translate the app? See
 [Translating HXpad](docs/TRANSLATING.md).
 
@@ -48,7 +48,7 @@ in the pull request what you tried and on which firmware (stock or HXtra, and it
 - Test on an **empty preset**, and only in its **edit buffer**: never save to the unit during a test. Discard the
   edits at the end, as `tools/smoke.sh` does.
 - `tools/unit-check.sh <empty preset>` walks every way the app talks to the unit from a computer with the unit on its
-  USB port, by the cable and through a bridge on the loopback, each step read back from the unit, and compares the unit's
+  USB port, by the cable and through the remote control on the loopback, each step read back from the unit, and compares the unit's
   state before and after. It keeps to the same rule: the edit buffer of an empty preset, nothing saved. A command the unit
   refuses ends that part: switch the unit off and on before going on, and never send the refused command again changed.
 - What only a person with the unit in hand can check is listed, in order, in

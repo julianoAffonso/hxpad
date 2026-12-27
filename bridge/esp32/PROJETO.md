@@ -1,5 +1,8 @@
 # Ponte em ESP32: a "antena burra"
 
+> **Experimento encerrado (27/12/2026).** Nunca rodou numa placa e não vai adiante: o caminho pela rede é o Controle remoto do HXpad.
+> Fica aqui como registro. · **Ended experiment.** It never ran on a board and will not go on; kept as a record.
+
 Uma placa pequena ligada à porta USB do HX Stomp que faz uma coisa só: leva os dois endpoints bulk do aparelho (OUT 0x01 e
 IN 0x81 da interface 0) pelo Wi-Fi até o app, nos dois sentidos. Ela **não sabe** o que é um preset, uma sessão, um comando:
 não lê o que passa. Toda a inteligência fica no app. O formato no fio é o que o `desk bridge` e o app já falam
