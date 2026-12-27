@@ -75,7 +75,7 @@ jobs:
       # --configure-on-demand: the Android app's modules are not configured, so no Android SDK is needed
       - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:test
       # TONE3000's client id and where errors go, as the Android release gives them (release.yml); only in a run by hand, so no
-      # pull request's artifact carries them. The computer's version does not read the relay yet
+      # pull request's artifact carries them
       - name: Package
         env:
           HXPAD_ERROR_RELAY: ${{ github.event_name == 'workflow_dispatch' && 'https://errors.hxpad.app.br/report' || '' }}

@@ -13,6 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.window.DefaultWindowExceptionHandlerFactory
+import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
+import androidx.compose.ui.window.WindowExceptionHandler
+import androidx.compose.ui.window.WindowExceptionHandlerFactory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -44,6 +49,7 @@ import br.app.hxpad.platform.stringResource
 import kotlinx.coroutines.flow.collectLatest
 
 /** HXpad on a computer: the app's own screens over the computer's USB. */
+@OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
     // what an update asks of the copy it brought, before that one takes the place of this
     if ("--version" in args) return println(BuildConfig.VERSION_NAME)
@@ -52,6 +58,7 @@ fun main(args: Array<String>) {
     if ("--check-libusb" in args) kotlin.system.exitProcess(br.app.hxpad.bridge.LibUsbLocator.check(System.out))
     var asked: java.awt.desktop.QuitResponse? = null
     val app = Application()
+    ErrorWindow.start(app)
     val model = HxViewModel(app)
     val remote = remoteOf(app, model)
     val words = Words()
@@ -73,6 +80,8 @@ fun main(args: Array<String>) {
         }
         // as Android's app in front and behind: a window put away asks the unit for no levels
         androidx.compose.runtime.LaunchedEffect(place.isMinimized) { if (place.isMinimized) model.leftFront() else model.cameToFront() }
+        // an error of the window's own is taken here while the window is still there to be drawn; then Compose does what it does
+        CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides reporting) {
         Window(onCloseRequest = quit, title = "HXpad", state = place,
             onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) {
             // back from TONE3000's page, or a bridge's own link: the window comes to the front with it
@@ -84,11 +93,18 @@ fun main(args: Array<String>) {
             }
             Content(app, model, remote, words, remoteOpen, { remoteOpen = it }, if (refused) ({ refused = false }) else null)
         }
+        }
     }
     owned.clear()
     model.awaitEnd()
     asked?.performQuit()
     kotlin.system.exitProcess(0)
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private val reporting = WindowExceptionHandlerFactory { window ->
+    val usual = DefaultWindowExceptionHandlerFactory.exceptionHandler(window)
+    WindowExceptionHandler { error -> runCatching { br.app.hxpad.ErrorReports.record(error, crash = true) }; usual.onException(error) }
 }
 
 /** Links of the program's own kind (hxpad://), which a Mac hands to the one that runs. */

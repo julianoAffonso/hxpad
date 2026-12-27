@@ -110,23 +110,20 @@ foi achada.
 
 No terminal, use o `hxpad-bridge-cli.exe`, ao lado (o outro não tem console).
 
-A libusb (`libusb-1.0.dll`) já vem no pacote. **O driver é a dúvida em aberto no Windows.** A libusb abre um aparelho USB
-pelo WinUSB da Microsoft (ou libusbK / libusb-win32), e a interface do HX Stomp que a ponte usa, com os drivers da Line 6
-instalados, fica com o driver da Line 6. O que se descobriu, e com que certeza:
+A libusb (`libusb-1.0.dll`) já vem no pacote. **Não foi testado num PC com Windows e um aparelho**, então não é promessa.
+A libusb abre um aparelho USB pelo WinUSB da Microsoft (ou libusbK / libusb-win32). O que os arquivos INF do pacote de driver
+da Line 6 dizem, lido e não testado:
 
-- Lido, não testado: o HX Stomp é um dispositivo composto (várias interfaces; o Windows as lista como
-  `USB\VID_0E41&PID_4246&MI_xx`), e o pacote de driver da Line 6 para ele é o `l6hxstomp.inf`. A documentação da própria
-  libusb diz que um aparelho que não é HID nem WinUSB "precisa" receber um driver compatível com a libusb antes de ela
-  conseguir falar com ele, e que o Zadig é a ferramenta para isso; o Windows dá a cada interface de um dispositivo composto
-  o seu próprio driver.
-- Não se sabe: qual interface carrega os endpoints bulk que a ponte usa no Windows (o código usa a interface 0) e se o driver
-  da Line 6 se prende a essa interface ou ao aparelho inteiro. Também não se sabe se trocar o driver só dessa interface por
-  WinUSB (Zadig, "Replace Driver", só nela) deixa o áudio do aparelho e o HX Edit funcionando. Se tirar o driver do HX Edit,
-  o instalador da Line 6 o recoloca.
-- Então, no Windows, a ponte pode responder "O HX Stomp está sem um driver que a ponte use". Não instale driver que você não
-  consiga desfazer: crie um ponto de restauração antes, e conte com ter que reinstalar o driver da Line 6 para o HX Edit
-  depois. Isso precisa de uma pessoa com um computador Windows e um aparelho; até lá o Windows é o sistema menos certo dos
-  três.
+- O HX Stomp é um dispositivo composto (o Windows lista as interfaces como `USB\VID_0E41&PID_4246&MI_xx`), e cada uma tem o
+  seu driver.
+- O instalador da Line 6 já liga o WinUSB da Microsoft à interface de controle (`MI_00`), a que a ponte usa, e o driver de
+  áudio da própria Line 6 à `MI_01`.
+- Então, com o driver da Line 6 instalado, a ponte pode conseguir abrir o aparelho sem trocar driver nenhum, com o HX Edit
+  fechado.
+
+**Não use o Zadig, nem troque driver de outra forma, onde o driver da Line 6 está instalado:** isso pode quebrar o que já
+funciona. Se a ponte disser "O HX Stomp está sem um driver que a ponte use" com o driver deles instalado, abra uma issue com
+essa mensagem. Sem o driver da Line 6, o que o Windows precisa não foi estudado.
 
 ### A partir de uma cópia do repositório (quem desenvolve)
 

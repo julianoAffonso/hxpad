@@ -123,8 +123,9 @@ the check for a new version of the app or the bridge on GitHub; and, when the ap
 name, a small picture of the app's own screen at that moment, the time, the device model, the Android and app versions and the kind of
 firmware on the unit). The picture may show a preset's
 name and values; no preset, IR or setting is sent as a file. A report goes
-through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh. A build made from this source sends no report at all,
-and neither does the computer version.
+through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh. The computer version sends
+the same report, with the computer's system in place of the model and your user name, the computer's name and folder paths
+taken out of the text. A build made from this source sends no report at all.
 
 ## Problems and ideas
 

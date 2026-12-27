@@ -19,4 +19,6 @@
     <string name="update_installing">Installing the update. HXpad closes and opens again by itself.</string>
     <string name="update_quiet">HXpad has not closed yet. Try again, or quit it and open it again.</string>
     <string name="update_install_failed">! The new version could not be installed\n\n→ Quit HXpad, open it again and check for updates.</string>
+    <string name="about_privacy">No account, no ads, no tracking.\n\nHXpad talks to the HX Stomp over this computer\'s USB port, or through another computer on your own network. With Remote control on, your other devices on that network reach the unit through this computer.\n\nIt uses the internet to:\n• find tones on TONE3000, when you ask, with your own account\n• check GitHub for a new version of HXpad and of the bridge\n• send a short report when HXpad fails: the error, the time, the computer\'s system (name, version and processor type), the HXpad and firmware versions, and a small picture of HXpad\'s own window\n\nThat picture may show a preset\'s name and values. No preset, IR or setting is ever sent as a file. Your user name, the computer\'s name and folder paths are taken out of the report\'s text.</string>
+    <string name="net_found">Found on this network (click one and type its code)</string>
 </resources>
