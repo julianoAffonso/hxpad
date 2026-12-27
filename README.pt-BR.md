@@ -66,7 +66,8 @@ mostra item por item o que ele cobre e o que ainda falta, como os favoritos que 
 - Instalar um arquivo de firmware (`.hxf`), pelo cabo ou pela ponte. Leia antes o aviso acima.
 - Desfazer e refazer uma mudança de cada vez, limpar todos os blocos e deixar um bloco fora do liga e desliga dos snapshots.
 - Setlists e bundles do HX Edit: abrir, pegar um preset ou restaurar todos, e exportar o setlist. Os IRs saem em `.wav` e podem
-  ser copiados ou movidos para outro slot. Falta testar a restauração de um setlist inteiro e a troca de arquivos com o HX Edit.
+  ser copiados ou movidos para outro slot. A restauração relê cada preset e diz qual o aparelho não guardou.
+  Falta testar a troca de arquivos com o próprio HX Edit.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
 - Experimentar sem aparelho: o app abre num HX Stomp de mentira, para conhecer tudo sem nada em risco.
 
@@ -81,16 +82,17 @@ O app pergunta ao aparelho o que ele roda ao conectar e oferece o que aquele fir
   Android foi usado nesse firmware, também rodado da RAM, num tablet e pela [ponte](docs/BRIDGE.pt-BR.md): adicionou um bloco,
   salvou e recarregou um preset, importou um IR, mudou uma configuração global, fez um backup e restaurou tudo, do backup dele e
   de um feito pelo HX Edit. Nada de um firmware customizado é oferecido: sem NAM, sem More Blocks, sem blocos, botões ou configurações a mais.
-- **HXtra** (um firmware customizado feito do 3.80.0): instalado no aparelho com que o app é feito. Um preset salvo
+- **HXtra** (um firmware customizado feito do 3.80.0): instalado no aparelho com que o app é feito, onde o app mudou
+  os 126 presets e os trouxe de volta do próprio backup. Um preset salvo
   ali com os botões a mais do HXtra carrega vazio no firmware da Line 6; aberto de um arquivo ou backup, o app deixa esses botões
   de fora para que ele carregue.
   Se o seu HXtra tiver o bloco Bassist (uma voz de baixo uma oitava abaixo da guitarra, ainda uma proposta para o HXtra),
-  o app o oferece, e não grava um preset com ele num aparelho cujo firmware não o tenha. A parte do app foi conferida com
-  testes automáticos, não num aparelho.
+  o app o oferece, e não grava um preset com ele num aparelho cujo firmware não o tenha. O app já devolveu um
+  preset com ele a um aparelho de verdade, com todos os valores como estavam.
 - **Não testado**: um aparelho com o firmware da Line 6 instalado em vez de rodado da RAM, qualquer outra versão e qualquer outro aparelho (HX Stomp XL, HX Effects, Helix). Numa versão ou num aparelho que não conhece, o app avisa, mostra e
   seleciona os presets, e não grava o que teria de adivinhar.
 
-Instalar um firmware pelo app foi feito uma vez num aparelho de verdade, pela ponte. Com o cabo direto no tablet ou celular, ainda
+Instalar um firmware pelo app já foi feito num aparelho de verdade, pela ponte. Com o cabo direto no tablet ou celular, ainda
 não foi testado.
 
 ## Privacidade
