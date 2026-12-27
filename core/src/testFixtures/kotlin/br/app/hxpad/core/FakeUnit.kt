@@ -546,6 +546,21 @@ class FakeUnit(slots: Int = 126) : Link {
             val a = g[from].map!!; val b = g[to].map!!
             grid { it[to] = b.with(19, a[19]!!).with(20, a[20]!!); it[from] = a.with(19, b[19]!!).with(20, b[20] ?: Mp.Nil) }
             follow(from, to)
+            // a block gone down outside the split and the merge takes them along, and going back leaves them there (seen on a unit)
+            val column = to - 10
+            if (to in Preset.ROW_B && buffer.routing(Preset.SPLIT) != null) {
+                if (buffer.routingPosition(Preset.SPLIT) > column) buffer = buffer.withRoutingPosition(Preset.SPLIT, column)
+                if (buffer.routingPosition(Preset.MERGE) <= column) buffer = buffer.withRoutingPosition(Preset.MERGE, column + 1)
+            }
+            modified = true
+            Mp.Nil
+        }
+        // the split or the merge before a column (3.80, 0x28e17dd0: field 0x62, 1 to 9), never past a block of the lower row
+        0x2e, 0x2f -> {
+            val at = int(params, 0x62); val low = buffer.blocks.filter { it.row == 1 }.map { it.cell - 10 }
+            val split = command == 0x2e
+            if (at !in 1..9 || low.isEmpty() || if (split) at > low.min() else at <= low.max()) no()
+            buffer = buffer.withRoutingPosition(if (split) Preset.SPLIT else Preset.MERGE, at)
             modified = true
             Mp.Nil
         }

@@ -288,6 +288,18 @@ class SessionTest {
         assertTrue(unit.saves.isEmpty())
     }
 
+    /** What the owner's unit did on 27/12/2026, an HXtra with nine snapshots and without PR 505, run from RAM: split 3 to 2, and it stayed there. */
+    @Test fun `there the split a block took along goes back with it`() {
+        guarded(older = true); val s = open()
+        val was = rows(s, 1, 2, 13, 14, rows = Preset.SERIAL)
+        s.write(was.withRoutingPosition(Preset.SPLIT, 3)); unit.guardsColumns = true
+        assertEquals(3, unit.buffer.routingPosition(Preset.SPLIT)); val held = s.preset()
+        s.move(2, 12)
+        assertEquals(2, unit.buffer.routingPosition(Preset.SPLIT))
+        s.write(held, back = true)
+        assertEquals(3, unit.buffer.routingPosition(Preset.SPLIT)); assertEquals(held.blocks, unit.buffer.blocks)
+    }
+
     @Test fun `there values and what is on go back, and another change is refused with the preset as it was`() {
         guarded(older = true); val s = open()
         val was = rows(s, 1, 2, 13, rows = Preset.SERIAL)

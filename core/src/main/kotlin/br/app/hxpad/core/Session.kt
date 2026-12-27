@@ -679,16 +679,23 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         }
         fun same(a: Preset, b: Preset) = !differs(a, b) && !differs(b, a) && b.snapshots.indices.all { n -> n == b.snapshot || !b.snapshots[n].valid ||
             a.heardStates(n) == b.heardStates(n) && given(a, n) == given(b, n) }
+        // a block that goes down before the split takes it along, and does not bring it back
+        fun ends(want: Preset) {
+            val now = preset()
+            if (now.blocks.none { it.row == 1 }) return
+            for (c in listOf(Preset.SPLIT, Preset.MERGE)) if (now.routingPosition(c) != want.routingPosition(c)) moveEnd(c, want.routingPosition(c))
+        }
         var began = false
         try {
             moving(moves) {
                 began = true
+                ends(sent)
                 if (turns) set(sent)
                 if (!same(preset(), sent)) throw NotAppliedException()
             }
         } catch (e: Exception) {
             if (e !is NotAppliedException && e !is RefusedException) throw e
-            if (began && turns) set(before)
+            if (began) try { ends(before); if (turns) set(before) } catch (x: RefusedException) { }
             if (differs(preset(), before)) throw ProtocolException("the preset that was there did not come back", ProtocolException.Limit.HALF_WAY)
             return false
         }
@@ -867,6 +874,15 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         // what was changed in the block is the block's, wherever it is
         own.filterKeys { it.first == from }.forEach { (key, value) -> own.remove(key); own[key.copy(first = to)] = value }
         done { preset().blocks.any { it.cell == to } }
+    }
+
+    /**
+     * The split or the merge put before a column, 1 to 9: HX Edit's moveSplit and moveJoin, their field and its range read in
+     * firmware 3.80 (0x28e17dd0, 0x28e03ddc). The unit refuses a place it cannot have.
+     */
+    private fun moveEnd(cell: Int, position: Int) {
+        editor.request(if (cell == Preset.SPLIT) 0x2e else 0x2f, Mp.map(0x62L to Mp.Int(position.toLong())), maxOf(timeoutMs, 10000))
+        done { preset().routingPosition(cell) == position }
     }
 
     /**
