@@ -42,9 +42,8 @@ onde cada uma sai. Não precisa acertar o split, o mixer e os pans um por um.
 - **Uma linha saindo pelo Send**, por exemplo para um segundo amp: toque em **B pelo Send**.
 
 Bom saber: as duas linhas dividem o DSP do aparelho. A linha de baixo não tem bloco de entrada próprio, por isso o Return dela
-é um bloco na cadeia. Testado num HX Stomp de verdade com o HXtra: o lado por onde cada linha sai foi medido com som enviado e
-ouvido pela USB, não com cabos. No firmware original da Line 6 a tela só rodou em testes. Um preset roteado de outro jeito
-aparece como personalizado, com o motivo, e fica como está.
+é um bloco na cadeia. Testado num HX Stomp de verdade com o HXtra; no firmware original da Line 6 a tela só rodou em testes.
+Um preset roteado de outro jeito aparece como personalizado, com o motivo, e fica como está.
 
 ## Instalar
 

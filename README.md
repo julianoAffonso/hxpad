@@ -42,9 +42,8 @@ each one goes out. There is no need to set the split, the mixer and the pans one
 - **One line out by the Send**, for example to a second amp: tap **B by the Send**.
 
 Good to know: both lines share the unit's DSP. The lower line has no input block of its own, so its Return is a block in the
-chain. Tried on a real HX Stomp with HXtra: which side each line comes out of was measured with sound sent and heard over USB,
-not with cables. On Line 6's own firmware the screen has only run in tests. A preset routed some other way is shown as custom,
-with the reason, and left as it is.
+chain. Tried on a real HX Stomp with HXtra; on Line 6's own firmware the screen has only run in tests. A preset routed some
+other way is shown as custom, with the reason, and left as it is.
 
 ## Installing
 
