@@ -100,4 +100,17 @@ class ScreenTest {
             tablet.close(); scene.close()
         } finally { served.close(); folder.deleteRecursively() }
     }
+
+    @Test fun `staying by the clock is said, and the unit is taken back, in a narrow window`() {
+        for (pt in listOf(false, true)) {
+            val words = Words(pt); val name = if (pt) "pt" else "en"
+            val told = ImageComposeScene(480 * 2, 400 * 2, Density(2f)) { Content(app, model, remote, words, false, {}, onToldStays = {}) }
+            told.settle("told-stays-$name"); told.close()
+            val away = ImageComposeScene(480 * 2, 400 * 2, Density(2f)) {
+                androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface { androidx.compose.runtime.CompositionLocalProvider(br.app.hxpad.platform.LocalContext provides app) { Away(remote, words) } } }
+            }
+            away.settle("in-use-$name"); away.close()
+        }
+    }
+
 }
