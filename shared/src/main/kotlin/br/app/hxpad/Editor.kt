@@ -510,7 +510,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { sendPick = false }) { Text(stringResource(R.string.cancel)) } })
-    if (routing) RoutingDialog(st, onPick = model::setRoutes, onReturn = model::addReturn) { routing = false }
+    if (routing) RoutingDialog(st, onPick = model::setRoutes, onReturn = model::addReturn, onDismiss = { routing = false }, catalog = model.catalog)
     if (rowsPick) RowsDialog(st, onPick = { rowsPick = false; model.setRows(it) }) { rowsPick = false }
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split  ·  $modeText") },
         text = {

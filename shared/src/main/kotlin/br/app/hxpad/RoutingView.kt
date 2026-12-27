@@ -1,6 +1,8 @@
 package br.app.hxpad
 
-import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import br.app.hxpad.core.Blocks
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.FilterChip
@@ -88,25 +90,29 @@ val UiState.ownEnds: Pair<String, String>? get() = if (ownSend) "OUT" to "SEND" 
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PathsOut(st: UiState, onPick: (Routes) -> Unit, modifier: Modifier = Modifier) {
+fun PathsOut(st: UiState, onPick: (Routes) -> Unit, modifier: Modifier = Modifier,
+             /** in the Routing window: the four share the width (two rows on a phone) and the cables are told by its sentence */ inWindow: Boolean = false) {
     val route = st.route ?: return
     val r = route.routes
-    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.fillMaxWidth().padding(horizontal = if (inWindow) 0.dp else 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val choices = listOf(ToB.MIXER to R.string.paths_together, ToB.MAIN_RIGHT to R.string.paths_left_right,
             ToB.MAIN_LEFT to R.string.paths_right_left, ToB.SEND_BOTH to R.string.paths_send)
         val whys = LinkedHashSet<Blocked>()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        val wide = windowClass().width >= 700.dp
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), maxItemsInEachRow = if (inWindow && !wide) 2 else 4) {
             for ((to, name) in choices) {
                 val chosen = r != null && (r.toB == to || to.send != null && r.toB?.send != null)
                 val asked = r?.goingTo(to)
                 val why = if (chosen || asked == null) null else route.blocked[asked]
                 why?.let { whys += it }
-                FilterChip(selected = chosen, enabled = asked != null && why == null, onClick = { if (!chosen && asked != null) onPick(asked) }, label = { Text(stringResource(name)) })
+                FilterChip(selected = chosen, enabled = asked != null && why == null, onClick = { if (!chosen && asked != null) onPick(asked) }, modifier = if (inWindow) Modifier.weight(1f) else Modifier,
+                    label = { Text(stringResource(name), if (inWindow) Modifier.fillMaxWidth() else Modifier, textAlign = TextAlign.Center) })
             }
         }
         val said = when {
             r == null -> route.custom?.let { listOf(stringResource(R.string.route_custom) + ". " + stringResource(customText(it))) } ?: emptyList()
-            r.toB?.leftToA != null -> listOf(stringResource(R.string.route_cables))
+            r.toB?.leftToA != null -> if (inWindow) emptyList() else listOf(stringResource(R.string.route_cables))
+            r.toB == null -> if (inWindow) emptyList() else listOf(stringResource(R.string.route_no_b))
             else -> whys.map { stringResource(blockedText(it)) }
         }
         for (s in said) Text(s, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
@@ -116,13 +122,21 @@ fun PathsOut(st: UiState, onPick: (Routes) -> Unit, modifier: Modifier = Modifie
 /** Global Setting 158, Phones Monitor: 1 the Main L/R, 2 the Send (its options in the settings catalog). */
 private const val PHONES_MONITOR = 158
 
+/** What the four one-tap choices cannot tell of a routing: the options under them are then open from the start. */
+private fun beyondFour(r: Routes) = r.fromB != null && r.fromB != FromB.SAME || r.toB == ToB.SEND_LEFT || r.toB == ToB.SEND_RIGHT ||
+    r.toB == ToB.MIXER && r.toA != Side.BOTH
+
 /**
- * "Comes in from" and "goes out to" for each of the two paths, and one sentence of what is heard where. A choice that cannot
- * be made is there, dimmed, with why. A Return of path B's own is a block to add, and that is asked first.
+ * The present routing drawn, the four ways the paths go out one tap each, one sentence of what is heard where, and under
+ * "More options" "comes in from" and "goes out to" for each path. A choice that cannot be made is there, dimmed, with why.
+ * A Return of path B's own is a block to add, and that is asked first.
  */
 @Composable
-fun RoutingDialog(st: UiState, onPick: (Routes) -> Unit, onReturn: (FromB) -> Unit, onDismiss: () -> Unit) {
+fun RoutingDialog(st: UiState, onPick: (Routes) -> Unit, onReturn: (FromB) -> Unit, onDismiss: () -> Unit,
+                  /** the blocks' names and colours for the drawing; none: no drawing */ catalog: Catalog? = null) {
     var adding by remember { mutableStateOf<FromB?>(null) }
+    /** as the user last left it; null until it is touched */
+    var opened by remember { mutableStateOf<Boolean?>(null) }
     val window = windowClass()
     val beside = window.width >= 700.dp
     val route = st.route
@@ -133,24 +147,27 @@ fun RoutingDialog(st: UiState, onPick: (Routes) -> Unit, onReturn: (FromB) -> Un
             dismissButton = { TextButton(onClick = { adding = null }) { Text(stringResource(R.string.cancel)) } })
         return
     }
-    AppDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.routing)) }, widest = 840.dp,
+    AppDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.routing)) }, widest = 900.dp,
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
         text = {
             Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val r = route?.routes
-                if (r == null) {
-                    if (route?.custom != null) {
-                        Text(stringResource(R.string.route_custom), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(customText(route.custom)))
-                    }
-                    return@Column
-                }
+                if (route == null) return@Column
+                // the drawing is of the two rows side by side: in series or with a tail the chain itself is the only picture
+                if (catalog != null && st.rows == Preset.PARALLEL) RoutingDrawing(st, catalog)
+                PathsOut(st, onPick, inWindow = true)
+                val r = route.routes ?: return@Column
                 Sentence(r, route.lateSplit, (st.settings[PHONES_MONITOR] as? br.app.hxpad.core.Mp.Int)?.value)
+                if (r.toB == null) Text(stringResource(R.string.route_no_b), style = MaterialTheme.typography.bodyMedium)
+                val open = opened ?: beyondFour(r)
+                TextButton(onClick = { opened = !open }) { Text(stringResource(R.string.route_more) + if (open) "  ▴" else "  ▾") }
+                if (!open) return@Column
                 @Composable
                 fun Choice(to: Routes, chosen: Boolean, text: String, how: String? = null, pick: () -> Unit = { onPick(to) }) {
                     val why = route.blocked[to]
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).selectable(selected = chosen, enabled = why == null, role = Role.RadioButton) { if (!chosen) pick() }
-                        .alpha(if (why == null || chosen) 1f else 0.45f), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .selectable(selected = chosen, enabled = why == null, role = Role.RadioButton) { if (!chosen) pick() }
+                        .alpha(if (why == null || chosen) 1f else 0.45f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = chosen, onClick = null, modifier = Modifier.padding(end = 10.dp))
                         Column(Modifier.padding(vertical = 4.dp)) {
                             Text(text)
@@ -161,21 +178,25 @@ fun RoutingDialog(st: UiState, onPick: (Routes) -> Unit, onReturn: (FromB) -> Un
                 @Composable
                 fun Head(text: Int) = Text(stringResource(text), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 @Composable
-                fun Card(name: Int, modifier: Modifier, content: @Composable () -> Unit) = Column(modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(12.dp)) {
-                    Text(stringResource(name), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    content()
-                }
+                fun Card(letter: String, colour: Color, name: Int, line: Int, modifier: Modifier, content: @Composable () -> Unit) =
+                    Column(modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PathLetter(letter, colour)
+                            Text(stringResource(name), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(stringResource(line), Modifier.padding(start = 8.dp).alpha(0.7f), style = MaterialTheme.typography.bodySmall)
+                        }
+                        content()
+                    }
                 @Composable
-                fun A(modifier: Modifier) = Card(R.string.route_path_a, modifier) {
+                fun A(modifier: Modifier) = Card("A", PATH_A, R.string.route_path_a, R.string.route_upper, modifier) {
                     Head(R.string.route_from)
                     for (j in JackIn.entries) Choice(r.copy(fromA = j), r.fromA == j, Preset.INPUTS.getValue(j.source))
                     Head(R.string.route_to)
-                    for (s in Side.entries) Choice(r.copy(toA = s), r.toA == s, mainName(s))
+                    for (s in Side.entries) Choice(r.copy(toA = s), r.toA == s, if (s == Side.BOTH) mainName(s) else stringResource(R.string.route_only, mainName(s)))
                     if (r.toB == ToB.MIXER) Text(stringResource(R.string.route_to_both), style = MaterialTheme.typography.bodySmall)
                 }
                 @Composable
-                fun B(modifier: Modifier) = Card(R.string.route_path_b, modifier) {
-                    if (r.toB == null) Text(stringResource(R.string.route_no_b), style = MaterialTheme.typography.bodySmall)
+                fun B(modifier: Modifier) = Card("B", PATH_B, R.string.route_path_b, R.string.route_lower, modifier) {
                     Head(R.string.route_from)
                     for (f in FromB.entries) {
                         val to = r.copy(fromB = f)
@@ -186,7 +207,8 @@ fun RoutingDialog(st: UiState, onPick: (Routes) -> Unit, onReturn: (FromB) -> Un
                         }, pick = { if (f.symbol == null) onPick(to) else adding = f })
                     }
                     Head(R.string.route_to)
-                    for (t in ToB.entries) Choice(r.goingTo(t), r.toB == t, toName(t))
+                    for (t in ToB.entries) Choice(r.goingTo(t), r.toB == t, toName(t),
+                        how = t.leftToA?.takeIf { r.toB == t }?.let { stringResource(R.string.route_a_has, mainName(it)) })
                 }
                 if (beside) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { A(Modifier.weight(1f)); B(Modifier.weight(1f)) }
                 else { A(Modifier.fillMaxWidth()); B(Modifier.fillMaxWidth()) }
@@ -200,32 +222,30 @@ private fun costText(route: RouteState?, from: FromB): String {
     return route?.splitCost?.takeIf { it > 0 }?.let { stringResource(R.string.route_return_cost_split, block, dspShare(it)) } ?: stringResource(R.string.route_return_cost, block)
 }
 
-/** What is heard where, said once. */
+/** What is heard where: where the lines come from and where they go; with a side each, how to cable it. */
 @Composable
 private fun Sentence(r: Routes, lateSplit: Boolean, phones: Long?) {
     val a = Preset.INPUTS.getValue(r.fromA.source)
     val said = buildList {
-        when (r.toB) {
-            null -> add(stringResource(R.string.route_say_a, a, mainName(r.toA)))
-            ToB.MIXER -> { add(stringResource(R.string.route_say_b_from, a, fromB(r.fromB, a))); add(stringResource(R.string.route_say_joined, mainName(r.toA))) }
-            else -> {
-                add(stringResource(R.string.route_say_b_from, a, fromB(r.fromB, a)))
-                add(stringResource(R.string.route_say_apart, mainName(r.toA), toName(r.toB!!, short = true)))
-            }
-        }
-        if (r.toB?.leftToA != null) add(stringResource(R.string.route_cables))
+        add(when {
+            r.fromB == null -> stringResource(R.string.route_say_a_in, a)
+            r.fromB == FromB.SAME -> stringResource(R.string.route_say_same, a)
+            r.fromB == FromB.RIGHT_SIDE -> stringResource(R.string.route_say_right, a)
+            else -> stringResource(R.string.route_say_own, a, fromName(r.fromB!!))
+        })
+        add(when (r.toB) {
+            null -> stringResource(R.string.route_say_a_out, mainName(r.toA))
+            ToB.MIXER -> stringResource(R.string.route_say_joined, mainName(r.toA))
+            else -> stringResource(R.string.route_say_apart, mainName(r.toA), toName(r.toB!!, short = true))
+        })
         if (lateSplit && r.fromB == FromB.SAME) add(stringResource(R.string.route_say_late))
         if (phones == 1L) add(stringResource(R.string.route_phones_main))
         if (phones == 2L) add(stringResource(R.string.route_phones_send))
     }
-    Text(said.joinToString(" "))
-}
-
-@Composable
-private fun fromB(f: FromB?, a: String) = when (f) {
-    FromB.RIGHT_SIDE -> stringResource(R.string.route_say_right, a)
-    FromB.RETURN_1, FromB.RETURN_2, FromB.RETURN_BOTH -> stringResource(R.string.route_say_own, fromName(f))
-    else -> stringResource(R.string.route_say_same)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(said.joinToString(" "))
+        if (r.toB?.leftToA != null) Text(stringResource(R.string.route_cables), Modifier.padding(top = 4.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable

@@ -91,7 +91,7 @@ class ScreenTest {
         val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860))
         fun pictures(what: String) { for ((name, size) in sizes) {
             val scene = ImageComposeScene(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
-                br.app.hxpad.RoutingDialog(model.state.value, {}, {}, {}) } } }
+                br.app.hxpad.RoutingDialog(model.state.value, {}, {}, {}, model.catalog) } } }
             scene.settle("$what-$name"); scene.close()
         } }
         model.readRoutes(); until("read") { model.state.value.route != null }
@@ -100,6 +100,12 @@ class ScreenTest {
         for (i in listOf(1, 3)) model.setEndValue(br.app.hxpad.HxViewModel.MERGE, i, br.app.hxpad.core.Mp.F32(0.5f))
         model.readRoutes(); until("said") { model.state.value.route?.routes != null }
         pictures("routing")
+        fun pick(to: br.app.hxpad.core.ToB) { val r = model.state.value.route!!.routes!!.goingTo(to); model.setRoutes(r); until("$to") { model.state.value.route?.routes == r && !model.state.value.busy } }
+        pick(br.app.hxpad.core.ToB.MAIN_RIGHT); pictures("routing-apart")
+        pick(br.app.hxpad.core.ToB.SEND_LEFT); pictures("routing-send")      // a side of the Send: the options are open from the start
+        for (cell in model.state.value.blocks.filter { it.row == 1 }.map { it.cell }) { model.remove(cell); until("gone") { model.state.value.let { st -> !st.busy && st.blocks.none { it.cell == cell } } } }
+        model.readRoutes(); until("one line") { model.state.value.route?.routes?.let { it.toB == null } == true }
+        pictures("routing-one-line")
     }
 
     /** the choice in the mixer's panel, and each path's own end in the chain */
