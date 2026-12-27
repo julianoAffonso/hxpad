@@ -26,9 +26,9 @@ internal object NoScreen {
     private fun t(en: String, pt: String) = if (Resources.portuguese) pt else en
 
     /** the program as it is typed: the .deb puts a command in the path, the .tar.gz does not */
-    fun command(launcher: String? = System.getProperty("jpackage.app-path")): String = launcher?.let(::File)?.let { l ->
-        if (l.parentFile?.parentFile?.let { File(it, AppUpdater.DEB).exists() } == true) "hxpad"
-        else if (l.path.all { it.isLetterOrDigit() || it in "/._-" }) l.path else "'" + l.path.replace("'", "'\\''") + "'"
+    fun command(launcher: String? = System.getProperty("jpackage.app-path")): String = launcher?.let { l ->
+        if (File(l).parentFile?.parentFile?.let { File(it, AppUpdater.DEB).exists() } == true) "hxpad"
+        else if (l.all { it.isLetterOrDigit() || it in "/._-" }) l else "'" + l.replace("'", "'\\''") + "'"
     } ?: "hxpad"
 
     fun noDisplay() = t("HXpad could not open its window: there is no display here.\nTo use only the remote control, in this terminal:  ${command()} $OPTION",

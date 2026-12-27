@@ -223,7 +223,9 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
         @Composable
         fun Jacks(letter: String?, colour: Color, line: String, end: LineOut, to: (LineOut) -> Wiring) = JackRow(letter, colour) {
             for (j in JackOut.entries) JackPair(if (j == JackOut.MAIN) "Main" else "Send", listOf("L", "R"), end.side.takeIf { end.jack == j }, colour,
-                stringResource(R.string.route_out_of, line), { s -> why(to(LineOut(j, s))) }, { said = it }, wide, lying) { s -> pick(to(LineOut(j, s))) }
+                stringResource(R.string.route_out_of, line), { s -> why(to(LineOut(j, s))) }, { said = it }, wide, lying,
+                // a path cannot go to USB alone: a computer hears what the jacks do
+                under = if (j == JackOut.MAIN) "USB 1/2" else "USB 3/4") { s -> pick(to(LineOut(j, s))) }
         }
         val real = w ?: show; val b = show.b
         if (b == null) Jacks(null, BOTH_PATHS, one, show.a.to) { real.out(false, it) }
@@ -232,8 +234,6 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
             Jacks("A", PATH_A, upper, show.a.to) { real.out(false, it) }
             Jacks("B", PATH_B, lower, b.to) { real.out(true, it) }
         }
-        // a path cannot go to USB alone: a computer hears what the jacks do
-        Text(stringResource(R.string.route_out_usb), style = MaterialTheme.typography.bodySmall)
     }
     @Composable
     fun Card(title: Int, modifier: Modifier, content: @Composable () -> Unit) = Column(modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -352,15 +352,19 @@ private fun JackRow(letter: String?, colour: Color, content: @Composable () -> U
  * one of another pair takes the path there with that side alone; the name takes both.
  */
 @Composable
-private fun JackPair(name: String, sides: List<String>, lit: Side?, colour: Color, /** "input of line A" */ of: String, why: (Side) -> String?, last: (String) -> Unit, width: Dp, tight: Boolean, onSide: (Side) -> Unit) {
+private fun JackPair(name: String, sides: List<String>, lit: Side?, colour: Color, /** "input of line A" */ of: String, why: (Side) -> String?, last: (String) -> Unit, width: Dp, tight: Boolean, /** what else carries the same sound */ under: String? = null, onSide: (Side) -> Unit) {
     val rail = MaterialTheme.colorScheme.outline
     val dead = lit == null && Side.entries.all { why(it) != null }
     val one = stringResource(R.string.route_last_jack); val yes = stringResource(R.string.route_jack_on); val no = stringResource(R.string.route_jack_off); val cannot = stringResource(R.string.route_jack_not)
     val taking = stringResource(R.string.route_jack_both, "$name ${sides[0]}/${sides[1]}", of)
     Column(Modifier.width(width).clip(RoundedCornerShape(12.dp)).background(if (lit != null) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest)
         .border(1.5.dp, if (lit != null) colour else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).alpha(if (dead) 0.4f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = taking }.clickable(role = Role.Button) { onSide(Side.BOTH) }, contentAlignment = Alignment.Center) {
-            Text(name, Modifier.clearAndSetSemantics { }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (lit != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = taking; if (under != null) stateDescription = under }.clickable(role = Role.Button) { onSide(Side.BOTH) }, contentAlignment = Alignment.Center) {
+            Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.CenterHorizontally) {
+                val ink = if (lit != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                Text(name, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = ink)
+                if (under != null) Text(under, fontSize = 11.sp, lineHeight = 14.sp, color = ink)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy((width - 112.dp) / 3)) {
             for ((side, label) in listOf(Side.LEFT to sides[0], Side.RIGHT to sides[1])) {

@@ -426,6 +426,21 @@ class RoutingTest {
         val bytes = y.buffer.encode(); y.calls.clear(); Session(y, 3000, 1).route(left, models(), whole = true); assertArrayEquals(bytes, y.buffer.encode()); assertTrue(y.commands().none { it == 0x15 })
     }
 
+    /** The unit halves the sum of a sound on one side and a silent one: 20 log 2 = 6.02 dB down (heard: -28 dB without the Gain, -34 with it at 0, -28 with it at 6.02). */
+    @Test fun `the mono Gain put here gives back what it takes, and a player's own is not known for it`() {
+        val crossed = Wiring(at(Side.LEFT, Side.RIGHT)); val back = Wiring(at(Side.BOTH, Side.BOTH))
+        for (to in listOf(crossed, Wiring(at(Side.LEFT, Side.BOTH)))) {
+            val u = stereo(1); u.route(to)
+            assertEquals(20 * Math.log10(2.0), (u.buffer.blocks.single { it.model == 260 }.values[0] as Mp.F32).value.toDouble(), 0.005)
+        }
+        // on a path that crosses, in a preset opened again: ours goes with the crossing, a Gain at 0 or at 6 dB stays
+        for ((level, left) in listOf(null to 0, 0f to 1, 6f to 1)) {
+            val u = stereo(1); u.route(crossed)
+            if (level != null) { val cell = u.buffer.blocks.single { it.model == 260 }.cell; u.buffer = u.buffer.withValue(0, cell - 1, 0, Mp.F32(level)) }
+            u.route(back, models(ours = emptySet())); assertEquals("a Gain at $level", left, u.buffer.blocks.count { it.model == 260 })
+        }
+    }
+
     @Test fun `room, blocks, DSP and jacks are looked at before anything is sent`() {
         val send = LineOut(JackOut.SEND, Side.LEFT)
         val full = stereo(*(1..8).toList().toIntArray()).buffer; val w = full.wiring(symbol)!!

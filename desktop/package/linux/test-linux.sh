@@ -42,7 +42,7 @@ screenless() {
     status=0
     env -u DISPLAY -u WAYLAND_DISPLAY JAVA_TOOL_OPTIONS="$options" timeout --preserve-status -k 20 -s INT 25 "$1" --remote-control --fake \
         --bind 127.0.0.1 --hide-code --no-announce --no-update-check > "$work/log" 2>&1 || status=$?
-    grep -q '^Address .*127\.0\.0\.1' "$work/log" || fail "the remote control in the terminal did not serve"
+    grep -q '^ *Address .*127\.0\.0\.1' "$work/log" || fail "the remote control in the terminal did not serve"
     [ "$status" = 130 ] && grep -q ' stopped$' "$work/log" || fail "a Ctrl-C ended the remote control in the terminal with $status"
 }
 handler() { XDG_CURRENT_DESKTOP=X-Generic xdg-mime query default x-scheme-handler/hxpad; }
