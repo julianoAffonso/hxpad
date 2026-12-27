@@ -2,6 +2,8 @@ package br.app.hxpad
 
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.Starter
+import br.app.hxpad.bridge.UnitProblem
+import br.app.hxpad.bridge.UsbFailure
 import br.app.hxpad.bridge.gui.BridgeKeeper
 import br.app.hxpad.bridge.gui.ViewState
 import br.app.hxpad.core.ProtocolException
@@ -13,6 +15,16 @@ import kotlinx.coroutines.flow.update
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+/** Why the remote control cannot be turned on now. */
+enum class Blocked {
+    /** nothing on this device's own USB */
+    NO_UNIT,
+    /** the unit here is reached through another device: two that point at each other would never end */
+    ELSEWHERE,
+    /** "Try without a unit" */
+    DEMO,
+}
+
 /** What a device sees it as, in the window and in a terminal alike: HXpad, and no version of the Bridge. */
 internal fun BridgeOptions.named() = copy(title = "HXpad", says = "HXpad.${BuildConfig.VERSION_NAME}")
 
@@ -23,6 +35,9 @@ internal fun BridgeOptions.named() = copy(title = "HXpad", says = "HXpad.${Build
  *
  * One editor has the unit at a time. This app lets it go when a device asks for it ([lend]) and has it back when the device leaves
  * ([takeBack]), or when the user takes it. A device is refused while this app is at work on the unit ([busy]): that is not cut short.
+ *
+ * It gives what is on this device's own USB and nothing else, so it is turned on only with an HX Stomp there. Left on, it waits for one:
+ * nobody is listened to until it is there, nor once it has been gone for some time.
  */
 class RemoteControl(
     private val kept: Store,
@@ -30,8 +45,12 @@ class RemoteControl(
     private val lend: () -> Unit,
     private val takeBack: () -> Unit,
     options: BridgeOptions,
-    /** what a device refused over work here is told this one is */
-    private val here: String = "the computer",
+    /** whether an HX Stomp is on this device's own USB; null when the system does not tell */
+    private val unitHere: () -> Boolean?,
+    /** what else keeps it from being turned on: the unit edited here is another device's, or a demonstration's */
+    private val barred: () -> Blocked? = { null },
+    /** how long a unit that left the USB is waited for before nobody is listened to any more: a stage's power that blinked is back by then */
+    awayMs: Long = AWAY_MS,
     addresses: (() -> List<java.net.InetAddress>)? = null,
     /** a device whose Wi-Fi failed for a moment comes back to the unit as it left it: this app waits so long before it takes it */
     private val graceMs: Long = 4000,
@@ -47,22 +66,44 @@ class RemoteControl(
     /** the unit is with a device, or a firmware one sent is being installed: this app has nothing to edit */
     val away = _away.asStateFlow()
 
-    private val keeper = BridgeKeeper(options.named(), starter(::lendNow), { change -> _view.update(change) }, title = "HXpad, remote control", addresses = addresses)
+    private val _blocked = MutableStateFlow<Blocked?>(null)
+    /** why it cannot be turned on; followed while it is on, or somebody looks */
+    val blocked = _blocked.asStateFlow()
+    @Volatile private var lastId = ""
+    /** what this device is, or was a moment ago, on the network: never a place for itself to go to */
+    val id: String get() { keeper.running?.let { lastId = it.code.id }; return lastId }
+
+    private val keeper = BridgeKeeper(options.named(), starter(::lendNow), { change -> _view.update(change) }, title = "HXpad, remote control", addresses = addresses, held = ::held, awayMs = awayMs)
     private val gate = Any()
     private var freeSince = 0L      // under the gate; 0: somebody has it
     private var hurry = false       // under the gate: the user asked for it back
 
     init {
+        worker.execute { look() }
         if (_on.value) worker.execute(keeper::serve)
         worker.scheduleWithFixedDelay({ if (_on.value) keeper.look() }, 5, 5, TimeUnit.SECONDS)
-        worker.scheduleWithFixedDelay(::watch, WATCH_MS, WATCH_MS, TimeUnit.MILLISECONDS)
+        worker.scheduleWithFixedDelay({ watch(); if (_on.value || _blocked.subscriptionCount.value > 0) look() }, WATCH_MS, WATCH_MS, TimeUnit.MILLISECONDS)
+    }
+
+    private fun blockedNow(): Blocked? = barred() ?: Blocked.NO_UNIT.takeIf { unitHere() == false }
+
+    /** nothing here to serve; a demonstration does not count: it is left when a device asks for the unit */
+    private fun held() = unitHere() == false || barred() == Blocked.ELSEWHERE
+
+    /** Whether it can be on now; one that waits begins as soon as the unit is there. */
+    private fun look() {
+        _blocked.value = blockedNow()
+        if (_on.value && _view.value.waiting && !held()) keeper.look()
     }
 
     /** On the thread of the device that asks for the unit, or of the install. */
     private fun lendNow() = synchronized(gate) {
+        // asked again and again while the cable is out, this app is left in peace
+        if (unitHere() == false) throw UsbFailure(UnitProblem.ABSENT, NONE)
         if (_away.value) { freeSince = 0; hurry = false; return }
-        if (busy()) throw ProtocolException("HXpad on $here is at work on the unit: try again when it ends")
-        lend()          // throws when the unit is not let go in time; this app has it again then
+        if (busy()) throw ProtocolException(AT_WORK)
+        // the unit is not let go in time; this app has it again then
+        try { lend() } catch (e: Exception) { throw ProtocolException(AT_WORK).initCause(e) }
         freeSince = 0; hurry = false
         _away.value = true
         UnitWork.away.value = true
@@ -86,6 +127,7 @@ class RemoteControl(
     fun set(on: Boolean) {
         worker.execute {
             if (on == _on.value) return@execute
+            if (on) { _blocked.value = blockedNow(); if (_blocked.value != null) return@execute }
             if (!on && keeper.running?.holdInstalls() == false) return@execute        // a firmware on its way is seen to its end
             _on.value = on
             kept.edit().putBoolean(ON, on).apply()
@@ -111,5 +153,12 @@ class RemoteControl(
         if (_away.value) UnitWork.away.value = false
     }
 
-    internal companion object { /** where it is kept whether it is on */ const val ON = "on"; private const val WATCH_MS = 500L }
+    internal companion object {
+        /** where it is kept whether it is on */
+        const val ON = "on"
+        private const val WATCH_MS = 500L
+        const val AWAY_MS = 120_000L
+        const val AT_WORK = "HXpad there is at work on the unit: try again when it ends"        // known by its words: core's NoUnit
+        const val NONE = "no HX Stomp on USB"
+    }
 }

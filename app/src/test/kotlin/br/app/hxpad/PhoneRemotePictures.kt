@@ -16,6 +16,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -51,9 +53,10 @@ class PhoneRemotePictures {
     private val dir = System.getProperty("pictures.dir") ?: "build/outputs/pictures"
     private val app = testApp()
     private val unit = FakeUnit()
+    @Volatile private var plugged = true
     /** a code of nobody's, so that a picture shows none that was ever used */
     private val folder = File(app.noBackupFilesDir, "remote").also { it.mkdirs(); File(it, "bridge-code").writeText(CODE) }
-    private val remote = PhoneRemote.put(PhoneRemote(app, object : ServedUnit { override fun present() = true; override fun open() = unit.also { it.again() } },
+    private val remote = PhoneRemote.put(PhoneRemote(app, object : ServedUnit { override fun present() = plugged; override fun open() = unit.also { it.again() } },
         { listOf(InetAddress.getByName("127.0.0.1")) }, { _, _, _ -> null }, BridgeOptions(port = 0, updates = false, install = false, config = folder), 300))
     private val asked = ArrayList<String>()
     private var answer = true
@@ -101,6 +104,27 @@ class PhoneRemotePictures {
         open(); switch(); serving()
         compose.onNodeWithText("Mostrar código").performScrollTo().performClick()
         shoot("remote-code-pt")
+    }
+
+    @Test fun `with no unit the switch cannot be turned on, says why, and can by itself when there is one`() = noUnit("en")
+    @Test @Config(qualifiers = "pt-rBR-w360dp-h740dp-xhdpi") fun `with no unit, in Portuguese`() = noUnit("pt")
+    @Test fun `while it is served, going to another device is not offered, and why is said`() {
+        compose.setContent { Shown { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, {}, serving = true) } }
+        compose.onNodeWithText(text(R.string.net_connect)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.net_serving)).assertExists()
+        shoot("remote-serving-first-screen")
+    }
+
+    private fun noUnit(name: String) {
+        plugged = false
+        open()
+        compose.waitUntil(10_000) { remote.control.blocked.value == Blocked.NO_UNIT }
+        compose.onNode(isToggleable()).assertIsNotEnabled()
+        compose.onNodeWithText(phoneWords(app).why(Blocked.NO_UNIT)).assertExists()
+        shoot("remote-no-unit-$name")
+        plugged = true
+        compose.waitUntil(10_000) { remote.control.blocked.value == null }; compose.waitForIdle()
+        compose.onNode(isToggleable()).assertIsEnabled()
     }
 
     @Test fun `who has the unit, with the way to have it back`() {

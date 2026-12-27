@@ -5,7 +5,6 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
 import br.app.hxpad.bridge.BridgeOptions
-import br.app.hxpad.core.PairingCode
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.deviceName
 import br.app.hxpad.platform.kept
@@ -32,6 +31,7 @@ internal class PhoneRemote(
     announcer: Announcer = NsdAnnouncer(app),
     options: BridgeOptions = BridgeOptions(updates = false, install = false, config = File(app.noBackupFilesDir, "remote")),
     graceMs: Long = 4000,
+    awayMs: Long = RemoteControl.AWAY_MS,
 ) : AutoCloseable {
     private val prefs = app.kept(KEPT)
     /** the screen's model; null while there is no screen, and nothing here has the unit then */
@@ -41,7 +41,7 @@ internal class PhoneRemote(
     val refused = _refused.asStateFlow()
 
     val control = RemoteControl(prefs, busy = { model?.occupied ?: (UnitWork.running.value > 0) }, lend = { model?.lendAway() }, takeBack = { model?.takeBack() },
-        options = options, here = "the other device", addresses = addresses, graceMs = graceMs) { letGo -> PhoneServer(unit, addresses, deviceName, announcer, letGo) }
+        options = options, unitHere = unit::present, barred = { model?.barsRemote }, awayMs = awayMs, addresses = addresses, graceMs = graceMs) { letGo -> PhoneServer(unit, addresses, deviceName, announcer, letGo) }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     init { scope.launch { control.on.collect { if (it) keepUp() } } }
@@ -55,14 +55,15 @@ internal class PhoneRemote(
     }
 
     /** With no service Android may end the app with a device connected: off, and said so, rather than there one moment and gone the next. */
-    fun refuse() { say(true); control.set(false) }
+    fun refuse() { say(true); control.set(false); RemoteService.tellStopped(app) }
     private fun say(refused: Boolean) { _refused.value = refused; prefs.edit().putBoolean(REFUSED, refused).apply() }
 
     /** The screen's model from now on: its session is the one that lets the unit go. */
     fun attach(m: HxViewModel) {
         model = m
         // this very device is not a place to go to
-        m.bridgeFinder.own = { control.view.value.serving?.let { PairingCode.parse(it.code)?.id }.orEmpty() }
+        m.bridgeFinder.own = { control.id }
+        m.serves = { control.view.value.serving != null }
         // made in the very moment a device took the unit
         if (control.away.value && m.state.value.link != br.app.hxpad.Link.NoUnit) thread(name = "hx-lend") { runCatching { m.lend(); m.takeBack() } }
     }

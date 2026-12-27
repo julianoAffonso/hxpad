@@ -78,7 +78,8 @@ O HXpad avisa quando sai uma versão nova. Ele se atualiza sozinho, menos a cóp
 Ligue o HX Stomp no computador com um cabo de dados. Só um programa fica com o aparelho por vez: antes, feche o HX Edit, o Line 6
 Updater e o HXpad Bridge.
 
-- **Controle remoto** (menu ⋮): um celular ou tablet edita o aparelho que está no cabo deste computador. O HXpad precisa ficar
+- **Controle remoto** (menu ⋮): um celular ou tablet edita o aparelho que está no cabo deste computador. Só liga com um
+  ali, e o HXpad precisa ficar
   aberto. Quem estava pareado com o HXpad Bridge do mesmo computador continua pareado.
 - **Num Linux sem tela**, `hxpad --remote-control` roda só o controle remoto, no terminal (ainda não testado com um aparelho).
 - **Conectar pela rede**: editar um HX Stomp que está em outro computador. O endereço é escolhido ou digitado, e o código também.

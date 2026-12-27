@@ -28,7 +28,8 @@ import java.net.NetworkInterface
 
 /** The unit the remote control serves: the one on this device's USB, or a test's. */
 internal interface ServedUnit {
-    fun present(): Boolean
+    /** on this device's own USB; null when the system does not tell */
+    fun present(): Boolean?
     /** Opens it; throws [UsbFailure] with what is in the way. */
     fun open(): Link
 }
@@ -41,10 +42,10 @@ internal class UsbUnit(app: Context, /** Android's own window */ private val ask
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
     private var askedAt = 0L
 
-    override fun present() = AndroidLink.find(usb) != null
+    override fun present(): Boolean? = runCatching { AndroidLink.find(usb) != null }.getOrNull()
 
     @Synchronized override fun open(): Link {
-        val device = AndroidLink.find(usb) ?: throw UsbFailure(UnitProblem.ABSENT, "no HX Stomp on that device's USB")
+        val device = AndroidLink.find(usb) ?: throw UsbFailure(UnitProblem.ABSENT, "no HX Stomp on USB")
         if (usb.hasPermission(device)) return AndroidLink(usb, device)
         // a device that tries again by itself does not put one window over another
         val now = System.nanoTime() / 1_000_000
@@ -131,11 +132,11 @@ internal class PhoneServer(
         val announced = if (!options.announce) null else announcer.announce("${options.title} ($name)", port,
             mapOf("v" to "${BridgeWire.VERSION}", "id" to code.id, "a" to at.first().hostAddress.orEmpty()))
         val watcher = Thread({
-            var last: Boolean? = null
+            var last: UnitPresence? = null
             try {
                 while (true) {
-                    val now = runCatching { unit.present() }.getOrDefault(false)
-                    if (now != last) { last = now; listener.presence(if (now) UnitPresence.PRESENT else UnitPresence.ABSENT) }
+                    val now = when (unit.present()) { true -> UnitPresence.PRESENT; false -> UnitPresence.ABSENT; null -> UnitPresence.UNKNOWN }
+                    if (now != last) { last = now; listener.presence(now) }
                     Thread.sleep(WATCH_MS)
                 }
             } catch (e: InterruptedException) {

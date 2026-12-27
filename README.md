@@ -77,7 +77,8 @@ HXpad tells you when a new version is out. It updates itself, except the `.deb` 
 Plug the HX Stomp into the computer with a data cable. Only one program can have the unit at a time: quit HX Edit, Line 6 Updater
 and HXpad Bridge first.
 
-- **Remote control** (⋮ menu): a phone or tablet edits the unit on this computer's cable. HXpad has to stay open. Devices
+- **Remote control** (⋮ menu): a phone or tablet edits the unit on this computer's cable. It turns on only with
+  one there, and HXpad has to stay open. Devices
   paired with HXpad Bridge on the same computer stay paired.
 - **On a Linux with no screen**, `hxpad --remote-control` runs only the remote control, in the terminal (not tried with a unit yet).
 - **Connect over the network**: edit an HX Stomp that is on another computer. The address is picked or typed, and so is the code.

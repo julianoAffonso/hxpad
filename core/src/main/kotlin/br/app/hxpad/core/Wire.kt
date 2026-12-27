@@ -97,6 +97,9 @@ interface Link {
     /** wMaxPacketSize of the bulk IN endpoint */
     val mtu: Int
 
+    /** the unit is on another device's USB, and this goes there over the network */
+    val overNetwork: Boolean get() = false
+
     /** One OUT transfer. */
     fun write(data: ByteArray)
 

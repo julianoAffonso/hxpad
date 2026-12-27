@@ -500,8 +500,16 @@
     <string name="net_err_app_old">This app is too old for the program on the computer. Update HXpad here, then connect again.</string>
     <string name="net_err_code">Wrong code. Check it on the other device\'s screen.</string>
     <string name="net_err_busy">Another device is using the remote control.</string>
-    <string name="net_err_no_unit">The other device answered, but found no HX Stomp: %1$s</string>
+    <string name="net_err_no_unit">The other device answered, but found no HX Stomp. Check that it is on and that its USB cable is in that device, then connect again.</string>
+    <string name="net_err_unit_work">HXpad on the other device is working on the HX Stomp. Wait for it to finish, then connect again.</string>
+    <string name="net_err_unit_taken">Another program on the other device is using the HX Stomp. Close it there (HX Edit or Line 6 Updater, on a computer), then connect again.</string>
+    <string name="net_err_unit_driver">Windows on that computer has no driver for the HX Stomp yet. In HXpad there, use Prepare Windows, then connect again.</string>
+    <string name="net_err_unit_access">Linux on that computer does not let HXpad open the HX Stomp. HXpad there shows how to allow it.</string>
+    <string name="net_err_unit_allow">Android on the other device asks whether HXpad may use the HX Stomp. Unlock that device, allow it, then connect again.</string>
+    <string name="net_err_unit_other">The other device could not open the HX Stomp. Unplug its USB cable, plug it in again, then connect.</string>
     <string name="net_err_unit_gone">The HX Stomp left the other device\'s USB port.</string>
+    <string name="net_unit_back">The HX Stomp left the other device\'s USB port. HXpad goes back to it by itself if it returns within 2 minutes.</string>
+    <string name="net_serving">Remote control is on here, so this device does not connect to another one. To connect, turn it off first.</string>
     <string name="net_err_lost">The connection to the other device was lost.</string>
     <string name="net_via">Connected through the computer at %1$s</string>
     <string name="net_leave">Disconnect</string>
@@ -828,7 +836,6 @@
     <string name="route_say_line">%1$s comes in by %2$s and goes out on %3$s.</string>
     <string name="route_say_silent">%1$s comes in on one side and goes out on the other with stereo blocks only: nothing is heard. Choose its output again and HXpad puts what is missing.</string>
     <string name="route_say_side">%1$s is heard only on the side it comes in by: its blocks are stereo. HXpad puts a mono block for it when you choose an input or an output, if there is a place and DSP left.</string>
-    <string name="route_out_usb">At a computer, Main is also USB 1/2 and Send is USB 3/4.</string>
     <string name="route_same_input">Line B has no input of its own on the unit. It listens to A’s jacks, or to the Return by a block.</string>
     <string name="route_send_taken">The other line goes out by the Send already. Both there was not measured yet.</string>
     <string name="route_not_ours">A block in the chain does this, and it is not as HXpad puts it. Change it or take it out in the chain.</string>

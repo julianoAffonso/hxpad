@@ -269,7 +269,8 @@ class BridgeServer(
         }
 
         fun run() {
-            val link = try { open() } catch (e: Exception) {
+            // a unit that is itself another remote control's is not given on: two devices would serve each other for ever
+            val link = try { open().also { if (it.overNetwork) { it.close(); throw ProtocolException("no HX Stomp on USB: that one is over the network") } } } catch (e: Exception) {
                 log("refused $who: ${e.message ?: e}")
                 listener.unit(e)
                 return refuse(out, BridgeWire.NO_UNIT, e.message ?: e.toString())

@@ -40,7 +40,6 @@ import br.app.hxpad.UnitWork
 import br.app.hxpad.Words
 import br.app.hxpad.bridge.windows.FolderUpdate
 import br.app.hxpad.bridge.windows.Prepare
-import br.app.hxpad.core.PairingCode
 import br.app.hxpad.platform.Context
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.Back
@@ -170,8 +169,8 @@ internal fun taken(link: Uri, model: HxViewModel) {
 }
 
 internal fun remoteOf(app: Application, model: HxViewModel) = RemoteControl(app.kept("remote"),
-    busy = { model.occupied }, lend = model::lendAway, takeBack = model::takeBack)
-    .also { r -> model.bridgeFinder.own = { r.view.value.serving?.let { PairingCode.parse(it.code)?.id }.orEmpty() } }
+    busy = { model.occupied }, lend = model::lendAway, takeBack = model::takeBack, barred = { model.barsRemote })
+    .also { r -> model.bridgeFinder.own = { r.id }; model.serves = { r.view.value.serving != null } }
 
 @Composable
 internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl, words: Words, remoteOpen: Boolean, openRemote: (Boolean) -> Unit, /** it was asked to close over work on the unit */ onRefusedSeen: (() -> Unit)? = null,
@@ -185,7 +184,7 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
             Surface(Modifier.fillMaxSize()) {
                 if (remote.away.collectAsState().value) Away(remote, words)
                 else App(model, onBackup = { Files.save("hx-stomp-" + java.time.LocalDate.now() + ".zip")?.let(model::backup) },
-                    onPickFile = { model.importPicked(Files.openMany()) }, onTone = { kind -> runCatching { app.openPage("${model.tone3000.selectUri(if (kind == "nam") "nam" else "ir")}") } }, onMeters = { model.meter.start() }, onRemote = { openRemote(true) })
+                    onPickFile = { model.importPicked(Files.openMany()) }, onTone = { kind -> runCatching { app.openPage("${model.tone3000.selectUri(if (kind == "nam") "nam" else "ir")}") } }, onMeters = { model.meter.start() }, onRemote = { openRemote(true) }, serving = remote.view.collectAsState().value.serving != null)
                 if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
                 if (onWindows) WindowsOffer()
                 if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },

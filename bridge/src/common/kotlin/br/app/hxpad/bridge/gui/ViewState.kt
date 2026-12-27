@@ -30,6 +30,8 @@ data class ViewState(
     val updating: Boolean = false,
     /** Windows gave the unit's interface 0 no driver: "Prepare Windows" is offered */
     val prepare: Boolean = false,
+    /** on, and nothing served until there is a unit to give */
+    val waiting: Boolean = false,
 ) {
     /** A unit plugged in or pulled out: what failed before is no longer known. */
     fun presence(p: UnitPresence) = copy(unit = p, failure = if (p == unit) failure else null)
@@ -52,6 +54,7 @@ enum class Mark { READY, CONNECTED, NO_UNIT, PROBLEM }
 
 fun markOf(s: ViewState): Mark = when {
     s.start != null -> Mark.PROBLEM
+    s.waiting -> Mark.NO_UNIT
     s.installing || s.device != null -> Mark.CONNECTED
     s.prepare -> Mark.PROBLEM
     s.failure != null || s.unit == UnitPresence.NO_LIBUSB -> Mark.PROBLEM
@@ -72,6 +75,7 @@ fun statusOf(s: ViewState, t: Texts, os: Os): Status {
         is StartProblem.Other -> return Status(t.failed, p.message, Tone.ERROR)
         null -> {}
     }
+    if (s.waiting) return Status(t.waiting, t.waitingHelp, Tone.WARNING)
     if (s.installing) return Status(t.installing, t.installingHelp, Tone.BUSY)
     if (s.updating) return Status(t.updating, t.updatingHelp, Tone.BUSY)
     s.device?.let { return Status(t.connected(it), t.connectedHelp, Tone.GOOD) }

@@ -27,6 +27,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import br.app.hxpad.platform.kept
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -48,6 +51,8 @@ class PhoneRemoteTest {
     private val app = testApp()
     private val unit = FakeUnit().also { it.buffer = FakeUnit.sample() }
     @Volatile private var plugged = true
+    /** the system does not say whether there is a unit */
+    @Volatile private var untold = false
     @Volatile private var addresses = listOf(HOME)
     private val announced = CopyOnWriteArrayList<Map<String, String>>()
     private val withdrawn = CopyOnWriteArrayList<Int>()
@@ -56,12 +61,16 @@ class PhoneRemoteTest {
 
     /** the phone's USB, for the remote control */
     private val served = object : ServedUnit {
-        override fun present() = plugged
-        override fun open() = if (plugged) unit.also { it.again() } else throw UsbFailure(UnitProblem.ABSENT, "no HX Stomp on that device's USB")
+        override fun present(): Boolean? = if (untold) null else plugged
+        override fun open(): br.app.hxpad.core.Link = if (plugged) object : br.app.hxpad.core.Link by unit.also({ it.again() }) {
+            private fun there() { if (!plugged) throw br.app.hxpad.core.ProtocolException("bulk IN failed (-4)", br.app.hxpad.core.ProtocolException.Limit.GONE) }
+            override fun read(timeoutMs: Int): ByteArray { there(); return unit.read(timeoutMs) }
+            override fun write(data: ByteArray) { there(); unit.write(data) }
+        } else throw UsbFailure(UnitProblem.ABSENT, "no HX Stomp on USB")
     }
 
-    private fun remote(grace: Long = 300) = PhoneRemote.put(PhoneRemote(app, served, { addresses }, { title, port, words -> announced += words + ("title" to title); AutoCloseable { withdrawn += port } },
-        BridgeOptions(port = 0, updates = false, install = false, config = File(app.noBackupFilesDir, "remote")), grace))
+    private fun remote(grace: Long = 300, away: Long = RemoteControl.AWAY_MS) = PhoneRemote.put(PhoneRemote(app, served, { addresses }, { title, port, words -> announced += words + ("title" to title); AutoCloseable { withdrawn += port } },
+        BridgeOptions(port = 0, updates = false, install = false, config = File(app.noBackupFilesDir, "remote")), grace, away))
 
     @After fun end() {
         services.forEach { runCatching { it.destroy() } }
@@ -270,14 +279,130 @@ class PhoneRemoteTest {
         r.device().close()
     }
 
+    // ---- only with a unit on this device's own USB
+
+    /** Follows what keeps it from being turned on, as its open window does. */
+    private fun watched(c: RemoteControl, work: () -> Unit) {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        scope.launch { c.blocked.collect {} }
+        try { work() } finally { scope.cancel() }
+    }
+
+    @Test fun `with no unit it is not turned on, and it can be the moment one is there`() {
+        plugged = false
+        val r = remote()
+        watched(r.control) {
+            until("why") { r.control.blocked.value == Blocked.NO_UNIT }
+            r.turn(true); Thread.sleep(700); idle()
+            assertFalse(r.control.on.value); assertFalse("nor kept as on", PhoneRemote.wanted(app)); assertNull(r.control.view.value.serving)
+            plugged = true
+            until("by itself") { r.control.blocked.value == null }
+        }
+        r.up()
+    }
+
+    @Test fun `where the system does not say whether there is a unit it is turned on`() {
+        untold = true; plugged = false
+        val r = remote().up()
+        until("unknown is not absent") { r.control.view.value.unit == UnitPresence.UNKNOWN }
+        assertNull(r.control.blocked.value)
+    }
+
+    @Test fun `left on, it waits for the unit without a word on the network and with nothing held, and then starts`() {
+        plugged = false
+        app.kept("remote").edit().putBoolean(RemoteControl.ON, true).apply()
+        val r = remote()
+        until("waiting") { r.control.view.value.waiting }
+        ShadowPowerManager.clearWakeLocks()
+        val s = service().startCommand(0, 1)
+        fun shown() = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).getNotification(2)?.extras?.getString(Notification.EXTRA_TEXT) ?: shadowOf(s.get()).lastForegroundNotification.extras.getString(Notification.EXTRA_TEXT)
+        until("said") { shown() == phoneWords(app).status.waiting }
+        assertFalse(ShadowPowerManager.getLatestWakeLock()?.isHeld == true)
+        assertTrue(r.control.on.value); assertNull(r.control.view.value.serving); assertEquals(0, announced.size)
+        plugged = true
+        until("by itself") { r.control.view.value.serving != null && ShadowPowerManager.getLatestWakeLock()?.isHeld == true }
+        assertFalse(r.control.view.value.waiting); assertEquals(1, announced.size)
+        r.device().close()
+    }
+
+    @Test fun `a unit that blinks finds the same way open, and one that stays away ends it until it is back`() {
+        val r = remote(away = 7000).up()
+        val s = service().startCommand(0, 1); assertFalse(shadowOf(s.get()).isStoppedBySelf)
+        val port = r.control.view.value.serving!!.port
+        plugged = false; Thread.sleep(3000); plugged = true; Thread.sleep(8000); idle()
+        assertEquals("the blink", port, r.control.view.value.serving?.port); assertEquals(1, announced.size)
+        plugged = false
+        until("nobody is listened to") { r.control.view.value.let { it.waiting && it.serving == null } }
+        assertTrue("the switch stays", r.control.on.value); assertTrue(PhoneRemote.wanted(app)); assertEquals(listOf(port), withdrawn.toList())
+        until("the locks go") { !ShadowPowerManager.getLatestWakeLock().isHeld }
+        assertFalse("the service goes on", shadowOf(s.get()).isStoppedBySelf)
+        plugged = true
+        until("back by itself") { r.control.view.value.serving != null && ShadowPowerManager.getLatestWakeLock().isHeld }
+        r.device().close()
+    }
+
+    @Test fun `a device goes back to a unit that blinked by itself, and not for ever`() {
+        // the server alone: with a whole remote control in this same process, "the unit is with a device" would hold for the device too
+        val code = PairingCode.random()
+        val server = br.app.hxpad.core.BridgeServer(code, { served.open() }, { })
+        val there = HxViewModel(app, cable = none).quick().also { models += it }
+        try {
+            there.connectBridge(Bridges.Bridge("phone", "127.0.0.1", server.listen(listOf(HOME), 0), code.text))
+            until("connected") { there.state.value.link == Link.Connected }
+            plugged = false
+            until("told that it is waited for") { there.state.value.let { it.link == Link.Connecting && it.error == app.getString(R.string.net_unit_back) } }
+            Thread.sleep(2500)
+            plugged = true
+            until("back") { there.state.value.link == Link.Connected }
+            there.unitBackMs = 2000; plugged = false
+            until("given up, and why") { there.state.value.let { it.link == Link.Failed && it.error == app.getString(R.string.net_err_no_unit) } }
+            there.lend()
+        } finally { server.close() }
+    }
+
+    @Test fun `two devices never serve each other`() {
+        val here = editor(); until("this phone's own session") { here.state.value.link == Link.Connected }
+        val a = remote().up(); a.attach(here); val s = a.control.view.value.serving!!
+        assertEquals("its own announcement is known as its own", PairingCode.parse(s.code)!!.id, a.control.id)
+        // B edits A's unit, so B's own remote control is not turned on, whatever is on its USB
+        val b = HxViewModel(app, cable = none).quick().also { models += it }
+        b.connectBridge(Bridges.Bridge("A", s.address, s.port, s.code))
+        until("B has A's unit") { b.state.value.link == Link.Connected && a.control.away.value }
+        assertEquals(Blocked.ELSEWHERE, b.barsRemote)
+        val ofB = RemoteControl(app.kept("b"), { false }, {}, {}, BridgeOptions(port = 0, updates = false, install = false, config = File(app.noBackupFilesDir, "b")), { true }, { b.barsRemote }) { letGo ->
+            PhoneServer(served, { addresses }, "B", { _, _, _ -> AutoCloseable {} }, letGo) }
+        try {
+            ofB.set(true); Thread.sleep(700)
+            assertFalse(ofB.on.value); assertEquals(Blocked.ELSEWHERE, ofB.blocked.value)
+        } finally { ofB.close() }
+        // and A, which serves, goes to nobody
+        here.connectBridge(Bridges.Bridge("B", s.address, s.port, s.code))
+        assertEquals(Link.NoUnit, here.state.value.link)
+        assertFalse(here.connectOffered(Bridges.Bridge("B", s.address, s.port, s.code)))
+        Thread.sleep(500); assertTrue("B goes on", b.state.value.link == Link.Connected)
+        b.leaveBridge(); until("back at A") { !a.control.away.value }
+        assertNull("and B may, once it has left", b.barsRemote)
+        // where A has no session of its own either, it says why
+        val idle = HxViewModel(app, cable = none).quick().also { models += it }; a.attach(idle)
+        idle.connectBridge(Bridges.Bridge("B", s.address, s.port, s.code))
+        assertEquals(Link.NoUnit, idle.state.value.link); assertEquals(app.getString(R.string.net_serving), idle.state.value.error)
+    }
+
+    @Test fun `a demonstration is no unit`() {
+        val m = HxViewModel(app, cable = none).quick().also { models += it }
+        m.connectDemo(); until("shown") { m.state.value.link == Link.Connected }
+        val r = remote(); r.attach(m); r.turn(true); Thread.sleep(700)
+        assertFalse(r.control.on.value); assertEquals(Blocked.DEMO, r.control.blocked.value)
+    }
+
     @Test fun `without the USB's permission Android is asked, once, and the device is told why`() {
         var asked = 0
         val usb = UsbUnit(app) { asked++ }
-        assertFalse(usb.present()); assertEquals(UnitProblem.ABSENT, assertThrows(UsbFailure::class.java) { usb.open() }.problem)
+        assertEquals(false, usb.present()); assertEquals(UnitProblem.ABSENT, assertThrows(UsbFailure::class.java) { usb.open() }.problem)
         val device = org.robolectric.shadow.api.Shadow.newInstanceOf(UsbDevice::class.java)
         for ((field, value) in listOf("mName" to "/dev/bus/usb/001/002", "mVendorId" to AndroidLink.LINE6, "mProductId" to 0x4246)) org.robolectric.util.ReflectionHelpers.setField(device, field, value)
         shadowOf(app.getSystemService(UsbManager::class.java)).addOrUpdateUsbDevice(device, false)
-        assertTrue(usb.present())
+        assertEquals(true, usb.present())
         repeat(3) { assertEquals(UnitProblem.ACCESS, assertThrows(UsbFailure::class.java) { usb.open() }.problem) }
         assertEquals("a device that tries again and again opens one window", 1, asked)
     }

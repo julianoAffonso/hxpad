@@ -111,6 +111,7 @@ class NetLink(
     private val out: OutputStream
     private val input: DataInputStream
     override val mtu: Int
+    override val overNetwork get() = true
 
     private val inbound = LinkedBlockingQueue<ByteArray>()
     @Volatile private var failure: BridgeException? = null

@@ -51,6 +51,14 @@ internal class Words(portuguese: Boolean, val phone: Boolean = false) {
         "Edite o HX Stomp ligado no USB deste celular ou tablet por outro dispositivo com o HXpad, na sua própria rede.")
         else t("Edit this HX Stomp from a phone or tablet with HXpad, over your own network. This computer stays on, with the USB cable.",
         "Edite este HX Stomp por um celular ou tablet com o HXpad, na sua própria rede. O computador fica ligado, com o cabo USB.")
+    /** why the switch cannot be turned on */
+    fun why(b: Blocked) = when (b) {
+        Blocked.NO_UNIT -> if (phone) t("Plug the HX Stomp into this device's USB port and turn it on. Then this can be turned on.", "Conecte o cabo USB do HX Stomp neste celular ou tablet e ligue o aparelho. Aí dá para ligar aqui.")
+            else t("Plug the HX Stomp into this computer's USB port and turn it on. Then this can be turned on.", "Conecte o cabo USB do HX Stomp neste computador e ligue o aparelho. Aí dá para ligar aqui.")
+        Blocked.ELSEWHERE -> t("The HX Stomp you are editing is on another device. Remote control is for one on this device's own USB port.",
+            "O HX Stomp que você está editando está em outro dispositivo. O controle remoto é para um ligado no USB daqui.")
+        Blocked.DEMO -> t("You are trying HXpad without a unit. Leave that first, and plug in the HX Stomp.", "Você está experimentando o HXpad sem aparelho. Saia disso antes e ligue o HX Stomp.")
+    }
     val allow = t("Allow remote control", "Permitir controle remoto")
     fun away(who: String) = t("The HX Stomp is in use by $who", "O HX Stomp está em uso por $who")
     val back = t("It comes back here when the device leaves.", if (phone) "Ele volta para cá quando o outro dispositivo sair." else "Ele volta para cá quando o aparelho sair.")
@@ -71,6 +79,7 @@ internal fun RemoteDialog(remote: RemoteControl, words: Words, /** turning it on
                           /** what the system it runs on has to say of it */ more: @Composable (on: Boolean) -> Unit = {}, onClose: () -> Unit) {
     val on by remote.on.collectAsState()
     val view by remote.view.collectAsState()
+    val blocked by remote.blocked.collectAsState()
     var renew by remember { mutableStateOf(false) }
     // a phone is held up where others see its screen: there the code, and the QR code that holds it, wait to be asked for
     var shown by remember { mutableStateOf(!words.phone) }
@@ -85,12 +94,14 @@ internal fun RemoteDialog(remote: RemoteControl, words: Words, /** turning it on
                 Text(words.what)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(words.allow, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Switch(checked = on, onCheckedChange = onTurn, enabled = !view.installing)
+                    Switch(checked = on, onCheckedChange = onTurn, enabled = !view.installing && (on || blocked == null))
                 }
+                if (!on) blocked?.let { Text(words.why(it)) }
                 if (!on) { more(false); return@Column }
                 val status = statusOf(view, words.status, Os.current())
                 Text(status.line, style = MaterialTheme.typography.titleMedium)
-                if (status.help.isNotEmpty()) Text(status.help)
+                val help = blocked?.takeIf { view.waiting && it != Blocked.NO_UNIT }?.let(words::why) ?: status.help
+                if (help.isNotEmpty()) Text(help)
                 view.serving?.let { s ->
                     if (words.phone && view.device != null && !view.installing) OutlinedButton(onClick = remote::useHere) { Text(words.status.disconnect) }
                     // side by side where there is room, one under the other on a phone held upright

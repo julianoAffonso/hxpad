@@ -245,6 +245,9 @@ private const val ALL_OF_IT = 1f
 /** The blocks this app puts to route by, by the catalogs' names: each measured on a unit (see the head of this file). */
 private const val PAN = "HD2_VolPanPanStereo"
 private const val GAIN_MONO = "HD2_VolPanGainMono"
+/** What a mono block takes from a sound that is on one side alone, as it halves the sum of the two: 6 dB (heard on a unit, 27/12/2026: -28 dB with stereo blocks, -34 after a mono Gain at 0). The Gain put here gives it back, to the hundredth
+ * (20 log 2 = 6.02): a value no knob is turned to, so a Gain that says it is known for this app's, and one a player set to 6 dB is not. */
+private const val GAIN_BACK = 6.02f
 private val SENDS = mapOf("HD2_SendStereo1_2" to Side.BOTH, "HD2_SendMono1" to Side.LEFT, "HD2_SendMono2" to Side.RIGHT)
 /** A Send's own level, then what goes on down the path: at the bottom of its knob nothing does. */
 private const val SEND_LEVEL = 0
@@ -290,11 +293,11 @@ private fun Preset.sharedPan(symbol: SymbolOf): Preset.Block? = blocks.filter { 
 private fun Preset.firstPan(symbol: SymbolOf): Preset.Block? = blocks.filter { it.row == 0 }.minByOrNull { it.cell }?.takeIf { symbol(it.model) == PAN && side(it.values.firstOrNull()) != null && steady(it) }
 private fun Preset.endPan(b: Preset.Block, symbol: SymbolOf) = symbol(b.model) == PAN && side(b.values.firstOrNull()).let { s -> s != null && s != Side.BOTH } && steady(b)
 
-/** The Gain (mono) at 0 dB a path starts with, after the Pan where there is one: what takes the sound across. */
+/** The Gain (mono) at [GAIN_BACK] a path starts with, after the Pan where there is one: what takes the sound across. */
 private fun Preset.gainOf(row: Int, symbol: SymbolOf): Preset.Block? {
     val pan = if (row == 0) panOfA(symbol) else null
     val from = if (row == 0 && onB != null) routingPosition(Preset.SPLIT) else 0
-    return blocks.filter { it.row == row && it.cell != pan?.cell && it.cell >= from }.minByOrNull { it.cell }?.takeIf { symbol(it.model) == GAIN_MONO && it.values == listOf(Mp.F32(0f)) && steady(it) }
+    return blocks.filter { it.row == row && it.cell != pan?.cell && it.cell >= from }.minByOrNull { it.cell }?.takeIf { symbol(it.model) == GAIN_MONO && it.values == listOf(Mp.F32(GAIN_BACK)) && steady(it) }
 }
 
 private val MONO = Regex("HD2_.*Mono")
@@ -458,7 +461,7 @@ private fun Preset.withOutPan(side: Side): Preset =
 class Models(val symbol: SymbolOf, val id: (String) -> Int?, /** a model's values as the unit makes the block */ val start: (Int) -> List<Mp>?,
              /** in hundredths of a per cent of the DSP */ val cost: (String) -> Int = { 0 },
              val maxBlocks: Int = 8, val dsp: Int = 0, val dspLimit: Int = Int.MAX_VALUE, val certain: Boolean = true,
-             /** the cells of the Pans and of the Gains (mono) this app put here since the preset came: a Pan at an end may as well be the player's, which is turned and never taken out, and so may a Gain at 0 dB on a path that goes out by both sides */ val ours: Set<Int> = emptySet(),
+             /** the cells of the Pans and of the Gains (mono) this app put here since the preset came: a Pan at an end may as well be the player's, which is turned and never taken out, and so may a Gain on a path that goes out by both sides */ val ours: Set<Int> = emptySet(),
              /** the Main and the Send at once for one path ([LineOut.also]); off until it is measured */ val mainAndSend: Boolean = false)
 
 /** What a block is put for: a path's output by the Send, one side of a single path's input, a path that crosses sides, a Return of B's own. */
@@ -638,7 +641,7 @@ private fun Preset.planned(now: Wiring, to: Wiring, models: Models, whole: Boole
         val ahead = buildList {
             if (row == 0 && putPan && !before) add(panFor(0, to.a.from.side))
             if (row == 1 && putReturn) add(Put(0, returns!!, Why.RETURN, mapOf(RETURN_MIX to Mp.F32(ALL_OF_IT))))
-            if (row in gains) add(Put(0, GAIN_MONO, Why.CROSS, mapOf(0 to Mp.F32(0f))))
+            if (row in gains) add(Put(0, GAIN_MONO, Why.CROSS, mapOf(0 to Mp.F32(GAIN_BACK))))
         }
         val last = lasts[row]
         if (ahead.isEmpty() && last == null) continue

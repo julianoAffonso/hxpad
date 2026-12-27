@@ -25,12 +25,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
  * Keeps the app alive, the device awake and its Wi-Fi quick while the remote control is on, with the screen off too: the unit ends a
- * session after some 4 s of silence, which is what a radio that sleeps makes. It does nothing by itself: it goes on for as long as
- * [PhoneRemote] is on, and ends with it. Android starts it again if it ends the app for want of memory, and never when the device is
+ * session after some 4 s of silence, which is what a radio that sleeps makes. With no unit there it only waits, and holds nothing. It does
+ * nothing by itself: it goes on for as long as [PhoneRemote] is on, and ends with it. Android starts it again if it ends the app for want of memory, and never when the device is
  * turned on.
  */
 class RemoteService : Service() {
@@ -47,10 +48,13 @@ class RemoteService : Service() {
         try { ServiceCompat.startForeground(this, ID, notification(line(remote.control.view.value)), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) }
         catch (e: Exception) { Log.w("hxpad", "Android did not let the remote control stay", e); remote.refuse(); end(); return START_NOT_STICKY }
         runs = true
+        getSystemService(NotificationManager::class.java)?.cancel(STOPPED)
         if (intent?.action == STOP) remote.turn(false)
         if (following == null) {
-            hold()
+            if (!remote.control.view.value.waiting) hold()
             following = scope.launch {
+                // while it waits for the unit nobody is served, and the device may sleep: it is looked for again whenever the device is awake
+                launch { remote.control.view.map { it.waiting }.distinctUntilChanged().collect { if (it) letGo() else if (remote.control.on.value) hold() } }
                 combine(remote.control.on, remote.control.view) { on, view -> on to line(view) }.distinctUntilChanged().collect { (on, line) ->
                     if (!on) end() else getSystemService(NotificationManager::class.java)?.notify(ID, notification(line))
                 }
@@ -62,6 +66,7 @@ class RemoteService : Service() {
     // no time limit: it is on for as long as the user leaves it on, and every way out of here lets them go
     @SuppressLint("WakelockTimeout")
     private fun hold() {
+        if (awake != null) return
         awake = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hxpad:remote")?.also { it.setReferenceCounted(false); it.acquire() }
         // from Android 14 on the older kind is taken for the newer one
         @Suppress("DEPRECATION") val kind = if (Build.VERSION.SDK_INT >= 34) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
@@ -97,6 +102,17 @@ class RemoteService : Service() {
     }
 
     companion object {
+        /** It was not let go on: said where its notification was, which is gone with it. */
+        internal fun tellStopped(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.remote_control), NotificationManager.IMPORTANCE_LOW))
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val said = context.getString(R.string.remote_refused)
+            runCatching { manager.notify(STOPPED, NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_work).setContentTitle(context.getString(R.string.remote_control)).setContentText(said)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(said)).setContentIntent(open).setAutoCancel(true).build()) }
+        }
+
+        private const val STOPPED = 3
         private const val CHANNEL = "remote"
         private const val ID = 2
         internal const val STOP = "br.app.hxpad.REMOTE_STOP"

@@ -15,10 +15,16 @@ tablet**. For people: [the help](https://hxpad.app.br/help/#phone-remote).
   (`NsdManager`, with the same type and the same `v`, `id` and `a` as a computer's).
 - **`PhoneRemote`** belongs to the app and not to its screen, and is made only when the user opens the window or left it on.
 - **`RemoteService`** is a foreground service (`connectedDevice`) with an ongoing notification, a partial wake lock and a Wi-Fi lock,
-  held only while remote control is on. Nothing starts it when the phone is turned on.
+  held only while remote control is on and there is a unit, or was one less than 2 minutes ago. Nothing starts it when the phone is turned on.
 
 ## What was decided
 
+- **Only a unit on this phone's own USB is served.** The switch cannot be turned on with none there, in the demonstration, or while
+  this phone edits another device's unit: two devices serving each other would never end. `BridgeServer` refuses a unit that is itself
+  a network link, and a phone that serves connects to nobody. Where Android cannot say whether there is a unit, it is allowed.
+- **A unit that leaves the cable** is waited for: 2 minutes with the way open, so that a power cut on a stage heals by itself, then
+  nobody is listened to and the locks go. The switch stays on, the notification says it waits, and it starts again with the unit. The
+  service may go on meanwhile because the app has `CHANGE_NETWORK_STATE`, one of those Android 14 asks of a `connectedDevice` service.
 - **Addresses:** private IPv4 of interfaces that are up. A mobile carrier hands out 10.x addresses that look like a home's, so what
   Android calls cellular or VPN is left out, and so are their usual names. The phone's own hotspot is not in Android's list of
   networks and is taken from the interfaces. Every 5 s the list is looked at again, and with nobody connected it moves to the new one.
@@ -31,6 +37,7 @@ tablet**. For people: [the help](https://hxpad.app.br/help/#phone-remote).
 
 ## What only a real phone can tell
 
+- Whether plugging the unit in wakes a phone that sleeps while it waits, or it starts only when the phone is next awake.
 - Whether its USB port powers its side of the cable and keeps the unit on the bus with the screen off for a long time.
 - Whether the Wi-Fi lock is honoured with the screen off. Android 14 and later turn the high performance kind into the low latency
   one, which has conditions of its own; the unit ends a session after about 4 s of silence.

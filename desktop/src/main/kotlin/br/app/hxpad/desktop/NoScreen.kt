@@ -2,6 +2,7 @@ package br.app.hxpad.desktop
 
 import br.app.hxpad.AppUpdater
 import br.app.hxpad.BuildConfig
+import br.app.hxpad.RemoteControl
 import br.app.hxpad.bridge.BridgeCommand
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.Os
@@ -27,9 +28,9 @@ internal object NoScreen {
     private fun t(en: String, pt: String) = if (Resources.portuguese) pt else en
 
     /** the program as it is typed: the .deb puts a command in the path, the .tar.gz does not */
-    fun command(launcher: String? = System.getProperty("jpackage.app-path")): String = launcher?.let(::File)?.let { l ->
-        if (l.parentFile?.parentFile?.let { File(it, AppUpdater.DEB).exists() } == true) "hxpad"
-        else if (l.path.all { it.isLetterOrDigit() || it in "/._-" }) l.path else "'" + l.path.replace("'", "'\\''") + "'"
+    fun command(launcher: String? = System.getProperty("jpackage.app-path")): String = launcher?.let { l ->
+        if (File(l).parentFile?.parentFile?.let { File(it, AppUpdater.DEB).exists() } == true) "hxpad"
+        else if (l.all { it.isLetterOrDigit() || it in "/._-" }) l else "'" + l.replace("'", "'\\''") + "'"
     } ?: "hxpad"
 
     fun noDisplay() = t("HXpad could not open its window: there is no display here.\nTo use only the remote control, in this terminal:  ${command()} $OPTION",
@@ -41,6 +42,9 @@ internal object NoScreen {
     /** told by a window that was asked for while this runs */
     val takenHere get() = t("HXpad is running in a terminal on this computer, with only the remote control. Stop it there with Ctrl-C, then open HXpad again.",
         "O HXpad está aberto num terminal deste computador, só com o controle remoto. Pare-o lá com Ctrl-C e abra o HXpad de novo.")
+
+    val waiting get() = t("Waiting for the HX Stomp: plug it into this computer's USB port and turn it on. Remote control starts by itself. Ctrl-C stops.",
+        "Aguardando o HX Stomp: ligue o cabo USB dele neste computador e ligue o aparelho. O controle remoto começa sozinho. Ctrl-C encerra.")
 
     private fun usage(c: String) = "usage: $c [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--hide-code] [--no-announce] [--no-install] [--no-update-check] [--fake | --no-usb]\n" +
         "       $c code       shows the pairing code kept by an earlier start"
@@ -54,16 +58,19 @@ internal object NoScreen {
     }
 
     /** Runs until it is stopped, and gives the exit code. [until] waits for that and then closes: a test's own way to end it. */
-    fun main(args: List<String>, os: Os = Os.current(), out: PrintStream = System.out, until: (() -> Unit) -> Unit = { BridgeCommand.untilStopped(out, it) }): Int {
+    fun main(args: List<String>, os: Os = Os.current(), out: PrintStream = System.out, awayMs: Long = RemoteControl.AWAY_MS, there: (() -> Boolean?)? = null,
+             until: (() -> Unit) -> Unit = { BridgeCommand.untilStopped(out, it) }): Int {
         if (os != Os.LINUX) return 2.also { out.println(onlyLinux) }
         val p = parse(args)
         val o = p.options ?: return p.exit.also { out.println(p.show) }
         if (p.code) return BridgeCommand.showCode(o, out)
+        val unit = there ?: unitHere(o.source)
         // the window and this never ask the unit for themselves at once, nor for the port
         val single = Single(Context.home, answer = Single.TERMINAL)
         if (!single.alone()) return 1.also { out.println(taken) }
         val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-remote").apply { isDaemon = true } }
-        val keeper = BridgeKeeper(o, { given, to, listener -> BridgeCommand.start(given, to, listener = listener) }, told(out), title = "HXpad", terminal = out)
+        // nothing listens while there is no HX Stomp on this computer to give
+        val keeper = BridgeKeeper(o, { given, to, listener -> BridgeCommand.start(given, to, listener = listener) }, told(out), title = "HXpad", terminal = out, held = { unit() == false }, awayMs = awayMs)
         worker.execute(keeper::serve)
         worker.scheduleWithFixedDelay(keeper::look, 5, 5, TimeUnit.SECONDS)
         if (o.updates) newer(out)
@@ -83,6 +90,7 @@ internal object NoScreen {
             synchronized(out) {
                 val was = state
                 state = change(was)
+                if (state.waiting && !was.waiting) out.println(waiting)
                 if (state.start != null && was.start == null)
                     out.println(if (state.start is StartProblem.PortBusy) "It tries again by itself: quit HXpad Bridge, if it is what is open. Ctrl-C stops." else "It tries again by itself. Ctrl-C stops.")
                 if (state.failure?.problem == UnitProblem.ACCESS && was.failure?.problem != UnitProblem.ACCESS)

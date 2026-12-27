@@ -3,6 +3,7 @@ package br.app.hxpad
 import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.core.NetLink
+import br.app.hxpad.core.NoUnit
 import br.app.hxpad.core.PairingCode
 import br.app.hxpad.platform.Context
 import br.app.hxpad.platform.Uri
@@ -66,7 +67,15 @@ class Bridges(private val context: Context) {
         BridgeException.Reason.CODE -> context.getString(R.string.net_err_code)
         BridgeException.Reason.BUSY -> context.getString(R.string.net_err_busy)
         BridgeException.Reason.NO_INSTALL -> context.getString(R.string.install_bridge_old)
-        BridgeException.Reason.NO_UNIT -> context.getString(R.string.net_err_no_unit, e.message.orEmpty())
+        BridgeException.Reason.NO_UNIT -> when (NoUnit.of(e.message.orEmpty())) {
+            NoUnit.ABSENT -> context.getString(R.string.net_err_no_unit)
+            NoUnit.AT_WORK -> context.getString(R.string.net_err_unit_work)
+            NoUnit.DRIVER -> context.getString(R.string.net_err_unit_driver)
+            NoUnit.ACCESS -> context.getString(R.string.net_err_unit_access)
+            NoUnit.ALLOW -> context.getString(R.string.net_err_unit_allow)
+            NoUnit.TAKEN -> context.getString(R.string.net_err_unit_taken)
+            NoUnit.OTHER -> context.getString(R.string.net_err_unit_other)
+        }
         BridgeException.Reason.UNIT_GONE -> context.getString(R.string.net_err_unit_gone)
         BridgeException.Reason.LOST -> context.getString(R.string.net_err_lost)
     }

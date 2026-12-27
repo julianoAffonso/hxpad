@@ -34,16 +34,28 @@ class BridgeKeeper(
      * and nobody is connected, it starts anew. Null where only the loss of every address asks for that.
      */
     private val addresses: (() -> List<java.net.InetAddress>)? = null,
+    /**
+     * true while there is no unit to give: nothing is served until there is, and once it has been so for [awayMs], with nobody connected,
+     * what was served ends. Null on the Bridge's own program, which serves with a unit or without.
+     */
+    private val held: (() -> Boolean)? = null,
+    private val awayMs: Long = 0,
 ) {
     @Volatile var running: Running? = null
         private set
     private var renew = options.newCode
+    /** since when there is no unit under what is served; 0: there is one */
+    private var goneSince = 0L
     /** the last start failed: the next tries say nothing on the output, which would fill a log with one line every few seconds */
     private var failing = false
     private val order = Any()
     private var generation = 0
 
+    /** Whether it waits for a unit; said when that changes. */
+    private fun waits(): Boolean = (held?.invoke() == true).also { w -> tell { if (it.waiting == w) it else if (w) it.copy(waiting = true, start = null) else it.copy(waiting = false) } }
+
     fun serve() {
+        if (held != null && waits()) return
         // what the bridge before this one still had to say is not this one's: it is dropped, under the lock that keeps the order
         val mine = synchronized(order) { ++generation }
         val listener = object : BridgeListener {
@@ -77,6 +89,7 @@ class BridgeKeeper(
     fun stop() {
         val was = running ?: return
         running = null
+        goneSince = 0
         was.close()
     }
 
@@ -98,6 +111,17 @@ class BridgeKeeper(
         try {
             val now = running
             if (now == null) { serve(); return }
+            if (held != null) {
+                // a device that asks again and again meanwhile does not begin the wait anew: it only is not cut in the middle of asking
+                if (now.installing || !held.invoke()) goneSince = 0
+                else if (goneSince == 0L) goneSince = System.nanoTime()
+                if (goneSince != 0L && now.connected == null && System.nanoTime() - goneSince > awayMs * 1_000_000) {
+                    stop()
+                    synchronized(order) { generation++; tell { ViewState(hidden = it.hidden, newer = it.newer, prepare = it.prepare) } }
+                    waits()
+                    return
+                }
+            }
             if (options.bind != null) return
             val new = addresses?.invoke()
             if (if (new != null) new.toSet() == now.addresses.toSet() else now.addresses.any { NetworkInterface.getByInetAddress(it) != null }) return

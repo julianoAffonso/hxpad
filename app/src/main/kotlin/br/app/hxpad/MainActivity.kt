@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
                         // a tab over the app, in the browsers that have them (Custom Tabs): the tone picked closes it
                         .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) } },
                     onMeters = { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) },
-                    onRemote = { remote(); remoteOpen = true })
+                    onRemote = { remote(); remoteOpen = true }, serving = remote != null && remote.control.view.collectAsState().value.serving != null)
                     if (remoteOpen) PhoneRemoteDialog(remember { remote() }) { remoteOpen = false }
                 }
             }
