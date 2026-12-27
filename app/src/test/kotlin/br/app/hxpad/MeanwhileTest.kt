@@ -237,11 +237,11 @@ class MeanwhileTest {
         connect(); vm.selectPreset(7); done()
         vm.setSnapshotColour(0, 3); until("edited") { st.modified }
         unit.refuse[FakeUnit.EDITOR to 0x47] = 2L to -3L
-        vm.changePreset(30); vm.answerPending(true)
+        vm.changePreset(30); until("asked") { st.pendingPreset == 30 }; vm.answerPending(true)
         until("said") { st.message.isNotEmpty() && st.target < 0 }; done()
         assertEquals(7, unit.current); assertEquals(7, st.preset); assertTrue("still to be saved", st.modified); assertTrue(unit.saves.isEmpty())
         unit.refuse.clear(); vm.clearMessage()
-        vm.changePreset(30); vm.answerPending(true)
+        vm.changePreset(30); until("asked again") { st.pendingPreset == 30 }; vm.answerPending(true)
         until("saved and left") { st.preset == 30 && st.target < 0 }
         assertEquals(1, unit.saves.size)
     }

@@ -259,6 +259,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
     /** What [hear] kept since it was last asked, oldest first; see [Preset.following]. */
     fun said(): List<Mp> = said.toList().also { said.clear() }
+    /** That, left where it is: what came while another command waited for its answer, and nobody has asked for yet. */
+    fun unread(): List<Mp> = said.toList()
 
     /**
      * After a command that the unit answers once it is done, as measured on one with `desk timing` and `desk answers` (a preset or
@@ -641,8 +643,67 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     private fun put(preset: Preset, edit: Boolean = false, before: Preset? = null) {
-        try { send(preset, before) } catch (e: NotAppliedException) { if (!around(preset, edit)) throw e }
+        try { send(preset, before) } catch (e: NotAppliedException) { if (!(edit && stepped(preset)) && !around(preset, edit)) throw e }
     }
+
+    /**
+     * An edit over a preset that More Blocks keeps whole presets out of ([write]), made by the commands for one block, which it
+     * does not refuse: blocks that stand in other cells are moved, and what is on and the values are set. Only where that is
+     * all there is between the two: the edit buffer is read after it, with what each snapshot keeps, and when it is not [sent]
+     * all is taken back and this is false. Nothing is saved.
+     */
+    private fun stepped(sent: Preset): Boolean {
+        val before = preset()
+        if (!before.keepsOthersOut || before.rows != sent.rows || before.snapshot != sent.snapshot) return false
+        fun what(b: Preset.Block) = b.model to b.secondModel
+        val was = before.blocks.associateBy { it.cell }; val goal = sent.blocks.associateBy { it.cell }
+        if (was.keys.intersect(goal.keys).any { what(was[it]!!) != what(goal[it]!!) }) return false
+        val come = goal.values.filter { it.cell !in was }.toMutableList()
+        val moves = was.values.filter { it.cell !in goal }.map { b ->
+            val at = come.firstOrNull { what(it) == what(b) && it.values == b.values && it.second == b.second } ?: come.firstOrNull { what(it) == what(b) } ?: return false
+            come -= at
+            b.cell to at.cell
+        }
+        if (come.isNotEmpty()) return false
+        // what is turned while one of the snapshots after the third plays is that one's, and the document is the first bank's
+        val turns = banks?.other != true
+        fun set(want: Preset) {
+            val now = preset()
+            fun each(cell: Int, part: Int, a: List<Mp>, b: List<Mp>) = b.forEachIndexed { i, v -> a.getOrNull(i)?.let { if (it != v && it::class == v::class) setValue(cell, i, v, part) } }
+            for (b in want.blocks) {
+                val a = now.blocks.firstOrNull { it.cell == b.cell && what(it) == what(b) } ?: continue
+                if (a.on != b.on) setOn(b.cell, b.on)
+                each(b.cell, 0, a.values, b.values); each(b.cell, 1, a.second, b.second)
+            }
+            for (c in listOf(0, 9, Preset.SPLIT, Preset.MERGE)) if (now.routing(c)?.model == want.routing(c)?.model) each(c, 0, now.pathValues(c), want.pathValues(c))
+        }
+        fun same(a: Preset, b: Preset) = !differs(a, b) && !differs(b, a) && b.snapshots.indices.all { n -> n == b.snapshot || !b.snapshots[n].valid ||
+            a.heardStates(n) == b.heardStates(n) && given(a, n) == given(b, n) }
+        // a block that goes down before the split takes it along, and does not bring it back
+        fun ends(want: Preset) {
+            val now = preset()
+            if (now.blocks.none { it.row == 1 }) return
+            for (c in listOf(Preset.SPLIT, Preset.MERGE)) if (now.routingPosition(c) != want.routingPosition(c)) moveEnd(c, want.routingPosition(c))
+        }
+        var began = false
+        try {
+            moving(moves) {
+                began = true
+                ends(sent)
+                if (turns) set(sent)
+                if (!same(preset(), sent)) throw NotAppliedException()
+            }
+        } catch (e: Exception) {
+            if (e !is NotAppliedException && e !is RefusedException) throw e
+            if (began) try { ends(before); if (turns) set(before) } catch (x: RefusedException) { }
+            if (differs(preset(), before)) throw ProtocolException("the preset that was there did not come back", ProtocolException.Limit.HALF_WAY)
+            return false
+        }
+        replaced = gone(before, sent)
+        return true
+    }
+    /** What a snapshot gives each value assigned to it, by the value and not by the controller's number. */
+    private fun given(p: Preset, snapshot: Int) = p.controllers.filter { it.recalled }.associate { key(it) to p.snapshotValue(snapshot, it.index)?.first }
 
     /**
      * The way round More Blocks' refusal ([write]) for a preset with neither two blocks in a column nor its rows in series or
@@ -816,6 +877,15 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     /**
+     * The split or the merge put before a column, 1 to 9: HX Edit's moveSplit and moveJoin, their field and its range read in
+     * firmware 3.80 (0x28e17dd0, 0x28e03ddc). The unit refuses a place it cannot have.
+     */
+    private fun moveEnd(cell: Int, position: Int) {
+        editor.request(if (cell == Preset.SPLIT) 0x2e else 0x2f, Mp.map(0x62L to Mp.Int(position.toLong())), maxOf(timeoutMs, 10000))
+        done { preset().routingPosition(cell) == position }
+    }
+
+    /**
      * Puts a model in a grid cell (HX Edit's setBlockModel): changes the block's model, or makes a block in an empty cell. With a
      * cab it makes an amp+cab block. The unit fills in the model's default values.
      */
@@ -849,6 +919,46 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** Whether a slot holds [buffer], in everything a player sets. */
     fun holds(preset: Int, buffer: Preset, setlist: Int = 0) =
         stored(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { !differs(buffer, it) } == true
+
+    /**
+     * Whether all that the edit buffer has over its slot is another snapshot recalled. The unit says "edited" (key 117) for that
+     * alone, Line 6's firmware too (kazt81 on stock 3.80, hxpad issue 7, 27/12/2026). True only when each thing that is on and
+     * each value is what the slot's document gives that snapshot, and the rest is the document's own; a pedal's value is where
+     * the pedal stands. A snapshot never saved plays on as the one before it (seen on a unit, 27/12/2026), so it is one of the
+     * saved ones. Anything that cannot be told is false: with snapshots after the third, whose edits no document shows, unless they were [followed]: the caller has seen all that
+     * the unit said since it called the preset not edited, and none of it was an edit.
+     */
+    fun onlyRecalled(followed: Boolean = false): Boolean {
+        if (banks?.more == true && !followed) return false
+        val at = current()
+        val slot = stored(at.preset, at.setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() } ?: return false
+        val now = preset()
+        // the unit's own word for which one plays: the document's need not follow a recall
+        val n = currentRaw()[92]?.long?.toInt() ?: return false
+        // while one after the third plays the document is the first bank's, as one of its three left it
+        return (if (banks?.other == true) slot.snapshots.indices.toList() else listOf(n)).any { plays ->
+            val saved = slot.snapshots.indices.filter { slot.snapshots[it].valid }
+            (if (plays in saved) listOf(plays) else saved).any { recalled(slot, now, plays, it) } }
+    }
+    /** [n] plays, with what [slot] has for its snapshot [from]. */
+    private fun recalled(slot: Preset, now: Preset, n: Int, from: Int): Boolean {
+        if (differs(now, slot.withPlayOf(now)) || now.inputImpedance != slot.inputImpedance || now.inputPad != slot.inputPad) return false
+        val moved = slot.controllers.filter { !it.bypass }.associateBy { key(it) }
+        fun stands(cell: Int, part: Int, a: List<Mp>, b: List<Mp>) = a.size == b.size && b.indices.all { i ->
+            val c = moved[Triple(cell, part, i)]
+            if (c != null && !c.recalled) true else a[i] == (if (c == null) b[i] else slot.snapshotValue(from, c.index)?.first) }
+        val states = slot.snapshotStates(from)
+        val blocks = now.blocks.associateBy { it.cell }
+        if (!slot.blocks.all { b -> blocks[b.cell].let { a -> a != null && a.on == (if (slot.snapshotFollows(b.cell)) states.getOrNull(b.cell) else b.on) &&
+                stands(b.cell, 0, a.values, b.values) && stands(b.cell, 1, a.second, b.second) } }) return false
+        if (!listOf(0, 9, Preset.SPLIT, Preset.MERGE).all { stands(it, 0, now.pathValues(it), slot.pathValues(it)) }) return false
+        // one never saved holds what it had, or what played as it was gone to
+        fun kept(m: Int) = if (slot.snapshots[m].valid) listOf(m) else slot.snapshots.indices.filter { it == m || slot.snapshots[it].valid }
+        if (!slot.snapshots.indices.all { m -> now.snapshots[m].tempo == slot.snapshots[m].tempo && (m == n || kept(m).any { now.heardStates(m) == slot.heardStates(it) && given(now, m) == given(slot, it) }) &&
+                slot.commands.all { now.snapshotCommand(m, it.slot) == slot.snapshotCommand(m, it.slot) } }) return false
+        val tempos = setOf(slot.tempo, slot.snapshots[from].tempo)
+        return now.tempo in tempos && (global(TEMPO) as? Mp.F32)?.value in tempos
+    }
 
     private fun named(preset: Int, name: String, setlist: Int) = presetNames(setlist).getOrNull(preset)?.trim() == name.take(16).trim()
 

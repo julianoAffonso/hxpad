@@ -206,7 +206,7 @@ class FakeUnit(slots: Int = 126) : Link {
         if (n / 3 == 2) thirdBank = true
         if (liveBank != 0) leaves()
         val was = apart()
-        if (liveBank == 0) firstSnapshot = snapshot
+        if (liveBank == 0) { firstSnapshot = snapshot; if (n > 2) keepStates() } else if (n < 3) snapshot = firstSnapshot      // the first bank's record is that of the one it was left in
         liveBank = n / 3
         if (liveBank == 0) recall(n % 3) else snapshot = n % 3
         readSince = false
@@ -215,8 +215,8 @@ class FakeUnit(slots: Int = 126) : Link {
     /** A snapshot chosen on the unit itself, by a footswitch or MIDI: the editor is told as the firmware tells it. */
     @Synchronized fun chosen(n: Int) { choose(n); tell(Mp.map(0x69L to Mp.Int(0x2e), 0x6aL to Mp.map(0x5cL to Mp.Int((n / 3).toLong())))) }
 
-    /** A knob of a block turned on the unit itself, in the snapshot that plays. */
-    @Synchronized fun turned(cell: Int, index: Int, value: Mp) { editor(0x1e, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1aL to Mp.Int(0), 0x1cL to Mp.Int(index.toLong()), 0x77L to value)) }
+    /** A knob of a block turned on the unit itself, in the snapshot that plays; the unit says so, as it says every value that changes. */
+    @Synchronized fun turned(cell: Int, index: Int, value: Mp) { editor(0x1e, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1aL to Mp.Int(0), 0x1cL to Mp.Int(index.toLong()), 0x77L to value)); saidValue(cell, index, value) }
 
     /** What plays apart from the first bank's document: nothing in the first bank, the playing snapshot's own in the second. */
     private fun apart(): Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>> =
@@ -546,6 +546,21 @@ class FakeUnit(slots: Int = 126) : Link {
             val a = g[from].map!!; val b = g[to].map!!
             grid { it[to] = b.with(19, a[19]!!).with(20, a[20]!!); it[from] = a.with(19, b[19]!!).with(20, b[20] ?: Mp.Nil) }
             follow(from, to)
+            // a block gone down outside the split and the merge takes them along, and going back leaves them there (seen on a unit)
+            val column = to - 10
+            if (to in Preset.ROW_B && buffer.routing(Preset.SPLIT) != null) {
+                if (buffer.routingPosition(Preset.SPLIT) > column) buffer = buffer.withRoutingPosition(Preset.SPLIT, column)
+                if (buffer.routingPosition(Preset.MERGE) <= column) buffer = buffer.withRoutingPosition(Preset.MERGE, column + 1)
+            }
+            modified = true
+            Mp.Nil
+        }
+        // the split or the merge before a column (3.80, 0x28e17dd0: field 0x62, 1 to 9), never past a block of the lower row
+        0x2e, 0x2f -> {
+            val at = int(params, 0x62); val low = buffer.blocks.filter { it.row == 1 }.map { it.cell - 10 }
+            val split = command == 0x2e
+            if (at !in 1..9 || low.isEmpty() || if (split) at > low.min() else at <= low.max()) no()
+            buffer = buffer.withRoutingPosition(if (split) Preset.SPLIT else Preset.MERGE, at)
             modified = true
             Mp.Nil
         }
@@ -580,7 +595,8 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.Nil
         }
         0x50 -> buildInfo ?: no(-45)
-        0x58 -> { recall(int(params, 0x5c)); Mp.Nil }
+        // the unit counts a snapshot recalled as an edit, Line 6's firmware too (hxpad issue 7, 27/12/2026)
+        0x58 -> { recall(int(params, 0x5c)); modified = true; Mp.Nil }
         0x65 -> {
             if (!moreSnapshots) no(-45)
             params.map?.get(0x5c)?.long?.toInt()?.let { n ->
@@ -590,7 +606,7 @@ class FakeUnit(slots: Int = 126) : Link {
                     if (!made(n)) no()
                     if (n < 3) buffer = buffer.withSnapshotColour(n, colour) else secondColours[n - 3] = colour
                     modified = true
-                } else if (params.map?.get(NAME) == null) choose(n)
+                } else if (params.map?.get(NAME) == null) { choose(n); modified = true }
                 params.map?.get(NAME)?.let { sent -> val named = name(sent); if (!made(n)) no(); if (n < 3) snap(n) { it.with(4, text(named)) } else secondNames[n - 3] = named }
             }
             Mp.map(0L to Mp.Bool(secondBank), 1L to Mp.Int(liveBank.toLong()), 2L to Mp.Int((liveBank * 3 + snapshot).toLong()),
@@ -794,11 +810,17 @@ class FakeUnit(slots: Int = 126) : Link {
     /** the loaded snapshot takes each block's on and off as it is now */
     private fun keepStates() {
         for (b in buffer.blocks) buffer = buffer.withSnapshotState(snapshot, b.cell, b.on)
+        for ((c, i) in played()) heard(c)?.getOrNull(c.param)?.let { v -> buffer = runCatching { buffer.withSnapshotValue(snapshot, i, v) }.getOrDefault(buffer) }
     }
+    /** what the snapshots give back (all that is assigned but what a pedal moves), and the number each keeps it under */
+    private fun played() = buffer.controllers.filter { it.source !in 1..2 && !it.bypass }.map { it to it.index }
+    private fun heard(c: Preset.Controller) = if (c.part == 1) buffer.blocks.firstOrNull { it.cell == c.cell }?.second else buffer.pathValues(c.cell)
 
     private fun applyStates(index: Int) {
         val states = buffer.snapshotStates(index)
         for (b in buffer.blocks) { val cell = b.cell; body(cell) { it.with(10, Mp.Bool(states.getOrElse(cell) { b.on })) } }
+        for ((c, i) in played()) buffer.snapshotValue(index, i)?.first?.let { v -> buffer = runCatching {
+            buffer.blocks.firstOrNull { it.cell == c.cell }?.let { b -> buffer.withValue(b.row, b.column, c.param, v, c.part) } ?: buffer.withPathValue(c.cell, c.param, v) }.getOrDefault(buffer) }
     }
 
     private fun recall(index: Int) {
@@ -806,8 +828,8 @@ class FakeUnit(slots: Int = 126) : Link {
         keepStates()
         val left = snapshot; val was = buffer.blocks.associate { it.cell to it.on }
         snapshot = index
-        snap(index) { it.with(0, Mp.Bool(true)) }
-        applyStates(index)
+        // one never saved plays on as the one before it, and is not marked as saved for that (seen on a unit, 27/12/2026)
+        if (buffer.snapshots[index].valid) applyStates(index) else keepStates()
         if (lateRecalls) late = was.entries.fold(if (left == index) buffer else buffer.withSnapshotValid(left, false)) { p, (cell, on) -> p.withOn(cell, on) }
     }
 

@@ -508,6 +508,36 @@ class PresetSafetyTest {
         }
     }
 
+    /** kazt81's preset 002 has nine: any snapshot change made the app ask on leaving (hxpad issue 7, 27/12/2026). */
+    @Test fun `leaving a preset with nine snapshots after recalls alone asks nothing, and after any edit in them asks`() {
+        ninefold()
+        fun back() { vm.answerPending(false); done(); vm.selectPreset(7); done(); assertEquals(7, st.preset) }
+        for (n in listOf(4, 7, 0, 5)) { vm.recallSnapshot(n); done() }
+        assertTrue(st.modified)
+        vm.changePreset(8); until("left") { st.preset == 8 && st.pendingPreset < 0 }
+        vm.selectPreset(7); done()
+        unit.chosen(4); done(); rested()                     // with the foot
+        vm.changePreset(8); until("left too") { st.preset == 8 && st.pendingPreset < 0 }
+        vm.selectPreset(7); done()
+        for ((what, edit) in listOf<Pair<String, () -> Unit>>("a value here" to { vm.setValue(knob, 0, Mp.F32(0.8f)) }, "a value on the unit" to { unit.turned(knob, 0, Mp.F32(0.6f)) },
+                "a name here" to { vm.renameSnapshot(4, "Mine") }, "a name on the unit" to { unit.secondNames[4] = "Unit's" })) {
+            vm.recallSnapshot(4); done(); edit(); rested(); vm.recallSnapshot(0); done()
+            vm.changePreset(8); until("asked about $what") { st.pendingPreset == 8 }; done()
+            assertEquals(7, st.preset); assertEquals(7, unit.current)
+            back()
+        }
+        assertTrue(unit.saves.isEmpty())
+    }
+
+    @Test fun `a preset already edited in snapshot 5 when the app connects is asked about`() {
+        ninefold()
+        vm.recallSnapshot(4); done(); vm.lend()
+        unit.turned(knob, 0, Mp.F32(0.6f)); unit.again()
+        vm.takeBack(); vm.connectTo { unit }; until("connected again") { st.link == Link.Connected }; done()
+        vm.changePreset(8); until("asked") { st.pendingPreset == 8 }
+        assertEquals(7, unit.current)
+    }
+
     @Test fun `an import leaves none of 4 to 9 behind, and its undo brings back what the slot has`() {
         ninefold()
         for (slot in listOf(7, 9)) for (playing in listOf(0, 7)) {

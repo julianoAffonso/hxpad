@@ -752,10 +752,51 @@ class HxViewModelTest {
         assertEquals("the screen shows where the unit is", 20, st.preset)
     }
 
+    /** The unit says "edited" for a snapshot recalled, Line 6's firmware too (hxpad issue 7, 27/12/2026). */
+    @Test fun `a snapshot recalled is no edit to ask about, and an edit made beside it is`() {
+        var p = FakeUnit.snapshotSample().withSnapshotValid(0, true).withSnapshotValid(1, true)
+        val knob = p.controllers.last { it.source == 9 }
+        for (b in p.blocks) p = p.withSnapshotState(0, b.cell, b.on)
+        p = p.withSnapshotValue(0, knob.index, p.blocks.first { it.cell == knob.cell }.values[knob.param]).withSnapshotValue(1, knob.index, Mp.F32(0.9f)).withSnapshotState(1, p.blocks.last().cell, !p.blocks.last().on)
+        for (b in p.blocks.dropLast(1)) p = p.withSnapshotState(1, b.cell, b.on)
+        unit.store(7, "Sample", p)
+        connect(); vm.selectPreset(7); done()
+        vm.recallSnapshot(1); done()
+        until("another snapshot") { st.modified && st.snapshot == 1 }
+        vm.changePreset(30)
+        until("left without a question") { st.preset == 30 && st.pendingPreset < 0 }
+        // the same, and a value changed on the unit that the app has had no word of
+        vm.selectPreset(7); done(); vm.recallSnapshot(1); done()
+        val other = unit.buffer.blocks.first { b -> b.cell != knob.cell && b.values.firstOrNull() is Mp.F32 }
+        unit.buffer = unit.buffer.withValue(other.row, other.column, 0, Mp.F32(0.123f))
+        vm.changePreset(30)
+        until("asked") { st.pendingPreset == 30 }
+        assertEquals(7, unit.current); assertTrue(unit.saves.isEmpty())
+    }
+
+    /** The owner's preset 122 on the tablet, 27/12/2026: its snapshots 2 and 3 were never saved, and going to them made the app ask. */
+    @Test fun `a snapshot never saved is no edit to ask about either, and an edit made in it is`() {
+        var p = FakeUnit.snapshotSample().withSnapshotValid(0, true).withSnapshotValid(1, false).withSnapshotValid(2, false)
+        for (b in p.blocks) p = p.withSnapshotState(0, b.cell, b.on)
+        for (c in p.controllers.filter { it.source == 9 }) p.blocks.firstOrNull { it.cell == c.cell }?.let { p = p.withSnapshotValue(0, c.index, it.values[c.param]) }
+        unit.store(7, "Sample", p)
+        connect(); vm.selectPreset(7); done()
+        for (n in listOf(1, 2, 0, 2)) { vm.recallSnapshot(n); done(); until("snapshot ${n + 1}") { st.modified && st.snapshot == n } }
+        vm.changePreset(30)
+        until("left without a question") { st.preset == 30 && st.pendingPreset < 0 }
+        // edited in the one never saved, and gone back to the first: the app has had no word of it
+        vm.selectPreset(7); done(); vm.recallSnapshot(1); done()
+        unit.buffer = unit.buffer.blocks.first().let { unit.buffer.withOn(it.cell, !it.on) }
+        vm.recallSnapshot(0); done()
+        vm.changePreset(30)
+        until("asked") { st.pendingPreset == 30 }
+        assertTrue(unit.saves.isEmpty())
+    }
+
     @Test fun `the question about unsaved edits goes away when the unit leaves the preset`() {
         connect(); vm.selectPreset(7); done()
         vm.setSnapshotColour(0, 3); until("edited") { st.modified }
-        vm.changePreset(30); assertEquals(30, st.pendingPreset)
+        vm.changePreset(30); until("asked") { st.pendingPreset == 30 }
         unitGoesTo(20)
         until("said") { st.pendingPreset < 0 && st.notice == text(R.string.preset_changed) }
         assertEquals(20, st.preset); assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
@@ -764,7 +805,7 @@ class HxViewModelTest {
     @Test fun `edits are not saved over the preset the unit went to, and the change does not go on`() {
         connect(); vm.selectPreset(7); done()
         vm.setSnapshotColour(0, 3); until("edited") { st.modified }
-        vm.changePreset(30)
+        vm.changePreset(30); until("asked") { st.pendingPreset == 30 }
         unitGoesTo(20, tell = false)
         vm.answerPending(true)
         until("said") { st.notice == text(R.string.preset_changed) }; done()
@@ -1387,7 +1428,7 @@ class HxViewModelTest {
         val cell = sample.blocks.first().cell
         vm.setOn(cell, !sample.blocks.first().on); done()
         vm.changePreset(9)
-        assertEquals(9, st.pendingPreset)
+        until("asked") { st.pendingPreset == 9 }
         vm.answerPending(null); done()
         assertEquals(7, st.preset); assertEquals(0, count(0x47))
         vm.changePreset(9); vm.answerPending(false)
@@ -1395,7 +1436,7 @@ class HxViewModelTest {
         assertArrayEquals(sample.encode(), unit.stored[7])
         vm.selectPreset(7); done()
         vm.setOn(cell, !sample.blocks.first().on); done()
-        vm.changePreset(9); vm.answerPending(true)
+        vm.changePreset(9); until("asked again") { st.pendingPreset == 9 }; vm.answerPending(true)
         until("saved and left") { st.preset == 9 }
         assertEquals(!sample.blocks.first().on, Preset.decode(unit.stored[7]!!).blocks.first().on)
         assertEquals("Sample", unit.names[7])

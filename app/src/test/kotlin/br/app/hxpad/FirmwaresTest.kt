@@ -138,7 +138,7 @@ class FirmwaresTest(private val on: On) {
         same("connected")
         assertEquals(on.kind, st.runs.kind)
         assertEquals(7 to "Mine", st.preset to st.name); assertEquals("Other", st.names[8]); assertEquals(126, st.names.size)
-        assertFalse(st.modified)
+        assertTrue("a snapshot was recalled, and the unit counts that as an edit", st.modified)
         until("the unit said how many blocks it takes") { on == On.LINE_6 || st.maxBlocks > 8 }
         assertEquals("Line 6's takes eight blocks, More Blocks sixteen", if (on == On.LINE_6) 8 else 16, st.maxBlocks)
         assertEquals(sample.snapshots.map { it.name } + NAMES.take(on.snapshots - 3), (0 until 9).mapNotNull { st.snapshotName(it) })

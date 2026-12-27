@@ -273,6 +273,47 @@ class SessionTest {
         }
     }
 
+    /** hxpad issue 7, 27/12/2026: an HXtra without PR 505 takes no whole preset over rows in series, and undo of a moved block was refused. */
+    @Test fun `a block moved in series goes back with what is assigned to it, where no whole preset is taken`() {
+        guarded(older = true); val s = open()
+        val was = rows(s, 1, 2, 13, 14, 11, rows = Preset.SERIAL)      // the last one has a footswitch and a pedal
+        s.move(11, 15)
+        val moved = s.preset()
+        assertEquals(15, moved.controllers.single().cell)
+        for (to in listOf(was, moved)) {
+            s.write(to, back = true)
+            assertEquals(to.blocks, unit.buffer.blocks); assertEquals(to.controllers, unit.buffer.controllers); assertEquals(to.switches, unit.buffer.switches)
+            for (n in 0..2) assertEquals(to.heardStates(n), unit.buffer.heardStates(n))
+        }
+        assertTrue(unit.saves.isEmpty())
+    }
+
+    /** What the owner's unit did on 27/12/2026, an HXtra with nine snapshots and without PR 505, run from RAM: split 3 to 2, and it stayed there. */
+    @Test fun `there the split a block took along goes back with it`() {
+        guarded(older = true); val s = open()
+        val was = rows(s, 1, 2, 13, 14, rows = Preset.SERIAL)
+        s.write(was.withRoutingPosition(Preset.SPLIT, 3)); unit.guardsColumns = true
+        assertEquals(3, unit.buffer.routingPosition(Preset.SPLIT)); val held = s.preset()
+        s.move(2, 12)
+        assertEquals(2, unit.buffer.routingPosition(Preset.SPLIT))
+        s.write(held, back = true)
+        assertEquals(3, unit.buffer.routingPosition(Preset.SPLIT)); assertEquals(held.blocks, unit.buffer.blocks)
+    }
+
+    @Test fun `there values and what is on go back, and another change is refused with the preset as it was`() {
+        guarded(older = true); val s = open()
+        val was = rows(s, 1, 2, 13, rows = Preset.SERIAL)
+        s.setOn(2, false); s.setValue(1, 0, Mp.F32(0.75f)); s.move(2, 12)
+        s.write(was, back = true)
+        assertEquals(was.blocks, unit.buffer.blocks)
+        val held = unit.buffer.encode()
+        // a colour and a move in one step: the move alone would be half of it
+        s.move(2, 12); val both = unit.buffer.encode()
+        thrown<NotAppliedException> { s.write(was.withSnapshotColour(1, 3), back = true) }
+        assertArrayEquals(both, unit.buffer.encode())
+        s.write(was, back = true); assertArrayEquals(held, unit.buffer.encode())
+    }
+
     @Test fun `a way round that is cut short puts the preset back`() {
         guarded(); val s = open()
         val was = rows(s, 1, 11)

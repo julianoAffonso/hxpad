@@ -43,6 +43,24 @@ fun main(args: Array<String>) {
             }
             "presets" -> s.presetNames().forEachIndexed { i, n -> println("%03d  %s".format(i, n)) }
             "select" -> println(s.select(args[1].toInt()))
+            "recalled" -> {         // recalled FROM TO: whether another snapshot alone is told from an edit, one never saved too, in each of those slots; nothing is saved, and each is loaded again after
+                val was = s.current().preset
+                var told = 0; var asked = 0; var missed = 0
+                for (n in args[1].toInt()..args[2].toInt()) {
+                    s.select(n)
+                    val slot = br.app.hxpad.core.Preset.decode(s.stored(n)!!)
+                    if (slot.blocks.isEmpty()) continue
+                    val seen = (slot.snapshots.indices + listOf(1, 0)).map { i -> s.recallSnapshot(i); s.onlyRecalled().also { if (it) told++ else asked++ } }
+                    // an edit beside it must never pass for a recall
+                    val pedal = slot.controllers.filter { it.source in 1..2 && !it.bypass && it.param == 0 }.map { it.cell }      // where a pedal stands is no edit
+                    val b = s.preset().blocks.firstOrNull { it.cell !in pedal && it.values.firstOrNull() is br.app.hxpad.core.Mp.F32 }
+                    val edit = b?.let { val v = (it.values[0] as br.app.hxpad.core.Mp.F32).value; s.setValue(it.cell, 0, br.app.hxpad.core.Mp.F32(if (v > 0.5f) v - 0.05f else v + 0.05f)); Thread.sleep(60); s.onlyRecalled() }
+                    if (edit == true) missed++
+                    println("$n $seen${if (slot.snapshots.all { it.valid }) "" else " some never saved"}${if (edit == true) " AN EDIT WAS NOT SEEN" else ""}")
+                }
+                s.select(was)
+                println("told as a recall $told, still asked about $asked, edits missed $missed")
+            }
             "roundtrip" -> {        // the edit buffer read, written back as it came, and read again
                 val before = s.preset().encode()
                 s.write(br.app.hxpad.core.Preset.decode(before))

@@ -92,6 +92,44 @@ class RowsTest {
         vm.undo(); rested(); assertEquals("", st.message); assertEquals(Preset.PARALLEL, unit.buffer.rows); assertEquals(listOf(1, 13), unit.buffer.blocks.map { it.cell })
     }
 
+    /** Upstream's More Blocks without hxtra PR 505: over rows in series it takes no whole preset at all (kazt81's unit, hxpad issue 7, 27/12/2026). */
+    @Test fun `in series on a build that takes no whole preset a block moved goes back, and forward again`() {
+        with(1, 2, 13, 14)
+        turned(Preset.SERIAL)
+        unit.guardsColumns = true
+        val was = unit.buffer
+        vm.drop(2, 12); rested()
+        assertEquals(listOf(1, 12, 13, 14), unit.buffer.blocks.map { it.cell }.sorted())
+        val moved = unit.buffer
+        vm.undo(); rested()
+        assertEquals("", st.message); assertEquals(was.blocks, unit.buffer.blocks); assertEquals(Preset.SERIAL, st.rows)
+        for (n in 0..2) assertEquals(was.heardStates(n), unit.buffer.heardStates(n))
+        assertTrue(st.canRedo)
+        vm.redo(); rested()
+        assertEquals("", st.message); assertEquals(moved.blocks, unit.buffer.blocks)
+        assertTrue(unit.saves.isEmpty())
+    }
+
+    @Test fun `there a value and a block turned off go back too`() {
+        with(1, 2, 13)
+        turned(Preset.SERIAL)
+        unit.guardsColumns = true
+        val was = unit.buffer
+        vm.setValue(13, 0, Mp.F32(0.2f)); rested()
+        assertEquals(Mp.F32(0.2f), unit.buffer.blocks.first { it.cell == 13 }.values[0])
+        vm.undo(); rested()
+        assertEquals("", st.message); assertEquals(was.blocks, unit.buffer.blocks)
+    }
+
+    @Test fun `there a block taken out is still refused, and nothing of the preset changes`() {
+        with(1, 2, 13)
+        turned(Preset.SERIAL)
+        unit.guardsColumns = true
+        val held = unit.buffer.blocks
+        vm.remove(2); rested()
+        assertTrue(st.message.isNotEmpty()); assertEquals(held, unit.buffer.blocks)
+    }
+
     @Test fun `where no way round is taken the preset stays, and the user is told how to do it on the unit`() {
         with(1, 13)
         turned(Preset.SERIAL)
