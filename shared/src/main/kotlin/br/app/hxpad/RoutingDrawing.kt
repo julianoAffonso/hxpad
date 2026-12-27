@@ -62,7 +62,7 @@ internal fun RoutingDrawing(st: UiState, catalog: Catalog) {
     val apart = two && st.ownEnds != null
     // B with an input of its own does not leave A's at a split
     val own = two && r?.fromB != null && r.fromB != FromB.SAME
-    val source = Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}"
+    val source = Preset.INPUTS[st.inputSource.coerceAtLeast(1)] ?: "#${st.inputSource}"
     val inA = if (r?.fromB == FromB.RIGHT_SIDE) source.removeSuffix("/R").removeSuffix("/6") else source
     val inB = when (r?.fromB) {
         FromB.RIGHT_SIDE -> if (st.inputSource == 6) "USB 6" else source.substringBefore(' ') + " R"

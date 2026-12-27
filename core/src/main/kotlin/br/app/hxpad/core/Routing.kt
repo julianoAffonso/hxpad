@@ -116,7 +116,8 @@ private fun Preset.read(symbol: SymbolOf): Pair<Routes?, Custom?> {
     fun not(why: Custom) = null to why
     if (rows != Preset.PARALLEL) return not(Custom.ROWS)
     if (outputSelect != 1) return not(Custom.OUTPUT)
-    val from = JackIn.entries.firstOrNull { it.source == inputSource } ?: return not(Custom.INPUT)
+    // the unit shows 0 as it shows 1, Main L/R (see Preset.INPUTS)
+    val from = JackIn.entries.firstOrNull { it.source == inputSource.coerceAtLeast(1) } ?: return not(Custom.INPUT)
     if (moved(9, PAN_OUT)) return not(Custom.ASSIGNED)
     val out = side(endValues(9).getOrNull(PAN_OUT)) ?: return not(Custom.PAN)
     if (onB == null) return Routes(from, out) to null
