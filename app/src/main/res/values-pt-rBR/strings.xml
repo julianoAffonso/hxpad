@@ -491,7 +491,12 @@
     <string name="net_err_app_old">Este app é antigo demais para o programa do computador. Atualize o HXpad daqui e conecte de novo.</string>
     <string name="net_err_code">Código incorreto. Confira na tela do computador.</string>
     <string name="net_err_busy">O controle remoto já está em uso por outro dispositivo.</string>
-    <string name="net_err_no_unit">O computador respondeu, mas não encontrou o HX Stomp: %1$s</string>
+    <string name="net_err_no_unit">O computador respondeu, mas não encontrou o HX Stomp. Confira se ele está ligado e com o cabo USB nesse computador, e conecte de novo.</string>
+    <string name="net_err_unit_work">O HXpad do computador está mexendo no HX Stomp. Espere terminar e conecte de novo.</string>
+    <string name="net_err_unit_taken">Outro programa do computador está usando o HX Stomp. Feche o HX Edit ou o Line 6 Updater lá e conecte de novo.</string>
+    <string name="net_err_unit_driver">O Windows desse computador ainda não tem driver para o HX Stomp. No HXpad de lá, use Preparar o Windows e conecte de novo.</string>
+    <string name="net_err_unit_access">O Linux desse computador não deixa o HXpad abrir o HX Stomp. O HXpad de lá mostra como liberar.</string>
+    <string name="net_err_unit_other">O computador não conseguiu abrir o HX Stomp. Tire o cabo USB dele, ligue de novo e conecte.</string>
     <string name="net_err_unit_gone">O HX Stomp foi desconectado do computador.</string>
     <string name="net_err_lost">A conexão com o computador caiu.</string>
     <string name="net_via">Conectado pelo computador %1$s</string>

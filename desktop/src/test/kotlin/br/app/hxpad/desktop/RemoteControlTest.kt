@@ -109,7 +109,7 @@ class RemoteControlTest {
         assertTrue(told.message, "at work on the unit" in told.message!!)
         assertEquals(emptyList<String>(), calls); assertFalse(r.away.value)
         busy = false; stuck = true
-        assertThrows(BridgeException::class.java) { r.device() }
+        assertEquals("a unit not let go in time is told the same way", br.app.hxpad.core.NoUnit.AT_WORK, br.app.hxpad.core.NoUnit.of(assertThrows(BridgeException::class.java) { r.device() }.message!!))
         assertFalse("a unit that was not let go is this window's", r.away.value)
         stuck = false
         r.device().close()

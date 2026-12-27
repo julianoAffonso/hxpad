@@ -56,8 +56,9 @@ class RemoteControl(
     /** On the thread of the device that asks for the unit, or of the install. */
     private fun lendNow() = synchronized(gate) {
         if (_away.value) { freeSince = 0; hurry = false; return }
-        if (busy()) throw ProtocolException("HXpad on the computer is at work on the unit: try again when it ends")
-        lend()          // throws when the unit is not let go in time; this window has it again then
+        if (busy()) throw ProtocolException(AT_WORK)
+        // the unit is not let go in time; this window has it again then
+        try { lend() } catch (e: Exception) { throw ProtocolException(AT_WORK).initCause(e) }
         freeSince = 0; hurry = false
         _away.value = true
     }
@@ -103,5 +104,6 @@ class RemoteControl(
         keeper.stop()
     }
 
-    private companion object { const val ON = "on"; const val WATCH_MS = 500L }
+    private companion object { const val ON = "on"; const val WATCH_MS = 500L
+        const val AT_WORK = "HXpad on the computer is at work on the unit: try again when it ends" }        // known by its words: core's NoUnit
 }

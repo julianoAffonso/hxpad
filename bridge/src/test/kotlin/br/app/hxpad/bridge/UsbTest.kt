@@ -1,5 +1,6 @@
 package br.app.hxpad.bridge
 
+import br.app.hxpad.core.NoUnit
 import br.app.hxpad.core.ProtocolException
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -60,6 +61,20 @@ class UsbTest {
     private fun problem(usb: LibUsb, os: Os = Os.LINUX): String {
         try { UsbLink(usb = usb, os = os).close() } catch (e: ProtocolException) { return e.message!! }
         fail("it opened"); throw AssertionError()
+    }
+
+    /** What a computer answers reaches a person as one of the app's own sentences: each reason here is known there by its words. */
+    @Test fun `every reason has its own sentence on the device`() {
+        val means = mapOf(UnitProblem.BUSY to NoUnit.TAKEN, UnitProblem.DRIVER to NoUnit.DRIVER, UnitProblem.ABSENT to NoUnit.ABSENT, UnitProblem.OTHER to NoUnit.OTHER)
+        for (os in Os.entries) for (code in listOf(-1, -3, -4, -5, -6, -12)) for (said in listOf(UsbProblem.opening(code, os), UsbProblem.claiming(code, os))) {
+            val expected = when (val p = UnitProblem.of(code, os)) {
+                UnitProblem.ACCESS -> if (os == Os.LINUX) NoUnit.ACCESS else NoUnit.TAKEN        // a Mac refuses while another program has it
+                UnitProblem.DRIVER -> if (os == Os.WINDOWS) NoUnit.DRIVER else NoUnit.OTHER       // Prepare Windows is for Windows
+                else -> means.getValue(p)
+            }
+            assertEquals("$os $code: $said", expected, NoUnit.of(said))
+        }
+        assertEquals(NoUnit.ABSENT, NoUnit.of("no HX Stomp on USB")); assertEquals(NoUnit.OTHER, NoUnit.of(""))
     }
 
     // --- where libusb is
