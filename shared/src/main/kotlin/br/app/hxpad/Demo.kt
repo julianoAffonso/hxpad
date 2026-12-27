@@ -20,6 +20,7 @@ object Demo {
         val sample = FakeUnit.sample()
         for ((id, m) in catalog.blocks) unit.models[id] = m.knobs.map { k ->
             when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+        for ((id, m) in catalog.blocks) br.app.hxpad.core.jacks(m.symbol).takeIf { it.isNotEmpty() }?.let { unit.jacks[id] = it }
         // the sample's own models with as many values as the sample holds
         for (b in sample.blocks) {
             if (b.model !in unit.models) unit.models[b.model] = b.values

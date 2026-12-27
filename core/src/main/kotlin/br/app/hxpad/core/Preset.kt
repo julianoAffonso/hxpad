@@ -368,6 +368,23 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return if (at > blocks.filter { it.row == 1 }.maxOf { it.cell - 10 }) back else back.withRoutingPosition(MERGE, 9)
     }
 
+    /**
+     * Path B's own output while it goes out by the Send: pan 0..1, level in dB and whether it is stereo (key 16 of the merge's
+     * cell, entry 7: what [withOwnSend] writes and a unit gave back, HXtra 3.80, 27/12/2026). Empty while it joins at the mixer.
+     */
+    val sendValues: List<Mp> get() = grid.getOrNull(MERGE)?.map?.get(20)?.map?.get(16)?.map?.get(7)?.map?.get(4)?.list ?: emptyList()
+
+    /** This preset with other values at path B's own output: as many as it has, each of the type it has. */
+    fun withSendValues(values: List<Mp>): Preset {
+        if (!ownSend) throw ProtocolException("path B has no output of its own")
+        val now = sendValues
+        if (values.size != now.size || values.zip(now).any { (a, b) -> a::class != b::class }) throw ProtocolException("not the values path B's output holds")
+        return withSendB(SEND, values)
+    }
+
+    /** Which jacks the first row's output goes to, by its `select` (key 6 of cell 9): 1 is the Main outputs, as a unit's presets have it. */
+    val outputSelect: Int get() = grid.getOrNull(9)?.map?.get(20)?.map?.get(6)?.long?.toInt() ?: 1
+
     private fun inEnd(cell: Int, change: (Mp.Map) -> Mp.Map): Preset {
         val s0 = sections[0]!!.map!!
         val g = s0[22] as Mp.Arr
