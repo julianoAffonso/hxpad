@@ -4,7 +4,7 @@
 
 <h1 align="center">HXpad</h1>
 
-<p align="center">An HX Stomp editor for Android tablets and phones.<br>Free, no account, no ads, no tracking.</p>
+<p align="center">An HX Stomp editor for Android tablets and phones, Mac and Linux.<br>Free, no account, no ads, no tracking.</p>
 
 <p align="center">
 <a href="https://github.com/julianoAffonso/hxpad/releases/latest"><img src="https://img.shields.io/badge/Download-hxpad.apk-D0BCFF?style=for-the-badge&labelColor=1B1530" alt="Download hxpad.apk"></a>
@@ -42,10 +42,29 @@ tap **Connect over the network** and **Scan QR code** in the app. On macOS and L
 `curl -fsSL https://hxpad.app.br/bridge.sh | sh`. The connection was tried with a unit on a Mac with Apple silicon; the other
 systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge).
 
+## On a computer
+
+The same editor runs on a Mac and on Linux. There is no Windows version yet. Download it from the
+[computer version's page](https://github.com/julianoAffonso/hxpad/releases/tag/desktop); Java is not needed. The program is not
+signed by Apple, so a Mac blocks it the first time: close the warning, then System Settings → Privacy & Security → **Open Anyway**.
+Linux needs libusb 1.0 and the udev rule that comes in the package. [Step by step](https://hxpad.app.br/help/#computer).
+
+Plug the HX Stomp into the computer with a data cable. Only one program can have the unit at a time: quit HX Edit, Line 6 Updater
+and HXpad Bridge first.
+
+- **Remote control** (⋮ menu): a phone or tablet edits the unit on this computer's cable. On the same computer it replaces running
+  HXpad Bridge, with the same pairing code. HXpad Bridge stays available as its own program. HXpad has to stay open.
+- **Connect over the network**: edit an HX Stomp that is on another computer. The address is picked or typed, and so is the code.
+- MIDI Learn listens to a pedal connected to the computer, HXpad updates itself, and the window comes back where it was.
+
+Tried on a Mac with Apple silicon and a real HX Stomp: the cable, remote control with an Android tablet, connecting through the
+Bridge program, and one firmware install. **Not tried**: Linux, an Intel Mac, MIDI Learn with a real pedal, TONE3000 with an
+account, and trying a firmware without installing it.
+
 ## What it does
 
 Line 6 gives HX Stomp owners two computer programs: HX Edit for the presets and Line 6 Updater for the firmware. HXpad brings the
-work of both to Android. There is no public manual for how the unit talks to a computer, so each command was worked out one by one,
+work of both to Android, and to a Mac or Linux computer. There is no public manual for how the unit talks to a computer, so each command was worked out one by one,
 and the app was tried on a real HX Stomp. The [comparison with HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
 shows, item by item, what it covers and what is still missing, such as the
 favourites HX Edit keeps on the unit.
@@ -93,8 +112,8 @@ The app asks the unit what it runs as it connects, and offers what that firmware
 - **Not tried**: a unit with Line 6's firmware installed instead of run from RAM, any other version, and any other device (HX Stomp XL, HX Effects, Helix). On a version or a device it does not know the app says so, shows and
   selects presets, and does not write what it would have to guess.
 
-Installing a firmware from the app has been done on a real unit, through the bridge. With the cable straight into the tablet
-or phone it has not been tried yet.
+Installing a firmware from the app has been done on a real unit, through the bridge. It has also been done once from a Mac over the cable. With the
+cable straight into the tablet or phone it has not been tried yet.
 
 ## Privacy
 
@@ -104,7 +123,8 @@ the check for a new version of the app or the bridge on GitHub; and, when the ap
 name, a small picture of the app's own screen at that moment, the time, the device model, the Android and app versions and the kind of
 firmware on the unit). The picture may show a preset's
 name and values; no preset, IR or setting is sent as a file. A report goes
-through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh. A build made from this source sends no report at all.
+through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh. A build made from this source sends no report at all,
+and neither does the computer version.
 
 ## Problems and ideas
 
@@ -116,7 +136,7 @@ through [SECURITY.md](SECURITY.md) instead.
 - `core/`: the unit's protocol and the preset format in plain Kotlin, no Android. The transport is an interface (`Link`), so
   Android's USB host, a computer's libusb or a wireless bridge serve alike.
 - `app/`: the Android app (Jetpack Compose, minSdk 28).
-- `shared/`: the screens and the session, one code for the Android app (`app/`) and for the computer's version (`desktop/`, not released yet).
+- `shared/`: the screens and the session, one code for the Android app (`app/`) and for the computer's version (`desktop/`).
 - `desk/`: a command line that runs `core` against a unit plugged into a computer: `./gradlew :desk:run --args="status"`.
   Its `bridge` command serves that unit to the app over the network: [docs/BRIDGE.md](docs/BRIDGE.md).
 - `tools/catalog.py` and `tools/settings.py`: make the model catalog and the Global Settings catalog the app ships
