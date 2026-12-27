@@ -45,10 +45,12 @@ ask() { java -Dhxpad.home="$work/home" -cp "$work/jars/*" "$here/Update.java" "$
 if [ "$os" = mac ]; then open -n --stdout "$work/log" --stderr "$work/log" "$place"; else "$place/$inside" > "$work/log" 2>&1 & fi
 sleep 6; old=$(pids); [ -n "$old" ] || { cat "$work/log"; fail "the program did not open"; }
 sed 's/^......../00000000/' "$work/web/SHA256SUMS.txt" > "$work/bad" && mv "$work/bad" "$work/web/SHA256SUMS.txt"
-if ask $old; then fail "a damaged download was taken"; fi
+# where the launcher is two processes (its own and Java's), the update waits for the first, and both are ended
+first=${old%%[!0-9]*}
+if ask $first; then fail "a damaged download was taken"; fi
 [ "$("$place/$inside" --version)" = 0.1.1 ] && [ ! -e "$work/apps/.hxpad-update" ] || fail "a damaged download changed something"
 sums
-ask $old || fail "the update"
+ask $first || fail "the update"
 sleep 1; [ "$("$place/$inside" --version)" = 0.1.1 ] || fail "the program was replaced while it ran"
 kill $old
 now=
