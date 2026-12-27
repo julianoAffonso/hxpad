@@ -1,5 +1,8 @@
 package br.app.hxpad.desktop
 
+import br.app.hxpad.Away
+import br.app.hxpad.RemoteControl
+import br.app.hxpad.Words
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.testApp
 import androidx.compose.ui.geometry.Offset

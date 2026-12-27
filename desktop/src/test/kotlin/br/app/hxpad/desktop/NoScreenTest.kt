@@ -1,5 +1,6 @@
 package br.app.hxpad.desktop
 
+import br.app.hxpad.RemoteControl
 import br.app.hxpad.bridge.Os
 import br.app.hxpad.bridge.StartProblem
 import br.app.hxpad.bridge.UnitProblem
@@ -90,6 +91,17 @@ class NoScreenTest {
         assertEquals(1, Regex("could not listen").findAll(said).count())
         other.close()
         until("it serves in the end, and shows the code") { "Pairing code  " in said && "unit: simulated" in said }
+    }
+
+    @Test fun `with no unit it says once that it waits, and shows the code when there is one`() {
+        var there = false; val stop = CountDownLatch(1)
+        val t = kotlin.concurrent.thread { NoScreen.main(options(), Os.LINUX, out, awayMs = 1, there = { there }) { close -> stop.await(); close() } }
+        ending += { stop.countDown(); t.join(20_000) }
+        until("it waits") { NoScreen.waiting in said }
+        Thread.sleep(6000)
+        assertEquals(said, 1, said.split(NoScreen.waiting).size - 1); assertFalse(said, "Pairing code" in said)
+        there = true; until("it serves") { "unit: simulated" in said && "Pairing code  " in said }
+        there = false; until("it waits again") { said.split(NoScreen.waiting).size - 1 == 2 }
     }
 
     @Test fun `it does not run beside the window, and a window that is asked for is told of it`() {

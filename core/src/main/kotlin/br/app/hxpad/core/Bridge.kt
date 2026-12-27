@@ -208,6 +208,8 @@ enum class NoUnit(private vararg val words: String) {
     DRIVER("Windows has no driver"),
     /** Linux does not let this user open it */
     ACCESS("this user may not open"),
+    /** a phone, where Android asks its user first */
+    ALLOW("Android is asking"),
     /** another program there holds it (HX Edit, Line 6 Updater) */
     TAKEN("another program", "interface 0 is taken"),
     OTHER;

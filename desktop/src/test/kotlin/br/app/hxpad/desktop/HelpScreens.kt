@@ -12,8 +12,10 @@ import br.app.hxpad.Browser
 import br.app.hxpad.HxViewModel
 import br.app.hxpad.Link
 import br.app.hxpad.NetConnect
+import br.app.hxpad.RemoteControl
 import br.app.hxpad.UiState
 import br.app.hxpad.Waiting
+import br.app.hxpad.Words
 import br.app.hxpad.core.Shape
 import br.app.hxpad.core.Side
 import br.app.hxpad.core.ToB

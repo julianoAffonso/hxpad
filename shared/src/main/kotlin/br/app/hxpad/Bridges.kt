@@ -72,6 +72,7 @@ class Bridges(private val context: Context) {
             NoUnit.AT_WORK -> context.getString(R.string.net_err_unit_work)
             NoUnit.DRIVER -> context.getString(R.string.net_err_unit_driver)
             NoUnit.ACCESS -> context.getString(R.string.net_err_unit_access)
+            NoUnit.ALLOW -> context.getString(R.string.net_err_unit_allow)
             NoUnit.TAKEN -> context.getString(R.string.net_err_unit_taken)
             NoUnit.OTHER -> context.getString(R.string.net_err_unit_other)
         }

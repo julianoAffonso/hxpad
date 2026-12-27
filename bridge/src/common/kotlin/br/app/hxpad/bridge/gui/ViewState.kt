@@ -30,6 +30,8 @@ data class ViewState(
     val updating: Boolean = false,
     /** Windows gave the unit's interface 0 no driver: "Prepare Windows" is offered */
     val prepare: Boolean = false,
+    /** on, and nothing served until there is a unit to give */
+    val waiting: Boolean = false,
 ) {
     /** A unit plugged in or pulled out: what failed before is no longer known. */
     fun presence(p: UnitPresence) = copy(unit = p, failure = if (p == unit) failure else null)
@@ -52,6 +54,7 @@ enum class Mark { READY, CONNECTED, NO_UNIT, PROBLEM }
 
 fun markOf(s: ViewState): Mark = when {
     s.start != null -> Mark.PROBLEM
+    s.waiting -> Mark.NO_UNIT
     s.installing || s.device != null -> Mark.CONNECTED
     s.prepare -> Mark.PROBLEM
     s.failure != null || s.unit == UnitPresence.NO_LIBUSB -> Mark.PROBLEM
@@ -72,6 +75,7 @@ fun statusOf(s: ViewState, t: Texts, os: Os): Status {
         is StartProblem.Other -> return Status(t.failed, p.message, Tone.ERROR)
         null -> {}
     }
+    if (s.waiting) return Status(t.waiting, t.waitingHelp, Tone.WARNING)
     if (s.installing) return Status(t.installing, t.installingHelp, Tone.BUSY)
     if (s.updating) return Status(t.updating, t.updatingHelp, Tone.BUSY)
     s.device?.let { return Status(t.connected(it), t.connectedHelp, Tone.GOOD) }
@@ -87,32 +91,4 @@ fun statusOf(s: ViewState, t: Texts, os: Os): Status {
         UnitPresence.NO_LIBUSB -> Status(t.problem(UnitProblem.NO_LIBUSB), t.problemHelp(UnitProblem.NO_LIBUSB, os, ""), Tone.ERROR)
         UnitPresence.UNKNOWN -> Status(t.unknown, t.unknownHelp, Tone.WARNING)
     }
-}
-
-/** What choosing an entry of the menu does. */
-enum class Action { DISCONNECT, SHOW_CODE, START_WITH_COMPUTER, NEW_CODE, UPDATE, QUIT, PREPARE, SUCCESSOR }
-
-/** The menu of the icon in the bar, as data: a line that only says something has no [action]. */
-data class Entry(val text: String, val action: Action? = null, val checked: Boolean? = null, val separator: Boolean = false)
-
-private val SEPARATOR = Entry("", separator = true)
-
-/** Whether the person may ask for the newer version now: not over a firmware being installed. */
-val ViewState.canUpdate get() = newer != null && !installing && !updating
-
-fun menuOf(s: ViewState, t: Texts, os: Os, startsWithComputer: Boolean): List<Entry> = buildList {
-    add(Entry(if (s.device != null && !s.installing) t.ready else statusOf(s, t, os).line))
-    s.device?.let {
-        add(Entry(t.connected(it)))
-        if (!s.installing) add(Entry(t.disconnect, Action.DISCONNECT))
-    }
-    add(SEPARATOR)
-    if (s.prepare) add(Entry(t.prepare.title + "…", Action.PREPARE))
-    add(Entry(t.showCode, Action.SHOW_CODE))
-    add(Entry(t.startWithComputer, Action.START_WITH_COMPUTER, checked = startsWithComputer))
-    if (!s.installing && !s.updating && s.serving != null) add(Entry(t.newCode, Action.NEW_CODE))
-    if (s.canUpdate) add(Entry(t.updateTo(s.newer!!), Action.UPDATE))
-    add(SEPARATOR)
-    add(Entry(t.endedMenu, Action.SUCCESSOR))
-    add(Entry(t.quit, Action.QUIT))
 }

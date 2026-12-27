@@ -8,7 +8,7 @@ import java.util.Locale
  * Every word the graphical program says, in English and in Brazilian Portuguese side by side, chosen by the system's language.
  * The names of the app's buttons are the app's own.
  */
-class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, whose remote control this is, and not by the Bridge */ remote: Boolean = false) {
+class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, whose remote control this is, and not by the Bridge */ remote: Boolean = false, /** HXpad on a phone or tablet, with the unit on its USB */ private val phone: Boolean = false) {
     private fun t(en: String, pt: String) = if (portuguese) pt else en
     private val itself = if (remote) "HXpad" else t("the bridge", "a ponte")
     private val again = if (remote) t("It tries again by itself.", "Ele tenta de novo sozinho.") else t("The bridge tries again by itself.", "A ponte tenta de novo sozinha.")
@@ -21,9 +21,11 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
     fun connected(who: String) = t("Connected: $who", "Conectado: $who")
     val connectedHelp = t("The app is using the HX Stomp.", "O app está usando o HX Stomp.")
     val installing = t("Installing firmware", "Instalando firmware")
-    val installingHelp = t("Do not turn off the HX Stomp or this computer.", "Não desligue o HX Stomp nem este computador.")
+    val installingHelp = if (phone) t("Do not turn off the HX Stomp or this device.", "Não desligue o HX Stomp nem este celular ou tablet.") else t("Do not turn off the HX Stomp or this computer.", "Não desligue o HX Stomp nem este computador.")
     val noUnit = t("No HX Stomp on USB", "Nenhum HX Stomp na USB")
-    val noUnitHelp = t("Plug the HX Stomp into this computer and turn it on.", "Ligue o cabo USB do HX Stomp neste computador e ligue o aparelho.")
+    val noUnitHelp = if (phone) t("Connect the HX Stomp to this device with a USB cable or adapter, and turn it on.", "Ligue o HX Stomp neste celular ou tablet com um cabo ou adaptador USB e ligue o pedal.") else t("Plug the HX Stomp into this computer and turn it on.", "Ligue o cabo USB do HX Stomp neste computador e ligue o aparelho.")
+    val waiting = t("Waiting for the HX Stomp", "Aguardando o HX Stomp")
+    val waitingHelp = t("$noUnitHelp Remote control starts again by itself.", "$noUnitHelp O controle remoto volta sozinho.")
     val noUsbFlag = t("No HX Stomp (started with --no-usb)", "Sem HX Stomp (aberta com --no-usb)")
     val noUsbFlagHelp = t("The USB port is not used.", "A porta USB não é usada.")
     val unknown = t("Cannot see the USB ports", "Não dá para ver as portas USB")
@@ -39,8 +41,8 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
     }
 
     fun problemHelp(p: UnitProblem, os: Os, detail: String): String = when (p) {
-        UnitProblem.BUSY -> t("Quit HX Edit and Line 6 Updater, then connect again from the app.", "Feche o HX Edit e o Line 6 Updater e conecte de novo pelo app.")
-        UnitProblem.ACCESS -> when (os) {
+        UnitProblem.BUSY -> if (phone) t("Close any other app that uses the HX Stomp, then connect again.", "Feche outro app que use o HX Stomp e conecte de novo.") else t("Quit HX Edit and Line 6 Updater, then connect again from the app.", "Feche o HX Edit e o Line 6 Updater e conecte de novo pelo app.")
+        UnitProblem.ACCESS -> if (phone) t("Unlock this device and allow the USB access Android asks for. Then connect again.", "Desbloqueie este celular ou tablet e permita o acesso USB que o Android pede. Depois conecte de novo.") else when (os) {
             Os.LINUX -> t("Install the udev rule (see the guide), then unplug the HX Stomp and plug it in again.", "Instale a regra udev (veja o guia), depois desligue o cabo do HX Stomp e ligue de novo.")
             Os.MAC -> t("Quit HX Edit and any program that uses the HX Stomp, then connect again.", "Feche o HX Edit e qualquer programa que use o HX Stomp e conecte de novo.")
             Os.WINDOWS -> t("Quit HX Edit and Line 6 Updater. If it goes on, see the driver notes in the guide.", "Feche o HX Edit e o Line 6 Updater. Se continuar, veja no guia a parte do driver.")
@@ -57,13 +59,12 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
     }
 
     fun portBusy(port: Int) = t("Port $port is in use", "A porta $port está em uso")
-    val portBusyHelp = if (remote) t("HXpad Bridge may be open on this computer. Quit it; it is not needed with HXpad.", "O HXpad Bridge pode estar aberto neste computador. Feche-o: com o HXpad ele não é preciso.")
+    val portBusyHelp = if (phone) t("Another app on this device uses it. Close that app; HXpad tries again by itself.", "Outro app deste celular ou tablet usa a porta. Feche-o; o HXpad tenta de novo sozinho.") else if (remote) t("HXpad Bridge may be open on this computer. Quit it; it is not needed with HXpad.", "O HXpad Bridge pode estar aberto neste computador. Feche-o: com o HXpad ele não é preciso.")
         else t("Another bridge may be open. Close it; this one tries again by itself.", "Pode haver outra ponte aberta. Feche-a; esta tenta de novo sozinha.")
     val noNetwork = t("No private network", "Sem rede local")
-    val noNetworkHelp = t("Join your Wi-Fi or plug in the network cable. $again", "Entre no seu Wi-Fi ou ligue o cabo de rede. $again")
+    val noNetworkHelp = if (phone) t("Join your Wi-Fi, or turn on this device's hotspot. $again", "Entre no seu Wi-Fi, ou ligue o roteador Wi-Fi deste celular ou tablet. $again") else t("Join your Wi-Fi or plug in the network cable. $again", "Entre no seu Wi-Fi ou ligue o cabo de rede. $again")
     fun noAddress(a: String) = t("This computer does not have the address $a", "Este computador não tem o endereço $a")
     val noAddressHelp = t("Check the address given with --bind.", "Confira o endereço passado em --bind.")
-    val prepare = br.app.hxpad.bridge.windows.Prepare.Words(portuguese)
     val failed = if (remote) t("The remote control could not start", "O controle remoto não abriu") else t("The bridge could not start", "A ponte não abriu")
 
     val disconnect = t("Disconnect", "Desconectar")
@@ -102,14 +103,11 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
         "Atualizar a ponte para a versão $v? O app perde o HX Stomp por um momento, enquanto a ponte abre de novo. O código de pareamento continua o mesmo.")
     val updateFailed = t("The bridge was not updated: the new version could not be downloaded or installed. This version goes on working. Check the internet and try again.",
         "A ponte não foi atualizada: não deu para baixar ou instalar a versão nova. Esta versão continua funcionando. Confira a internet e tente de novo.")
-    val updatePage = if (portuguese) br.app.hxpad.bridge.Updates.PAGE_PT else br.app.hxpad.bridge.Updates.PAGE_EN
     /** the last version of this program says what goes on in its place: in the window and in the menu, never in a window of its own */
     val ended = t("The Bridge became Remote control in HXpad for computers. This one keeps working, with the same pairing.",
         "O Bridge virou o Controle remoto do HXpad para computadores. Este continua funcionando, com o mesmo pareamento.")
     val endedOpen = t("See it", "Conhecer")
     val endedMenu = t("The Bridge became Remote control in HXpad…", "O Bridge virou o Controle remoto do HXpad…")
-    val endedByHand = "$ended\n${br.app.hxpad.bridge.Ended.PAGE}"
-    val updateByHand = t("See how to update at:\n$updatePage", "Veja como atualizar em:\n$updatePage")
 
     companion object {
         fun system(locale: Locale = Locale.getDefault()) = Texts(locale.language == "pt")

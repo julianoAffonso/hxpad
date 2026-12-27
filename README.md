@@ -42,6 +42,9 @@ To use it over your Wi-Fi instead, with the HX Stomp on a computer's USB port, t
 a unit on a Mac with Apple silicon; the other systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge).
 Remote control took the place of the separate program HXpad Bridge, which [keeps working where it is installed](docs/BRIDGE.md).
 
+An old Android phone can take the computer's place: plug the HX Stomp into it and turn on **Remote control** there. This is new and
+**not tried with a real HX Stomp yet**. [Step by step](https://hxpad.app.br/help/#phone-remote).
+
 ## On a computer
 
 **New.** HXpad began on a tablet, made for playing live. The same screens now run on a Mac, on Windows and on Linux. Java is not needed. Download your file from the
@@ -74,7 +77,8 @@ HXpad tells you when a new version is out. It updates itself, except the `.deb` 
 Plug the HX Stomp into the computer with a data cable. Only one program can have the unit at a time: quit HX Edit, Line 6 Updater
 and HXpad Bridge first.
 
-- **Remote control** (⋮ menu): a phone or tablet edits the unit on this computer's cable. HXpad has to stay open. Devices
+- **Remote control** (⋮ menu): a phone or tablet edits the unit on this computer's cable. It turns on only with
+  one there, and HXpad has to stay open. Devices
   paired with HXpad Bridge on the same computer stay paired.
 - **On a Linux with no screen**, `hxpad --remote-control` runs only the remote control, in the terminal (not tried with a unit yet).
 - **Connect over the network**: edit an HX Stomp that is on another computer. The address is picked or typed, and so is the code.
@@ -162,7 +166,7 @@ cable straight into the tablet or phone it has not been tried yet.
 
 ## Privacy
 
-The app talks to the unit on the USB port, or, when you turn on Remote control in HXpad on a computer, through that computer on your own network
+The app talks to the unit on the USB port, or, when you turn on Remote control in HXpad on a computer or on another phone, through that one on your own network
 (encrypted, and only for a device you paired: [who can do what](docs/BRIDGE.md#who-can-do-what)). It reaches the internet for three things: a tone from TONE3000 when you ask for one;
 the check on GitHub for a new version of the app, the computer program or, for those who use it, HXpad Bridge; and, when the app itself fails, a short error report to its maker (the error, the screen's
 name, a small picture of the app's own screen at that moment, the time, the device model, the Android and app versions and the kind of

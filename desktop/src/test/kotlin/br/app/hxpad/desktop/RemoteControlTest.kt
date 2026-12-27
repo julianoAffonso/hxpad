@@ -2,6 +2,7 @@ package br.app.hxpad.desktop
 
 import br.app.hxpad.HxViewModel
 import br.app.hxpad.Link
+import br.app.hxpad.RemoteControl
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.UnitSource
 import br.app.hxpad.core.BridgeException
@@ -27,10 +28,12 @@ class RemoteControlTest {
     private val calls = CopyOnWriteArrayList<String>()
     @Volatile private var busy = false
     @Volatile private var stuck = false
+    @Volatile private var there: Boolean? = true
+    @Volatile private var barred: br.app.hxpad.Blocked? = null
     private val made = ArrayList<RemoteControl>()
 
-    private fun remote(grace: Long = 300, lend: () -> Unit = { if (stuck) error("still at work"); calls += "lend" }, takeBack: () -> Unit = { calls += "back" }) =
-        RemoteControl(app.kept("remote"), { busy }, lend, takeBack, BridgeOptions(port = 0, bind = "127.0.0.1", announce = false, config = folder, source = UnitSource.FAKE, updates = false), graceMs = grace).also { made += it }
+    private fun remote(grace: Long = 300, away: Long = RemoteControl.AWAY_MS, lend: () -> Unit = { if (stuck) error("still at work"); calls += "lend" }, takeBack: () -> Unit = { calls += "back" }) =
+        RemoteControl(app.kept("remote"), { busy }, lend, takeBack, BridgeOptions(port = 0, bind = "127.0.0.1", announce = false, config = folder, source = UnitSource.FAKE, updates = false), graceMs = grace, awayMs = away, barred = { barred }, unitHere = { there }).also { made += it }
 
     @After fun end() { made.forEach { it.close() }; folder.deleteRecursively() }
 
@@ -114,6 +117,46 @@ class RemoteControlTest {
         stuck = false
         r.device().close()
         until("and then it is lent") { "lend" in calls }
+    }
+
+    @Test fun `with no unit on this computer's USB, or with one of another device's, it is not turned on`() {
+        val r = remote()
+        for ((unit, other, why) in listOf(Triple(false, null, br.app.hxpad.Blocked.NO_UNIT), Triple(true, br.app.hxpad.Blocked.ELSEWHERE, br.app.hxpad.Blocked.ELSEWHERE), Triple(true, br.app.hxpad.Blocked.DEMO, br.app.hxpad.Blocked.DEMO))) {
+            there = unit; barred = other
+            r.set(true); until("$why") { r.blocked.value == why }
+            assertFalse(r.on.value); assertEquals(null, r.view.value.serving)
+        }
+        barred = null; there = null
+        r.up()      // not known is allowed
+    }
+
+    @Test fun `left on with no unit it waits, and starts when one is there`() {
+        there = false; app.kept("remote").edit().putBoolean("on", true).apply()
+        val r = remote()
+        until("waits") { r.view.value.waiting }
+        Thread.sleep(6000); assertEquals("a later look does not start it", null, r.view.value.serving); assertTrue(r.on.value)
+        there = true
+        until("by itself") { r.view.value.serving != null && !r.view.value.waiting }
+        r.device().close()
+    }
+
+    @Test fun `a unit that goes away ends it only after the wait, and with nobody connected`() {
+        val r = remote(away = 6000).up(); val port = r.view.value.serving!!.port
+        val tablet = r.device(); until("told") { r.view.value.device != null }
+        there = false; Thread.sleep(13_000)
+        assertEquals("not under who is connected", port, r.view.value.serving?.port)
+        assertEquals("and another is told there is none", br.app.hxpad.core.BridgeException.Reason.BUSY, assertThrows(BridgeException::class.java) { r.device() }.reason)
+        tablet.close()
+        until("ended") { r.view.value.waiting && r.view.value.serving == null }
+        assertTrue(r.on.value); until("the unit is this window's again") { !r.away.value }
+        there = true
+        until("again") { r.view.value.serving != null }
+    }
+
+    @Test fun `asked while the cable is out, this window's session is left in peace`() {
+        val r = remote().up(); there = false
+        assertEquals(br.app.hxpad.core.NoUnit.ABSENT, br.app.hxpad.core.NoUnit.of(assertThrows(BridgeException::class.java) { r.device() }.message!!))
+        assertEquals(emptyList<String>(), calls)
     }
 
     @Test fun `another code turns away the old one`() {

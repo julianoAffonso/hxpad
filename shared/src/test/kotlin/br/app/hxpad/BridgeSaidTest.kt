@@ -17,7 +17,7 @@ class BridgeSaidTest {
 
     @Test fun `each cause has a sentence of its own, with nothing of what the computer wrote`() {
         val wrote = listOf("no HX Stomp on USB", "HXpad on the computer is at work on the unit: try again when it ends", "Windows has no driver for it",
-            "USB access refused: this user may not open the HX Stomp", "interface 0 is taken: quit HX Edit", "libusb could not open the HX Stomp (error -99)")
+            "USB access refused: this user may not open the HX Stomp", "Android is asking for the USB access on that device: unlock it, allow it and connect again", "interface 0 is taken: quit HX Edit", "libusb could not open the HX Stomp (error -99)")
         assertEquals(NoUnit.entries.toSet(), wrote.map(NoUnit::of).toSet())
         val read = wrote.map { said(BridgeException.Reason.NO_UNIT, it) }
         assertEquals(read.toString(), wrote.size, read.toSet().size)

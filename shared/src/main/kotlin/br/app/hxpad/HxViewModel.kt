@@ -239,8 +239,8 @@ internal fun UiState.idle() = copy(moveLoses = null, backup = null, restoring = 
  * other have frozen a unit); between commands that thread reads the unit's notifications, which keeps the streams' heartbeats
  * going and tells of changes made on the unit itself.
  */
-class HxViewModel @JvmOverloads constructor(app: Application, /** what Android gives back when it ended the app and the user returns */ private val saved: SavedStateHandle = SavedStateHandle()) : AndroidViewModel(app) {
-    private val cable: Cable = cableOf(app)
+class HxViewModel @JvmOverloads constructor(app: Application, /** what Android gives back when it ended the app and the user returns */ private val saved: SavedStateHandle = SavedStateHandle(),
+    /** this device's own USB, or a test's */ private val cable: Cable = cableOf(app)) : AndroidViewModel(app) {
     /** Line 6's catalogs and a customised firmware's, as the tools read them from each image */
     // read when first asked for, and before that on a thread of their own (at the end of this class): the first screen needs none of them
     private val stockCatalog by lazy { Catalog.load(app, Catalog.STOCK) }
@@ -317,7 +317,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      * One session: what was asked of it and is not done yet, and of each knob the last value waiting to go. Every session has
      * its own, so nothing asked of one is done by the next, and the end of one never ends another.
      */
-    private class Run(/** until when one that began by itself, after a silence, is tried again; 0 for one the user asked for */ val until: Long = 0) {
+    private class Run(/** until when one that began by itself, after a silence, is tried again; 0 for one the user asked for */ val until: Long = 0, /** the unit left the other device's USB, and is waited for */ val unitBack: Boolean = false) {
         val jobs = LinkedBlockingQueue<(Session) -> Unit>()
         /** how many of [jobs], the one being done included, are a backup, a restore or another that is not to be cut ([long]) */
         val long = java.util.concurrent.atomic.AtomicInteger()
@@ -418,6 +418,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** how long lend() waits for the session to let the unit go */
     internal var lendWaitMs = 10_000L
+    /** how long a unit that left the other device's USB is waited for there */
+    internal var unitBackMs = RemoteControl.AWAY_MS
 
     /**
      * Ends the session and leaves the unit's USB alone until takeBack(). Waits for the session's thread: not for the main one.
@@ -440,8 +442,20 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         connect()
     }
 
-    /** No session may begin: there is one, this object is gone, or a firmware has the unit's USB (for a screen made again meanwhile, another's). */
-    private val busy get() = live != null || lent || gone || UnitWork.firmware.value > 0
+    /** Whether the unit is not to be asked of this app now: long work on it, or another computer's unit being edited here. */
+    val occupied: Boolean get() = UnitWork.running.value > 0 || _state.value.working || bridge != null && _state.value.link.let { it == Link.Connected || it == Link.Connecting }
+
+    /** What of this session keeps the remote control from being turned on: a unit that is not on this device's own USB. */
+    val barsRemote: Blocked? get() = if (demo) Blocked.DEMO else if (bridge != null && _state.value.link.let { it == Link.Connected || it == Link.Connecting }) Blocked.ELSEWHERE else null
+
+    /** whether this device's own remote control is served now: it then goes to nobody else's */
+    @Volatile internal var serves: () -> Boolean = { false }
+
+    /** [lend] for the remote control: out of a demonstration first, so the session that begins when the unit comes back is the real one's. */
+    fun lendAway() { if (_state.value.demo) leaveDemo(); lend() }
+
+    /** No session may begin: there is one, this object is gone, or a firmware, or a device through the remote control, has the unit's USB (for a screen made again meanwhile, another's). */
+    private val busy get() = live != null || lent || gone || UnitWork.firmware.value > 0 || UnitWork.away.value
 
     /** "Try again" on the screen: with no firmware on its way the unit is nobody else's, whatever became of who had it. */
     fun retry() {
@@ -469,6 +483,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun connectBridge(b: Bridges.Bridge) = connectBridge(b, until = 0)
     private fun connectBridge(b: Bridges.Bridge, until: Long) {
         if (busy) return
+        // two devices that point at each other would never end
+        if (serves()) return _state.update { it.copy(link = Link.NoUnit, error = getApplication<Application>().getString(R.string.net_serving)) }
         demo = false
         bridge = b
         start(until) { bridges.open(b, deviceName).also(::askBridge) }
@@ -480,7 +496,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      */
     fun connectOffered(b: Bridges.Bridge): Boolean = synchronized(turn) {
         val run = live
-        if (gone || UnitWork.running.value > 0) return false
+        if (gone || UnitWork.running.value > 0 || serves()) return false
         // as with "Try again": with no firmware on its way the unit is nobody else's, whatever became of who had it
         if (lent) { if (UnitWork.firmware.value > 0) return false; lent = false }
         if (run != null) {
@@ -546,14 +562,14 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** how long a session must have gone well for a silence to be tried again by itself */
     internal var steadyMs = 10_000L
 
-    private fun start(until: Long = 0, open: () -> br.app.hxpad.core.Link) {
+    private fun start(until: Long = 0, unitBack: Boolean = false, open: () -> br.app.hxpad.core.Link) {
         synchronized(turn) {
             if (busy) return
-            val run = Run(until)
+            val run = Run(until, unitBack)
             val before = worker
             live = run
             // what the window says of a bridge is of that one alone
-            _state.update { it.idle().copy(link = Link.Connecting, error = "", bridgeUpdate = it.bridgeUpdate?.takeIf { u -> u.step == BridgeUpdate.Step.WORKING || u.bridge == bridge }) }
+            _state.update { it.idle().copy(link = Link.Connecting, error = if (unitBack) getApplication<Application>().getString(R.string.net_unit_back) else "", bridgeUpdate = it.bridgeUpdate?.takeIf { u -> u.step == BridgeUpdate.Step.WORKING || u.bridge == bridge }) }
             worker = thread(name = "hx") {
                 // the session before this one may still be at something: the unit takes one at a time
                 before?.join()
@@ -569,6 +585,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         var link: br.app.hxpad.core.Link? = null
         var since = 0L                      // when it was connected; 0 before that
         var again = 0L                      // until when it is to be opened again by itself; 0: not
+        var unitBack = false                // and that is for a unit that left the other device
         try {
             if (live !== run) return
             extras = true; touched = false; clean = null
@@ -639,7 +656,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 if (held || since > 0 && now - since > steadyMs && silent) again = now + AGAIN_MS
                 // on the way back: the network may take a while, and the bridge may not have noticed yet that the last session is over
                 else if (since == 0L && now < run.until && (silent || (e as? BridgeException)?.reason in COMING_BACK)) again = run.until
-                if (again > 0) { _state.update { it.idle().copy(link = Link.Connecting, error = "") }; return@synchronized false }
+                // the unit left the other device's USB: a cable, or a stage's power that blinked. That one keeps the way open for as long
+                else if (since > 0 && (e as? BridgeException)?.reason == BridgeException.Reason.UNIT_GONE) { again = now + unitBackMs; unitBack = true }
+                else if (since == 0L && run.unitBack && now < run.until && (e as? BridgeException)?.reason == BridgeException.Reason.NO_UNIT) again = run.until
+                if (again > 0 && since == 0L) unitBack = run.unitBack
+                if (again > 0) { _state.update { it.idle().copy(link = Link.Connecting, error = if (unitBack) getApplication<Application>().getString(R.string.net_unit_back) else "") }; return@synchronized false }
                 // a session through a bridge that ends by the unit or the network going away is the cable pulled
                 _state.update { if (pulled) ended(Link.NoUnit) else if (bridges.gone(e) && it.link == Link.Connected) ended(Link.NoUnit).copy(error = said) else it.idle().copy(link = Link.Failed, error = said) }
                 true
@@ -661,7 +682,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             meter.stop(); load.value = -1
             runCatching { session?.close() }
             if (session == null) runCatching { link?.close() }      // a link whose session never opened: a bridge would stay taken
-            if (again > 0) start(again, open)
+            if (again > 0) start(again, unitBack, open)
         }
     }
 

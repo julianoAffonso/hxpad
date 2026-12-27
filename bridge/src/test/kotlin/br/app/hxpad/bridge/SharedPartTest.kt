@@ -13,6 +13,8 @@ class SharedPartTest {
         val seen = LinkedHashMap<String, String>()      // the class, and what named it
         val left = ArrayDeque(listOf("br/app/hxpad/bridge/gui/BridgeKeeper" to ""))
         val named = Regex("[A-Za-z_$][\\w$]*(?:/[\\w$]+)+")
+        // and the rest of the folder the Android app compiles: its screen names these
+        left += listOf("Qr", "gui/Texts", "gui/ViewStateKt").map { "br/app/hxpad/bridge/$it" to "" }
         while (left.isNotEmpty()) {
             val (name, by) = left.removeLast()
             if (seen.putIfAbsent(name, by) != null) continue
@@ -20,7 +22,8 @@ class SharedPartTest {
             // every name in the class's constants, in signatures too
             named.findAll(file.readBytes().toString(Charsets.ISO_8859_1)).forEach { m -> left += m.value.removePrefix("L").let { if (File(here, "$it.class").isFile) it else m.value } to name }
         }
-        assertTrue("the search goes on into this module", listOf("Running", "Config", "BridgeOptions", "gui/ViewState").all { "br/app/hxpad/bridge/$it" in seen })
+        for (c in listOf("Qr", "gui/Texts", "gui/ViewStateKt")) assertTrue(c, File(here, "br/app/hxpad/bridge/$c.class").isFile)
+        assertTrue("the search goes on into this module", listOf("Running", "Config", "BridgeOptions", "UsbFailure", "Qr", "gui/ViewState", "gui/Texts").all { "br/app/hxpad/bridge/$it" in seen })
         val computers = listOf("java/awt", "javax/swing", "com/sun/jna", "java/lang/ProcessBuilder", "java/lang/ProcessHandle", "br/app/hxpad/bridge/windows", "br/app/hxpad/bridge/BridgeCommand", "br/app/hxpad/bridge/UsbLink")
         assertEquals(emptyList<String>(), seen.filter { (c, _) -> computers.any { it in c } }.map { (c, by) -> "$c, named by $by" })
     }

@@ -11,7 +11,7 @@ import java.io.File
  */
 class OnlyTheBridgeTest {
     @Test fun theModuleHoldsNoDangerousCommand() {
-        val files = File(System.getProperty("hxpad.bridge.src")).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val files = System.getProperty("hxpad.bridge.src").split(File.pathSeparator).flatMap { File(it).walkTopDown() }.filter { it.isFile && it.extension == "kt" }
         assertTrue(files.isNotEmpty())
         val banned = listOf("RamRun.run", "RamRun.load", "RamImage", "InstallCommand", "ramrun", "StockRun", "restore(", "sendIr", "setGlobal", "force = true")
         for (f in files) for (word in banned) assertEquals("${f.name} mentions $word", false, f.readText().contains(word))

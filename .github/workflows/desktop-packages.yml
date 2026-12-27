@@ -11,6 +11,7 @@ on:
     paths:
       - desktop/**
       - bridge/src/main/**
+      - bridge/src/common/**
       - bridge/package/**
       - gradle/libs.versions.toml
       - settings.gradle.kts
