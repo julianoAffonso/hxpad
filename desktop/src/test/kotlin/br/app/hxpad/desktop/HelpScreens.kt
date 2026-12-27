@@ -22,8 +22,20 @@ import br.app.hxpad.bridge.Os
 import br.app.hxpad.bridge.UnitPresence
 import br.app.hxpad.bridge.UnitSource
 import br.app.hxpad.bridge.gui.Serving
+import br.app.hxpad.bridge.gui.Mark
 import br.app.hxpad.bridge.gui.ViewState
 import br.app.hxpad.core.BridgeWire
+import br.app.hxpad.core.FakeUnit
+import br.app.hxpad.core.FromB
+import br.app.hxpad.core.Routes
+import br.app.hxpad.core.ToB
+import br.app.hxpad.RoutingDialog
+import br.app.hxpad.R
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import br.app.hxpad.Demo
 import br.app.hxpad.core.PairingCode
 import br.app.hxpad.platform.Resources
@@ -72,6 +84,16 @@ class HelpScreens {
         settle()
     }
 
+    /** what a click on the words given does, with no mouse over them to leave them lit */
+    @OptIn(ExperimentalComposeUiApi::class)
+    private fun ImageComposeScene.press(words: String) {
+        fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+        fun says(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text)?.any { words in it.text } == true
+        semanticsOwners.flatMap { all(it.rootSemanticsNode) }.first { n -> SemanticsActions.OnClick in n.config && all(n).any(::says) }
+            .config[SemanticsActions.OnClick].action!!.invoke()
+        settle()
+    }
+
     /** the window as it first opens */
     private fun window(content: @Composable () -> Unit) = ImageComposeScene(1180 * 2, 780 * 2, Density(2f)) {
         MaterialTheme(colorScheme = darkColorScheme()) { Surface { content() } }
@@ -97,7 +119,102 @@ class HelpScreens {
         (RemoteControl::class.java.getDeclaredField(field).apply { isAccessible = true }.get(remote) as MutableStateFlow<T>).value = value
     }
 
+    /**
+     * The presets of the Routing window's pictures, each made by the app itself on the made-up unit (core's FakeUnit): the blocks
+     * put in one by one, the paths chosen as the window chooses them, so that what is drawn is what a unit would be told.
+     * Cells 1 to 8 are path A, 11 to 18 path B; [split] is the cell the split stands before.
+     */
+    private class Scene(val preset: String, val split: Int, val blocks: Map<Int, String>, val said: (Routes) -> Routes)
+    private val scenes = mapOf(
+        "empty" to Scene("New Preset", 0, emptyMap()) { it },
+        "one_line" to Scene("Rock Lead", 0, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate")) { it },
+        "two" to Scene("Guitar + Bass", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate",
+            11 to "Deluxe Comp", 12 to "Ampeg SVT Nrm", 13 to "8x10 SVT AV")) { it.copy(fromB = FromB.RIGHT_SIDE).goingTo(ToB.MAIN_RIGHT) },
+        "amps" to Scene("Two Amps", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate",
+            11 to "Essex A30", 12 to "2x12 Blue Bell", 13 to "Transistor Tape")) { it.goingTo(ToB.MAIN_RIGHT) },
+        // path B's first cell is free here: room for a Return block of its own
+        "joined" to Scene("Two Amps", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 12 to "Essex A30", 13 to "2x12 Blue Bell")) { it },
+        "send" to Scene("Amp + Pedals", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 11 to "Transistor Tape", 12 to "Plate")) { it.goingTo(ToB.SEND_BOTH) },
+    )
+
+    private fun routed(name: String, m: HxViewModel): UiState {
+        val scene = scenes.getValue(name)
+        val unit = Demo.unit(m.catalog, m.settingDefs)
+        val half = Mp.F32(0.5f)
+        // a preset with no block, its split a Y and the mixer's two pans in the middle
+        val sample = FakeUnit.sample()
+        val empty = sample.blocks.fold(sample) { p, b -> p.withoutAssignments(b.cell).withoutBlock(b.cell) }
+        val mixer = empty.routing(Preset.MERGE)!!
+        // the mixer flat: nothing of the sample's levels, polarity or footswitch on it
+        val flat = mixer.values.mapIndexed { i, v -> when { i == 1 || i == 3 -> half; v is Mp.Bool -> Mp.Bool(false); else -> Mp.F32(0f) } }
+        unit.store(12, scene.preset, empty.withoutAssignments(Preset.MERGE).withSplit(257, listOf(half, half, Mp.Bool(false)))
+            .withRouting(Preset.MERGE, mixer.model, flat)
+            .withEndValues(9, listOf(half, empty.endValues(9)[1])).withInputSource(1))
+        fun until(what: String, done: () -> Boolean) {
+            val end = System.currentTimeMillis() + 20_000
+            while (!done()) { assertTrue("$name: $what (${m.state.value.message})", System.currentTimeMillis() < end); Thread.sleep(20) }
+        }
+        m.connectTo { unit }
+        until("connected") { m.state.value.link == Link.Connected && !m.state.value.busy }
+        m.selectPreset(12)
+        until("the preset") { m.state.value.let { it.preset == 12 && !it.busy } }
+        val ids = m.catalog.browser.flatMap { it.second }.associate { it.second.name to it.first }
+        for ((cell, block) in scene.blocks) {
+            m.setModel(cell, ids.getValue(block))
+            until("$block on $cell") { m.state.value.let { st -> !st.busy && st.blocks.any { it.cell == cell } } }
+        }
+        if (scene.split > 0) {
+            unit.buffer = unit.buffer.withRoutingPosition(Preset.SPLIT, scene.split)
+            m.readRoutes()
+            until("the split") { m.state.value.let { !it.busy && it.splitAt == scene.split } }
+        }
+        m.readRoutes()
+        until("read") { m.state.value.route?.routes != null }
+        val to = scene.said(m.state.value.route!!.routes!!)
+        m.setRoutes(to)
+        until("routed") { m.state.value.let { !it.busy && it.route?.routes == to } }
+        // past the first cell of path A, so that a block's knobs are under the window
+        if (2 in scene.blocks) m.select(2)
+        until("selected") { !m.state.value.busy }
+        return m.state.value.copy(names = List(126) { if (it == 12) scene.preset else "New Preset" }, modified = true,
+            canUndo = true, snapshots = (if (scene.blocks.isEmpty()) listOf("Snapshot 1", "Snapshot 2", "Snapshot 3") else listOf("Clean", "Crunch", "Lead")).map { Preset.Snapshot(it, true) },
+            snapshot = if (scene.blocks.isEmpty()) 0 else 2, message = "", notice = "")
+    }
+
+    /** the Routing window over the editor, as the IN opens it */
+    private fun routingPictures() {
+        for (name in listOf("one_line", "two", "amps", "send")) {
+            val m = HxViewModel(app)
+            val state = routed(name, m)
+            (HxViewModel::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(m) as MutableStateFlow<UiState>).value = state
+            window { Content(app, m, remote, words, false, {}); RoutingDialog(state, {}, {}, {}, m.catalog) }.let {
+                // as on a tablet: "More options" folded, so the sentence under the drawing is what is read
+                if (name == "two") { it.settle(); it.press(app.getString(R.string.route_more)) }
+                it.save("routing_$name"); it.close()
+            }
+            m.takeBack()
+        }
+    }
+
+    /** the icon of the Mac's menu bar as the system paints it on a dark bar, in the order of the help's icons: waiting, connected, no unit, problem */
+    private fun barPicture() {
+        val scale = 6
+        val icons = Mark.entries.map { BarPicture.image(it, scale.toDouble(), true) }
+        val gap = 16 * scale
+        val w = gap + icons.size * (BarPicture.MAC_WIDTH * scale + gap); val h = BarPicture.MAC_HEIGHT * scale + gap
+        val sheet = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        val g = sheet.createGraphics()
+        g.color = java.awt.Color(0x262626); g.fillRect(0, 0, w, h)
+        icons.forEachIndexed { i, icon ->
+            for (y in 0 until icon.height) for (x in 0 until icon.width) icon.setRGB(x, y, icon.getRGB(x, y) or 0xFFFFFF)
+            g.drawImage(icon, gap + i * (BarPicture.MAC_WIDTH * scale + gap), gap / 2, null)
+        }
+        g.dispose()
+        javax.imageio.ImageIO.write(sheet, "png", File(System.getProperty("pictures.dir"), "help/$language").apply { mkdirs() }.resolve("pc_bar.png"))
+    }
+
     @Test fun pictures() {
+        barPicture()
         // a session with the made-up unit, and no bar that says it is a demonstration
         model.connectTo { Demo.unit(model.catalog, model.settingDefs).also { it.again() } }
         until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
@@ -136,10 +253,13 @@ class HelpScreens {
         program().let { it.save("away"); it.close() }
         say("_away", false); say("_on", false)
 
-        // path B out by the Send
-        show(editor.copy(blocks = listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus").mapIndexed { i, n -> block(0, i, n) } + listOf("Minotaur", "Glitz").mapIndexed { i, n -> block(1, i + 2, n) },
-            split = Preset.Routing(257, emptyList()), merge = Preset.Routing(151, emptyList()), splitAt = 2, mergeAt = 6, ownSend = true, selected = 0, end = HxViewModel.MERGE))
-        program().let { it.save("own_send"); it.close() }
+        // path B out by the Send, the mixer chosen
+        HxViewModel(app).let { m ->
+            val state = routed("send", m).copy(end = HxViewModel.MERGE, selected = 0)
+            (HxViewModel::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(m) as MutableStateFlow<UiState>).value = state
+            window { Content(app, m, remote, words, false, {}) }.let { it.save("own_send"); it.close() }
+            m.takeBack()
+        }
 
         // "Connect over the network", with one other computer found: the look for real ones is one that finds nothing here
         BridgeFinder::class.java.getDeclaredField("os").apply { isAccessible = true }.set(model.bridgeFinder, Os.LINUX)
@@ -149,6 +269,7 @@ class HelpScreens {
             scene.save("network")
             scene.close()
         }
+        routingPictures()
         folder.deleteRecursively()
     }
 
