@@ -3,7 +3,7 @@
 [English](CONTRIBUTING.md) · **Português (Brasil)**
 
 Kotlin e Compose. `core` é o protocolo USB do HX Stomp e o formato dos presets (Kotlin puro), `shared` são as telas e a sessão,
-`app` o app Android, `desktop` a versão de computador, `bridge` o programa HXpad Bridge e `desk` uma linha de comando que roda o
+`app` o app Android, `desktop` a versão de computador, `bridge` o código do controle remoto (e a última versão do programa HXpad Bridge) e `desk` uma linha de comando que roda o
 `core` contra um aparelho ligado ao computador. O `shared` é compilado pelo `app` e pelo `desktop`, e os testes dele também; o que
 cada sistema faz do seu jeito fica num pacote `platform` com os mesmos nomes.
 `./gradlew :app:assembleDebug` compila e `./gradlew :core:test :bridge:test :desktop:test` roda esses testes (Java 21; o código é
@@ -11,8 +11,8 @@ nível Java 17).
 `./gradlew :app:testDebugUnitTest` desenha todas as telas e suas janelas nos tamanhos de um celular e de um tablet, cada um
 em pé e deitado, sem aparelho e sem o HX Stomp, em `app/build/outputs/pictures`: olhe as imagens quando mudar uma tela, e
 acrescente a sua ali quando criar uma.
-As versões são publicadas pelo GitHub Actions: o app (**Release**), a ponte (**Bridge packages**) e a versão de computador
-(**Desktop packages**). Todo mundo aqui segue o [Código de Conduta](CODE_OF_CONDUCT.pt-BR.md).
+As versões são publicadas pelo GitHub Actions: o app (**Release**) e a versão de computador (**Desktop packages**).
+O **Bridge packages** ficou só para a última versão do HXpad Bridge. Todo mundo aqui segue o [Código de Conduta](CODE_OF_CONDUCT.pt-BR.md).
 Achou uma falha de segurança? Veja a [política de segurança](SECURITY.pt-BR.md). Quer traduzir o app? Veja
 [Traduzir o HXpad](docs/TRANSLATING.pt-BR.md).
 
@@ -48,7 +48,7 @@ pull request o que você testou e em qual firmware (original ou HXtra, e a vers�
 - Teste num **preset vazio**, e só no **buffer de edição** dele: nunca salve no aparelho durante um teste. Descarte as
   edições no fim, como o `tools/smoke.sh` faz.
 - `tools/unit-check.sh <preset vazio>` percorre, de um computador com o aparelho no USB, cada jeito de o app falar com
-  o aparelho, pelo cabo e por uma ponte no próprio computador, lendo de volta cada passo, e compara o estado do aparelho
+  o aparelho, pelo cabo e pelo controle remoto no próprio computador, lendo de volta cada passo, e compara o estado do aparelho
   antes e depois. Segue a mesma regra: o buffer de edição de um preset vazio, nada salvo. Um comando que o aparelho recusa
   encerra aquela parte: desligue e ligue o aparelho antes de continuar, e nunca reenvie o comando recusado com ajustes.
 - O que só uma pessoa com o aparelho na mão confere está, em ordem, em

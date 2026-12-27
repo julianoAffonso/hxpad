@@ -13,7 +13,7 @@ mais gente. Quase tudo dispensa saber programar: é um arquivo de texto.
    item, `→ ` antes do que fazer. O `app_name` pode ficar de fora: o nome do app é o mesmo em todo lugar.
 3. Abra um pull request. O app Android segue o idioma do aparelho, então a tradução aparece assim que entra numa versão.
 
-A versão de computador e a ponte hoje só têm inglês e português. Outro idioma nelas também pede código.
+A versão de computador hoje só tem inglês e português. Outro idioma nela também pede código.
 
 O arquivo precisa estar completo para entrar: o Check recusa uma tradução com um texto faltando, com um texto que a
 base não tem ou com um `%1$s` perdido (o `python3 -I tools/translations_check.py` diz qual). Pela metade também vale:
