@@ -180,7 +180,7 @@ class HelpPictures {
         val edit = preset(stock, chain, selected = 3)
         custom.load.value = 58
         val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
-        stock.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
+        stock.bridges.remember(Bridges.Bridge("HXpad (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
         val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
         // two paths, with one of the chain's ends chosen
         fun ends(end: Int) = preset(stock, listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus"), listOf("Minotaur", "Glitz")).copy(end = end)
