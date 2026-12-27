@@ -805,7 +805,6 @@
     <string name="paths_send">B by the Send</string>
     <string name="route_cables">One cable in each output. At the mixing desk, leave the pan of both channels in the middle.</string>
     <string name="route_return_cost">It takes %1$s of the DSP.</string>
-    <string name="route_return_cost_split">It takes %1$s of the DSP, and the split that path B opens %2$s.</string>
     <string name="route_no_dsp">There is not enough DSP left in this preset.</string>
     <string name="route_more">More options</string>
     <string name="route_upper">upper line</string>

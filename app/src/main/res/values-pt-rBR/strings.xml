@@ -804,7 +804,6 @@
     <string name="paths_send">B pelo Send</string>
     <string name="route_cables">Um cabo em cada saída. Na mesa, deixe o pan dos dois canais no centro.</string>
     <string name="route_return_cost">Ele gasta %1$s do DSP.</string>
-    <string name="route_return_cost_split">Ele gasta %1$s do DSP, e o split que abre o caminho B, %2$s.</string>
     <string name="route_no_dsp">Não há DSP suficiente neste preset.</string>
     <string name="route_more">Mais opções</string>
     <string name="route_upper">linha de cima</string>

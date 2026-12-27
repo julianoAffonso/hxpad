@@ -3,7 +3,8 @@ package br.app.hxpad.core
 /*
  * Where each path comes in from and goes out to, read from the preset and written back to it. Only what can be said in those
  * words has a [Routes]: anything else is custom and is left as it is. Every field here was taken by a unit; the choices that
- * go by a pan (a side of an output, a side of a pair of jacks) were not measured by ear.
+ * go by a pan (a side of an output, a side of a pair of jacks) were measured on the unit's own USB outputs on 27/12/2026 (HXtra
+ * 3.80): the other side was silent. An instrument in the left of the pair alone reaches path B's right only through a mono block.
  */
 
 /** The pair of jacks path A comes in from, by the number the preset keeps ([Preset.INPUTS]). */

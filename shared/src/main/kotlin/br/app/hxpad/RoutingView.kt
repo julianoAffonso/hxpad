@@ -50,9 +50,7 @@ data class RouteState(val routes: Routes?, val custom: Custom?, val blocked: Map
                       /** path A has blocks before the point where B leaves it */
                       val lateSplit: Boolean,
                       /** what each Return of B's own costs, in hundredths of a per cent of the DSP, by the catalog */
-                      val returnCost: Map<FromB, Int> = emptyMap(),
-                      /** what the split costs beside it, when that block is what makes path B; 0 while B is there */
-                      val splitCost: Int = 0) {
+                      val returnCost: Map<FromB, Int> = emptyMap()) {
     companion object {
         /** Every routing one choice away from `r`. */
         fun choices(r: Routes): List<Routes> = JackIn.entries.map { r.copy(fromA = it) } + Side.entries.map { r.copy(toA = it) } +
@@ -62,17 +60,14 @@ data class RouteState(val routes: Routes?, val custom: Custom?, val blocked: Map
         fun of(p: Preset, symbol: SymbolOf, maxBlocks: Int, dsp: Int, limit: Int, cost: (String) -> Int): RouteState {
             val now = p.routes(symbol)
             val returns = FromB.entries.mapNotNull { f -> f.symbol?.let { f to cost(it) } }.toMap()
-            // a split Y is what the block opens when path B held nothing (`withOwnReturn`)
-            val split = if (p.blocks.any { it.row == 1 }) 0 else cost(SPLIT_Y)
-            fun room(c: Routes) = c.fromB == now?.fromB || returns[c.fromB]?.let { Blocks.fits(dsp, it + split, limit, 0) } != false
+            // the split that opens with path B's first block is not in it: the unit's count is the same with path B empty, and with each kind of split (HXtra 3.80, 27/12/2026)
+            fun room(c: Routes) = c.fromB == now?.fromB || returns[c.fromB]?.let { Blocks.fits(dsp, it, limit, 0) } != false
             val blocked = now?.let { r -> choices(r).mapNotNull { c -> (p.blocked(c, symbol, maxBlocks) ?: Blocked.NO_DSP.takeIf { c != r && !room(c) })?.let { c to it } }.toMap() } ?: emptyMap()
             val late = p.blocks.any { it.row == 1 } && p.blocks.any { it.row == 0 && it.cell < p.routingPosition(Preset.SPLIT) }
-            return RouteState(now, p.custom(symbol), blocked, late, returns, split)
+            return RouteState(now, p.custom(symbol), blocked, late, returns)
         }
     }
 }
-
-private const val SPLIT_Y = "HD2_AppDSPFlowSplitY"
 
 /** A cost as the list of blocks writes it. */
 internal fun dspShare(cost: Int): String = String.format(java.util.Locale.ROOT, "%.1f%%", cost / 100f)
@@ -293,10 +288,7 @@ fun RoutingDialog(st: UiState, onPick: (Routes) -> Unit, onReturn: (FromB) -> Un
 }
 
 @Composable
-private fun costText(route: RouteState?, from: FromB): String {
-    val block = dspShare(route?.returnCost?.get(from) ?: 0)
-    return route?.splitCost?.takeIf { it > 0 }?.let { stringResource(R.string.route_return_cost_split, block, dspShare(it)) } ?: stringResource(R.string.route_return_cost, block)
-}
+private fun costText(route: RouteState?, from: FromB) = stringResource(R.string.route_return_cost, dspShare(route?.returnCost?.get(from) ?: 0))
 
 /** What is heard where: where the lines come from and where they go; with a side each, how to cable it. */
 @Composable
