@@ -74,6 +74,9 @@ fun main(given: Array<String>) {
         kotlin.concurrent.thread(name = "windows-start", isDaemon = true) { WindowsLinks.register(exe) }
         FolderUpdate.folder(java.io.File(exe))?.let(FolderUpdate::cleanLater)
     }
+    // Linux names a program's windows after the class at the bottom of the thread that first reaches the screen, and the menu entry
+    // (install.sh, StartupWMClass) goes by that name: reached here, before the model's own threads can be the first
+    if (br.app.hxpad.bridge.Os.current() == br.app.hxpad.bridge.Os.LINUX) runCatching { java.awt.Toolkit.getDefaultToolkit() }
     val app = Application()
     ErrorWindow.start(app)
     val model = HxViewModel(app)

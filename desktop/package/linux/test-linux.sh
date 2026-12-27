@@ -25,7 +25,7 @@ until_says() { n=0; until "$@" >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 100 ] 
 tried() {
     : > "$work/log"
     JAVA_TOOL_OPTIONS="-Dhxpad.home=$work/settings -Dhxpad.nousb=1" "$1" > "$work/log" 2>&1 & running=$!
-    until_says sh -c 'xwininfo -root -tree | grep -q br-app-hxpad-desktop-MainKt' || fail "no window of the class the menu entry names"
+    until_says sh -c 'xwininfo -root -tree | grep -q br-app-hxpad-desktop-MainKt' || { xwininfo -root -tree >> "$work/log" 2>&1; fail "no window of the class the menu entry names"; }
     JAVA_TOOL_OPTIONS="-Dhxpad.home=$work/settings -Dhxpad.nousb=1" timeout 30 "$1" > "$work/second" 2>&1 || fail "a second launch did not end: $(cat "$work/second")"
     JAVA_TOOL_OPTIONS="-Dhxpad.home=$work/settings -Dhxpad.nousb=1" gio launch "$2" 'hxpad://bridge?a=test' || fail "the menu entry does not start the program"
     until_says grep -q 'a link came: hxpad://bridge' "$work/log" || fail "the link did not reach the program that runs"
