@@ -206,9 +206,10 @@ class RoutingViewTest {
 
     /** an A/B split on two lines, then path B emptied and two instruments asked for */
     private fun waitingOverAnother(): Preset {
-        val own = plain().withSplit(256, listOf(half, Mp.Bool(false)))
+        // path B has one block only: taken off, it is one step to undo, however slow the machine
+        val own = plain().withSplit(256, listOf(half, Mp.Bool(false))).let { p -> p.blocks.filter { it.row == 1 }.drop(1).fold(p) { q, b -> q.withoutAssignments(b.cell).withoutBlock(b.cell) } }
+        assertEquals(1, own.blocks.count { it.row == 1 })
         open(own)
-        vm.stepPauseMs = 5000      // the blocks taken off are one step, however slow the machine (GitHub's Intel Mac, 27/12/2026)
         for (b in own.blocks.filter { it.row == 1 }) { vm.remove(b.cell); until("removed") { st.blocks.none { it.cell == b.cell } && !st.busy } }
         rest()
         vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE)
