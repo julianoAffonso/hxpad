@@ -571,7 +571,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         var again = 0L                      // until when it is to be opened again by itself; 0: not
         try {
             if (live !== run) return
-            extras = true; touched = false
+            extras = true; touched = false; clean = null
             meter.reset()
             link = open()
             session = newSession(link)
@@ -671,7 +671,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      * unit is, is asked only when it said something, for over a bridge every question takes its time.
      */
     private fun news(s: Session, run: Run): Boolean {
-        val said = s.notifications(150).isNotEmpty()
+        // with HXtra's banks, also what came while a command waited: another reading may not tell it from a recall
+        val said = s.notifications(150).isNotEmpty() || s.banks != null && s.unread().isNotEmpty()
         if (!said && !calm.owed || run.jobs.isNotEmpty()) return false
         if (!calm.waits() || said && s.current().preset != _state.value.preset) return true
         calm.owed = true
@@ -980,6 +981,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             waiting?.keys?.removeAll { it.first >= 0 }
             if (_state.value.pendingPreset >= 0) { _state.update { it.copy(pendingPreset = -1) }; presetChanged() }
         }
+        if (another) clean = null
+        // in a snapshot after the third, what the unit says with no other snapshot recalled was turned there: no document would show it later
+        if (banks?.other == true && banks.current == heardIn && turned(said, preset)) clean = null
+        heardIn = banks?.current ?: -1
+        if (raw[117].let { it is Mp.Bool && !it.value } && !touched) clean = banks?.let { it.names to it.colours }
         val history = live?.history
         if (renumbered) history?.moved(number)
         history?.on(number, banks?.takeIf { it.other }?.current ?: raw[92]?.long?.toInt() ?: preset.snapshot, preset)
@@ -1159,6 +1165,22 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      * or loaded again.
      */
     @Volatile private var touched = false
+    /** the names and colours of the snapshots 1 to 9 when the unit last called the preset in use not edited; null: it has not, in this session */
+    private var clean: Pair<List<String>, List<Int>>? = null
+    /** the snapshot, 0..8, that played at the last reading */
+    private var heardIn = -1
+    /** whether a value or an on and off is in what the unit said, but for what a pedal or a MIDI CC moves */
+    private fun turned(said: List<Mp>, of: Preset?): Boolean {
+        val played = of?.controllers.orEmpty().filter { it.source in listOf(1, 2, Preset.MIDI_CC) }
+        return said.any { n ->
+            val what = n.map?.get(0x6a)?.map?.get(0x6a)?.map; val cell = what?.get(0x62)?.long?.toInt()
+            when (n.map?.get(0x69)?.long?.toInt()) {
+                0x1e -> played.none { !it.bypass && it.cell == cell && it.param.toLong() == what?.get(0x1c)?.long }
+                0x31 -> played.none { it.bypass && it.cell == cell }
+                else -> false
+            }
+        }
+    }
 
     fun setBypassCc(cell: Int, cc: Int) { here { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
 
@@ -2641,6 +2663,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         jobs += { s ->
             // a snapshot of HXtra's second bank, or the way back from one, is asked by the firmware's own command for them all;
             // within the first bank it is Line 6's recall, as on any firmware
+            if (s.banks?.other == true && turned(s.unread(), shown)) clean = null      // turned before this one is recalled
             flush(s)
             val banks = if (s.banks != null) s.snapBanks() else null
             if (index >= 3 && banks?.has(index) != true) refresh(s)      // the preset has no such snapshot any more, and asked for it the unit would make it
@@ -2693,7 +2716,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         // the unit says "edited" for a snapshot recalled too: with no edit seen, its slot is looked at before the user is asked
         val run = live ?: return
         go(n) { s ->
-            val free = try { s.onlyRecalled() } catch (e: RefusedException) { false }
+            refresh(s, light = true); step(run, s)      // what the unit said and nobody read yet
+            val seen = run.history.canUndo || run.history.canRedo || touched
+            val free = !seen && try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let { it.names to it.colours }) } catch (e: RefusedException) { false }
             if (!free) _state.update { it.copy(pendingPreset = synchronized(run) { run.next } ?: n) }
             free
         }

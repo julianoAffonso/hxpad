@@ -259,6 +259,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
     /** What [hear] kept since it was last asked, oldest first; see [Preset.following]. */
     fun said(): List<Mp> = said.toList().also { said.clear() }
+    /** That, left where it is: what came while another command waited for its answer, and nobody has asked for yet. */
+    fun unread(): List<Mp> = said.toList()
 
     /**
      * After a command that the unit answers once it is done, as measured on one with `desk timing` and `desk answers` (a preset or
@@ -906,16 +908,21 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * Whether all that the edit buffer has over its slot is another snapshot recalled. The unit says "edited" (key 117) for that
      * alone, Line 6's firmware too (kazt81 on stock 3.80, hxpad issue 7, 27/12/2026). True only when each thing that is on and
      * each value is what the slot's document gives that snapshot, and the rest is the document's own; a pedal's value is where
-     * the pedal stands. Anything that cannot be told is false: with snapshots after the third, whose edits no document shows,
-     * and with one never visited, which the document says nothing of.
+     * the pedal stands. Anything that cannot be told is false: with a snapshot never visited, which the document says nothing of,
+     * and with snapshots after the third, whose edits no document shows, unless they were [followed]: the caller has seen all that
+     * the unit said since it called the preset not edited, and none of it was an edit.
      */
-    fun onlyRecalled(): Boolean {
-        if (banks?.more == true) return false
+    fun onlyRecalled(followed: Boolean = false): Boolean {
+        if (banks?.more == true && !followed) return false
         val at = current()
         val slot = stored(at.preset, at.setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() } ?: return false
         val now = preset()
         // the unit's own word for which one plays: the document's need not follow a recall
         val n = currentRaw()[92]?.long?.toInt() ?: return false
+        // while one after the third plays the document is the first bank's, as one of its three left it
+        return (if (banks?.other == true) slot.snapshots.indices.toList() else listOf(n)).any { recalled(slot, now, it) }
+    }
+    private fun recalled(slot: Preset, now: Preset, n: Int): Boolean {
         if (slot.snapshots.getOrNull(n)?.valid != true) return false
         if (differs(now, slot.withPlayOf(now)) || now.inputImpedance != slot.inputImpedance || now.inputPad != slot.inputPad) return false
         val moved = slot.controllers.filter { !it.bypass }.associateBy { key(it) }

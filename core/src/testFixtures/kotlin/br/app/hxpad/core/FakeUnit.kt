@@ -215,8 +215,8 @@ class FakeUnit(slots: Int = 126) : Link {
     /** A snapshot chosen on the unit itself, by a footswitch or MIDI: the editor is told as the firmware tells it. */
     @Synchronized fun chosen(n: Int) { choose(n); tell(Mp.map(0x69L to Mp.Int(0x2e), 0x6aL to Mp.map(0x5cL to Mp.Int((n / 3).toLong())))) }
 
-    /** A knob of a block turned on the unit itself, in the snapshot that plays. */
-    @Synchronized fun turned(cell: Int, index: Int, value: Mp) { editor(0x1e, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1aL to Mp.Int(0), 0x1cL to Mp.Int(index.toLong()), 0x77L to value)) }
+    /** A knob of a block turned on the unit itself, in the snapshot that plays; the unit says so, as it says every value that changes. */
+    @Synchronized fun turned(cell: Int, index: Int, value: Mp) { editor(0x1e, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1aL to Mp.Int(0), 0x1cL to Mp.Int(index.toLong()), 0x77L to value)); saidValue(cell, index, value) }
 
     /** What plays apart from the first bank's document: nothing in the first bank, the playing snapshot's own in the second. */
     private fun apart(): Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>> =

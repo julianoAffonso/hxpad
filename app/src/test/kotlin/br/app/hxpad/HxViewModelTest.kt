@@ -786,7 +786,7 @@ class HxViewModelTest {
     @Test fun `edits are not saved over the preset the unit went to, and the change does not go on`() {
         connect(); vm.selectPreset(7); done()
         vm.setSnapshotColour(0, 3); until("edited") { st.modified }
-        vm.changePreset(30)
+        vm.changePreset(30); until("asked") { st.pendingPreset == 30 }
         unitGoesTo(20, tell = false)
         vm.answerPending(true)
         until("said") { st.notice == text(R.string.preset_changed) }; done()
