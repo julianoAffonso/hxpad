@@ -1,5 +1,8 @@
 package br.app.hxpad.bridge
 
+import br.app.hxpad.bridge.windows.Prepare
+import br.app.hxpad.bridge.windows.Windows
+import br.app.hxpad.bridge.windows.WindowsCheck
 import br.app.hxpad.core.BridgeServer
 import br.app.hxpad.core.BridgeServerListener
 import br.app.hxpad.core.BridgeWire
@@ -48,6 +51,10 @@ data class BridgeOptions(
     val updates: Boolean = true,
     /** the process of the copy this one takes the place of, which is ending */
     val after: Long? = null,
+    /** what a device on the network sees it named, with this computer's name */
+    val title: String = "HXpad bridge",
+    /** the version a device is told; the app offers the Bridge's update only over a plain number (core's BridgeVersion) */
+    val says: String = BridgeCommand.version(),
 )
 
 /** What the unit on USB is, as far as a look at the USB list tells. */
@@ -91,16 +98,21 @@ object BridgeCommand {
         "       (with a screen it opens in the bar; --terminal keeps it in the terminal, as it is with no screen; --in-bar opens no window)\n" +
         "       bridge code [--config DIR]       shows the pairing code kept by an earlier start\n" +
         "       bridge --check-libusb            whether libusb is found, and where (touches no USB device)\n" +
+        "       bridge --windows-check           Windows: what the system has for the unit, to paste in a report (only reads)\n" +
+        "       bridge --prepare-windows | --undo-windows   Windows: Microsoft's WinUSB for the unit's interface 0, when it has no driver\n" +
         "       bridge --version"
 
     /** What [parse] makes of the arguments: the options, or the sentence to show instead. */
-    class Parsed(val options: BridgeOptions?, val show: String?, val exit: Int, val code: Boolean = false, val checkLibusb: Boolean = false, val terminal: Boolean = false)
+    class Parsed(val options: BridgeOptions?, val show: String?, val exit: Int, val code: Boolean = false, val checkLibusb: Boolean = false, val terminal: Boolean = false,
+        /** --windows-check, --prepare-windows or --undo-windows */
+        val windows: String? = null)
 
     fun parse(args: List<String>): Parsed {
         var o = BridgeOptions()
         var code = false
         var check = false
         var terminal = false
+        var windows: String? = null
         val rest = args.iterator()
         fun value() = if (rest.hasNext()) rest.next() else null
         fun bad(why: String? = null) = Parsed(null, (if (why != null) "bridge: $why\n" else "") + USAGE, 2)
@@ -122,13 +134,14 @@ object BridgeCommand {
                 "--no-usb" -> o.copy(source = UnitSource.NONE)
                 "code" -> { code = true; o }
                 "--check-libusb" -> { check = true; o }
+                "--windows-check", Prepare.PREPARE, Prepare.UNDO -> { windows = a; o }
                 "--terminal" -> { terminal = true; o }
                 "--version" -> return Parsed(null, "HXpad Bridge ${version()}", 0)
                 "--help", "-h" -> return Parsed(null, USAGE, 0)
                 else -> return bad("what is \"$a\"?")
             }
         }
-        return Parsed(o, null, 0, code, check, terminal)
+        return Parsed(o, null, 0, code, check, terminal, windows)
     }
 
     fun version(): String = BridgeCommand::class.java.`package`?.implementationVersion ?: "development"
@@ -139,6 +152,10 @@ object BridgeCommand {
         val o = p.options ?: return p.exit.also { out.println(p.show) }
         if (p.code) return showCode(o, out)
         if (p.checkLibusb) return LibUsbLocator.check(out)
+        when (p.windows) {
+            "--windows-check" -> return WindowsCheck.main(out)
+            Prepare.PREPARE, Prepare.UNDO -> return Prepare.command(p.windows == Prepare.UNDO, Config.dir(o.config), out)
+        }
         val running = start(o, out) ?: return 1
         if (o.updates) Updates().daily { v -> out.println(stamp() + "  " + Updates.told(v)) }
         val stopped = CountDownLatch(1)
@@ -180,7 +197,7 @@ object BridgeCommand {
 
     /** A bridge that is running. */
     class Running(
-        private val server: BridgeServer, val port: Int, val code: PairingCode, private val announced: Process?, private val watcher: Thread?,
+        private val server: BridgeServer, val port: Int, val code: PairingCode, private val announced: AutoCloseable?, private val watcher: Thread?,
         val addresses: List<InetAddress>,
     ) : AutoCloseable {
         /** the first address, the one in [link] */
@@ -198,7 +215,7 @@ object BridgeCommand {
         val connected: String? get() = server.connected
         override fun close() {
             watcher?.interrupt()
-            announced?.let(::untie)
+            announced?.close()
             server.close()
         }
     }
@@ -207,9 +224,10 @@ object BridgeCommand {
 
     /**
      * Starts the bridge and says, on [out], how to reach it. Null when it cannot (nothing to listen on, the port taken): the
-     * reason is already told. [presence] is the tests' way to say whether the unit is on USB.
+     * reason is already told. [presence] is the tests' way to say whether the unit is on USB. [lend] is called before the unit is
+     * opened, for a program that has it too: it lets the unit go, or throws why it does not.
      */
-    fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null, listener: BridgeListener = object : BridgeListener {}, updater: br.app.hxpad.core.BridgeUpdater? = null): Running? {
+    fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null, listener: BridgeListener = object : BridgeListener {}, updater: br.app.hxpad.core.BridgeUpdater? = null, lend: () -> Unit = {}): Running? {
         val name = o.name ?: computerName()
         val addresses = if (o.bind != null) listOf(InetAddress.getByName(o.bind)) else lan()
         if (addresses.isEmpty()) {
@@ -229,16 +247,18 @@ object BridgeCommand {
         val usb: Lazy<LibUsb?> = lazy { try { LibUsbLocator.load(os) } catch (e: LinkageError) { null } }
         val fake = if (o.source == UnitSource.FAKE) FakeUnit().hxtra() else null
         val jobs = if (!o.install || o.source == UnitSource.NONE) null else InstallJobs(File(file.parentFile, "incoming")) { plan, options, stage, progress, log ->
+            lend()
             if (o.source == UnitSource.FAKE) pretend(plan, options, stage, progress)
             else awake { Installer.install(UsbHost(), plan, options, stage, progress, log) }
         }
         val server = BridgeServer(code, installs = jobs, open = {
+            lend()
             when (o.source) {
                 UnitSource.FAKE -> fake!!.also { it.again() }
                 UnitSource.NONE -> throw ProtocolException("this bridge was started with --no-usb: it has no unit")
                 UnitSource.REAL -> UsbLink(usb = usb.value ?: throw UsbFailure(UnitProblem.NO_LIBUSB, LibUsbLocator.hint(os)), os = os)
             }
-        }, log = { out.println(stamp() + "  " + it) }, listener = listener, version = version(), updater = updater)
+        }, log = { out.println(stamp() + "  " + it) }, listener = listener, version = o.says, updater = updater)
         val listening = try { server.listen(addresses, o.port) } catch (e: java.io.IOException) {
             out.println("The bridge could not listen on ${addresses.joinToString { it.hostAddress }} port ${o.port}: ${e.message}. Is another bridge running? Try --port N.")
             server.close()
@@ -254,7 +274,7 @@ object BridgeCommand {
         val where = addresses.first().hostAddress + port
         val link = pairingLink(addresses.first().hostAddress, listening, code)
 
-        out.println("HXpad bridge \"$name\" ${version()}")
+        out.println("${o.title} \"$name\" ${o.says}")
         out.println()
         out.println("  Address       " + addresses.joinToString("  or  ") { it.hostAddress + port })
         out.println("  Pairing code  " + if (o.hideCode) "(not shown here: run `bridge code` on this computer)" else code.text)
@@ -276,8 +296,8 @@ object BridgeCommand {
         }
         out.println()
 
-        val announced = if (o.announce) announce(name, addresses.first().hostAddress, listening, code.id) else null
-        if (o.announce && announced == null) out.println("(Not announced on the network: no dns-sd or avahi-publish-service here. The app needs the address typed.)")
+        val announced = if (o.announce) announce("${o.title} ($name)", addresses.first(), listening, code.id, os) else null
+        if (o.announce && announced == null) out.println("(Not announced on the network: " + (if (os == Os.WINDOWS) "it could not be" else "no dns-sd or avahi-publish-service here") + ". The app needs the address typed.)")
 
         // the unit's state, told when it changes: it only looks at the USB list, it does not open the unit
         val look: () -> Boolean? = presence ?: when (o.source) {
@@ -352,10 +372,10 @@ object BridgeCommand {
 
     /**
      * Keeps a Mac from going to sleep for as long as [work] takes, also past a Ctrl-C, which the program itself waits out while
-     * a firmware is installed. Elsewhere the program can only ask the user (docs/BRIDGE.md). */
+     * a firmware is installed. Windows is told the same (windows/Kernel.kt); on Linux the program can only ask the user. */
     internal fun <T> awake(work: () -> T): T {
         val p = if (Os.current() == Os.MAC) runCatching { tied(awakeCommand()) }.getOrNull() else null
-        try { return work() } finally { p?.let(::untie) }
+        try { return Windows.awake(work) } finally { p?.let(::untie) }
     }
 
     /**
@@ -377,19 +397,23 @@ object BridgeCommand {
             .toList()
     }
 
-    /** Announces the bridge with the system's own DNS-SD tool, which runs for as long as the announcement lasts. */
-    private fun announce(name: String, address: String, port: Int, id: String): Process? {
-        val title = "HXpad bridge ($name)"
+    /**
+     * Announces the bridge with the system's own DNS-SD tool, which runs for as long as the announcement lasts. Windows has
+     * none unless Apple's Bonjour is there: without it the program answers for itself (Mdns.kt).
+     */
+    private fun announce(title: String, at: InetAddress, port: Int, id: String, os: Os): AutoCloseable? {
+        val address = at.hostAddress
         // the address goes along: the bridge listens on IPv4, and a name may resolve to the computer's IPv6 address
         val txt = listOf("v=${BridgeWire.VERSION}", "id=$id", "a=$address")
         for (command in listOf(listOf("dns-sd", "-R", title, BridgeWire.SERVICE, "local", port.toString()) + txt,            // macOS (and Windows with Bonjour)
             listOf("avahi-publish-service", title, BridgeWire.SERVICE, port.toString()) + txt)) {                             // Linux (avahi-utils)
             val p = runCatching { tied(command) }.getOrNull() ?: continue
             Thread.sleep(300)
-            if (p.isAlive) return p
+            if (p.isAlive) return AutoCloseable { untie(p) }
             runCatching { p.outputStream.close() }
         }
-        return null
+        if (os != Os.WINDOWS || at !is Inet4Address || at.isLoopbackAddress) return null
+        return runCatching { Mdns.Responder(Mdns.Service(title, "hxpad-${id.lowercase()}", at, port, txt)) }.getOrNull()
     }
 
     /**
@@ -400,13 +424,13 @@ object BridgeCommand {
      * A terminal sends its Ctrl-C, and its closing, to everything started from it: the shell and the command pass both by (a
      * command may still choose otherwise), so that when they end is this program's to say.
      */
-    internal fun tied(command: List<String>, os: Os = Os.current(), path: String = System.getenv("PATH").orEmpty()): Process {
+    fun tied(command: List<String>, os: Os = Os.current(), path: String = System.getenv("PATH").orEmpty(), out: ProcessBuilder.Redirect = ProcessBuilder.Redirect.DISCARD): Process {
         val whole = if (os == Os.WINDOWS) command else {
             // said at once, as ProcessBuilder does: the shell would only say it later
             if (path.split(File.pathSeparator).none { File(it, command.first()).canExecute() }) throw java.io.IOException("no ${command.first()} here")
             listOf("/bin/sh", "-c", TIED, "sh") + command
         }
-        return ProcessBuilder(whole).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        return ProcessBuilder(whole).redirectErrorStream(true).redirectOutput(out).start()
     }
 
     /** Ends what [tied] started. */

@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """
 The help: docs/ajuda/ (Portuguese) and docs/help/ (English), one page each, made from the texts below, from the app's own
-screens as HelpPictures.kt draws them and from the Bridge's window and icons as its PicturesTest.kt draws them
-(tools/screenshots.sh runs all three). Every screen of the app is there on a tablet and on a phone, and the reader switches
+screens as HelpPictures.kt draws them, the computer version's as desktop's HelpScreens.kt does and the Bridge's window and icons as its PicturesTest.kt draws them
+(tools/screenshots.sh runs them all). Every screen of the app is there on a tablet and on a phone, and the reader switches
 between the two. Needs a Mac (sips makes the JPEGs).
     tools/help_pages.py [folder with pt-BR/ and en/]      (default: app/build/outputs/pictures/help)
 
@@ -22,6 +22,7 @@ CAPS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "app/build/outputs/pic
 OUT = {"pt-BR": ROOT / "docs/ajuda", "en": ROOT / "docs/help"}
 REPO = "https://github.com/julianoAffonso/hxpad"
 BRIDGE = f"{REPO}/releases/download/bridge/hxpad-bridge-"      # the names bridge-packages.yml publishes
+PC_CAPS = CAPS if len(sys.argv) > 1 else ROOT / "desktop/build/outputs/pictures/help"
 BRIDGE_CAPS = ROOT / "bridge/build/pictures"                    # where :bridge:test draws the window and the icons
 INSTALL = "curl -fsSL https://hxpad.app.br/bridge.sh | sh"
 
@@ -34,6 +35,11 @@ def fig(name, pt, en):
 def window(state, pt, en):
     """The Bridge's window in one of the states PicturesTest.kt draws, and its caption: a computer's, so there is only one."""
     return "window", state, pt, en
+
+
+def pc(name, pt, en):
+    """A screen of the computer's version: its name in HelpScreens.kt, and its caption."""
+    return "pc", name, pt, en
 
 
 # the four icons of the bar, in the order they are shown
@@ -55,20 +61,23 @@ SECTIONS = [
         "! O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6, Helix, HX Stomp e HX Edit são marcas registradas da Yamaha Guitar Group, Inc.",
         "! Instalar firmware sempre traz risco. Mesmo testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de funcionar. Faça um backup antes e não desligue nada durante a gravação. **O uso é por sua conta e risco. A responsabilidade por qualquer dano ao aparelho ou perda de dados é de quem usa.**",
         "Para editar presets você não precisa instalar firmware nenhum, porque o HXpad funciona com o firmware original da Line 6.",
-        "Antes de mexer pela primeira vez, [faça um backup](#backup) e guarde uma cópia fora do tablet ou celular.",
+        "Antes de mexer pela primeira vez, [faça um backup](#backup) e guarde uma cópia fora do aparelho em que o fez: tablet, celular ou computador.",
     ], [
         "! HXpad is an independent project, not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, Inc.",
         "! Installing firmware always carries a risk. It has been tested on a real HX Stomp, but something can still go wrong and the unit may stop working. Make a backup first, and don't turn anything off during the install. **You use it at your own risk, and you are responsible for any damage to the unit or loss of data.**",
         "You don't need to install any firmware to edit presets. HXpad works with Line 6's original firmware.",
-        "Before your first edit, [make a backup](#backup) and keep a copy somewhere other than the tablet or phone.",
+        "Before your first edit, [make a backup](#backup) and keep a copy somewhere other than the tablet, phone or computer you made it on.",
     ]),
     section("start", "Começar", "Getting started", [
-        "Você precisa de um HX Stomp com o firmware 3.80, um tablet ou celular com Android 9 ou mais novo e porta USB que aceite acessórios (USB host), e um cabo USB de dados. Alguns cabos só carregam, e com eles o aparelho não aparece.",
+        "Você precisa de um HX Stomp com o firmware 3.80 e um cabo USB de dados. Alguns cabos só carregam, e com eles o aparelho não aparece.",
+        "O HXpad roda num tablet ou celular com Android 9 ou mais novo e porta USB que aceite acessórios (USB host), ou [no computador](#computer). Também dá para montar o [roteamento](#routing) das duas linhas numa tela só.",
     ], [
-        "You need an HX Stomp on firmware 3.80, a tablet or phone with Android 9 or newer and a USB port that supports accessories (USB host), and a USB data cable. Charge-only cables won't work.",
+        "You need an HX Stomp on firmware 3.80 and a USB data cable. Charge-only cables won't work.",
+        "HXpad runs on a tablet or phone with Android 9 or newer and a USB port that supports accessories (USB host), or [on a computer](#computer). You can also set up the [routing](#routing) of the two lines on one screen.",
     ], subs=[
         topic("whole", "O que dá para fazer aqui", "What you can do here", [
-            "O HXpad faz no Android o trabalho de dois programas de computador: o do HX Edit, que edita os presets, e o do Line 6 Updater, que instala o firmware.",
+            "O HXpad faz o trabalho de dois programas: o HX Edit, que edita os presets, e o Line 6 Updater, que instala o firmware. No Android e no computador as telas são as mesmas.",
+            "- **Roteamento:** [duas linhas, dois instrumentos ou dois amps](#routing), escolhidos numa tela.",
             "- **Presets e cadeia:** todos os modelos e botões, os dois caminhos, footswitches, controladores, snapshots, Command Center e [desfazer passo a passo](#undo).",
             "- **Arquivos do HX Edit:** presets, backups e [setlists](#setlists).",
             "- **O aparelho todo:** configurações globais, EQ global, IRs, [backup](#backup) e restauração.",
@@ -76,7 +85,8 @@ SECTIONS = [
             "O setlist, a restauração dele inteiro e os IRs já foram testados num HX Stomp de verdade. Falta testar a troca de arquivos com o HX Edit.",
             f"Ainda falta ler os favoritos e padrões que o HX Edit guarda no aparelho. A [comparação completa]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad), em inglês, mostra item por item.",
         ], [
-            "On Android, HXpad does the work of two computer programs: HX Edit, which edits the presets, and Line 6 Updater, which installs the firmware.",
+            "HXpad does the work of two programs: HX Edit, which edits the presets, and Line 6 Updater, which installs the firmware. The screens are the same on Android and on a computer.",
+            "- **Routing:** [two lines, two instruments or two amps](#routing), chosen on one screen.",
             "- **Presets and chain:** every model and knob, both paths, footswitches, controllers, snapshots, Command Center and [step-by-step undo](#undo).",
             "- **HX Edit's files:** presets, backups and [setlists](#setlists).",
             "- **The whole unit:** Global Settings, Global EQ, IRs, [backup](#backup) and restore.",
@@ -84,13 +94,13 @@ SECTIONS = [
             "Setlists, restoring a whole one, and the IR tools have been tried on a real HX Stomp. Exchanging files with HX Edit has not been tried yet.",
             f"Still missing: reading the favourites and defaults HX Edit keeps on the unit. The [full comparison]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) goes item by item.",
         ]),
-        topic("install-app", "Instalar o app", "Installing the app", [
-            f"O HXpad é gratuito e fica no GitHub. No tablet ou celular, baixe o `hxpad.apk` da [versão mais nova]({REPO}/releases/latest) e abra o arquivo.",
+        topic("install-app", "Instalar no Android", "Installing on Android", [
+            f"O HXpad é gratuito e fica no GitHub. No tablet ou celular, baixe o `hxpad.apk` da [versão mais nova]({REPO}/releases/latest) e abra o arquivo. Para Mac, Windows e Linux, veja [Baixar e abrir](#computer-install).",
             "Na primeira vez o Android pede para permitir instalar apps dessa fonte (o navegador ou o app de arquivos). Permita, volte e toque em Instalar.",
             "Depois disso, o app avisa quando sai uma versão nova. Você também pode procurar em Sobre → Procurar atualização. Durante um backup, uma restauração ou a gravação de um firmware, o aviso espera o trabalho terminar.",
             "Num Samsung, o Bloqueador automático pode impedir a instalação. Desligue-o nas configurações do Android, instale e, se quiser, ligue de novo depois.",
         ], [
-            f"HXpad is a free download from GitHub. On the tablet or phone, download `hxpad.apk` from the [latest version]({REPO}/releases/latest) and open the file.",
+            f"HXpad is a free download from GitHub. On the tablet or phone, download `hxpad.apk` from the [latest version]({REPO}/releases/latest) and open the file. For Mac, Windows and Linux, see [Getting it and opening it](#computer-install).",
             "The first time, Android asks for permission to install apps from that source (the browser or the files app). Allow it, go back and tap Install.",
             "After that, the app tells you when a new version is out. You can also look in About → Check for updates. During a backup, a restore or a firmware install, the notice waits for the work to finish.",
             "On a Samsung, Auto Blocker may stop the install. Turn it off in Android's settings, install, and turn it back on afterwards if you like.",
@@ -100,13 +110,13 @@ SECTIONS = [
             "- Ligue o cabo USB do HX Stomp no tablet ou celular.",
             "- Quando o Android perguntar, permita que o HXpad use o HX Stomp.",
             "O preset atual aparece na tela. Se nada acontecer, toque em Tentar de novo ou veja [Quando algo não funciona](#problems).",
-            "Se a porta USB estiver ocupada ou o HX Stomp estiver longe, você pode [conectar pela rede](#bridge) usando um computador.",
+            "Se a porta USB estiver ocupada ou o HX Stomp estiver longe, você pode [conectar pela rede](#bridge) usando um computador. Para editar no próprio computador, veja [No computador](#computer).",
         ], [
             "- Plug the HX Stomp into its own power supply and wait for it to start.",
             "- Connect it to the tablet or phone with the USB cable.",
             "- When Android asks, let HXpad use the HX Stomp.",
             "The current preset appears on the screen. If nothing happens, tap Try again or see [When something does not work](#problems).",
-            "If the USB port is taken or the HX Stomp is across the room, you can [connect over the network](#bridge) through a computer.",
+            "If the USB port is taken or the HX Stomp is across the room, you can [connect over the network](#bridge) through a computer. To edit on the computer itself, see [On a computer](#computer).",
         ], fig("connect", "A primeira tela, sem o HX Stomp ligado", "The first screen, with no HX Stomp connected")),
         topic("demo", "Experimentar sem HX Stomp conectado", "Trying it without an HX Stomp connected", [
             "Na primeira tela, toque em **Experimentar sem HX Stomp conectado**. O app abre com um HX Stomp de mentira, que existe só dentro dele: nada sai pelo cabo nem pela rede, e nenhum aparelho corre risco.",
@@ -126,25 +136,250 @@ SECTIONS = [
         topic("screen", "A tela principal", "The main screen", [
             "A barra de cima mostra o preset, com setas para o anterior e o próximo, o volume, os níveis de entrada e saída e o DSP previsto. Nela também ficam [Desfazer e Refazer](#undo), Salvar e o menu ⋮. Os snapshots vêm logo abaixo.",
             "No meio está a cadeia de sinal, de IN a OUT. Toque em um bloco e os controles dele aparecem na parte de baixo.",
+            "Toque no nome do preset para ver [a lista](#preset-list), ou segure o nome para renomear. Em telas largas, a barra também mostra o [andamento](#tempo).",
             "Tudo o que você muda vai na hora para o HX Stomp, mas só fica guardado quando você [salva](#save).",
         ], [
             "The top bar shows the preset, with arrows for the previous and next ones, the volume, the input and output levels and the counted DSP. [Undo and Redo](#undo), Save and the ⋮ menu are there too. The snapshots sit just below it.",
             "The signal chain runs across the middle, from IN to OUT. Tap a block and its controls appear at the bottom.",
+            "Tap the preset's name for [the list](#preset-list), or hold the name to rename it. On wide screens the bar also shows the [tempo](#tempo).",
             "You hear every change on the HX Stomp immediately, but nothing is kept until you [save](#save).",
         ], fig("editor", "O preset aberto, com um amp escolhido", "An open preset with an amp selected"), fig("menu", "O menu ⋮", "The ⋮ menu")),
+    ]),
+    section("routing", "Roteamento: duas linhas, dois instrumentos", "Routing: two lines, two instruments", [
+        "O HX Stomp tem duas linhas de efeitos, A (a de cima) e B (a de baixo). Na tela **Roteamento** você escolhe quantas usar, o que entra em cada uma e por onde cada uma sai, com o caminho desenhado em cima. Você não precisa acertar Split, Mixer, pans e blocos um por um.",
+        "- [Dois instrumentos](#routing-two) ao mesmo tempo, como guitarra e baixo, cada um com a sua cadeia.",
+        "- [Uma guitarra em dois amps](#routing-amps), um de cada lado.",
+        "- Uma cadeia [saindo pelo Send](#routing-send), separada da outra.",
+        "### Como abrir",
+        "Toque em **IN** e depois em **Roteamento**. Com o preset vazio, é o primeiro botão. Se ele não aparecer, está no **⋯**. Ele também está no menu ⋮ e nos controles de OUT, do Split e do Mixer.",
+        "### Na tela",
+        "- **Linhas:** uma ou duas. Com um HXtra que tenha More Blocks as opções são **Uma (8)**, **Uma (16)** e **Duas**: a de 16 junta as duas fileiras numa linha só, com o dobro de lugares para blocos.",
+        "- **Entrada** e **Saída:** um toque em cada escolha. Uma frase abaixo das escolhas diz o que se ouve e onde. **Mais opções** mostra um quadro para cada linha.",
+        "- Uma escolha apagada não vale para o preset como ele está. O motivo costuma aparecer ali ou em Mais opções, como levar os blocos do A para antes do mixer.",
+        "Cada toque vai na hora para o HX Stomp. Só com a linha de baixo vazia a escolha de duas linhas espera o primeiro bloco dela. [Desfazer](#undo) traz de volta, e para guardar é preciso [salvar](#save).",
+        "### O que saber antes",
+        "- As duas linhas dividem o DSP e o limite de blocos do preset. Dois amps com cab gastam bastante.",
+        "- O HX Stomp não deixa a linha B ter um bloco de entrada próprio. Para o B entrar por outro conector, o HXpad põe um bloco **Return** no começo dela.",
+        "- Se o preset foi roteado de outro jeito, a tela diz **Personalizado, fica como está**, com o motivo, e não troca as entradas e saídas dele.",
+        "- Testado num HX Stomp de verdade, com o firmware original da Line 6 e com o HXtra.",
+    ], [
+        "The HX Stomp has two lines of effects, A (the upper one) and B (the lower one). On the **Routing** screen you choose how many to use, what goes into each and where each goes out, with the path drawn above. You don't have to set the Split, the Mixer, the pans and the blocks one by one.",
+        "- [Two instruments](#routing-two) at once, such as guitar and bass, each with its own chain.",
+        "- [One guitar into two amps](#routing-amps), one on each side.",
+        "- A chain that [goes out by the Send](#routing-send), apart from the other.",
+        "### How to open it",
+        "Tap **IN** and then **Routing**. With an empty preset it is the first button. If you don't see it, it is under **⋯**. It is also in the ⋮ menu and on the OUT, Split and Mixer controls.",
+        "### On the screen",
+        "- **Lines:** one or two. With an HXtra that has More Blocks the choices are **One (8)**, **One (16)** and **Two**: the one of 16 joins both rows into a single line, with twice the places for blocks.",
+        "- **In** and **Out:** one tap per choice. A sentence below the choices says what is heard where. **More options** shows a card for each line.",
+        "- A greyed choice does not work with the preset as it is. The reason usually shows there or under More options, such as moving A's blocks before the mixer.",
+        "Each tap goes to the HX Stomp at once. Only with the lower line empty does the choice of two lines wait for its first block. [Undo](#undo) brings it back, and you have to [save](#save) to keep it.",
+        "### Good to know",
+        "- The two lines share the preset's DSP and block limit. Two amps with cabs take a lot of it.",
+        "- The HX Stomp does not let line B have an input block of its own. For B to come in by another jack, HXpad puts a **Return** block first on it.",
+        "- If the preset is routed some other way, the screen says **Custom, left as it is**, with the reason, and does not change its inputs and outputs.",
+        "- Tried on a real HX Stomp, with Line 6's own firmware and with HXtra.",
+    ], figs=[fig("routing_in", "O botão Roteamento nos controles do IN", "The Routing button on the IN controls")], subs=[
+        topic("routing-two", "Dois instrumentos: guitarra e baixo", "Two instruments: guitar and bass", [
+            "Vale também para duas guitarras.",
+            "- Ligue a guitarra na entrada **L/MONO** e o baixo na **R**.",
+            "- Abra o Roteamento. Em **Linhas**, escolha **Duas**. Em **Entrada**, escolha **Um em cada linha**.",
+            "- Se a linha de baixo ainda está vazia, feche a tela e ponha o primeiro bloco nela (no celular em pé, toque antes em **+ Caminho B**).",
+            "- Monte a guitarra na linha de cima e o baixo na de baixo.",
+            "- Abra o Roteamento de novo e escolha a **Saída**: **A no L, B no R** dá um canal na mesa para cada um, **B pelo Send** manda o baixo [pelo Send](#routing-send) e **Juntos** mistura os dois.",
+            "- Salve o preset.",
+            "Com **A no L, B no R**, ligue um cabo em cada saída. Na mesa, deixe o pan dos dois canais no centro. **A no R, B no L** troca os lados.",
+            "### Com o baixo no Return",
+            "Se a guitarra usa as duas entradas principais, o baixo pode entrar pelo Return. Em **Mais opções**, no quadro do Caminho B, em **Entra por**, escolha **Return 1 (L)** ou **Return 2 (R)** e confirme em **Pôr o bloco**. O bloco ocupa um lugar do preset e um pouco de DSP, e a tela mostra quanto. Se o baixo soar fraco ou distorcido, confira o nível do Send/Return nas [configurações globais](#settings). O som que entra pelo Return ainda não foi medido.",
+        ], [
+            "The same works for two guitars.",
+            "- Plug the guitar into the **L/MONO** input and the bass into **R**.",
+            "- Open Routing. Under **Lines**, choose **Two**. Under **In**, choose **One in each line**.",
+            "- If the lower line is still empty, close the screen and put its first block there (on a phone held upright, tap **+ Path B** first).",
+            "- Build the guitar on the upper line and the bass on the lower one.",
+            "- Open Routing again and choose **Out**: **A left, B right** gives each one a channel on the desk, **B by the Send** sends the bass [out by the Send](#routing-send), and **Together** mixes them.",
+            "- Save the preset.",
+            "With **A left, B right**, plug one cable into each output. At the mixing desk, leave the pan of both channels in the middle. **A right, B left** swaps the sides.",
+            "### With the bass in the Return",
+            "If the guitar uses both main inputs, the bass can come in by the Return. Under **More options**, on the Path B card, under **Comes in from**, choose **Return 1 (L)** or **Return 2 (R)** and confirm with **Add the block**. The block takes one place in the preset and a little DSP, and the screen shows how much. If the bass sounds weak or distorted, check the Send/Return level in [Global Settings](#settings). The sound coming in by the Return has not been measured.",
+        ], fig("routing_two", "Guitarra na linha A e baixo na B, um em cada saída", "Guitar on line A and bass on line B, one in each output"),
+           pc("routing_two", "A mesma tela no computador", "The same screen on a computer"),
+           fig("routing_more", "Mais opções: um quadro para cada linha", "More options: one card for each line"),
+           fig("routing_return", "Antes de pôr o bloco Return", "Before adding the Return block")),
+        topic("routing-amps", "Uma guitarra em dois amps", "One guitar into two amps", [
+            "- Ligue a guitarra em **L/MONO**.",
+            "- Abra o Roteamento. Em **Linhas**, escolha **Duas**. Em **Entrada**, escolha **Um instrumento nas duas**.",
+            "- Ponha um amp em cada linha, com ou sem [cab](#amp-cab). Os dois ficam depois do Split: se um deles ficou antes, arraste o Split para antes dele.",
+            "- Em **Saída**, escolha **A no L, B no R**, e ligue um cabo em cada saída. Na mesa, deixe o pan dos dois canais no centro.",
+            "- Salve o preset.",
+            "Um bloco que fica antes do Split, como um drive, vale para os dois amps. Os blocos de cada linha valem só para o amp dela.",
+            "Com a guitarra só na entrada L, a linha de baixo precisa de um bloco mono, como um amp. Só com efeitos estéreo nela, o lado R pode ficar mudo.",
+        ], [
+            "- Plug the guitar into **L/MONO**.",
+            "- Open Routing. Under **Lines**, choose **Two**. Under **In**, choose **One instrument in both**.",
+            "- Put an amp on each line, with or without a [cab](#amp-cab). Both go after the Split: if one is before it, drag the Split in front of it.",
+            "- Under **Out**, choose **A left, B right**, and plug one cable into each output. At the mixing desk, leave the pan of both channels in the middle.",
+            "- Save the preset.",
+            "A block before the Split, such as a drive, is shared by both amps. The blocks on each line go only to that line's amp.",
+            "With the guitar in the L input only, the lower line needs a mono block, such as an amp. With only stereo effects on it, the R side may stay silent.",
+        ], fig("routing_amps", "Um amp em cada linha, um de cada lado", "An amp on each line, one on each side")),
+        topic("routing-send", "Uma cadeia saindo pelo Send", "A chain out by the Send", [
+            "- Abra o Roteamento. Em **Linhas**, escolha **Duas**, e ponha pelo menos um bloco na linha de baixo.",
+            "- Em **Saída**, escolha **B pelo Send**. A linha A sai pelas saídas principais e a B pelo Send, sem passar pelo Mixer.",
+            "- Para usar um lado só, abra **Mais opções** e escolha **Send L** ou **Send R** em **Sai por**.",
+            "A cadeia passa a terminar em **OUT** e **SEND**. Essa saída não tem controle de nível nem de pan. Para voltar, toque em **SEND** e escolha **Juntos**. Se você tirar o último bloco da linha B, a saída pelo Send é desfeita.",
+            "O que os fones tocam, as saídas principais ou o Send, é o ajuste Phones Monitor das [configurações globais](#settings). A frase da tela diz como está.",
+        ], [
+            "- Open Routing. Under **Lines**, choose **Two**, and put at least one block on the lower line.",
+            "- Under **Out**, choose **B by the Send**. Line A goes out by the main outputs and B by the Send, without passing through the Mixer.",
+            "- To use one side only, open **More options** and choose **Send L** or **Send R** under **Goes out to**.",
+            "The chain then ends in **OUT** and **SEND**. That output has no level or pan control. To go back, tap **SEND** and choose **Together**. If you take the last block off line B, the Send output is undone.",
+            "What the headphones play, the main outputs or the Send, is the Phones Monitor setting in [Global Settings](#settings). The sentence on the screen says how it is set.",
+        ], fig("routing_send", "B pelo Send, no Roteamento", "B by the Send, on the Routing screen"),
+           fig("own_send", "A cadeia terminando em SEND", "The chain ending in SEND"),
+           pc("own_send", "No computador, a cadeia terminando em SEND", "On a computer, the chain ending in SEND")),
+        topic("routing-one", "Voltar a uma linha", "Back to one line", [
+            "Tire os blocos da linha de baixo, ou use [Desfazer](#undo). Com a linha vazia, **Linhas** volta a **Uma**.",
+            "Com uma linha só, **Entrada** escolhe entre Main L/R, Return L/R e USB 5/6, e **Saída** entre as duas saídas principais, só a L ou só a R.",
+        ], [
+            "Take the blocks off the lower line, or use [Undo](#undo). With the line empty, **Lines** goes back to **One**.",
+            "With one line, **In** chooses between Main L/R, Return L/R and USB 5/6, and **Out** between both main outputs, L only or R only.",
+        ]),
+    ]),
+    section("computer", "No computador", "On a computer", [
+        "O HXpad também roda no Mac, no Linux e no Windows, com as mesmas telas do tablet. Onde esta ajuda diz tocar, no computador é clicar. Onde diz segurar, clique e mantenha o botão do mouse apertado. A tecla Esc volta uma tela.",
+        "As versões para Windows, Linux e Mac Intel foram montadas, mas nunca testadas com um HX Stomp. Nenhum dos programas é assinado, e o computador pode avisar na primeira vez.",
+        "- **Testado num Mac com Apple silicon e um HX Stomp de verdade:** o cabo, editar e salvar, o [roteamento](#routing), o controle remoto com um tablet Android, a conexão pela rede com o programa Bridge e uma instalação de firmware.",
+        "- **Ainda não testado também:** o MIDI Aprender com um pedal de verdade, o TONE3000 com uma conta, experimentar um firmware sem instalar e a conexão entre dois computadores com o controle remoto do HXpad.",
+    ], [
+        "HXpad also runs on a Mac, on Linux and on Windows, with the same screens as on a tablet. Where this help says tap, on a computer you click. Where it says hold, click and keep the mouse button down. The Esc key goes back one screen.",
+        "The Windows, Linux and Intel Mac versions have been built but never tried with an HX Stomp. None of the programs is signed, so the computer may warn you the first time.",
+        "- **Tried on a Mac with Apple silicon and a real HX Stomp:** the cable, editing and saving, [routing](#routing), remote control with an Android tablet, connecting over the network through the Bridge program, and one firmware install.",
+        "- **Also not tried yet:** MIDI Learn with a real pedal, TONE3000 with an account, trying a firmware without installing it, and connecting two computers through HXpad's remote control.",
+    ], figs=[pc("editor", "O HXpad no computador, com um amp escolhido", "HXpad on a computer, with an amp selected")], subs=[
+        topic("computer-install", "Baixar e abrir", "Getting it and opening it", [
+            f"Baixe o do seu computador na [página da versão de computador]({REPO}/releases/tag/desktop). Não precisa instalar Java.",
+            "### Mac",
+            "- Descompacte o arquivo e leve o **HXpad** para Aplicativos.",
+            "- O programa não é assinado pela Apple, então o macOS bloqueia na primeira vez. Feche o aviso, vá em Ajustes do Sistema → Privacidade e Segurança, role até Segurança e clique em **Abrir Mesmo Assim**.",
+            "- Desde o macOS 15, clicar com o botão direito e escolher Abrir já não libera o programa. No macOS 14 ou mais antigo ainda funciona.",
+            "- Se o macOS perguntar sobre a rede local ou sobre aceitar conexões, permita.",
+            "### Windows (ainda não testado num computador de verdade)",
+            "- Descompacte o arquivo numa pasta sua e abra `HXpad\\HXpad.exe`.",
+            "- O Windows pode avisar que o editor é desconhecido. Se o firewall perguntar, permita redes privadas.",
+            "- Se o computador nunca teve o driver da Line 6, o HXpad oferece **Preparar o Windows**: ele dá à interface de controle do HX Stomp o driver WinUSB que o próprio Windows já tem, e pede um administrador uma vez. Para desfazer, rode `HXpad.exe --undo-windows`.",
+            "### Linux (ainda não testado com um HX Stomp)",
+            "**Debian, Ubuntu e Raspberry Pi OS de 64 bits:** baixe o `.deb` e abra, ou rode `sudo apt install ./hxpad-desktop-linux-x64.deb` (no Raspberry Pi, o arquivo `arm64`). Ele instala o que falta, põe o HXpad no menu e libera o HX Stomp para o seu usuário. Se o aparelho já estava ligado, tire o cabo USB e ligue de novo. Para remover: `sudo apt remove hxpad`.",
+            "**Outros Linux:**",
+            "- Descompacte o `.tar.gz` numa pasta sua e instale a libusb 1.0 da sua distribuição.",
+            "- Nessa pasta, rode `sh install.sh`, sem sudo: ele põe o HXpad no menu. Para tirar, `sh install.sh --uninstall`.",
+            "- Copie o arquivo `60-hxpad-bridge.rules` para `/etc/udev/rules.d/`, rode `sudo udevadm control --reload && sudo udevadm trigger`, depois tire o HX Stomp do USB e ligue de novo. O `install.sh` mostra o comando pronto.",
+        ], [
+            f"Download the one for your computer from the [computer version's page]({REPO}/releases/tag/desktop). You don't need to install Java.",
+            "### Mac",
+            "- Unzip the file and move **HXpad** to Applications.",
+            "- The program isn't signed by Apple, so macOS blocks it the first time. Close the warning, go to System Settings → Privacy & Security, scroll down to Security and click **Open Anyway**.",
+            "- Since macOS 15, right-clicking and choosing Open no longer lets the program through. On macOS 14 and older it still does.",
+            "- If macOS asks about the local network or about accepting connections, allow it.",
+            "### Windows (not tried on a real computer yet)",
+            "- Unzip the file into a folder of yours and open `HXpad\\HXpad.exe`.",
+            "- Windows may warn you about an unknown publisher. If the firewall asks, allow private networks.",
+            "- If the computer never had Line 6's driver, HXpad offers **Prepare Windows**: it gives the HX Stomp's control interface the WinUSB driver that Windows already has, and asks for an administrator once. To take it back, run `HXpad.exe --undo-windows`.",
+            "### Linux (not tried with an HX Stomp yet)",
+            "**Debian, Ubuntu and 64-bit Raspberry Pi OS:** download the `.deb` and open it, or run `sudo apt install ./hxpad-desktop-linux-x64.deb` (on a Raspberry Pi, the `arm64` file). It installs what is missing, puts HXpad in the menu and lets your user open the HX Stomp. If the unit was already plugged in, unplug its USB cable and plug it back in. To remove it: `sudo apt remove hxpad`.",
+            "**Other Linux:**",
+            "- Unpack the `.tar.gz` into a folder of yours and install your distribution's libusb 1.0.",
+            "- In that folder, run `sh install.sh`, without sudo: it puts HXpad in the menu. To take it out, `sh install.sh --uninstall`.",
+            "- Copy the file `60-hxpad-bridge.rules` to `/etc/udev/rules.d/`, run `sudo udevadm control --reload && sudo udevadm trigger`, then unplug the HX Stomp's USB cable and plug it back in. `install.sh` shows the command.",
+        ]),
+        topic("computer-cable", "O cabo e um editor por vez", "The cable, and one editor at a time", [
+            "- Ligue o HX Stomp na fonte dele e espere terminar de iniciar.",
+            "- Ligue o cabo USB de dados do HX Stomp no computador e abra o HXpad.",
+            "! O HX Stomp atende um programa por vez. Feche o HX Edit, o Line 6 Updater e o HXpad Bridge antes de usar o HXpad. Para usar um deles depois, feche o HXpad.",
+            "Durante um backup, uma restauração ou a gravação de um firmware, o HXpad não fecha, e no Mac e no Windows ele não deixa o computador dormir sozinho (no Linux ele pede isso ao sistema, o que ainda não foi testado). Não feche a tampa do notebook.",
+        ], [
+            "- Plug the HX Stomp into its own power supply and wait for it to start.",
+            "- Connect it to the computer with a USB data cable and open HXpad.",
+            "! The HX Stomp talks to one program at a time. Quit HX Edit, Line 6 Updater and HXpad Bridge before you use HXpad. To use one of them afterwards, quit HXpad.",
+            "During a backup, a restore or a firmware install HXpad does not close, and on a Mac or Windows it keeps the computer from going to sleep by itself (on Linux it asks the system for that, which has not been tried). Don't close a laptop's lid.",
+        ]),
+        topic("computer-network", "Conectar pela rede a partir do computador", "Connecting over the network from a computer", [
+            "Para editar um HX Stomp que está ligado em outro computador, deixe este sem HX Stomp no USB. No outro computador, o [HXpad Bridge](#bridge) está aberto, ou o HXpad está com o [Controle remoto](#computer-remote) ligado. Os dois precisam estar na mesma rede.",
+            "- Na primeira tela, clique em **Conectar pela rede**.",
+            "- Clique no outro computador na lista, ou digite o endereço dele.",
+            "- Digite o código de pareamento que ele mostra e clique em **Conectar**. O computador não lê QR code.",
+            "No Linux, a lista precisa do programa `avahi-browse`. Sem ele, digite o endereço.",
+        ], [
+            "To edit an HX Stomp that is plugged into another computer, have no HX Stomp on this one's USB. The other computer has [HXpad Bridge](#bridge) open, or HXpad with its [remote control](#computer-remote) on. Both are on the same network.",
+            "- On the first screen, click **Connect over the network**.",
+            "- Click the other computer in the list, or type its address.",
+            "- Type the pairing code it shows and click **Connect**. A computer does not read QR codes.",
+            "On Linux, the list needs the `avahi-browse` program. Without it, type the address.",
+        ], pc("network", "Outro computador na lista. O nome e o endereço são inventados", "Another computer in the list. The name and address are made up")),
+        topic("computer-remote", "Controle remoto", "Remote control", [
+            "Com o Controle remoto, você edita pelo celular ou tablet o HX Stomp que está no cabo deste computador. No mesmo computador, ele substitui o programa [HXpad Bridge](#bridge), que continua existindo para quem não quer o editor no computador. Use um ou outro, nunca os dois ao mesmo tempo.",
+            "- Abra o menu ⋮ → **Controle remoto** e ligue **Permitir controle remoto**. O mesmo botão está na primeira tela e em Sobre.",
+            "- No celular ou tablet, na mesma rede e sem nada no USB, toque em **Conectar pela rede** e em **Ler QR code**, e aponte para o QR code na tela do computador. Lá, o app chama isso de ponte.",
+            "- Enquanto o celular ou tablet usa o HX Stomp, o HXpad no computador mostra quem está com ele. **Retomar o HX Stomp** pega de volta. Ele também volta sozinho quando o aparelho sai.",
+            "O HXpad precisa ficar aberto e o computador ligado, sem dormir. Fechar a janela não encerra o controle remoto: veja [O ícone e fechar a janela](#computer-tray). Ligado, ele continua ligado na próxima vez que você abrir o programa. Enquanto o computador faz um backup, uma restauração ou uma instalação, o celular ou tablet é recusado.",
+            "O código de pareamento é o mesmo do HXpad Bridge desse computador, então um celular ou tablet já pareado continua pareado. **Novo código** troca o código, e todos precisam parear de novo.",
+            "! Quem tem o código pode mudar tudo no seu HX Stomp. Não publique fotos dessa janela.",
+        ], [
+            "With Remote control, you edit from a phone or tablet the HX Stomp on this computer's cable. On the same computer it replaces the [HXpad Bridge](#bridge) program, which goes on existing for those who don't want the editor on the computer. Use one or the other, never both at once.",
+            "- Open the ⋮ menu → **Remote control** and turn on **Allow remote control**. The same button is on the first screen and in About.",
+            "- On the phone or tablet, on the same network and with nothing on its USB, tap **Connect over the network** and then **Scan QR code**, and point it at the QR code on the computer's screen. The app calls this a bridge there.",
+            "- While the phone or tablet uses the HX Stomp, HXpad on the computer shows who has it. **Take back the HX Stomp** takes it back. It also comes back by itself when the device leaves.",
+            "HXpad has to stay open and the computer on and awake. Closing the window does not end remote control: see [The icon and closing the window](#computer-tray). Once on, it stays on the next time you open the program. While the computer is doing a backup, a restore or an install, the phone or tablet is refused.",
+            "The pairing code is the same as that computer's HXpad Bridge uses, so a phone or tablet already paired stays paired. **New code** changes it, and every device has to pair again.",
+            "! Anyone with the code can change everything on your HX Stomp. Don't post pictures of this window.",
+        ], pc("menu", "Controle remoto no menu ⋮", "Remote control in the ⋮ menu"),
+           pc("remote", "A janela do controle remoto. O código e o endereço desta figura são inventados", "The remote control window. The code and address in this picture are made up"),
+           pc("away", "Enquanto um tablet usa o HX Stomp", "While a tablet is using the HX Stomp")),
+        topic("computer-tray", "O ícone e fechar a janela", "The icon and closing the window", [
+            "Com o controle remoto ligado, o HXpad põe um ícone na barra de menus do Mac, ou perto do relógio no Windows e no Linux. Fechar a janela deixa o HXpad funcionando atrás desse ícone, e na primeira vez ele avisa.",
+            "- **Menu do ícone:** no Mac, clique nele. No Windows e no Linux, clique com o botão direito; um clique comum abre a janela.",
+            "- **O que tem:** o estado, quem está conectado, **Abrir o HXpad**, **Controle remoto** (desmarque para desligar), **Retomar o HX Stomp** quando outro aparelho está com ele, e **Sair**.",
+            "- **Desenho:** blocos cheios, há um aparelho conectado. Riscado, sem HX Stomp. Sinal de alerta, um problema.",
+            "Com o controle remoto desligado, ou num Linux sem lugar para o ícone, fechar a janela fecha o HXpad. Durante um backup, uma restauração ou a gravação de um firmware, ele não fecha.",
+        ], [
+            "With remote control on, HXpad puts an icon in the menu bar on a Mac, or by the clock on Windows and Linux. Closing the window leaves HXpad running behind that icon, and it tells you so the first time.",
+            "- **The icon's menu:** on a Mac, click it. On Windows and Linux, right-click it; a plain click opens the window.",
+            "- **What it has:** the state, who is connected, **Open HXpad**, **Remote control** (untick it to turn it off), **Take back the HX Stomp** while another device has it, and **Quit**.",
+            "- **Its shape:** filled blocks, a device is connected. Struck through, no HX Stomp. A warning sign, a problem.",
+            "With remote control off, or on a Linux with no place for the icon, closing the window quits HXpad. During a backup, a restore or a firmware install it does not close.",
+        ], pc("bar", "O ícone na barra de menus do Mac: aguardando, com um aparelho conectado, sem HX Stomp e com um problema", "The icon in the Mac's menu bar: waiting, a device connected, no HX Stomp, and a problem")),
+        topic("computer-differences", "O que muda no computador", "What differs on a computer", [
+            "### A janela",
+            "A janela volta na próxima vez com o mesmo tamanho, na tela em que estava, também se ocupava a tela inteira.",
+            "### MIDI Aprender",
+            "Ligue o pedal ou a interface MIDI no computador por USB. Um pedal Bluetooth é pareado antes nos ajustes do computador (no Mac, em Configuração de Áudio e MIDI; no Windows o HXpad não enxerga um pedal Bluetooth). Depois use **Aprender** como em [Mudar um valor com o pedal](#controllers). No Linux, só por USB. Isso ainda não foi testado com um pedal de verdade.",
+            "### Atualização",
+            "O HXpad procura versão nova ao abrir, quando você volta para a janela e em Sobre → Procurar atualização. Ele baixa, confere o arquivo e, quando você clica em **Instalar**, fecha e abre de novo na versão nova. Se o programa está numa pasta em que você não pode escrever, ou foi instalado pelo `.deb`, ele abre a página para você baixar. No Linux, a atualização ainda não foi testada num computador de verdade.",
+            "### Barras IN e OUT",
+            "Com o firmware original, as barras IN e OUT ficam paradas no computador, porque o HXpad não escuta o áudio do aparelho.",
+        ], [
+            "### The window",
+            "The window comes back the next time with the same size, on the screen it was on, also if it filled that screen.",
+            "### MIDI Learn",
+            "Plug the MIDI pedal or interface into the computer by USB. A Bluetooth pedal is paired in the computer's settings first (on a Mac, in Audio MIDI Setup; on Windows HXpad does not see a Bluetooth pedal). Then use **Learn** as in [Controlling a value with a pedal](#controllers). On Linux, by USB only. This has not been tried with a real pedal yet.",
+            "### Updates",
+            "HXpad looks for a new version when it opens, when you come back to its window, and in About → Check for updates. It downloads it, checks the file and, when you click **Install**, closes and opens again in the new version. If the program is in a folder you can't write to, or was installed from the `.deb`, it opens the page for you to download it. Updating has not been tried on a real Linux computer.",
+            "### IN and OUT bars",
+            "On the original firmware the IN and OUT bars don't move on a computer, because HXpad does not listen to the unit's audio.",
+        ]),
     ]),
     section("blocks", "Blocos e controles", "Blocks and controls", [], [], subs=[
         topic("values", "Mexer nos controles", "Turning the controls", [
             "Os controles começam travados, para o dedo que rola a tela não mudar o som. **Toque no cadeado para destravar.**",
-            "- **Girar:** arraste o botão para cima ou para baixo.",
-            "- **Digitar o valor:** segure o dedo no botão. A janela mostra também o valor padrão.",
+            "- **Girar:** arraste o botão para cima ou para baixo, ou em volta dele.",
+            "- **Digitar o valor:** segure o botão, ou toque duas vezes nele (no computador, clique duas vezes). A janela mostra também o valor padrão.",
             "- **Ligar e desligar o bloco:** a chave ao lado do cadeado.",
             "No celular em pé, o desenho pequeno no alto mostra a cadeia inteira. Deslize a cadeia para os lados, ou toque no desenho para ir a outro ponto.",
             "No celular em pé, a seta antes do nome do bloco dá a tela inteira aos controles.",
         ], [
             "The controls start locked, so you don't change the sound by accident while scrolling. **Tap the padlock to unlock them.**",
-            "- **Turn:** drag the knob up or down.",
-            "- **Type the value:** hold your finger on the knob. The window also shows the default value.",
+            "- **Turn:** drag the knob up or down, or around it.",
+            "- **Type the value:** hold the knob, or tap it twice (on a computer, double-click). The window also shows the default value.",
             "- **Turn the block on and off:** the switch next to the padlock.",
             "On a phone held upright, the small drawing at the top shows the whole chain. Slide the chain sideways, or tap the drawing to go to another part of it.",
             "On a phone held upright, tap the arrow before the block's name to give the controls the whole screen.",
@@ -163,7 +398,7 @@ SECTIONS = [
             "- **Remove:** tap Remove and confirm.",
             "- **Clear everything:** menu ⋮ → **Clear all blocks…** takes them all out at once, after asking. [Undo](#undo) brings them back.",
             "The list shows how much DSP each model takes. Tap the star on the ones you use most and they'll be in Favourites, at the top.",
-        ], fig("models", "A lista de modelos, com os favoritos", "The model list, showing favourites"), fig("clear_blocks", "Antes de limpar todos os blocos", "Before clearing all blocks")),
+        ], fig("models", "A lista de modelos, com os favoritos", "The model list, showing favourites"), pc("models", "No computador, a lista ocupa colunas lado a lado", "On a computer the list fills columns side by side"), fig("clear_blocks", "Antes de limpar todos os blocos", "Before clearing all blocks")),
         topic("undo", "Desfazer e refazer", "Undo and redo", [
             "As duas setas curvas na barra de cima desfazem e refazem uma mudança de cada vez, como um botão girado, um bloco posto ou tirado, uma atribuição ou um comando.",
             "- Dá para voltar até 50 passos no preset em uso. Girar um botão conta como um passo só.",
@@ -190,39 +425,62 @@ SECTIONS = [
         ], fig("block_menu", "O menu ⋯ de um bloco", "A block's ⋯ menu")),
         topic("amp-cab", "Amp com cab", "Amp with cab", [
             "Num amp ou num cab, **+ Cab** junta um cab no mesmo bloco. Toque no botão com o nome da outra metade para alternar entre os controles do amp e os do cab. **Cab…** troca ou remove o cab.",
+            "Um bloco de cab pode ter **dois cabs**: num cab, toque em **+ Cab** e escolha o segundo. Cada um fica com o seu Pan e Delay. O som de dois cabs juntos não foi medido.",
         ], [
             "On an amp or cab, **+ Cab** adds a cab to the same block. Tap the button with the other half's name to switch between the amp's controls and the cab's. **Cab…** changes or removes the cab.",
-        ]),
-        topic("two-paths", "Dois caminhos, entrada e saída", "Two paths, input and output", [
+            "A cab block can hold **two cabs**: on a cab, tap **+ Cab** and pick the second one. Each gets its own Pan and Delay. How two cabs sound together was not measured.",
+        ], fig("two_cabs", "Um bloco com dois cabs", "A block with two cabs")),
+        topic("two-paths", "Split, Mixer e caminho B à mão", "Split, Mixer and path B by hand", [
+            "Para escolher entradas e saídas, comece pelo [Roteamento](#routing). Aqui ficam os controles de cada parte.",
             "Ponha um bloco na linha de baixo para abrir o caminho B (no celular, toque antes em + Caminho B). O sinal se divide no **Split** e volta a se juntar no **Mixer** (no celular, **S** e **M**). Toque em um deles para ver os controles. Para mudar a posição, arraste-o pela cadeia, ou toque em **Mover** e depois em um dos pontos que acendem. Os blocos do caminho B que estiverem na frente são empurrados junto.",
             "- **Levar para outro preset:** abra a entrada, o split, o mixer ou a saída e toque em **Copiar**. Dá para copiar os quatro. Depois abra o outro preset e toque no botão **Colar** que aparece abaixo da cadeia. A posição do split e do mixer continua a do outro preset, que precisa ter um bloco no caminho B para recebê-los.",
-            "Toque em **IN** para o gate da entrada e a origem do sinal, e em **OUT** para o nível e o pan da saída.",
-            "- **Linhas em paralelo ou em série:** com um firmware HXtra que tenha More Blocks, a saída tem também o botão **Linhas**. Em paralelo, o sinal se divide no split e se junta no mixer. Em série, a linha de baixo toca depois da de cima, numa cadeia só. Se o mixer estiver no meio da cadeia, há uma terceira opção: em série só depois do mixer.",
+            "Toque em **IN** para o gate da entrada e a origem do sinal, e em **OUT** para o nível e o pan da saída. No Mixer, e no Split em telas largas, quatro botões trocam as saídas: **Juntos**, **A no L, B no R**, **A no R, B no L** e **B pelo Send**.",
+            "### Os modos do split",
+            "Toque no Split e depois em **Modo** para escolher. A lista diz o que cada um faz.",
+            "- **Y:** o sinal inteiro vai para A e para B. Balance A e Balance B escolhem o lado que cada um recebe: esquerdo, direito ou os dois.",
+            "- **A/B:** reparte o sinal entre A e B. Route To diz quanto vai para cada um.",
+            "- **Crossover:** separa o som por frequência, com os agudos para A e os graves para B. Reverse troca os dois.",
+            "- **Dynamic:** separa o som pela força com que você toca, forte para um caminho e fraco para o outro. Reverse troca os dois.",
+            "### Linhas em paralelo ou em série",
+            "Com um firmware HXtra que tenha More Blocks, a saída tem também o botão **Linhas**. Em paralelo, o sinal se divide no split e se junta no mixer. Em série, a linha de baixo toca depois da de cima, numa cadeia só. Se o mixer estiver no meio da cadeia, há uma terceira opção: em série só depois do mixer.",
             "Com blocos na linha de baixo, o aparelho pode recusar a mudança, e o preset continua como estava. Nesse caso, mude no próprio aparelho: selecione o bloco Output e gire o Lower Knob (botão de baixo), para a direita em série, para a esquerda em paralelo.",
         ], [
+            "To choose inputs and outputs, start with [Routing](#routing). Here are the controls of each part.",
             "Put a block on the lower line to open path B (on a phone, tap + Path B first). The signal parts at the **Split** and joins again at the **Mixer** (on a phone, **S** and **M**). Tap either one to see its controls. To move it, drag it along the chain, or tap **Move** and then one of the points that light up. Blocks of path B in its way are pushed along.",
             "- **Take them to another preset:** open the input, the split, the mixer or the output and tap **Copy**. You can copy all four. Then open the other preset and tap the **Paste** button that shows under the chain. The split and the mixer keep their place in that preset, which needs a block on path B to take them.",
-            "Tap **IN** for the input gate and source, and **OUT** for the output level and pan.",
-            "- **Rows in parallel or in series:** with an HXtra firmware that has More Blocks, the output also has a **Rows** button. In parallel, the signal divides at the split and comes together at the mixer. In series, the lower row plays after the upper one, as a single chain. If the mixer is in the middle of the chain there is a third choice: in series only after the mixer.",
+            "Tap **IN** for the input gate and source, and **OUT** for the output level and pan. On the Mixer, and on the Split on wide screens, four buttons change the outputs: **Together**, **A left, B right**, **A right, B left** and **B by the Send**.",
+            "### The split modes",
+            "Tap the Split and then **Mode** to choose. The list says what each one does.",
+            "- **Y:** the whole signal goes to A and to B. Balance A and Balance B choose the side each one gets: left, right or both.",
+            "- **A/B:** shares the signal between A and B. Route To says how much goes to each one.",
+            "- **Crossover:** parts the sound by frequency, the highs to A and the lows to B. Reverse swaps them.",
+            "- **Dynamic:** parts the sound by how hard you play, loud to one path and soft to the other. Reverse swaps them.",
+            "### Rows in parallel or in series",
+            "With an HXtra firmware that has More Blocks, the output also has a **Rows** button. In parallel, the signal divides at the split and comes together at the mixer. In series, the lower row plays after the upper one, as a single chain. If the mixer is in the middle of the chain there is a third choice: in series only after the mixer.",
             "With blocks on the lower row the unit may refuse the change, and the preset stays as it was. Then make it on the unit: select the Output block and turn the Lower Knob, right for series, left for parallel.",
-        ], fig("two_paths", "Um preset com dois caminhos", "A preset with two paths")),
+        ], fig("two_paths", "Um preset com dois caminhos", "A preset with two paths"), fig("split_modes", "Os modos do split", "The split modes"),
+           fig("path_b", "As saídas, um toque cada, no Mixer", "The outputs, one tap each, on the Mixer")),
         topic("dsp", "DSP e volume", "DSP and volume", [
             "**Previsto** é quanto DSP o HX Stomp calcula que o preset gasta, e é o que ele usa para decidir se cabe mais um bloco. Com firmware customizado, **medido** mostra o gasto real.",
             "Toque em **VOL** para o volume geral e para escolher o que o botão VOLUME do aparelho controla.",
-            "As barras IN e OUT mostram os níveis. O firmware original não informa isso, então o app mede pelo áudio USB e o Android pede acesso ao microfone. Nada é gravado. Pela ponte, essas barras ficam paradas.",
+            "As barras IN e OUT mostram os níveis. O firmware original não informa isso. No Android, toque nas barras: o app explica, mede pelo áudio USB e o Android pede acesso ao microfone. Nada é gravado. Com o firmware original, elas ficam paradas pela ponte e [no computador](#computer-differences).",
         ], [
             "**Counted** is the HX Stomp's own estimate of the DSP a preset needs. It uses that figure to decide whether another block fits. With customised firmware, **measured** shows the actual load.",
             "Tap **VOL** for the overall volume and to choose what the unit's VOLUME knob controls.",
-            "The IN and OUT bars show the levels. The original firmware doesn't report them, so the app reads them from the USB audio, and Android asks for microphone access. Nothing is recorded. The bars don't move when you connect through the bridge.",
+            "The IN and OUT bars show the levels. The original firmware doesn't report them. On Android, tap the bars: the app explains, reads the levels from the USB audio, and Android asks for microphone access. Nothing is recorded. On the original firmware they don't move through the bridge or [on a computer](#computer-differences).",
         ]),
     ]),
     section("play", "Tocar: footswitches, pedais e snapshots", "Playing: footswitches, pedals and snapshots", [], [], subs=[
         topic("footswitch", "Ligar um bloco com o pé", "Turning a block on with your foot", [
             "Escolha o bloco e toque em **FS –**. Escolha de FS1 a FS5 e confirme com OK; o FS4 e o FS5 são externos. **Momentâneo** deixa o bloco ligado só enquanto você pisa.",
             "Na mesma janela você define o nome do footswitch no aparelho e a cor do LED. Eles valem para tudo o que esse footswitch controla no preset. Em **Automática**, a cor é a da categoria do bloco.",
+            "### Ao segurar um footswitch",
+            "Só com HXtra. Na mesma janela, toque em **Ao segurar um footswitch** e escolha qual deles, segurado, liga e desliga o bloco. A seta **›** abre o footswitch inteiro, com o que ele faz **Ao pisar** e **Ao segurar**. Segurando, ele pode não fazer nada, usar uma função do aparelho, ligar e desligar um bloco ou enviar um comando. O que vale para todos os presets o app avisa e pergunta antes de mudar.",
         ], [
             "Select the block and tap **FS –**. Pick FS1 to FS5 and tap OK; FS4 and FS5 are external. **Momentary** keeps the block on only while you hold the switch down.",
             "The same window sets the footswitch's name on the unit and the colour of its LED. They apply to everything that footswitch controls in the preset. With **Automatic**, the colour is the block's category's.",
+            "### Holding a footswitch",
+            "With HXtra only. In the same window, tap **When a footswitch is held** and pick the one that, held, turns the block on and off. The **›** arrow opens the whole footswitch, with what it does when **Pressed** and when **Held**. Held, it can do nothing, do a function of the unit, turn a block on and off or send a command. When a change applies to every preset, the app says so and asks first.",
         ], fig("footswitch", "Escolhendo o footswitch de um bloco", "Choosing a block's footswitch")),
         topic("controllers", "Mudar um valor com o pedal", "Controlling a value with a pedal", [
             "Toque no valor de um controle e depois em **Controlar com footswitch ou pedal**. Tocar no **nome** do controle abre a mesma janela. Funciona nos blocos, na entrada, no split, no mixer e na saída. Escolha o que mexe no valor:",
@@ -230,41 +488,43 @@ SECTIONS = [
             "- **FS1 a FS5:** o footswitch alterna entre dois valores. O nome e a cor do LED ficam na mesma janela.",
             "- **Ao segurar um footswitch:** com firmware customizado, o valor passa de um limite ao outro cada vez que você segura o footswitch escolhido.",
             "- **Snapshots:** cada snapshot guarda o próprio valor.",
-            "- **MIDI CC:** o valor segue o número de CC que você digitar. Para não ter que descobrir o número, ligue o pedal MIDI no tablet ou celular, por USB (direto ou por uma interface MIDI) ou Bluetooth, toque em **Aprender** e mexa o pedal. O app só descobre o número: para controlar o som, o pedal precisa estar ligado ao MIDI do HX Stomp.",
+            "- **MIDI CC:** o valor segue o número de CC que você digitar. Para não ter que descobrir o número, ligue o pedal MIDI no tablet ou celular, por USB (direto ou por uma interface MIDI) ou Bluetooth, toque em **Aprender** e mexa o pedal. O app só descobre o número: para controlar o som, o pedal precisa estar ligado ao MIDI do HX Stomp. No computador, veja [O que muda no computador](#computer-differences).",
+            "Confirme com OK. Para tirar o controle, escolha **Nada**.",
         ], [
             "Tap a control's value and then **Control with a footswitch or pedal**. Tapping the control's **name** opens the same window. It works on blocks, the input, the split, the mixer and the output. Choose what moves the value:",
             "- **EXP 1 or EXP 2:** the expression pedal moves the value between the minimum and the maximum you choose.",
             "- **FS1 to FS5:** the footswitch switches between two values. Its name and LED colour are in the same window.",
             "- **When a footswitch is held:** with customised firmware, the value goes from one end to the other each time you hold the footswitch you pick.",
             "- **Snapshots:** each snapshot keeps its own value.",
-            "- **MIDI CC:** the value follows the CC number you type. To save finding the number out, connect the MIDI pedal to the tablet or phone, by USB (directly or through a MIDI interface) or Bluetooth, tap **Learn** and move the pedal. The app only finds the number out: to control the sound, the pedal has to be connected to the HX Stomp's MIDI.",
-        ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal")),
+            "- **MIDI CC:** the value follows the CC number you type. To save finding the number out, connect the MIDI pedal to the tablet or phone, by USB (directly or through a MIDI interface) or Bluetooth, tap **Learn** and move the pedal. The app only finds the number out: to control the sound, the pedal has to be connected to the HX Stomp's MIDI. On a computer, see [What differs on a computer](#computer-differences).",
+            "Confirm with OK. To take the control away, choose **Nothing**.",
+        ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal"), fig("midi_learn", "Aprendendo o número de CC de um pedal MIDI", "Learning a MIDI pedal's CC number")),
         topic("snapshots", "Snapshots", "Snapshots", [
-            "Toque em um snapshot para ir a ele. Toque de novo no que já está escolhido para renomear, copiar ou mudar a cor. Para colar, vá a outro snapshot, toque nele de novo e escolha Substituir.",
-            "A câmera na barra de cima esconde e mostra a linha dos snapshots. O app lembra como você deixou. Quando os snapshots não cabem na largura da tela, a linha rola sozinha até o que está tocando sempre que ele muda.",
+            "Toque em um snapshot para ir a ele. Toque de novo no que já está escolhido para renomear, copiar ou mudar a cor. Para colar, vá a outro snapshot, toque nele de novo e escolha a opção **Substituir por**, que traz o nome do snapshot copiado. Colar vale dentro do mesmo grupo de três: 1 a 3, 4 a 6 ou 7 a 9.",
+            "A câmera na barra de cima esconde e mostra a linha dos snapshots. Numa tela estreita, essa opção fica no menu ⋮. O app lembra como você deixou. Quando os snapshots não cabem na largura da tela, a linha rola sozinha até o que está tocando sempre que ele muda.",
             "Num HXtra com More Snapshots, os snapshots 4 a 6 aparecem na mesma linha. Num HXtra com nove snapshots, os 7 a 9 também aparecem. Todos são editados do mesmo jeito: knobs, ligar e desligar blocos, pôr e tirar blocos, nome, desfazer, e salvar grava todos. A cor do LED do 4 em diante aparece quando o firmware informa as cores (a partir da versão do HXtra que traz essa função); nos outros ela fica só no 1, 2 e 3. Desfazer uma mudança feita em outro snapshot leva você de volta a ele quando os dois são de grupos diferentes (1 a 3, 4 a 6, 7 a 9).",
             "### Deixar um bloco de fora",
             "Cada snapshot lembra quais blocos estão ligados. Para um bloco não entrar nisso, escolha-o, toque em ⋯ e em **Snapshots: não ligar/desligar**. Trocar de snapshot deixa de ligar e desligar esse bloco.",
             "Na hora da escolha, todos os snapshots passam a guardar o bloco ligado ou desligado como ele está agora. Para voltar atrás, toque em **Snapshots: voltar a ligar/desligar**. Salve o preset para guardar.",
         ], [
-            "Tap a snapshot to switch to it. Tap it again to rename it, copy it or change its colour. To paste, go to another snapshot, tap it again and choose Paste.",
-            "The camera in the top bar hides and shows the snapshots' line. The app remembers how you left it. When the snapshots don't fit the screen's width, the line rolls by itself to the one playing each time it changes.",
+            "Tap a snapshot to switch to it. Tap it again to rename it, copy it or change its colour. To paste, go to another snapshot, tap it again and choose the **Paste** option that names the copied snapshot. Pasting works within the same group of three: 1 to 3, 4 to 6 or 7 to 9.",
+            "The camera in the top bar hides and shows the snapshots' line. On a narrow screen, this is in the ⋮ menu. The app remembers how you left it. When the snapshots don't fit the screen's width, the line rolls by itself to the one playing each time it changes.",
             "On an HXtra with More Snapshots, snapshots 4 to 6 are on the same line. On an HXtra with nine snapshots, 7 to 9 are there too. All of them are edited the same way: knobs, blocks on and off, blocks added and removed, the name, undo, and a save keeps them all. The LED colour from 4 up is offered when the firmware reports the colours (from the HXtra version that brings it); on the others it stays with 1, 2 and 3. Undoing a change made in another snapshot takes you back to it when the two are in different groups (1 to 3, 4 to 6, 7 to 9).",
             "### Leaving a block out",
             "Each snapshot remembers which blocks are on. To keep a block out of this, select it, tap ⋯ and then **Snapshots: leave its on/off alone**. Switching snapshots no longer turns that block on or off.",
             "When you choose this, every snapshot takes the block's on or off as it is at that moment. To go back, tap **Snapshots: turn it on/off again**. Save the preset to keep it.",
         ], fig("snapshot", "O menu de um snapshot", "A snapshot's menu")),
         topic("tempo", "Andamento", "Tempo", [
-            "Menu ⋮ → Andamento e tap. Toque em TAP no ritmo da música, ou toque no número para digitar. O andamento é salvo com o preset, a não ser que o aparelho esteja configurado para usar o mesmo em todos.",
+            "Menu ⋮ → Andamento e tap, ou toque no BPM da barra quando ele aparece. Toque em TAP no ritmo da música, ou toque no número para digitar. O andamento é salvo com o preset, a não ser que o aparelho esteja configurado para usar o mesmo em todos.",
         ], [
-            "Menu ⋮ → Tempo and tap. Tap TAP in time with the music, or tap the number to type a tempo. The tempo is saved with the preset, unless the unit is set to use the same one for all of them.",
+            "Menu ⋮ → Tempo and tap, or tap the BPM in the bar when it is there. Tap TAP in time with the music, or tap the number to type a tempo. The tempo is saved with the preset, unless the unit is set to use the same one for all of them.",
         ], fig("tempo", "A janela do andamento", "The tempo window")),
         topic("commands", "Command Center", "Command Center", [
             "Menu ⋮ → Command Center. O HX Stomp pode mandar comandos MIDI, teclas para o computador ou comandos para ele mesmo:",
             "- **ao carregar o preset:** os seis raios (Instant 1 a 6);",
             "- **ao pisar em um footswitch;**",
-            "- **ao mover um pedal de expressão.**",
-            "Toque em um raio, footswitch ou pedal, escolha o que enviar e os valores, e toque em Aplicar. O quadro “O que será enviado” mostra o comando por extenso e o conector por onde ele sai. Os comandos fazem parte do preset, então salve para guardar.",
+            "- **ao mover um pedal de expressão** (o pedal só envia CC).",
+            "Toque em um raio, footswitch ou pedal, escolha o que enviar e os valores, e toque em Aplicar. O quadro “O que será enviado” mostra o comando por extenso e o conector por onde ele sai. Os comandos fazem parte do preset, então salve para guardar. Em **Exibição** você escolhe entre o desenho do aparelho e uma lista.",
             "### Copiar e limpar comandos",
             "- **Copiar comando** e **Colar comando**, no comando aberto, levam um comando para outro raio, footswitch ou pedal, até em outro preset. Onde aquele tipo não vale, o botão fica apagado.",
             "- No **⋮** do Command Center ficam **Copiar todos os comandos**, **Colar todos os comandos** e **Limpar todos os comandos…**. Limpar pergunta antes, e [Desfazer](#undo) traz de volta.",
@@ -273,8 +533,8 @@ SECTIONS = [
             "Menu ⋮ → Command Center. The HX Stomp can send MIDI commands, keys to a computer, or commands to itself:",
             "- **when the preset loads:** the six bolts (Instant 1 to 6);",
             "- **when you press a footswitch;**",
-            "- **when you move an expression pedal.**",
-            "Tap a bolt, a footswitch or a pedal, choose what to send and its values, and tap Apply. “What will be sent” spells out the command and the jack it goes through. Commands are part of the preset, so save it to keep them.",
+            "- **when you move an expression pedal** (a pedal only sends CC).",
+            "Tap a bolt, a footswitch or a pedal, choose what to send and its values, and tap Apply. “What will be sent” spells out the command and the jack it goes through. Commands are part of the preset, so save it to keep them. **View** switches between a drawing of the unit and a list.",
             "### Copying and clearing commands",
             "- **Copy command** and **Paste command**, inside an open command, take it to another bolt, footswitch or pedal, even in another preset. Where that kind isn't allowed, the button is greyed out.",
             "- The Command Center's **⋮** has **Copy all commands**, **Paste all commands** and **Clear all commands…**. Clearing asks first, and [Undo](#undo) brings them back.",
@@ -284,11 +544,11 @@ SECTIONS = [
     section("presets", "Presets", "Presets", [], [], subs=[
         topic("preset-list", "A lista", "The list", [
             "Toque no nome do preset para abrir a lista e escolha qual carregar. Se o atual tiver alterações, o app pergunta se você quer salvar.",
-            "Segure o dedo em um preset da lista para copiar, mover, renomear ou exportar.",
+            "Segure um preset da lista para copiar, mover, renomear, exportar ou apagar (no computador, clique e segure).",
         ], [
             "Tap the preset's name to open the list, then tap a preset to load it. If the current one has unsaved changes, the app asks if you want to save them.",
-            "Hold your finger on a preset in the list to copy, move, rename or export it.",
-        ], fig("presets", "A lista de presets", "The list of presets"), fig("preset_menu", "Segurando o dedo em um preset", "Holding a preset")),
+            "Hold a preset in the list to copy, move, rename, export or delete it (on a computer, click and hold).",
+        ], fig("presets", "A lista de presets", "The list of presets"), fig("preset_menu", "Segurando um preset", "Holding a preset")),
         topic("save", "Salvar e descartar", "Saving and discarding", [
             "- **Salvar** (o disquete) abre uma janela com o nome e a posição. O preset que estiver nessa posição será substituído, e o app avisa qual é.",
             "- **Salvar como…**, no menu ⋮, abre a mesma janela, para guardar em outra posição.",
@@ -302,12 +562,12 @@ SECTIONS = [
             "**Copiar:** segure um preset → Copiar. Depois segure a posição de destino → Colar. O preset que estava lá é substituído, e não dá para desfazer.",
             "**Mover:** segure um preset → Mover para outra posição… e toque no destino. Com **Mover para cá**, os presets do caminho andam uma posição. Com **Trocar de lugar**, só os dois mudam. Nenhum preset é apagado. Se um deles tem snapshots que o firmware do aparelho não guarda, o app pergunta antes.",
             "**Apagar:** segure um preset → Apagar…. A posição vira um “New Preset” vazio, e não dá para desfazer. Os outros presets ficam onde estão.",
-            "Se o cabo cair no meio de uma mudança, reconecte e toque em Terminar. O tablet ou celular guarda uma cópia dos presets. Com **Agora não**, a cópia continua guardada e o app pergunta de novo na próxima conexão.",
+            "Se o cabo cair no meio de uma mudança, reconecte e toque em Terminar. O HXpad guarda uma cópia dos presets. Com **Agora não**, a cópia continua guardada e o app pergunta de novo na próxima conexão.",
         ], [
             "**Copy:** hold a preset → Copy. Then hold the destination → Paste. This replaces the preset that was there and can't be undone.",
             "**Move:** hold a preset → Move to another position… and tap where it goes. **Move here** shifts the presets in between by one position. **Swap places** only affects the two. No preset is erased. If one of them has snapshots the unit's firmware doesn't keep, the app asks first.",
             "**Delete:** hold a preset → Delete…. The position becomes an empty “New Preset”, and this can't be undone. The other presets stay where they are.",
-            "If the cable comes out during a move, reconnect and tap Finish. The tablet or phone keeps a copy of the presets. With **Not now** the copy is kept and the app asks again the next time you connect.",
+            "If the cable comes out during a move, reconnect and tap Finish. HXpad keeps a copy of the presets. With **Not now** the copy is kept and the app asks again the next time you connect.",
         ], fig("preset_move", "Mover ou trocar de lugar", "Move here or swap places")),
         topic("files", "Arquivos e HX Edit", "Files and HX Edit", [
             "- **Exportar para arquivo** guarda o preset em `.hxp`, no formato do próprio aparelho.",
@@ -337,55 +597,61 @@ SECTIONS = [
         ], fig("setlist_restore", "Antes de restaurar um setlist", "Before restoring a setlist")),
     ]),
     section("backup", "Backup e restauração", "Backup and restore", [
-        "**Menu ⋮ → Fazer backup do aparelho** guarda num só arquivo todos os presets, os IRs e as configurações globais. Ele pode ficar na memória do tablet ou celular, no Google Drive ou em outro app de arquivos. Não desconecte o cabo até terminar.",
-        "! Guarde uma cópia em outro lugar também. Se você perder o tablet ou celular, perde o backup que só estava nele.",
+        "**Menu ⋮ → Fazer backup do aparelho** guarda num só arquivo todos os presets, os IRs e as configurações globais. No Android, ele pode ficar na memória do tablet ou celular, no Google Drive ou em outro app de arquivos. No computador, você escolhe a pasta. Não desconecte o cabo até terminar.",
+        "! Guarde uma cópia em outro lugar também. Se você perder o tablet, o celular ou o computador, perde o backup que só estava nele.",
     ], [
-        "**Menu ⋮ → Back up the unit** saves all your presets, IRs and Global Settings in a single file. You can put it on the tablet or phone, on Google Drive or in another files app. Don't unplug the cable until it finishes.",
-        "! Keep a copy somewhere else too. If the tablet or phone is lost, a backup stored only there goes with it.",
+        "**Menu ⋮ → Back up the unit** saves all your presets, IRs and Global Settings in a single file. On Android you can put it on the tablet or phone, on Google Drive or in another files app. On a computer you choose the folder. Don't unplug the cable until it finishes.",
+        "! Keep a copy somewhere else too. If the tablet, phone or computer is lost, a backup stored only there goes with it.",
     ], subs=[
         topic("restore", "Restaurar", "Restoring", [
             "Menu ⋮ → Abrir arquivo… e escolha o backup. O app mostra os presets que estão nele.",
             "- **Um preset só:** toque nele para abrir e ouvir. Ele só fica guardado se você salvar.",
             "- **Restaurar tudo…:** grava tudo o que estiver diferente do aparelho e substitui os presets e IRs dessas posições. Cada preset é relido depois de gravado, e o app avisa se algum não ficou.",
-            "O backup do HX Edit (`.hxb`) restaura os presets e as configurações globais, menos o Global EQ. Ele não traz os IRs.",
+            "Restaurar não apaga nada: presets e IRs em posições que o backup deixou vazias continuam lá. O nível do botão VOLUME também não muda.",
+            "O backup do HX Edit (`.hxb`) restaura os presets e as configurações globais, menos o Global EQ e o nível do VOLUME. Ele não traz os IRs.",
         ], [
             "Menu ⋮ → Open a file… and pick the backup. You'll see a list of its presets.",
             "- **A single preset:** tap it to open and listen. It isn't kept unless you save it.",
             "- **Restore everything…:** writes everything that differs from the unit, replacing the presets and IRs in those positions. Each preset is read back after it is saved, and the app tells you if one was not kept.",
-            "An HX Edit backup (`.hxb`) restores the presets and the Global Settings, except the Global EQ. The IRs don't come with it.",
+            "Restoring erases nothing: presets and IRs in positions the backup left empty stay. The VOLUME knob's level does not change either.",
+            "An HX Edit backup (`.hxb`) restores the presets and the Global Settings, except the Global EQ and the VOLUME level. The IRs don't come with it.",
         ], fig("restore", "A confirmação antes de restaurar tudo", "Confirming before restoring everything")),
     ]),
     section("irs", "IRs e TONE3000", "IRs and TONE3000", [
         "Adicione um bloco de IR e toque no nome do IR para abrir a lista do aparelho.",
-        "- **Importar arquivo .wav:** escolha um ou vários arquivos no tablet ou celular. Cada um vai para o primeiro slot livre, de 128, e o bloco passa a usar o primeiro deles.",
+        "- **Importar arquivo .wav:** escolha um ou vários arquivos. Cada um vai para o primeiro slot livre, de 128, e o bloco passa a usar o primeiro deles.",
         "- **Toque em ⋮ ao lado de um IR** para renomear, remover, **Exportar para um arquivo .wav** ou **Copiar ou mover para outro slot…**. Se o slot de destino já tiver um IR, o app avisa que ele será substituído.",
-        "- **Aba TONE3000:** busque e baixe IRs feitos por outros músicos. Precisa de internet e de uma conta gratuita lá. Toque em Entrar no TONE3000 com um código e abra tone3000.com/activate num celular ou computador. O site primeiro pede para você entrar na conta, e pode mandar um código por e-mail só para isso. Depois ele pede o código que está na tela do app. Em **Escolher no site do TONE3000**, o site abre por cima do app, e o tone que você escolher lá volta sozinho para o HXpad.",
+        "- **Aba TONE3000:** busque e baixe IRs feitos por outros músicos. Precisa de internet e de uma conta gratuita lá. Toque em Entrar no TONE3000 com um código e abra tone3000.com/activate num celular ou computador. O site primeiro pede para você entrar na conta, e pode mandar um código por e-mail só para isso. Depois ele pede o código que está na tela do app. Em **Escolher no site do TONE3000**, o site abre por cima do app (no computador, no navegador), e o tone que você escolher lá volta para o HXpad.",
         "! Os presets chamam um IR pelo número do slot. Se você mover ou remover um IR, eles não o acompanham, e o bloco pode tocar outro IR ou ficar sem som.",
-        "Capturas NAM (`.nam`) só funcionam com [firmware customizado](#hxtra).",
+        "Capturas NAM (`.nam`) só funcionam com [firmware customizado](#hxtra), no bloco NAM A2 Lite. No controle **Model** dele você abre a mesma lista, importa o arquivo ou baixa do TONE3000. Só servem capturas A2 do tamanho Lite, a 48 kHz, e cada uma ocupa um slot de IR.",
     ], [
         "Add an IR block and tap the IR's name to open the unit's list.",
-        "- **Import a .wav file:** pick one or several files on the tablet or phone. Each goes into the first free slot out of 128, and the block switches to the first of them.",
+        "- **Import a .wav file:** pick one or several files. Each goes into the first free slot out of 128, and the block switches to the first of them.",
         "- **Tap ⋮ next to an IR** to rename it, remove it, **Export to a .wav file** or **Copy or move to another slot…**. If that slot already holds an IR, the app tells you it will be replaced.",
-        "- **TONE3000 tab:** search and download IRs made by other musicians. It needs the internet and a free account there. Tap Sign in to TONE3000 with a code and open tone3000.com/activate on a phone or computer. The site first asks you to sign in, and may e-mail you a code just for that. Then it asks for the code on the app's screen. With **Choose on TONE3000's site**, the site opens over the app, and the tone you choose there comes back to HXpad by itself.",
+        "- **TONE3000 tab:** search and download IRs made by other musicians. It needs the internet and a free account there. Tap Sign in to TONE3000 with a code and open tone3000.com/activate on a phone or computer. The site first asks you to sign in, and may e-mail you a code just for that. Then it asks for the code on the app's screen. With **Choose on TONE3000's site**, the site opens over the app (on a computer, in the browser), and the tone you choose there comes back to HXpad.",
         "! Presets call an IR by its slot number. If you move or remove one, they don't follow it, and the block may play another IR or make no sound.",
-        "NAM captures (`.nam`) only work with [customised firmware](#hxtra).",
+        "NAM captures (`.nam`) only work with [customised firmware](#hxtra), in the NAM A2 Lite block. Its **Model** control opens the same list, where you import the file or download from TONE3000. Only A2 captures of the Lite size at 48 kHz play, and each takes an IR slot.",
     ], figs=[fig("irs", "A lista de IRs", "The IR list"), fig("tones", "A aba TONE3000", "The TONE3000 tab"), fig("ir_actions", "As opções de um IR", "An IR's options")]),
     section("settings", "Configurações globais", "Global Settings", [
         "Menu ⋮ → Configurações globais. Elas valem para todos os presets, e **cada mudança já fica gravada**, sem passar por Salvar.",
         "As páginas são as mesmas do menu do aparelho, com entradas e saídas, preferências, MIDI e andamento, footswitches, pedais de expressão, telas e o EQ global. A busca no topo procura em todas elas.",
+        "Um ajuste que o app não pode mudar aparece apagado: mude no próprio aparelho.",
         "Se o som mudou em todos os presets de uma vez, confira aqui o nível das entradas e saídas e o EQ global.",
     ], [
         "Menu ⋮ → Global Settings. They apply to every preset, and **changes are stored as you make them**, without tapping Save.",
         "The pages match the unit's own menu, with inputs and outputs, preferences, MIDI and tempo, footswitches, expression pedals, displays and the Global EQ. The search at the top looks through all of them.",
+        "A setting the app cannot change is greyed out: change it on the unit.",
         "If every preset suddenly sounds different, check the input and output levels and the Global EQ.",
     ], figs=[fig("settings", "Entradas e saídas", "Inputs and outputs"), fig("settings_eq", "O EQ global", "The Global EQ")]),
     section("bridge", "Conectar pela rede: o Bridge", "Over the network: the Bridge", [
         "O HX Stomp não tem Wi-Fi. O HXpad Bridge (a ponte) é um programa para o computador. Você liga o HX Stomp no USB do computador, e o app fala com ele pela rede de casa.",
         "**Ele existe essencialmente para o desenvolvimento do app, mas pode ser usado de forma prática.** Para tocar, prefira o cabo direto no tablet ou celular.",
+        "Se o computador já tem o HXpad, o [Controle remoto](#computer-remote) faz o mesmo sem o programa Bridge.",
         "Uma ponte sem fio pequena, com um ESP32 no lugar do computador, está nos planos, mas ainda não existe.",
     ], [
         "The HX Stomp has no Wi-Fi. HXpad Bridge is a program for your computer. You plug the HX Stomp into the computer's USB port, and the app talks to it over your home network.",
         "**It was made mainly for developing the app, but you can use it day to day.** For playing, we still recommend plugging the cable straight into the tablet or phone.",
+        "If the computer already has HXpad, its [remote control](#computer-remote) does the same without the Bridge program.",
         "A small wireless bridge based on an ESP32, with no computer needed, is planned but doesn't exist yet.",
     ], figs=[window("ready", "A janela da ponte, pronta para o app. O código e o endereço desta figura são inventados",
                     "The bridge's window, ready for the app. The code and address in this picture are made up")], subs=[
@@ -393,13 +659,13 @@ SECTIONS = [
             "- **Mac com Apple silicon:** testado num Mac de verdade, com um HX Stomp. Um tablet Android leu o QR code com a câmera e editou pelo Wi-Fi.",
             "- **Mac Intel:** ainda não testado.",
             "- **Linux e Windows:** o programa só foi aberto nas máquinas de teste do GitHub. Nenhuma pessoa usou ainda.",
-            "- No **Windows**, o driver da Line 6 talvez impeça a ponte de abrir o aparelho. Só troque o driver se souber desfazer a troca.",
+            "- No **Windows**, ainda não testado: com o driver da Line 6 instalado, a ponte pode conseguir abrir o aparelho sem trocar nada, com o HX Edit fechado. Não use o Zadig nesse caso: pode quebrar o que já funciona. Sem esse driver, o menu do ícone oferece **Preparar o Windows**.",
             f"Os detalhes de cada sistema estão no [guia do Bridge]({REPO}/blob/main/docs/BRIDGE.pt-BR.md).",
         ], [
             "- **Mac with Apple silicon:** tried on a real Mac with an HX Stomp. An Android tablet read the QR code with its camera and edited over Wi-Fi.",
             "- **Intel Mac:** not tested yet.",
             "- **Linux and Windows:** the program has only been started on GitHub's test machines. No person has used it yet.",
-            "- On **Windows**, Line 6's driver might keep the bridge from opening the unit. Don't replace the driver unless you know how to put it back.",
+            "- On **Windows**, not tried yet: with Line 6's driver installed, the bridge may open the unit with no change, once HX Edit is closed. Don't use Zadig there: it may break what already works. Without that driver, the icon's menu offers **Prepare Windows**.",
             f"The [Bridge guide]({REPO}/blob/main/docs/BRIDGE.md) covers each system in detail.",
         ]),
         topic("bridge-install", "Instalar no computador", "Installing it on the computer", [
@@ -412,10 +678,11 @@ SECTIONS = [
             "### Windows",
             "- Descompacte o arquivo e abra `hxpad-bridge\\hxpad-bridge.exe`.",
             "- O Windows pode avisar que o editor é desconhecido. Se o firewall perguntar, permita redes privadas.",
+            "- Se o computador nunca teve o driver da Line 6, escolha **Preparar o Windows** no menu do ícone. Ele dá à interface de controle do HX Stomp o driver WinUSB que o próprio Windows já tem, e pede um administrador uma vez. Ainda não testado num PC com Windows.",
             "### Linux",
             "- Instale o pacote `.deb` e abra **HXpad Bridge** no menu de aplicativos.",
             "- Depois de instalar, tire o HX Stomp do USB e ligue de novo.",
-            "Feche o HX Edit e o Line 6 Updater antes de usar, porque o aparelho só fala com um programa por vez.",
+            "Feche o HX Edit, o Line 6 Updater e o HXpad do computador antes de usar, porque o aparelho só fala com um programa por vez.",
         ], [
             f"Download the one for your computer: [Mac with Apple silicon]({BRIDGE}mac-arm64.zip), [Intel Mac]({BRIDGE}mac-x64.zip), [Windows]({BRIDGE}windows-x64.zip), [Debian or Ubuntu]({BRIDGE}linux-x64.deb), [64-bit Raspberry Pi]({BRIDGE}linux-arm64.deb). The other files are on the [Bridge page]({REPO}/releases/tag/bridge). You don't need to install Java.",
             "### Mac",
@@ -426,10 +693,11 @@ SECTIONS = [
             "### Windows",
             "- Unzip the file and open `hxpad-bridge\\hxpad-bridge.exe`.",
             "- Windows may warn you about an unknown publisher. If the firewall asks, allow private networks.",
+            "- If the computer never had Line 6's driver, choose **Prepare Windows** in the icon's menu. It gives the HX Stomp's control interface the WinUSB driver that Windows already has, and asks for an administrator once. Not tried on a Windows PC yet.",
             "### Linux",
             "- Install the `.deb` package and open **HXpad Bridge** from the applications menu.",
             "- After installing, unplug the HX Stomp's USB cable and plug it back in.",
-            "Quit HX Edit and Line 6 Updater before you use it, because the unit can only talk to one program at a time.",
+            "Quit HX Edit, Line 6 Updater and HXpad on the computer before you use it, because the unit can only talk to one program at a time.",
         ]),
         topic("bridge-command", "Instalar pelo terminal (Mac e Linux)", "Installing from a terminal (Mac and Linux)", [
             "Um comando baixa a versão certa para o seu computador, confere o arquivo e instala na sua pasta, sem pedir senha de administrador:",
@@ -474,7 +742,8 @@ SECTIONS = [
         topic("bridge-update", "Atualizar a ponte", "Updating the bridge", [
             "Quando sai uma versão nova da ponte, a janela mostra **Atualizar** no alto, e o menu do ícone também. O app também avisa, ao conectar, quando a ponte em uso está antiga ou não funciona com ele. O aviso só aparece quando a própria ponte mudou: uma versão nova só do app não pede nada no computador.",
             "- **Mac e Linux, instalada pelo comando do terminal:** toque em **Atualizar** no app, ou clique em **Atualizar** na janela da ponte. O computador baixa a versão nova, confere o arquivo e abre a ponte de novo. O app perde o HX Stomp por um momento e conecta outra vez sozinho.",
-            "- **Windows, pacote .deb ou programa em outra pasta:** a atualização é feita no computador, e o botão abre esta página. Feche a ponte, baixe a versão nova em [Instalar no computador](#bridge-install) e ponha no lugar da antiga.",
+            "- **Windows:** o botão baixa a versão nova, confere o arquivo, troca a pasta do programa e abre de novo (ainda não testado num PC com Windows). Se não puder, abre esta página.",
+            "- **Pacote .deb ou programa em outra pasta:** a atualização é feita no computador, e o botão abre esta página. Feche a ponte, baixe a versão nova em [Instalar no computador](#bridge-install) e ponha no lugar da antiga.",
             "- **Versão antiga, que ainda não tem o botão:** no Mac e no Linux, rode o comando do terminal, feche a ponte e abra de novo. Nos outros casos, baixe a versão nova.",
             f"`{INSTALL}`",
             "O código de pareamento continua o mesmo, e nada muda no HX Stomp. A ponte não atualiza durante a instalação de um firmware.",
@@ -482,7 +751,8 @@ SECTIONS = [
         ], [
             "When a new version of the bridge is out, its window shows **Update** at the top, and so does the icon's menu. The app also tells you, as it connects, when the bridge in use is an old one or does not work with it. You only see this when the bridge itself has changed: a new version of the app alone asks for nothing on the computer.",
             "- **Mac and Linux, installed with the terminal command:** tap **Update** in the app, or click **Update** in the bridge's window. The computer downloads the new version, checks the file and opens the bridge again. The app loses the HX Stomp for a moment and connects again by itself.",
-            "- **Windows, the .deb package, or a program kept in another folder:** the update is done on the computer, and the button opens this page. Quit the bridge, download the new version from [Installing it on the computer](#bridge-install) and put it in place of the old one.",
+            "- **Windows:** the button downloads the new version, checks the file, replaces the program's folder and opens it again (not tried on a Windows PC yet). When it can't, it opens this page.",
+            "- **The .deb package, or a program kept in another folder:** the update is done on the computer, and the button opens this page. Quit the bridge, download the new version from [Installing it on the computer](#bridge-install) and put it in place of the old one.",
             "- **An old version that has no such button yet:** on Mac and Linux, run the terminal command, quit the bridge and open it again. Otherwise, download the new version.",
             f"`{INSTALL}`",
             "The pairing code stays the same, and nothing changes on the HX Stomp. The bridge does not update while a firmware is being installed.",
@@ -523,17 +793,17 @@ SECTIONS = [
         topic("bridge-problems", "Se a ponte não conectar", "If the bridge does not connect", [
             "Quando algo está errado, a janela diz o que é e o ícone muda.",
             "- **Nenhuma ponte respondeu:** confira se o programa está aberto no computador e se os dois estão no mesmo Wi-Fi. Redes de convidados costumam impedir que um aparelho veja o outro, e o firewall do computador pode bloquear a conexão.",
-            "- **A ponte não aparece na lista:** leia o QR code ou digite o endereço. Com a ponte no Windows, ela não aparece sozinha.",
+            "- **A ponte não aparece na lista:** leia o QR code ou digite o endereço. No Windows, permita a ponte no firewall em redes privadas.",
             "- **O app diz que a ponte é antiga demais, ou que o app é antigo demais:** os dois precisam se entender para conectar. Atualize o que ele indicar: [Atualizar a ponte](#bridge-update), ou o app em Sobre → Procurar atualização.",
-            "- **A ponte não encontrou o HX Stomp:** veja se ele está ligado e no USB do computador, e feche o HX Edit e o Line 6 Updater.",
+            "- **A ponte não encontrou o HX Stomp:** veja se ele está ligado e no USB do computador, e feche o HX Edit, o Line 6 Updater e o HXpad do computador.",
             "- **A ponte já está em uso:** no outro aparelho, Sobre → Desconectar.",
             "- **A conexão cai de vez em quando:** o HX Stomp encerra a conexão depois de uns quatro segundos sem resposta do app. Chegue mais perto do roteador.",
         ], [
             "When something is wrong, the window says what it is and the icon changes.",
             "- **No bridge answered:** check that the program is running on the computer and that both are on the same Wi-Fi. Guest networks often keep devices from seeing each other, and the computer's firewall may be blocking the connection.",
-            "- **The bridge isn't in the list:** scan the QR code or type the address. A bridge on Windows doesn't show up by itself.",
+            "- **The bridge isn't in the list:** scan the QR code or type the address. On Windows, let the bridge through the firewall on private networks.",
             "- **The app says the bridge is too old, or that the app is too old:** the two have to understand each other to connect. Update the one it names: [Updating the bridge](#bridge-update), or the app in About → Check for updates.",
-            "- **The bridge did not find the HX Stomp:** make sure it is on and plugged into the computer, and quit HX Edit and Line 6 Updater.",
+            "- **The bridge did not find the HX Stomp:** make sure it is on and plugged into the computer, and quit HX Edit, Line 6 Updater and HXpad on the computer.",
             "- **The bridge is already in use:** on the other device, About → Disconnect.",
             "- **The connection drops now and then:** the HX Stomp hangs up after about four seconds without hearing from the app. Move closer to the router.",
         ], window("busy", "Outro programa está com o HX Stomp (janela no Windows)", "Another program has the HX Stomp (the window on Windows)")),
@@ -554,7 +824,7 @@ SECTIONS = [
             "- **Conferir** percorre todo o processo sem gravar nada. Quando terminar, desligue e ligue o HX Stomp.",
             "- **Instalar** grava o firmware e leva vários minutos. É normal o aparelho reiniciar sozinho.",
             "- Não desligue nada nem tire o cabo até o app dizer que terminou.",
-            "Pela ponte, o arquivo vai inteiro para o computador antes de começar, e a gravação continua mesmo se o Wi-Fi cair. Já instalamos um firmware assim. Com o cabo direto no tablet ou celular, o app trabalha com uma cópia própria do arquivo, que ele apaga no final: deixe uns 50 MB livres. Essa forma ainda não foi testada.",
+            "Pela ponte, o arquivo vai inteiro para o computador antes de começar, e a gravação continua mesmo se o Wi-Fi cair. Já instalamos um firmware assim. Com o cabo direto no tablet ou celular, o app trabalha com uma cópia própria do arquivo, que ele apaga no final: deixe uns 50 MB livres. Essa forma ainda não foi testada. No computador com o cabo, já instalamos um firmware uma vez, num Mac.",
         ], [
             "! Only do this if you need to, and at your own risk. First read [Before anything else](#warning) and make a [backup](#backup).",
             "- Plug the HX Stomp into its own power supply, on a reliable outlet. If your power has been flickering, leave it for another day.",
@@ -562,7 +832,7 @@ SECTIONS = [
             "- **Check** runs through the whole process without writing anything. Turn the HX Stomp off and on afterwards.",
             "- **Install** writes the firmware and takes several minutes. The unit will restart by itself, which is normal.",
             "- Don't turn anything off or unplug the cable until the app says it has finished.",
-            "Through the bridge, the whole file is copied to the computer before it starts, so the install carries on even if the Wi-Fi drops. We have installed firmware this way. With the cable plugged straight into the tablet or phone, the app works from its own copy of the file and deletes it at the end, so keep about 50 MB free. This way hasn't been tested yet.",
+            "Through the bridge, the whole file is copied to the computer before it starts, so the install carries on even if the Wi-Fi drops. We have installed firmware this way. With the cable plugged straight into the tablet or phone, the app works from its own copy of the file and deletes it at the end, so keep about 50 MB free. This way hasn't been tested yet. From a computer over the cable, we have installed firmware once, on a Mac.",
         ], fig("install", "Antes de instalar", "Before installing"), fig("installing", "Durante a gravação", "During the install")),
         topic("recover", "Se a instalação parar no meio", "If the install stops halfway", [
             "- Desligue o HX Stomp.",
@@ -577,7 +847,7 @@ SECTIONS = [
         ]),
         topic("hxtra", "O que muda com o HXtra", "What HXtra adds", [
             "O [HXtra](https://github.com/wisemandenny/hxtra) é um firmware customizado feito por outro projeto. Quando o app o encontra, mostra também:",
-            "- até 16 blocos por preset, se a opção More Blocks estiver ligada;",
+            "- até 16 blocos por preset, se a opção More Blocks estiver ligada, e as [duas linhas em série](#two-paths);",
             "- capturas NAM;",
             "- o bloco **Bassist** (em Pitch), que toca uma voz de baixo uma oitava abaixo da guitarra, se o seu HXtra o tiver. Ele ainda é uma proposta para o HXtra;",
             "- funções ao **segurar** um footswitch;",
@@ -585,7 +855,7 @@ SECTIONS = [
             "Um preset salvo com os controles a mais do HXtra abre vazio no firmware original. Se você abrir esse preset no HXpad, de um arquivo ou backup, ele carrega sem esses controles. Um preset com o bloco Bassist não é gravado num aparelho cujo firmware não o tenha, e o app avisa.",
         ], [
             "[HXtra](https://github.com/wisemandenny/hxtra) is customised firmware made by another project. On a unit running it, the app also shows:",
-            "- up to 16 blocks per preset, if the More Blocks option is on;",
+            "- up to 16 blocks per preset, if the More Blocks option is on, and the [two rows in series](#two-paths);",
             "- NAM captures;",
             "- the **Bassist** block (under Pitch), which plays a bass voice an octave below the guitar, if your HXtra build has it. It is still a proposal for HXtra;",
             "- functions for when you **hold** a footswitch;",
@@ -621,22 +891,27 @@ SECTIONS = [
     ]),
     section("about", "Atualização e privacidade", "Updates and privacy", [
         "Em Sobre ficam a versão do app, o firmware do aparelho e Procurar atualização. Atualizar o app não muda nada no HX Stomp.",
-        "O HXpad não tem conta, propaganda nem rastreamento. Ele usa a internet só para:",
+        "O HXpad não tem conta própria, propaganda nem rastreamento. Ele usa a internet só para:",
         "- buscar tones no TONE3000, quando você pede;",
-        "- ver no GitHub se há versão nova do app ou da ponte;",
+        "- ver no GitHub se há versão nova do app, do programa de computador ou da ponte, e baixá-la quando você pede;",
         "- enviar um relatório curto quando o app falha, com o erro, a hora, o modelo do tablet ou celular, as versões do Android, do app e do firmware e uma imagem pequena da tela do próprio app.",
         "Essa imagem pode mostrar o nome e os valores de um preset. Nenhum preset, IR ou configuração é enviado como arquivo. O relatório passa por errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh.",
+        "A versão de computador envia o mesmo relatório quando falha, com o sistema do computador (nome, versão e tipo de processador) no lugar do modelo e uma imagem da janela do próprio HXpad. O nome de usuário, o nome do computador e os caminhos de pastas são tirados do texto.",
     ], [
         "About shows the app's version and the unit's firmware, and has Check for updates. Updating the app doesn't change anything on the HX Stomp.",
-        "HXpad has no account, no ads and no tracking. It only uses the internet to:",
+        "HXpad has no account of its own, no ads and no tracking. It only uses the internet to:",
         "- search for tones on TONE3000, when you ask;",
-        "- check GitHub for a new version of the app or the bridge;",
+        "- check GitHub for a new version of the app, the computer program or the bridge, and download it when you ask;",
         "- send a short report when the app crashes, with the error, the time, the tablet's or phone's model, the versions of Android, the app and the firmware, and a small picture of the app's own screen.",
         "That picture may show a preset's name and values. No preset, IR or setting is ever sent as a file. The report goes through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh.",
+        "The computer version sends the same report when it fails, with the computer's system (name, version and processor type) in place of the model, and a picture of HXpad's own window. Your user name, the computer's name and folder paths are taken out of the text.",
     ], figs=[fig("about", "A tela Sobre", "The About screen")]),
     section("problems", "Quando algo não funciona", "When something does not work", [
         "- **O HX Stomp não aparece:** use um cabo de dados, ligado direto, sem hub, e confira se o HX Stomp terminou de iniciar. Alguns celulares não têm USB host.",
         "- **O app pede permissão e nada acontece:** tire o cabo, ligue de novo e permita.",
+        "- **No computador, o HX Stomp não abre:** feche o HX Edit, o Line 6 Updater e o HXpad Bridge. No Linux, veja as regras em [Baixar e abrir](#computer-install).",
+        "- **Um lado sai mudo com duas linhas:** veja o cabo de cada saída e o que o [Roteamento](#routing) diz. Com a guitarra só na entrada L, ponha um bloco mono, como um amp, na linha de baixo.",
+        "- **A janela sumiu e o programa continua aberto:** com o [controle remoto](#computer-tray) ligado, abra pelo ícone.",
         "- **O botão não gira:** os controles estão travados. Toque no cadeado.",
         "- **Não consigo adicionar um bloco:** o DSP acabou, ou o preset já está com o máximo de blocos (8 no firmware original).",
         "- **O aparelho não aceitou a mudança:** pode acontecer com dois blocos na mesma coluna ou com as duas linhas em série. Mova um deles para uma coluna livre e tente de novo. Nas versões mais antigas do HXtra acontece mais, também ao desfazer.",
@@ -647,6 +922,9 @@ SECTIONS = [
     ], [
         "- **The HX Stomp doesn't show up:** use a data cable, plug it in directly rather than through a hub, and make sure the HX Stomp has finished starting. Some phones don't support USB host.",
         "- **The app asks for permission and nothing happens:** unplug the cable, plug it in again and allow it.",
+        "- **On a computer, the HX Stomp does not open:** quit HX Edit, Line 6 Updater and HXpad Bridge. On Linux, see the rules in [Getting it and opening it](#computer-install).",
+        "- **One side is silent with two lines:** check the cable on each output and what [Routing](#routing) says. With the guitar in the L input only, put a mono block, such as an amp, on the lower line.",
+        "- **The window is gone and the program is still running:** with [remote control](#computer-tray) on, open it from the icon.",
         "- **A knob does not turn:** the controls are locked. Tap the padlock.",
         "- **I can't add a block:** the preset is out of DSP, or already has the maximum number of blocks (8 on the original firmware).",
         "- **The unit didn't accept the change:** this can happen with two blocks in the same column or with the two lines in series. Move one of the blocks to a free column and try again. Older versions of HXtra do it more often, with undo too.",
@@ -831,7 +1109,7 @@ def blocks(lines):
 
 def picture(lang, name, img_dir):
     """Copies a capture into the help as a JPEG no larger than 1400 px (light pages); returns its file name."""
-    src = next((CAPS / lang).rglob(f"{name}.png"), None)
+    src = next(((PC_CAPS if name.startswith("pc_") else CAPS) / lang).rglob(f"{name}.png"), None)
     if src is None:
         raise SystemExit(f"no such capture: {lang}/{name}.png (run tools/screenshots.sh)")
     dst = img_dir / f"{name}.jpg"
@@ -875,6 +1153,9 @@ def figures(part, ui, key, lang, img_dir):
         # "pc": the computer's own, with no tablet and phone to switch between (tools/help_check.py knows the mark)
         if tablet == "window":
             figs.append(f'<figure class="pc"><img src="img/{computer(lang, phone, img_dir)}" alt="{cap}" loading="lazy"><figcaption>{cap}</figcaption></figure>')
+            continue
+        if tablet == "pc":
+            figs.append(f'<figure class="pc"><img src="img/{picture(lang, "pc_" + phone, img_dir)}" alt="{cap}" loading="lazy"><figcaption>{cap}</figcaption></figure>')
             continue
         if tablet == "icons":
             items = "".join(f'<li><img src="img/{icon(mark, img_dir)}" alt="">{html.escape(pt if key == "pt" else en)}</li>' for mark, pt, en in phone)

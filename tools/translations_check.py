@@ -19,10 +19,11 @@ import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RES = ROOT / "app/src/main/res"
+OWN = ROOT / "desktop/src/main/texts"
 LABELS = ROOT / "app/src/main/assets/labels.json"
 SETTINGS = ROOT / "app/src/main/assets/settings.json"
 SETTINGS_STOCK = ROOT / "app/src/main/assets/settings-stock.json"   # Line 6's own menu: a setting HXtra replaces is only here
-SETTINGS_KT = ROOT / "app/src/main/kotlin/br/app/hxpad/Settings.kt"
+SETTINGS_KT = ROOT / "shared/src/main/kotlin/br/app/hxpad/Settings.kt"
 NAMES = {"app_name"}   # a name is not translated: a translation may leave it out
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?[sd]")
 WORDLESS = re.compile(r"""[\d\s.,/+\-"]*(?: s)?""")   # a number, with the seconds' "s" at most: the same in every language
@@ -113,6 +114,10 @@ def main():
     for path in languages:
         folder = path.parent.name
         problems += [f"{folder}: {p}" for p in strings_problems(base, texts(path.read_text(encoding="utf-8")))]
+    own = texts((OWN / "values/strings.xml").read_text(encoding="utf-8"))        # what a computer says in another way
+    problems += [f"desktop: {name} is not a text of the app" for name in own if name not in base]
+    for path in sorted(OWN.glob("values-*/strings.xml")):
+        problems += [f"desktop, {path.parent.name}: {p}" for p in strings_problems(own, texts(path.read_text(encoding="utf-8")))]
     labels = json.loads(LABELS.read_text(encoding="utf-8"))
     problems += labels_problems(labels)
     catalog = json.loads(SETTINGS.read_text(encoding="utf-8")) + json.loads(SETTINGS_STOCK.read_text(encoding="utf-8"))

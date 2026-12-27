@@ -7,6 +7,10 @@ ou tablet na mesma rede, chega ao aparelho por ela, e tudo funciona como pelo ca
 Linux (x64 e arm64) e Windows, sem precisar de Java, com um ícone na barra e uma janela que mostra o código, e também roda
 no terminal. É ainda um comando da ferramenta de desenvolvimento.
 
+**O HXpad para computadores já traz a ponte.** Se você usa o [HXpad no próprio computador](../README.pt-BR.md#no-computador),
+ligue o **Controle remoto** (menu ⋮): a mesma função, a mesma porta e o mesmo código de pareamento, sem precisar deste
+programa. O HXpad precisa ficar aberto. O programa desta página continua para o computador que só atende o aparelho.
+
 **Para que ela existe.** A ponte nasceu para o desenvolvimento do HXpad: com ela o app roda num tablet ou no emulador
 enquanto o aparelho fica ligado no computador de quem programa. Nada impede o uso no dia a dia, e ela pode funcionar assim
 (por exemplo um notebook ou um computador sobrando perto do pedalboard); só não é o caminho principal, que continua sendo o
@@ -57,7 +61,10 @@ O código de pareamento fica em `~/.config/hxpad`, então uma nova instalação 
 Quando sai uma versão nova da ponte, a janela e o menu do ícone oferecem **Atualizar**, o programa de terminal diz isso numa
 linha, e o app avisa ao conectar numa ponte antiga. Uma cópia instalada pelo comando acima troca a si mesma, pela janela dela ou
 pelo app, que pode pedir porque tem o código de pareamento, e só consegue pôr a versão publicada: ela roda o mesmo script, que vai dentro do programa e confere o SHA-256, e abre de novo. Se o download falhar ou não conferir, nada é trocado.
-Qualquer outra cópia (Windows, o `.deb`, um zip aberto em outro lugar) abre a página de ajuda, e você troca à mão. A atualização
+No
+Windows a pasta descompactada é trocada do mesmo jeito: a versão nova é conferida, entra quando a antiga fecha e, se der errado,
+a antiga volta (não testado num PC com Windows). Qualquer outra cópia (o `.deb`, um zip aberto em outro lugar no Mac ou Linux,
+uma pasta do Windows com outros arquivos) abre a página de ajuda, e você troca à mão. A atualização
 nunca começa durante a instalação de um firmware, e nenhuma instalação começa durante a atualização.
 
 O aviso só vem quando a própria ponte mudou desde a última versão anunciada, e não a cada versão do app: do que ela é feita está
@@ -110,23 +117,35 @@ foi achada.
 
 No terminal, use o `hxpad-bridge-cli.exe`, ao lado (o outro não tem console).
 
-A libusb (`libusb-1.0.dll`) já vem no pacote. **O driver é a dúvida em aberto no Windows.** A libusb abre um aparelho USB
-pelo WinUSB da Microsoft (ou libusbK / libusb-win32), e a interface do HX Stomp que a ponte usa, com os drivers da Line 6
-instalados, fica com o driver da Line 6. O que se descobriu, e com que certeza:
+A libusb (`libusb-1.0.dll`) já vem no pacote. **Não foi testado num PC com Windows e um aparelho**, então nada disto é
+promessa.
 
-- Lido, não testado: o HX Stomp é um dispositivo composto (várias interfaces; o Windows as lista como
-  `USB\VID_0E41&PID_4246&MI_xx`), e o pacote de driver da Line 6 para ele é o `l6hxstomp.inf`. A documentação da própria
-  libusb diz que um aparelho que não é HID nem WinUSB "precisa" receber um driver compatível com a libusb antes de ela
-  conseguir falar com ele, e que o Zadig é a ferramenta para isso; o Windows dá a cada interface de um dispositivo composto
-  o seu próprio driver.
-- Não se sabe: qual interface carrega os endpoints bulk que a ponte usa no Windows (o código usa a interface 0) e se o driver
-  da Line 6 se prende a essa interface ou ao aparelho inteiro. Também não se sabe se trocar o driver só dessa interface por
-  WinUSB (Zadig, "Replace Driver", só nela) deixa o áudio do aparelho e o HX Edit funcionando. Se tirar o driver do HX Edit,
-  o instalador da Line 6 o recoloca.
-- Então, no Windows, a ponte pode responder "O HX Stomp está sem um driver que a ponte use". Não instale driver que você não
-  consiga desfazer: crie um ponto de restauração antes, e conte com ter que reinstalar o driver da Line 6 para o HX Edit
-  depois. Isso precisa de uma pessoa com um computador Windows e um aparelho; até lá o Windows é o sistema menos certo dos
-  três.
+**O driver.** O HX Stomp é um dispositivo composto (o Windows lista as interfaces como `USB\VID_0E41&PID_4246&MI_xx`), e cada
+uma tem o seu driver. A ponte usa a interface de controle, `MI_00`, que a libusb abre pelo WinUSB da Microsoft.
+
+- **Com o driver da Line 6 instalado** (vem com o HX Edit) não deve haver nada a mudar: os arquivos INF dele, lidos e não
+  testados, ligam o WinUSB à `MI_00`. Feche o HX Edit antes: o WinUSB deixa um programa por vez.
+- **Sem ele, Preparar o Windows.** O menu do ícone oferece, ou rode `hxpad-bridge-cli.exe --prepare-windows`. Ele dá a essa
+  única interface o driver WinUSB que o Windows já tem (`winusb.inf`): o que o Gerenciador de Dispositivos faz à mão em
+  [Dispositivos de barramento serial universal > Dispositivo WinUsb](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation). Só age quando
+  a `MI_00` não tem driver nenhum, pede um administrador uma vez, não adiciona arquivo de driver nem certificado, e não mexe
+  em áudio nem MIDI.
+- **Para desfazer:** `hxpad-bridge-cli.exe --undo-windows`, com o aparelho ligado. Remove só o que o HXpad ligou. Uma nota do
+  que foi feito fica em `%APPDATA%\hxpad\windows-driver-note.txt`.
+- **Instalar o driver da Line 6 depois** deve substituir, porque o Windows
+  [põe o pacote feito para o aparelho exato](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/how-windows-ranks-driver-packages) acima deste. Se ele
+  faz isso numa interface que já tem driver, não se sabe: se o HX Edit não enxergar o aparelho, rode `--undo-windows` e ligue
+  o cabo de novo.
+- O Windows não tem como escolher o WinUSB sozinho para este aparelho: ele não tem descritores Microsoft OS.
+- **Áudio e MIDI** são de classe padrão. O Windows 10 1703 ou mais novo tem um
+  [driver USB Audio 2.0](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/usb-2-0-audio-drivers) próprio; não testado com o HX Stomp.
+
+**Não use o Zadig, nem troque driver de outra forma, onde o driver da Line 6 está instalado:** isso pode quebrar o que já
+funciona.
+
+**Quando não funciona:** rode `hxpad-bridge-cli.exe --windows-check` e cole o que sair numa issue. Ele só lê: a versão do
+Windows, se o aparelho aparece, que driver está em cada interface e se a libusb o abre. Não traz número de série, nome de
+usuário nem do computador.
 
 ### A partir de uma cópia do repositório (quem desenvolve)
 
@@ -170,6 +189,8 @@ isso.
 
 ## No app
 
+Na versão de computador o mesmo botão conecta a uma ponte de outro computador; ela não lê QR code, então o código é digitado.
+
 Com nada na porta USB do próprio celular ou tablet, a primeira tela tem **Conectar pela rede**. Uma ponte na mesma rede
 aparece ali sozinha: toque nela e digite o código de pareamento, uma vez. Ou digite o endereço que a ponte mostra. Ou toque
 em **Ler QR code** e aponte a câmera para a tela do computador (tocar numa ponte da lista também abre a câmera;
@@ -206,8 +227,8 @@ grava pelo próprio cabo. Por isso, se o Wi-Fi cair, o firmware não fica pela m
 acompanhar. Enquanto grava, a ponte não aceita outro aparelho, e o Ctrl-C espera terminar.
 
 - Faça um backup antes e ligue o HX Stomp na fonte dele.
-- Não desligue o aparelho nem o computador, e não deixe o computador dormir (no Mac a ponte cuida disso; no Linux e no
-  Windows, cuide você).
+- Não desligue o aparelho nem o computador, e não deixe o computador dormir (no Mac e no Windows a ponte cuida disso; no
+  Linux, cuide você). No Windows, também não desligue nem faça logoff: a ponte não consegue segurar isso.
 - Se parar no meio: desligue o aparelho, ligue segurando PAGE > e instale de novo.
 - O bootloader nunca é enviado. Uma ponte iniciada com `--no-install` recusa qualquer instalação.
 - **Conferir** faz o mesmo caminho e não grava nada: depois, desligue e ligue o aparelho.
@@ -218,6 +239,7 @@ acompanhar. Enquanto grava, a ponte não aceita outro aparelho, e o Ctrl-C esper
     hxpad-bridge [--terminal] [--port N] [--bind ENDEREÇO] [--name NOME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--no-update-check] [--config PASTA] [--fake | --no-usb]
     hxpad-bridge code [--config PASTA]
     hxpad-bridge --check-libusb | --version
+    hxpad-bridge --windows-check | --prepare-windows | --undo-windows
 
 (O `desk bridge` aceita as mesmas.)
 
@@ -228,7 +250,7 @@ acompanhar. Enquanto grava, a ponte não aceita outro aparelho, e o Ctrl-C esper
 - `--name NOME`: o nome que o app mostra para esta ponte (o nome do computador, por padrão).
 - `--new-code`: joga o código de pareamento fora e faz outro. Todo aparelho pareado antes precisa receber o novo.
 - `--no-announce`: não anuncia a ponte na rede; o app então precisa do endereço digitado. (O anúncio usa o `dns-sd` no Mac e
-  o `avahi-publish-service` no Linux; o Windows não tem nenhum dos dois por padrão, então digite o endereço ou leia o QR.)
+  o `avahi-publish-service` no Linux; no Windows a própria ponte se anuncia, o que não foi testado.)
 - `--hide-code`: não mostra o código nem o QR code até você pedir (para uma ponte cuja tela outras pessoas veem): **Mostrar
   código** no programa, `hxpad-bridge code` no terminal.
 - `--config PASTA`: onde o código de pareamento fica guardado (`~/.config/hxpad` no Mac e no Linux, `%APPDATA%\hxpad` no
@@ -268,11 +290,12 @@ Achou um jeito de contornar algo disto? Veja a [política de segurança](../SECU
   um Wi-Fi que trava por esse tempo encerra. A linha da ponte para cada aparelho que sai diz quanto demorou a ida e
   volta; numa rede boa são poucos milissegundos.
 - **Acesso ao HX Stomp negado**: no Linux, falta a regra do udev ou você não está no grupo `plugdev` (tire o aparelho da
-  tomada USB e ligue de novo depois de instalar a regra); no Mac, outro programa está com o aparelho; no Windows, veja as
-  notas sobre o driver acima.
+  tomada USB e ligue de novo depois de instalar a regra); no Mac, outro programa está com o aparelho; no Windows, veja [as
+  notas sobre o driver](#windows-x64).
 - **Falta a libusb**: `hxpad-bridge --check-libusb` mostra onde ela procurou. No Linux: `sudo apt install libusb-1.0-0`.
 - **O app não acha a ponte sozinho** (mas digitando o endereço funciona): o anúncio precisa do `dns-sd` (Mac) ou do
-  `avahi-publish-service` (Linux, pacote `avahi-utils`); no Windows não há nenhum. Ou o Wi-Fi bloqueia multicast.
+  `avahi-publish-service` (Linux, pacote `avahi-utils`); no Windows o firewall precisa liberar a ponte em redes
+  privadas. Ou o Wi-Fi bloqueia multicast.
 - **A ponte mostra outro endereço que o de ontem**: o roteador deu outro ao computador. O programa na barra recomeça no
   novo sozinho quando o antigo some e não há ninguém conectado; o do terminal precisa ser reiniciado. Fixar o endereço no
   roteador evita isso.

@@ -9,7 +9,7 @@ help_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(help_check)
 
 NOTE = ["Title\n\nRelease-Note: One · Um\n"]
-SCREEN = "app/src/main/kotlin/br/app/hxpad/Editor.kt"
+SCREEN = "shared/src/main/kotlin/br/app/hxpad/Editor.kt"
 LOGIC = "app/src/main/assets/catalog.json"
 HELP = {"docs/ajuda/index.html", "docs/help/index.html"}
 SHOTS = {"docs/ajuda/img/a.jpg", "docs/help/img/a.jpg"}

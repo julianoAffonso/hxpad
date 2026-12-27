@@ -344,4 +344,22 @@ class HlxTest {
         assertEquals(listOf(p.tempo, p.inputImpedance, p.inputPad, p.endValues(0), p.endValues(9), p.routingPosition(Preset.SPLIT), p.routingPosition(Preset.MERGE)),
             listOf(q.tempo, q.inputImpedance, q.inputPad, q.endValues(0), q.endValues(9), q.routingPosition(Preset.SPLIT), q.routingPosition(Preset.MERGE)))
     }
+
+    /** HX Edit's own names for it: "SAB" (a split and no join) and the second output's number, 6 (HXtra's block-limit.md) */
+    @Test fun `path B's own output by the Send goes to a file and comes back`() {
+        val p = made(Hlx.read(text)).let { p -> if (p.blocks.any { it.row == 1 }) p else return org.junit.Assert.fail("the file has no path B") }
+        val two = Hlx.write(p.withOwnSend(true), "Two", models)
+        assertTrue(two, "\"@topology0\":\"SAB\"" in two && "\"@output\":6" in two)
+        assertTrue(Hlx.read(two).ownSend)
+        assertTrue(Hlx.dress(p, Hlx.read(two), models).first.ownSend)
+        assertTrue(!Hlx.dress(p.withOwnSend(true), Hlx.read(Hlx.write(p, "One", models)), models).first.ownSend)
+    }
+
+    @Test fun `path B's own output keeps its side and its level through a file`() {
+        val p = made(Hlx.read(text)).withOwnSend(true)
+        val set = p.withSendValues(listOf(Mp.F32(0f), Mp.F32(-3f), p.sendValues[2]))
+        val file = Hlx.read(Hlx.write(set, "Two", models))
+        assertEquals(set.sendValues, Hlx.dress(p, file, models).first.sendValues)
+        assertTrue(ignored(p, set, p))
+    }
 }

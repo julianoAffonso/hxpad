@@ -73,11 +73,11 @@ class Check(unittest.TestCase):
 
 
 class AppChanged(unittest.TestCase):
-    def test_the_app_is_what_lies_under_app_and_core(self):
+    def test_the_app_is_what_lies_under_app_core_and_shared(self):
         asked = []
         with mock.patch.object(notes, "git", lambda *args: asked.append(args) or ""):
             self.assertFalse(notes.app_changed("a..b"))
-        self.assertEqual(("--", "app", "core"), asked[0][-3:])
+        self.assertEqual(("--", "app", "core", "shared"), asked[0][-4:])
 
 
 class Replaces(unittest.TestCase):

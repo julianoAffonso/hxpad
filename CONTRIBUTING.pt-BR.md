@@ -2,13 +2,17 @@
 
 [English](CONTRIBUTING.md) · **Português (Brasil)**
 
-Kotlin e Jetpack Compose, em três módulos: `core` (o protocolo USB do HX Stomp e o formato dos presets, Kotlin puro),
-`app` (o app Android) e `desk` (uma linha de comando que roda o `core` contra um aparelho ligado ao computador).
-`./gradlew :app:assembleDebug` compila e `./gradlew :core:test` roda os testes (Java 21; o código é nível Java 17).
+Kotlin e Compose. `core` é o protocolo USB do HX Stomp e o formato dos presets (Kotlin puro), `shared` são as telas e a sessão,
+`app` o app Android, `desktop` a versão de computador, `bridge` o programa HXpad Bridge e `desk` uma linha de comando que roda o
+`core` contra um aparelho ligado ao computador. O `shared` é compilado pelo `app` e pelo `desktop`, e os testes dele também; o que
+cada sistema faz do seu jeito fica num pacote `platform` com os mesmos nomes.
+`./gradlew :app:assembleDebug` compila e `./gradlew :core:test :bridge:test :desktop:test` roda esses testes (Java 21; o código é
+nível Java 17).
 `./gradlew :app:testDebugUnitTest` desenha todas as telas e suas janelas nos tamanhos de um celular e de um tablet, cada um
 em pé e deitado, sem aparelho e sem o HX Stomp, em `app/build/outputs/pictures`: olhe as imagens quando mudar uma tela, e
 acrescente a sua ali quando criar uma.
-As versões são publicadas pelo GitHub Actions. Todo mundo aqui segue o [Código de Conduta](CODE_OF_CONDUCT.pt-BR.md).
+As versões são publicadas pelo GitHub Actions: o app (**Release**), a ponte (**Bridge packages**) e a versão de computador
+(**Desktop packages**). Todo mundo aqui segue o [Código de Conduta](CODE_OF_CONDUCT.pt-BR.md).
 Achou uma falha de segurança? Veja a [política de segurança](SECURITY.pt-BR.md). Quer traduzir o app? Veja
 [Traduzir o HXpad](docs/TRANSLATING.pt-BR.md).
 
@@ -34,7 +38,7 @@ O trabalho do dia a dia fica na `dev`. Os pull requests vão para a `main`. Eles
 
 Cada commit que muda algo que a pessoa percebe termina com `Release-Note: English sentence · Frase em português`,
 curta e com as palavras do músico; um que ninguém percebe termina com `Release-Note: none`. Mudança no app é tudo que
-fica em `app/` ou `core/`. Quando um commit mais novo muda de novo algo que um anterior já descreveu no mesmo pull
+fica em `app/`, `core/` ou `shared/`. Quando um commit mais novo muda de novo algo que um anterior já descreveu no mesmo pull
 request, ele leva `Release-Note-Replaces: <commit>`, e só a frase dele entra na versão. O Check lista todas as frases
 do pull request, para ler contra o que ele faz no fim.
 

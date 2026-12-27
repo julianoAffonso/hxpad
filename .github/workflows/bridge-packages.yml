@@ -46,6 +46,8 @@ jobs:
           distribution: microsoft   # OpenJDK 21; the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       # libusb is built from the project's source tarball, unchanged, for this Mac's own architecture
       # and for macOS 14 on, whichever the machine that builds it has
       - name: libusb from source
@@ -105,6 +107,8 @@ jobs:
           distribution: microsoft   # OpenJDK 21; the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       # the system's libusb, which the package depends on and does not carry; fakeroot is what jpackage's .deb needs
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot xvfb xauth stalonetray libx11-6 libxext6 libxi6 libxrender1 libxtst6
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:test :bridge:jpackageBridge
@@ -160,6 +164,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       # the DLL from the project's own Windows binaries, checked against the recorded checksum
       - name: libusb DLL
         run: |

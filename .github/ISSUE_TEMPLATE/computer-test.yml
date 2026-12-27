@@ -1,0 +1,37 @@
+name: "Teste no computador / Computer test report"
+description: "Você testou o HXpad no computador? Conte como foi, mesmo que tudo tenha funcionado · Tried HXpad on a computer? Tell us how it went, even if all worked"
+title: "Teste / Test: "
+body:
+  - type: input
+    id: system
+    attributes:
+      label: "Computador e sistema · Computer and system"
+      placeholder: "ex.: MacBook Air M2, macOS 26 · PC, Windows 11 · Raspberry Pi 5, Raspberry Pi OS 64-bit"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Versão do HXpad · HXpad version"
+      description: "Sobre · About"
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: "Firmware do HX Stomp · HX Stomp firmware"
+      placeholder: "ex.: original 3.80 · HXtra"
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: "O que você testou e o que funcionou? · What did you try, and what worked?"
+      placeholder: "ex.: abrir, cabo, salvar, roteamento, controle remoto · opening, cable, saving, routing, remote control"
+    validations:
+      required: true
+  - type: textarea
+    id: failed
+    attributes:
+      label: "O que falhou, e como repetir? · What failed, and how to repeat it?"
+      description: "Um problema por issue: para outro, abra outra · One problem per issue: open another for the next one"

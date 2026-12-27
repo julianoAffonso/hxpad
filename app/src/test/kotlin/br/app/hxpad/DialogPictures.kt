@@ -257,7 +257,7 @@ class DialogPictures {
 
     /** No window of the app is made with the platform's default width: each goes through [AppDialog], which gives it its own. */
     @Test fun everyWindowIsTheAppsOwn() {
-        val sources = File("src/main/kotlin/br/app/hxpad").listFiles { f -> f.extension == "kt" }!!
+        val sources = listOf("src", "../shared/src").flatMap { File("$it/main/kotlin/br/app/hxpad").listFiles { f -> f.extension == "kt" }!!.toList() }
         assertTrue(sources.size > 30)
         val strays = sources.filter { it.name != "Layout.kt" }.flatMap { f -> f.readLines().mapIndexedNotNull { i, line -> if (Regex("""(?<![A-Za-z])AlertDialog\(""").containsMatchIn(line)) "${f.name}:${i + 1}" else null } }
         assertEquals("windows made past AppDialog", emptyList<String>(), strays)

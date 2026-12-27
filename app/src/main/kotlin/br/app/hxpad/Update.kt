@@ -14,31 +14,12 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import br.app.hxpad.core.InstallPlan
 import br.app.hxpad.core.PublishedVersion
-import br.app.hxpad.core.VersionNotes
-import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicReference
-
-/** The update window's states. */
-sealed interface UpdateOffer {
-    class Available(val versionName: String, val notes: List<VersionNotes> = emptyList()) : UpdateOffer
-    /** its progress is told apart from the rest of the screen, which is not made again for every hundredth of it */
-    class Downloading(percent: Int = 0) : UpdateOffer { val percent = MutableStateFlow(percent) }
-    class Ready(val apk: File) : UpdateOffer         // downloaded: Android's "Install" is still needed
-    class Installing(val apk: File) : UpdateOffer    // handed to Android, which has not answered yet
-    object Failed : UpdateOffer
-    /** the installed app was not signed by who signs the published one: Android never puts one over the other */
-    object OtherSigner : UpdateOffer
-    /** asked for by hand, and the installed version is the published one */
-    object UpToDate : UpdateOffer
-}
-
-/** The published app and the installed one are signed by different keys (a build made at home, say). */
-class OtherSignerException : IOException("the installed app is signed with another key")
 
 /** Whether Android would take one over the other, as far as can be told: what could not be read is left for Android to say. */
 internal fun sameSigner(installed: Set<String>, published: Set<String>) = installed.isEmpty() || published.isEmpty() || installed.any { it in published }
@@ -47,33 +28,12 @@ internal fun sameSigner(installed: Set<String>, published: Set<String>) = instal
  * App update from the latest GitHub release: reads the published version, downloads the APK and opens the Android installer,
  * through an installer session on Android 12+ (no tap when the system allows it), the system screen otherwise.
  */
-class AppUpdater(private val context: Context) {
+class AppUpdater(private val context: Context) : Published(context, VERSION_URL) {
     // fixed file addresses (tests swap them for a local server)
     internal var apkUrl = APK_URL
-    internal var versionUrl = VERSION_URL
-    internal var bridgeUrl = br.app.hxpad.core.BridgeVersion.URL
-
-    // waits before each new try after a server error or a network failure
-    internal var retryDelaysMs = longArrayOf(1000, 3000, 6000)
 
     // the version doesn't change with the app open (updating restarts the process): ask the system only once
     val installedCode: Long by lazy { PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0)) }
-
-    // last read (time, content): in the same launch the offer and "check for updates" use the same one
-    private val last = AtomicReference<Pair<Long, PublishedVersion>?>(null)
-
-    /** What's published, or null with no internet / no answer. Reuses a read up to maxAgeMs old (0 = read now). Never on the main thread. */
-    fun published(maxAgeMs: Long = 10 * 60 * 1000L): PublishedVersion? {
-        last.get()?.let { (at, p) -> if (SystemClock.elapsedRealtime() - at < maxAgeMs) return p }
-        return runCatching { PublishedVersion.parse(get(versionUrl) { input, _ -> input.bufferedReader().readText() }) }
-            .onFailure { Log.w(TAG, "couldn't read the published version", it) }
-            .getOrNull()
-            ?.also { last.set(SystemClock.elapsedRealtime() to it) }
-    }
-
-    /** The Bridge's published version, or null when it cannot be known now. Never on the main thread. */
-    fun publishedBridge(): String? = runCatching { PublishedVersion.parse(get(bridgeUrl) { input, _ -> input.bufferedReader().readText() }).versionName }
-        .onFailure { Log.w(TAG, "couldn't read the bridge's published version", it) }.getOrNull()
 
     /**
      * Downloads the published APK and checks it's HXpad and newer than the installed one. `progress` goes from 0 to 100.
@@ -83,19 +43,7 @@ class AppUpdater(private val context: Context) {
         val dir = File(context.cacheDir, DIR).apply { mkdirs() }
         val apk = File(dir, "hxpad.apk")
         val part = File(dir, "hxpad.apk.part")
-        get(apkUrl) { input, total ->
-            part.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    if (total > 0) progress((done * 100 / total).toInt())
-                }
-            }
-        }
+        save(apkUrl, part, progress)
         val info = context.packageManager.getPackageArchiveInfo(part.path, 0)
         if (info?.packageName != context.packageName || PackageInfoCompat.getLongVersionCode(info) <= installedCode) {
             part.delete()
@@ -158,54 +106,32 @@ class AppUpdater(private val context: Context) {
     /** Whether Android lets this app install the APK, or it still needs to allow "install apps from this source". */
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
+    /**
+     * Installs the downloaded APK. The first time, Android must allow "install apps from this source" for HXpad: that screen
+     * opens instead (then Install again). On Android 12+ it goes through an installer session; otherwise, or when the session
+     * cannot start, Android's own installer screen opens. [free]: another install may be asked for; [going]: the session is about
+     * to be handed over; [stopped]: it was not; [ended]: how Android answered, later.
+     */
+    fun install(context: Context, apk: File, free: () -> Unit, going: () -> Unit, stopped: () -> Unit, ended: (Boolean) -> Unit) {
+        when (InstallPlan.choose(Build.VERSION.SDK_INT, canInstall(), InstallResults.sessionFailed)) {
+            InstallPlan.NEEDS_SOURCE_PERMISSION -> {
+                free()
+                runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.fromParts("package", context.packageName, null))) }
+            }
+            InstallPlan.SESSION -> kotlin.concurrent.thread(name = "update-install") {
+                InstallResults.onEnded = ended
+                going()      // before the session: the install can close the app at any moment
+                try { if (!installWithSession(apk)) { stopped(); runCatching { context.startActivity(installIntent(apk)) } } } finally { free() }
+            }
+            InstallPlan.SCREEN -> { free(); runCatching { context.startActivity(installIntent(apk)) } }
+        }
+    }
+
+    /** Whoever was to hear how an install ended is gone. */
+    fun forget(ended: (Boolean) -> Unit) { if (InstallResults.onEnded === ended) InstallResults.onEnded = {} }
+
     /** Deletes the APK of an update already installed (or abandoned). */
     fun clean() { File(context.cacheDir, DIR).deleteRecursively() }
-
-    // "Not now" holds the same version until the next day
-    private val prefs get() = context.getSharedPreferences("update", Context.MODE_PRIVATE)
-    private fun today() = System.currentTimeMillis() / 86_400_000L
-    fun declinedToday(code: Long) = prefs.getLong("declined", 0) == code && prefs.getLong("day", 0) == today()
-    fun decline(code: Long) = prefs.edit().putLong("declined", code).putLong("day", today()).apply()
-
-    // the same for the bridge's, which has a name for a version and no number
-    fun bridgeDeclinedToday(version: String) = prefs.getString("bridge", "") == version && prefs.getLong("bridgeDay", 0) == today()
-    fun declineBridge(version: String) = prefs.edit().putString("bridge", version).putLong("bridgeDay", today()).apply()
-
-    /**
-     * Reads `url`, trying again after a server error (5xx) or a network failure, waiting longer each time. A client error
-     * (4xx) is final.
-     */
-    private fun <T> get(url: String, read: (InputStream, Long) -> T): T {
-        var attempt = 0
-        while (true) {
-            try {
-                return getOnce(url, read)
-            } catch (e: IOException) {
-                val wait = retryDelaysMs.getOrNull(attempt)
-                if (e is ClientError || wait == null) throw e
-                Log.w(TAG, "download of $url failed (${e.message}), trying again in $wait ms")
-                attempt++
-                Thread.sleep(wait)
-            }
-        }
-    }
-
-    private class ClientError(code: Int) : IOException("HTTP $code")
-
-    private fun <T> getOnce(url: String, read: (InputStream, Long) -> T): T {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 8000
-        c.readTimeout = 20000
-        c.instanceFollowRedirects = true
-        try {
-            val code = c.responseCode
-            if (code in 400..499) throw ClientError(code)
-            if (code != 200) throw IOException("HTTP $code")
-            return c.inputStream.use { read(it, c.contentLengthLong) }
-        } finally {
-            c.disconnect()
-        }
-    }
 
     private companion object {
         const val TAG = "hxpad"

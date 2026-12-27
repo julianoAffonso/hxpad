@@ -4,11 +4,12 @@
 
 <h1 align="center">HXpad</h1>
 
-<p align="center">Editor do HX Stomp para tablet e celular Android.<br>Grátis, sem conta, sem propaganda, sem rastreio.</p>
+<p align="center">Editor do HX Stomp para tablet e celular Android e para computadores Mac, Windows e Linux.<br>Grátis, sem conta, sem propaganda, sem rastreio.</p>
 
 <p align="center">
 <a href="https://github.com/julianoAffonso/hxpad/releases/latest"><img src="https://img.shields.io/badge/Baixar-hxpad.apk-D0BCFF?style=for-the-badge&labelColor=1B1530" alt="Baixar o hxpad.apk"></a>
 <a href="https://github.com/julianoAffonso/hxpad/releases/latest"><img src="https://img.shields.io/badge/Android-9%2B-1FC16B?style=for-the-badge&logo=android&logoColor=white&labelColor=1B1530" alt="Android 9+"></a>
+<a href="https://github.com/julianoAffonso/hxpad/releases/tag/desktop"><img src="https://img.shields.io/badge/Computador-Mac_%C2%B7_Windows_%C2%B7_Linux-D0BCFF?style=for-the-badge&labelColor=1B1530" alt="Versão de computador: Mac, Windows, Linux"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/Licen%C3%A7a-GPL--3.0-2F7BF5?style=for-the-badge&labelColor=1B1530" alt="Licença GPL-3.0-or-later"></a>
 <a href="https://buymeacoffee.com/julianoaffonso"><img src="https://img.shields.io/badge/Me_pague_um-caf%C3%A9-FFB829?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=1B1530" alt="Me pague um café"></a>
 </p>
@@ -41,13 +42,78 @@ computador e, no app, toque em **Conectar pela rede** e **Ler QR code**. No macO
 `curl -fsSL https://hxpad.app.br/bridge.sh | sh`. A conexão já foi testada com um aparelho num Mac com Apple silicon; nos outros
 sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge).
 
+## No computador
+
+**Novidade.** O HXpad nasceu no tablet, para tocar ao vivo. As mesmas telas agora rodam no Mac, no Windows e no Linux. Não precisa de Java. Baixe o seu arquivo na
+[página da versão de computador](https://github.com/julianoAffonso/hxpad/releases/tag/desktop).
+
+Onde cada um foi testado:
+
+| Onde | Arquivo | Com um HX Stomp de verdade |
+|---|---|---|
+| Tablet ou celular Android 9+ | `hxpad.apk` | Testado. Instalar firmware, só pela ponte |
+| Mac, Apple silicon | `hxpad-desktop-mac-arm64.zip` | Testado |
+| Mac, Intel | `hxpad-desktop-mac-x64.zip` | **Não testado** |
+| Windows 64 bits | `hxpad-desktop-windows-x64.zip` | **Nunca testado** |
+| Debian, Ubuntu (PC) | `hxpad-desktop-linux-x64.deb` | **Nunca testado** |
+| Raspberry Pi OS 64 bits | `hxpad-desktop-linux-arm64.deb` | **Nunca testado** |
+| Outros Linux | `hxpad-desktop-linux-x64.tar.gz`, `hxpad-desktop-linux-arm64.tar.gz` | **Nunca testado** |
+
+Nenhum dos programas é assinado, então o computador pode perguntar antes de abrir.
+
+- **Mac:** descompacte, leve o **HXpad** para Aplicativos e abra. Na primeira vez o macOS bloqueia: feche o aviso e vá em Ajustes
+  do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim**.
+- **Windows:** descompacte e abra `HXpad\HXpad.exe`. Sem o driver da Line 6 o programa oferece **Preparar o Windows**, que usa o
+  driver WinUSB que o Windows já tem. Nada disso foi testado num PC com um aparelho.
+- **Debian, Ubuntu, Raspberry Pi OS:** `sudo apt install ./hxpad-desktop-linux-x64.deb` (ou o arquivo `arm64`).
+- **Outros Linux:** instale a libusb 1.0, descompacte o `.tar.gz`, rode `sh install.sh` nessa pasta e depois o comando que ele
+  mostrar.
+
+O HXpad avisa quando sai uma versão nova. Ele se atualiza sozinho, menos a cópia do `.deb`, que você instala de novo.
+[Passo a passo](https://hxpad.app.br/ajuda/#computer).
+
+Ligue o HX Stomp no computador com um cabo de dados. Só um programa fica com o aparelho por vez: antes, feche o HX Edit, o Line 6
+Updater e o HXpad Bridge.
+
+- **Controle remoto** (menu ⋮): um celular ou tablet edita o aparelho que está no cabo deste computador. No mesmo computador, ele
+  substitui o HXpad Bridge, com o mesmo código de pareamento. O HXpad Bridge continua existindo como programa próprio. O HXpad
+  precisa ficar aberto.
+- **Conectar pela rede**: editar um HX Stomp que está em outro computador. O endereço é escolhido ou digitado, e o código também.
+- Com o controle remoto ligado, fechar a janela deixa o HXpad na barra de menus ou perto do relógio. **Retomar o HX Stomp**
+  encerra a vez do outro aparelho.
+- O MIDI Aprender ouve um pedal ligado no computador, e a janela volta onde estava.
+
+Testado num Mac com Apple silicon e um HX Stomp de verdade: o cabo, editar e salvar, o roteamento, o controle remoto com um
+tablet Android, a conexão pelo programa Bridge e uma instalação de firmware. **Não testado**: o MIDI Aprender com um pedal de
+verdade, o TONE3000 com uma conta, experimentar um firmware sem instalar e o controle remoto de um computador para outro.
+
+<table>
+<tr><td width="50%"><img src="docs/ajuda/img/pc_editor.jpg" alt="O HXpad no computador"><br><b>O HXpad no computador</b></td>
+<td width="50%"><img src="docs/ajuda/img/pc_remote.jpg" alt="A janela do controle remoto, com código e endereço inventados"><br><b>A janela do controle remoto, com código e endereço inventados</b></td></tr>
+</table>
+
+## Roteamento: duas linhas, mais fácil
+
+O HX Stomp já faz duas linhas ao mesmo tempo. O Roteamento só facilita: toque em IN, ou em ⋮ → Roteamento, escolha o que entra e
+por onde cada linha sai, e o app acerta o split, o mixer e os pans. Um desenho mostra o caminho do som.
+
+<img src="docs/ajuda/img/tablet_routing_two.jpg" width="760" alt="A tela de Roteamento: guitarra na linha A e baixo na B, um em cada saída">
+
+- **Dois instrumentos ao mesmo tempo**, cada um com a sua cadeia, um em cada lado da entrada ou o segundo num Return.
+- **Uma guitarra em dois amps**, um em cada saída: toque em **A no L, B no R**.
+- **Uma linha saindo pelo Send**, por exemplo para um segundo amp: toque em **B pelo Send**.
+
+As duas linhas dividem o DSP do aparelho. Testado num HX Stomp de verdade, com o firmware original da Line 6 e com o HXtra.
+Um preset roteado de outro jeito aparece como personalizado, com o motivo, e fica como está.
+
 ## O que faz
 
 Para cuidar de um HX Stomp, a Line 6 oferece dois programas de computador: o HX Edit, para os presets, e o Line 6 Updater, para o
-firmware. O HXpad traz o trabalho dos dois para o Android. Não existe manual público de como o aparelho conversa com o computador,
+firmware. O HXpad traz o trabalho dos dois para o Android e para computadores com Mac, Windows ou Linux. Não existe manual público de como o aparelho conversa com o computador,
 então cada comando foi estudado um a um, e o app foi testado num HX Stomp de verdade. A [comparação com o HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
 mostra item por item o que ele cobre e o que ainda falta, como os favoritos que o HX Edit guarda no aparelho (em inglês).
 
+- [Roteamento](#roteamento-dois-caminhos-numa-tela): uma ou duas linhas, por onde cada uma entra e sai, numa tela só.
 - Presets: a lista do aparelho, selecionar, salvar em qualquer posição, copiar e colar em outra posição, renomear, exportar e
   abrir arquivos (o `.hxp` do próprio aparelho e o `.hlx` do HX Edit).
 - A cadeia de sinal nas duas fileiras, desenhada como o caminho do sinal: adicionar um bloco, trocar o modelo, arrastar,
@@ -56,10 +122,11 @@ mostra item por item o que ele cobre e o que ainda falta, como os favoritos que 
   um firmware que o app não conhece, uma tela guiada lê do seu próprio arquivo de firmware os nomes e faixas de modelos, botões e
   configurações.
 - Footswitches e controladores por preset: o liga/desliga de um bloco ou um botão no FS1 a FS5, EXP 1 e 2, MIDI CC ou
-  snapshots; o número do CC pode ser aprendido de um pedal ligado no tablet ou celular; nome e cor próprios do footswitch; o Command Center.
-- Snapshots: chamar, renomear, copiar, colar, cor. Com o More Snapshots do HXtra, os seis: acompanhados quando mudam no aparelho,
-  e editados, salvos e desfeitos no 4 a 6 como nos três primeiros (a cor do LED deles num firmware que a informa).
-- IRs e capturas NAM: importar um `.wav` ou um `.nam` do aparelho ou do TONE3000 (com a sua própria conta de lá), renomear,
+  snapshots; o número do CC pode ser aprendido de um pedal ligado no tablet, celular ou computador; nome e cor próprios do footswitch; o Command Center.
+- Snapshots: chamar, renomear, copiar, colar, cor. Com o More Snapshots do HXtra, todos os seis (ou nove, num firmware que os
+  tenha): acompanhados quando mudam no aparelho, e editados, salvos e desfeitos como os três primeiros (a cor do LED deles num
+  firmware que a informa).
+- IRs e capturas NAM: importar um `.wav` ou um `.nam` do tablet, celular ou computador, ou do TONE3000 (com a sua própria conta de lá), renomear,
   remover.
 - Configurações globais, página por página como no menu do próprio aparelho, e o Global EQ.
 - Backup de todos os presets e configurações num zip, e o caminho de volta: um preset ou tudo.
@@ -92,18 +159,20 @@ O app pergunta ao aparelho o que ele roda ao conectar e oferece o que aquele fir
 - **Não testado**: um aparelho com o firmware da Line 6 instalado em vez de rodado da RAM, qualquer outra versão e qualquer outro aparelho (HX Stomp XL, HX Effects, Helix). Numa versão ou num aparelho que não conhece, o app avisa, mostra e
   seleciona os presets, e não grava o que teria de adivinhar.
 
-Instalar um firmware pelo app já foi feito num aparelho de verdade, pela ponte. Com o cabo direto no tablet ou celular, ainda
-não foi testado.
+Instalar um firmware pelo app já foi feito num aparelho de verdade, pela ponte. Também já foi feito uma vez num Mac, pelo cabo.
+Com o cabo direto no tablet ou celular, ainda não foi testado.
 
 ## Privacidade
 
 O app fala com o aparelho pela porta USB, ou, quando você monta uma, por uma [ponte](docs/BRIDGE.pt-BR.md) na sua própria rede
-(cifrada, e só para um aparelho que você pareou). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
-de versão nova do app ou da ponte no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, o nome da
+(cifrada, e só para um aparelho que você pareou). O controle remoto da versão de computador é essa mesma ponte, dentro do HXpad. Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
+de versão nova do app, do programa de computador ou da ponte no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, o nome da
 tela, uma imagem pequena da tela do próprio app naquele momento, a hora, o modelo do aparelho, as versões do Android e do app e o tipo de
 firmware do HX Stomp). A imagem pode
 mostrar o nome e os valores de um preset; nenhum preset, IR ou configuração é enviado como arquivo. O aviso passa por
-errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh. Uma compilação feita deste código não envia aviso nenhum.
+errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh. A versão de computador envia o
+mesmo aviso, com o sistema do computador no lugar do modelo, e sem o nome de usuário, o nome do computador nem os caminhos
+de pastas no texto. Uma compilação feita deste código não envia aviso nenhum.
 
 ## Problemas e ideias
 
@@ -115,6 +184,9 @@ vai pelo [SECURITY.pt-BR.md](SECURITY.pt-BR.md).
 - `core/`: o protocolo do aparelho e o formato de preset em Kotlin puro, sem Android. O transporte é uma interface (`Link`): o
   USB do Android, o libusb de um computador ou uma ponte sem fio servem igualmente.
 - `app/`: o app Android (Jetpack Compose, minSdk 28).
+- `shared/`: as telas e a sessão, um código só para o app Android (`app/`) e para a versão de computador (`desktop/`).
+- `desktop/`: a versão de computador (Compose Multiplatform): janela, cabo USB, atualização e controle remoto.
+- `bridge/`: o programa HXpad Bridge e o código por trás do controle remoto.
 - `desk/`: linha de comando que roda o `core` contra um aparelho ligado ao computador: `./gradlew :desk:run --args="status"`.
   O comando `bridge` serve esse aparelho ao app pela rede: [docs/BRIDGE.pt-BR.md](docs/BRIDGE.pt-BR.md).
 - `tools/catalog.py` e `tools/settings.py`: geram, de uma imagem de firmware, o catálogo de modelos e o de configurações
@@ -122,7 +194,7 @@ vai pelo [SECURITY.pt-BR.md](SECURITY.pt-BR.md).
 
 ## Compilar e contribuir
 
-`./gradlew :core:test :app:assembleDebug`. A versão vem do git (número de commits). A versão de release só é assinada quando
+`./gradlew :core:test :app:assembleDebug`; a versão de computador roda com `./gradlew :desktop:run`. A versão vem do git (número de commits). A versão de release só é assinada quando
 existe `~/.android/hxpad-release.properties`; a chave fica fora do repositório. Pull requests, novidades da versão e as
 verificações por que passam: [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md). Traduzir o app:
 [docs/TRANSLATING.pt-BR.md](docs/TRANSLATING.pt-BR.md). Todo mundo aqui segue o [Código de Conduta](CODE_OF_CONDUCT.pt-BR.md).

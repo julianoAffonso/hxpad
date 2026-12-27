@@ -26,7 +26,8 @@ scan() { # label, patterns...
   shift
   text=$(cat)
   for pattern in "$@"; do
-    if printf '%s\n' "$text" | grep -qiE -e "$pattern"; then
+    # not `printf | grep -q`: grep leaves at the first match, and with a long text pipefail then took the broken pipe for "no match"
+    if grep -qiE -e "$pattern" <<< "$text"; then
       echo "blocked: $label matches $pattern" >&2
       found=1
     fi
@@ -39,11 +40,14 @@ added_lines() { # git diff arguments
 
 case "${1:-}" in
   message) scan "message" "${always[@]}" "${prose[@]}" < "$2" ;;
-  staged) added_lines --cached | scan "staged change" "${always[@]}" ;;
+  # `scan < <(...)`, never `... | scan`: at the end of a pipe it is a process of its own, and what it finds never reaches the exit
+  staged) scan "staged change" "${always[@]}" < <(added_lines --cached) ;;
   range)
-    git log --format=%B "$2" | scan "commit message" "${always[@]}" "${prose[@]}"
-    git log --format='%ae%n%ce' "$2" | scan "commit identity" '@(gmail|hotmail|outlook|yahoo)\.'
-    added_lines "${2%%..*}" "${2##*..}" | scan "added line" "${always[@]}"
+    git rev-list "$2" > /dev/null || exit 2      # a range git does not know is not a clean one
+    scan "commit message" "${always[@]}" "${prose[@]}" < <(git log --format=%B "$2")
+    scan "commit identity" '@(gmail|hotmail|outlook|yahoo)\.' < <(git log --format='%ae%n%ce' "$2")
+    # every commit's own lines, not the net change: what one commit adds and a later one takes away is published all the same
+    scan "added line" "${always[@]}" < <(git log -p -m --unified=0 --format= "$2" -- . | grep -E '^\+' | grep -vE '^\+\+\+')
     ;;
   *) echo "usage: $0 message FILE | staged | range BASE..HEAD" >&2; exit 2 ;;
 esac

@@ -289,12 +289,12 @@ class MeanwhileTest {
     }
 
     @Test fun `a file nobody can fill is said and not left behind empty, and one that had something stays`() {
-        Robolectric.buildContentProvider(PresetSafetyTest.Documents::class.java).create("docs.test")
+        Robolectric.buildContentProvider(br.app.hxpad.platform.Documents::class.java).create("docs.test")
         fun gone(name: String, held: ByteArray, work: (Uri) -> Unit): Boolean {
-            PresetSafetyTest.Documents.asked.clear(); vm.clearNotice()
+            br.app.hxpad.platform.Documents.asked.clear(); vm.clearNotice()
             val uri = Uri.parse("content://docs.test/document/$name"); from(uri, held); into(uri)
             work(uri); until("told $name") { st.notice.startsWith("!") }; Thread.sleep(500)      // the file goes on a thread of its own
-            return PresetSafetyTest.Documents.asked.any { "delete" in it }
+            return br.app.hxpad.platform.Documents.asked.any { "delete" in it }
         }
         assertTrue("the choice is not known any more", gone("a", ByteArray(0)) { vm.exportTo(it) })
         assertEquals(text(R.string.export_again), st.notice)
@@ -404,7 +404,7 @@ class MeanwhileTest {
         compose.onNode(one and hasText(Preset.INPUTS[1]!!)).assertIsSelected()
         compose.onNodeWithText(text(R.string.cancel)).performClick()
         shown = shown.copy(end = HxViewModel.SPLIT); compose.waitForIdle()
-        compose.onNodeWithText(text(R.string.model)).performClick()
+        compose.onNodeWithText(text(R.string.split_mode)).performClick()
         compose.onNode(one and hasText(vm.catalog[257]!!.name)).assertIsSelected()
         compose.onNode(one and hasText(vm.catalog[256]!!.name)).assertIsNotSelected()
     }

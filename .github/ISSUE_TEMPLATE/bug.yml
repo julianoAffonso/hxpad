@@ -16,15 +16,15 @@ body:
   - type: input
     id: version
     attributes:
-      label: "Versão do app · App version"
+      label: "Versão do HXpad · HXpad version"
       description: "Sobre · About"
     validations:
       required: true
   - type: input
     id: device
     attributes:
-      label: "Aparelho e Android · Device and Android version"
-      placeholder: "ex.: Galaxy Tab S9, Android 15"
+      label: "Aparelho ou computador, e sistema · Device or computer, and system"
+      placeholder: "ex.: Galaxy Tab S9, Android 15 · MacBook Air M2, macOS 26 · Windows 11"
   - type: input
     id: firmware
     attributes:
@@ -46,6 +46,7 @@ body:
       options:
         - "Conexão USB · USB connection"
         - "Cadeia e blocos · Chain and blocks"
+        - "Roteamento · Routing"
         - "Presets e snapshots"
         - "Footswitches e controladores · Footswitches and controllers"
         - "Command Center"
@@ -53,5 +54,8 @@ body:
         - "TONE3000"
         - "Configurações globais · Global Settings"
         - "Backup"
-        - "Atualização do app · App update"
+        - "Atualização do HXpad · HXpad update"
+        - "Firmware"
+        - "Controle remoto ou ponte · Remote control or Bridge"
+        - "Instalar ou abrir no computador · Installing or opening on a computer"
         - "Outro · Other"

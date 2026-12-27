@@ -1,15 +1,13 @@
 package br.app.hxpad.bridge.gui
 
 import br.app.hxpad.bridge.BridgeCommand
-import br.app.hxpad.bridge.BridgeListener
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.Config
 import br.app.hxpad.bridge.Os
-import br.app.hxpad.bridge.StartProblem
-import br.app.hxpad.bridge.UnitPresence
+import br.app.hxpad.bridge.UnitSource
+import br.app.hxpad.bridge.windows.FolderUpdate
+import br.app.hxpad.bridge.windows.Prepare
 import br.app.hxpad.bridge.Updates
-import br.app.hxpad.core.BridgeWire
-import br.app.hxpad.core.PairingCode
 import java.awt.CheckboxMenuItem
 import java.awt.Desktop
 import java.awt.EventQueue
@@ -30,10 +28,7 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.awt.image.BaseMultiResolutionImage
 import java.io.File
-import java.io.OutputStream
-import java.io.PrintStream
 import java.io.RandomAccessFile
-import java.net.NetworkInterface
 import java.nio.channels.FileLock
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -85,11 +80,12 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
     private lateinit var view: View
 
     // on the worker only (and the shutdown hook)
-    @Volatile private var running: BridgeCommand.Running? = null
-    private var newCode = options.newCode
-    private var generation = 0
-    /** the last start failed: the next tries say nothing on the output, which would fill a log with one line every few seconds */
-    private var failing = false
+    private val keeper by lazy {
+        BridgeKeeper(options, ::update,
+            // the app may ask for it too: it proved the code, and what goes in is only ever the published version
+            updater = if (options.updates && updates.able) br.app.hxpad.core.BridgeUpdater({ putNewer(quietly = true) }) { worker.execute(::leave) } else null)
+    }
+    private val running get() = keeper.running
 
     private fun ui(work: () -> Unit) = EventQueue.invokeLater(work)
 
@@ -109,72 +105,11 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
         println("HXpad Bridge: graphical program started (icon in the bar: ${if (trayIcon != null) "yes" else "no, a window instead"})")
         noteOpened()
         Timer(4000) { if (frame?.isVisible == true) worker.execute { val dark = Theme.systemIsDark(os); ui { if (dark != theme.dark) { theme = Theme.of(dark); draw() } } } }.start()
-        worker.execute { serve() }
+        worker.execute(keeper::serve)
         if (options.updates) updates.daily { v -> println("HXpad Bridge: " + Updates.told(v)); update { it.copy(newer = v) } }
-        worker.scheduleWithFixedDelay(::look, 5, 5, TimeUnit.SECONDS)
+        worker.scheduleWithFixedDelay(keeper::look, 5, 5, TimeUnit.SECONDS)
         worker.scheduleWithFixedDelay(::asked, 1, 1, TimeUnit.SECONDS)
-    }
-
-    // --- the bridge (on the worker) ---
-
-    private fun serve() {
-        val mine = ++generation
-        val listener = object : BridgeListener {
-            private fun tell(change: (ViewState) -> ViewState) = ui { if (mine == live) shown.change(change) }
-            override fun device(who: String?) = tell { it.device(who) }
-            override fun unit(failure: Exception?) = tell { it.opened(failure) }
-            override fun presence(unit: UnitPresence) = tell { it.presence(unit) }
-            override fun installing(on: Boolean) = tell { it.copy(installing = on) }
-            override fun failed(problem: StartProblem) = tell { it.failed(problem) }
-        }
-        ui { live = mine }
-        try {
-            if (newCode) { Config.save(Config.codeFile(options.config), PairingCode.random()); newCode = false }      // once, however many tries
-            val out = if (failing) PrintStream(OutputStream.nullOutputStream()) else System.out
-            val started = BridgeCommand.start(options.copy(newCode = false, hideCode = true), out, listener = listener,
-                // the app may ask for it too: it proved the code, and what goes in is only ever the published version
-                updater = if (options.updates && updates.able) br.app.hxpad.core.BridgeUpdater({ putNewer(quietly = true) }) { worker.execute(::leave) } else null)
-            if (failing && started != null) println("HXpad Bridge: serving on ${started.address} port ${started.port}")
-            failing = started == null
-            if (started == null) return
-            running = started
-            val serving = Serving(started.address, started.port, started.port == BridgeWire.PORT, started.code.text, started.link)
-            update { it.copy(serving = serving, start = null) }
-        } catch (e: Exception) {
-            if (!failing) println("HXpad Bridge: could not start: $e")
-            failing = true
-            update { it.failed(StartProblem.Other(e.message ?: e.toString())) }
-        }
-    }
-
-    /** the generation whose news the screen takes (on the screen's thread) */
-    private var live = 0
-
-    private fun stop() {
-        val was = running ?: return
-        running = null
-        was.close()
-    }
-
-    private fun restart() {
-        stop()
-        update { ViewState(hidden = it.hidden, newer = it.newer) }
-        serve()
-    }
-
-    /** Every few seconds: a bridge that could not start is tried again; one whose address the computer lost is started anew. */
-    private fun look() {
-        try {
-            val now = running
-            if (now == null) { serve(); return }
-            if (options.bind != null) return
-            if (now.addresses.any { NetworkInterface.getByInetAddress(it) != null }) return
-            if (now.connected != null || now.installing) return
-            println("HXpad Bridge: this computer no longer has ${now.address}; starting again")
-            restart()
-        } catch (e: Exception) {
-            println("HXpad Bridge: $e")     // the next look tries again
-        }
+        if (os == Os.WINDOWS && options.source == UnitSource.REAL) worker.scheduleWithFixedDelay(::lookAtDriver, 3, 5, TimeUnit.SECONDS)
     }
 
     /** A second start of the program asks this one, by a file, to show its window. */
@@ -318,6 +253,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
             Action.NEW_CODE -> actions.newCode()
             Action.UPDATE -> actions.update()
             Action.QUIT -> actions.quit()
+            Action.PREPARE -> prepare()
             Action.START_WITH_COMPUTER, null -> {}
         }
     }
@@ -342,6 +278,27 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
 
     private val leaving = Leaving({ state.installing || running?.installing == true }, { worker.execute(it) }, { running?.holdInstalls() ?: true }) {
         leave()
+    }
+
+    private var offered = false     // on the screen's thread
+
+    /** Windows: the unit's interface 0 may have no driver. Looked at without opening the unit, and offered once by itself. */
+    private fun lookAtDriver() {
+        val needed = Prepare.look() == Prepare.State.NEEDED
+        ui {
+            shown.change { it.copy(prepare = needed) }
+            if (needed && !offered) { offered = true; prepare() }
+        }
+    }
+
+    private fun prepare() {
+        if (!confirm(texts.prepare.what, texts.prepare.title, texts.prepare.yes)) return
+        // on a thread of its own: Windows' own question waits for the person
+        kotlin.concurrent.thread(name = "hx-bridge-prepare", isDaemon = true) {
+            val done = Prepare.ask(undo = false, configDir)
+            ui { tell(texts.prepare.told(done)) }
+            worker.execute(::lookAtDriver)
+        }
     }
 
     private val putting = java.util.concurrent.atomic.AtomicBoolean()
@@ -373,7 +330,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
             trayIcon?.let { SystemTray.getSystemTray().remove(it) }
             frame?.isVisible = false
         }
-        try { stop() } finally { exitProcess(0) }
+        try { keeper.stop() } finally { exitProcess(0) }
     }
 
     private val actions = object : ViewActions {
@@ -402,12 +359,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
 
         override fun newCode() {
             if (state.installing || state.serving == null || !confirm(texts.newCodeQuestion, texts.newCodeTitle, texts.newCodeYes)) return
-            worker.execute {
-                if (running?.holdInstalls() == false) return@execute
-                stop()
-                newCode = true
-                restart()
-            }
+            worker.execute { keeper.newCode() }
         }
 
         override fun update() {
@@ -460,6 +412,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
                 exitProcess(0)
             }
             File(dir, SHOW).delete()
+            if (app.os == Os.WINDOWS) FolderUpdate.folder(System.getProperty("jpackage.app-path")?.let(::File))?.let(FolderUpdate::cleanLater)
             Runtime.getRuntime().addShutdownHook(Thread { app.running?.close() })
             try { EventQueue.invokeAndWait { app.open(options.inBar) } } catch (e: java.lang.reflect.InvocationTargetException) {
                 println("HXpad Bridge: the window could not be made (${e.cause}); running in the terminal")

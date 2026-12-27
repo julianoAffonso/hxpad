@@ -11,7 +11,9 @@ more pedalboards. No coding needed for most of it: it's one text file.
 2. Translate only the text between the tags. Leave `name="…"`, `%1$s` and `%1$d` (a preset name, a number…) and `\n`
    (line break) as they are, and the marks that lay a message out: `! ` and `✓ ` before a title, `• ` before an item,
    `→ ` before what to do. You can leave `app_name` out: the app's name is the same everywhere.
-3. Open a pull request. The app follows the device's language, so the translation shows as soon as it's in a version.
+3. Open a pull request. The Android app follows the device's language, so the translation shows as soon as it's in a version.
+
+The computer version and the Bridge are only in English and Portuguese today. Another language needs code there too.
 
 The file has to be complete to go in: the Check refuses a translation with a text missing, with a text the base
 doesn't have, or with a `%1$s` lost (`python3 -I tools/translations_check.py` says which). Half done is still welcome:
@@ -33,7 +35,7 @@ full text: the `"en"` section in English and the `"pt"` section in Brazilian Por
 
 Today the app reads only those two sections: `"pt"` when the device is in Portuguese, `"en"` for every other language.
 So a new language gets all of `strings.xml` translated, and these names stay in English until the app learns to read a
-third section. That takes a small change in `app/src/main/kotlin/br/app/hxpad/Labels.kt`, not just a file. If you want
+third section. That takes a small change in `shared/src/main/kotlin/br/app/hxpad/Labels.kt`, not just a file. If you want
 them translated too, add a section with your language's code to `labels.json` (copy `"pt"` and translate the right-hand
 side only) and say so in the pull request; if you code, make the change in `Labels.kt` in the same pull request.
 

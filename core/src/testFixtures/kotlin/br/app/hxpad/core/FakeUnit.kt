@@ -284,6 +284,14 @@ class FakeUnit(slots: Int = 126) : Link {
         rows == Preset.TAIL && (routingPosition(Preset.MERGE) !in 5..8 || routing(Preset.SPLIT) == null) -> withRows(Preset.PARALLEL)
         else -> this
     }
+    /** a split written with no place (0) over a second row with blocks goes just before the first of them (Line 6's 3.80.0 on a unit, 27/12/2026) */
+    private fun Preset.placed(): Preset = blocks.filter { it.row == 1 }.minOfOrNull { it.column }.let { first ->
+        if (first == null || routing(Preset.SPLIT) == null || routingPosition(Preset.SPLIT) != 0) this else withRoutingPosition(Preset.SPLIT, first + 1)
+    }
+    /** the Send and Return jacks of each model ([br.app.hxpad.core.jacks]); a second block on one of them is refused, -306 (27/12/2026) */
+    val jacks = HashMap<Int, Set<String>>()
+    /** the split given an input of its own (key 14 of its cell): a unit empties its edit buffer for it (27/12/2026) */
+    private fun ownInput(sent: Preset) = (sent.grid[Preset.SPLIT].map?.get(20)?.map?.get(14)?.map?.get(5)?.long ?: 0L) != 0L
     /**
      * whether the firmware's loader takes a preset; one it does not take leaves the edit buffer empty, from a slot or from a
      * write, with no word of it. Line 6's firmware does so to a block with more values than its model has.
@@ -316,6 +324,8 @@ class FakeUnit(slots: Int = 126) : Link {
     /** what the customised firmware's commands answer; null: a firmware without them, which refuses */
     var extras: Mp? = null
     var buildInfo: Mp? = null
+    /** something done on the unit right after it answered a command (service, command): between two questions of the app's */
+    @Volatile var after: ((Int, Int) -> Unit)? = null
     /** milliseconds a command takes before its answer */
     val slow = HashMap<Pair<Int, Int>, Long>()
 
@@ -442,6 +452,7 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(2), Channel.RESULT to Mp.map(Channel.ERROR to Mp.Int(-3)))
         }
         p.message(p.service, Mp.encode(answer ?: Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(1))))
+        after?.invoke(p.service, command)
         val late = saveEndsAfterMs
         val failed = saveFails
         if (answer == null && command == 0x47 && late != null) kotlin.concurrent.thread(isDaemon = true) {
@@ -468,7 +479,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             val was = buffer
-            if (dropWrites > 0 || !takes(sent) || openRow(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded().placed(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
@@ -519,6 +530,8 @@ class FakeUnit(slots: Int = 126) : Link {
         0x25 -> { val was = buffer; assign(int(params, 0x62), int(params, 0x1c), int(params, 0x4a), int(params, 0x47)); renumber(was); Mp.Nil }
         0x28 -> {
             val what = params.map?.get(0x64)?.map ?: no()
+            val wanted = jacks[what[25]?.long?.toInt()].orEmpty()
+            if (buffer.blocks.any { b -> b.cell != int(params, 0x62) && jacks[b.model].orEmpty().any { it in wanted } }) no(-306)
             setModel(int(params, 0x62), what[25]?.long?.toInt() ?: no(), if ((what[23] as? Mp.Bool)?.value == true) what[26]?.long?.toInt() ?: -1 else -1)
             modified = true
             Mp.Nil
@@ -713,6 +726,8 @@ class FakeUnit(slots: Int = 126) : Link {
         if ((cost?.invoke(buffer) ?: 0) > dspLimit) { buffer = was; no(RefusedException.NO_DSP) }
         // seen on a unit (24/12/2026): a Pan it makes comes on EXP 2, its on/off on the fifth footswitch
         if (fresh && model == PAN) buffer = buffer.withController(cell, 0, 2, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Pan").withBypass(cell, 4, "Pan", 0 to 0)
+        // HXtra places the split as the block comes; Line 6's own says 0 until a whole preset is written (both on a unit, 27/12/2026)
+        if (extras != null) buffer = buffer.placed()
     }
 
     /** A footswitch's own node for its command (kind 3), which the unit makes and takes away itself. */

@@ -8,13 +8,15 @@ import java.util.Locale
  * Every word the graphical program says, in English and in Brazilian Portuguese side by side, chosen by the system's language.
  * The names of the app's buttons are the app's own.
  */
-class Texts(val portuguese: Boolean) {
+class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, whose remote control this is, and not by the Bridge */ remote: Boolean = false) {
     private fun t(en: String, pt: String) = if (portuguese) pt else en
+    private val itself = if (remote) "HXpad" else t("the bridge", "a ponte")
+    private val again = if (remote) t("It tries again by itself.", "Ele tenta de novo sozinho.") else t("The bridge tries again by itself.", "A ponte tenta de novo sozinha.")
 
     val title = "HXpad Bridge"
     val starting = t("Starting", "Abrindo")
-    val ready = t("Ready", "Pronta")
-    val readySimulated = t("Ready, with a simulated HX Stomp", "Pronta, com um HX Stomp simulado")
+    val ready = t("Ready", if (remote) "Pronto" else "Pronta")
+    val readySimulated = t("Ready, with a simulated HX Stomp", if (remote) "Pronto, com um HX Stomp simulado" else "Pronta, com um HX Stomp simulado")
     val readyHelp = t("In the app, tap Connect over the network, then Scan QR code.", "No app, toque em Conectar pela rede e depois em Ler QR code.")
     fun connected(who: String) = t("Connected: $who", "Conectado: $who")
     val connectedHelp = t("The app is using the HX Stomp.", "O app está usando o HX Stomp.")
@@ -30,7 +32,7 @@ class Texts(val portuguese: Boolean) {
     fun problem(p: UnitProblem): String = when (p) {
         UnitProblem.BUSY -> t("Another program has the HX Stomp", "Outro programa está com o HX Stomp")
         UnitProblem.ACCESS -> t("Access to the HX Stomp was refused", "O acesso ao HX Stomp foi negado")
-        UnitProblem.DRIVER -> t("The HX Stomp has no driver the bridge can use", "O HX Stomp está sem um driver que a ponte use")
+        UnitProblem.DRIVER -> t("The HX Stomp has no driver $itself can use", "O HX Stomp está sem um driver que $itself use")
         UnitProblem.ABSENT -> noUnit
         UnitProblem.NO_LIBUSB -> t("libusb is missing", "Falta a libusb")
         UnitProblem.OTHER -> t("The HX Stomp did not open", "O HX Stomp não abriu")
@@ -43,23 +45,26 @@ class Texts(val portuguese: Boolean) {
             Os.MAC -> t("Quit HX Edit and any program that uses the HX Stomp, then connect again.", "Feche o HX Edit e qualquer programa que use o HX Stomp e conecte de novo.")
             Os.WINDOWS -> t("Quit HX Edit and Line 6 Updater. If it goes on, see the driver notes in the guide.", "Feche o HX Edit e o Line 6 Updater. Se continuar, veja no guia a parte do driver.")
         }
-        UnitProblem.DRIVER -> t("See the Windows notes in the guide.", "Veja no guia a parte do Windows.")
+        UnitProblem.DRIVER -> if (os != Os.WINDOWS) t("See the notes in the guide.", "Veja as notas no guia.") else
+            t("Open the icon's menu and choose Prepare Windows.", "Abra o menu do ícone e escolha Preparar o Windows.")
         UnitProblem.ABSENT -> noUnitHelp
         UnitProblem.NO_LIBUSB -> when (os) {
             Os.MAC -> t("In Terminal, run: brew install libusb", "No Terminal, rode: brew install libusb")
             Os.LINUX -> t("In a terminal, run: sudo apt install libusb-1.0-0", "Num terminal, rode: sudo apt install libusb-1.0-0")
-            Os.WINDOWS -> t("Install the bridge again.", "Instale a ponte de novo.")
+            Os.WINDOWS -> t("Install $itself again.", "Instale $itself de novo.")
         }
         UnitProblem.OTHER -> detail
     }
 
     fun portBusy(port: Int) = t("Port $port is in use", "A porta $port está em uso")
-    val portBusyHelp = t("Another bridge may be open. Close it; this one tries again by itself.", "Pode haver outra ponte aberta. Feche-a; esta tenta de novo sozinha.")
+    val portBusyHelp = if (remote) t("HXpad Bridge may be open on this computer. Quit it; it is not needed with HXpad.", "O HXpad Bridge pode estar aberto neste computador. Feche-o: com o HXpad ele não é preciso.")
+        else t("Another bridge may be open. Close it; this one tries again by itself.", "Pode haver outra ponte aberta. Feche-a; esta tenta de novo sozinha.")
     val noNetwork = t("No private network", "Sem rede local")
-    val noNetworkHelp = t("Join your Wi-Fi or plug in the network cable. The bridge tries again by itself.", "Entre no seu Wi-Fi ou ligue o cabo de rede. A ponte tenta de novo sozinha.")
+    val noNetworkHelp = t("Join your Wi-Fi or plug in the network cable. $again", "Entre no seu Wi-Fi ou ligue o cabo de rede. $again")
     fun noAddress(a: String) = t("This computer does not have the address $a", "Este computador não tem o endereço $a")
     val noAddressHelp = t("Check the address given with --bind.", "Confira o endereço passado em --bind.")
-    val failed = t("The bridge could not start", "A ponte não abriu")
+    val prepare = br.app.hxpad.bridge.windows.Prepare.Words(portuguese)
+    val failed = if (remote) t("The remote control could not start", "O controle remoto não abriu") else t("The bridge could not start", "A ponte não abriu")
 
     val disconnect = t("Disconnect", "Desconectar")
     val code = t("Pairing code", "Código de pareamento")

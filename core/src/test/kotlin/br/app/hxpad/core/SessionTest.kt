@@ -817,8 +817,8 @@ class SessionTest {
         val s = Session(unit).also { session = it }          // as the app opens one: nothing is made short
         val late = kotlin.concurrent.thread { Thread.sleep(120); unit.tell(); Thread.sleep(120); unit.tell() }
         val from = System.nanoTime()
-        assertEquals("silence is no end", 2, s.notifications(400).size)
-        assertTrue((System.nanoTime() - from) / 1_000_000 >= 399); late.join()
+        assertEquals("silence is no end", 2, s.notifications(1500).size)      // far longer than the two take: a busy computer is late by hundreds of ms
+        assertTrue((System.nanoTime() - from) / 1_000_000 >= 1499); late.join()
     }
 
     @Test fun `a long restore of presets with snapshots 4 to 6 does not read the whole unit again for each`() {

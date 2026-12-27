@@ -28,6 +28,8 @@ data class ViewState(
     val newer: String? = null,
     /** it is being put in this one's place */
     val updating: Boolean = false,
+    /** Windows gave the unit's interface 0 no driver: "Prepare Windows" is offered */
+    val prepare: Boolean = false,
 ) {
     /** A unit plugged in or pulled out: what failed before is no longer known. */
     fun presence(p: UnitPresence) = copy(unit = p, failure = if (p == unit) failure else null)
@@ -51,6 +53,7 @@ enum class Mark { READY, CONNECTED, NO_UNIT, PROBLEM }
 fun markOf(s: ViewState): Mark = when {
     s.start != null -> Mark.PROBLEM
     s.installing || s.device != null -> Mark.CONNECTED
+    s.prepare -> Mark.PROBLEM
     s.failure != null || s.unit == UnitPresence.NO_LIBUSB -> Mark.PROBLEM
     s.unit == UnitPresence.ABSENT || s.unit == UnitPresence.NONE || s.unit == UnitPresence.UNKNOWN -> Mark.NO_UNIT
     else -> Mark.READY
@@ -72,6 +75,7 @@ fun statusOf(s: ViewState, t: Texts, os: Os): Status {
     if (s.installing) return Status(t.installing, t.installingHelp, Tone.BUSY)
     if (s.updating) return Status(t.updating, t.updatingHelp, Tone.BUSY)
     s.device?.let { return Status(t.connected(it), t.connectedHelp, Tone.GOOD) }
+    if (s.prepare) return Status(t.problem(UnitProblem.DRIVER), t.problemHelp(UnitProblem.DRIVER, os, ""), Tone.ERROR)
     s.failure?.let { return Status(t.problem(it.problem), t.problemHelp(it.problem, os, it.detail), if (it.problem == UnitProblem.ABSENT) Tone.WARNING else Tone.ERROR) }
     if (s.serving == null) return Status(t.starting, "", Tone.PLAIN)
     return when (s.unit) {
@@ -86,7 +90,7 @@ fun statusOf(s: ViewState, t: Texts, os: Os): Status {
 }
 
 /** What choosing an entry of the menu does. */
-enum class Action { DISCONNECT, SHOW_CODE, START_WITH_COMPUTER, NEW_CODE, UPDATE, QUIT }
+enum class Action { DISCONNECT, SHOW_CODE, START_WITH_COMPUTER, NEW_CODE, UPDATE, QUIT, PREPARE }
 
 /** The menu of the icon in the bar, as data: a line that only says something has no [action]. */
 data class Entry(val text: String, val action: Action? = null, val checked: Boolean? = null, val separator: Boolean = false)
@@ -103,6 +107,7 @@ fun menuOf(s: ViewState, t: Texts, os: Os, startsWithComputer: Boolean): List<En
         if (!s.installing) add(Entry(t.disconnect, Action.DISCONNECT))
     }
     add(SEPARATOR)
+    if (s.prepare) add(Entry(t.prepare.title + "…", Action.PREPARE))
     add(Entry(t.showCode, Action.SHOW_CODE))
     add(Entry(t.startWithComputer, Action.START_WITH_COMPUTER, checked = startsWithComputer))
     if (!s.installing && !s.updating && s.serving != null) add(Entry(t.newCode, Action.NEW_CODE))
