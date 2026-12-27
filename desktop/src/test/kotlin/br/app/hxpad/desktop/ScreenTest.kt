@@ -85,6 +85,23 @@ class ScreenTest {
         }
     }
 
+    /** where both paths come in and go out: a custom preset left as it is, then one said in the window's words */
+    @Test fun `the routing window says where each path comes from and goes to`() {
+        model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
+        val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860))
+        fun pictures(what: String) { for ((name, size) in sizes) {
+            val scene = ImageComposeScene(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
+                br.app.hxpad.RoutingDialog(model.state.value, {}, {}, {}) } } }
+            scene.settle("$what-$name"); scene.close()
+        } }
+        model.readRoutes(); until("read") { model.state.value.route != null }
+        pictures("routing-custom")
+        model.setSplitModel(257); until("a Y") { model.state.value.split?.model == 257 }
+        for (i in listOf(1, 3)) model.setEndValue(br.app.hxpad.HxViewModel.MERGE, i, br.app.hxpad.core.Mp.F32(0.5f))
+        model.readRoutes(); until("said") { model.state.value.route?.routes != null }
+        pictures("routing")
+    }
+
     /** made up from end to end: another folder, this computer's own address, a unit that is none */
     @Test fun `the remote control shows its code, and who has the unit`() {
         val folder = kotlin.io.path.createTempDirectory("remote").toFile()

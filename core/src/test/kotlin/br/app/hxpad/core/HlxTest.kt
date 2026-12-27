@@ -354,4 +354,12 @@ class HlxTest {
         assertTrue(Hlx.dress(p, Hlx.read(two), models).first.ownSend)
         assertTrue(!Hlx.dress(p.withOwnSend(true), Hlx.read(Hlx.write(p, "One", models)), models).first.ownSend)
     }
+
+    @Test fun `path B's own output keeps its side and its level through a file`() {
+        val p = made(Hlx.read(text)).withOwnSend(true)
+        val set = p.withSendValues(listOf(Mp.F32(0f), Mp.F32(-3f), p.sendValues[2]))
+        val file = Hlx.read(Hlx.write(set, "Two", models))
+        assertEquals(set.sendValues, Hlx.dress(p, file, models).first.sendValues)
+        assertTrue(ignored(p, set, p))
+    }
 }

@@ -146,6 +146,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var splitPick by remember(st.preset) { mutableStateOf(false) }
     var rowsPick by remember(st.preset) { mutableStateOf(false) }
     var sendPick by remember(st.preset) { mutableStateOf(false) }
+    var routing by remember(st.preset) { mutableStateOf(false) }
+    val routingText = stringResource(R.string.routing)
+    val openRouting = { routing = true; model.readRoutes(); model.loadSettings() }
     val modeText = stringResource(R.string.split_mode)
     val moveText = stringResource(R.string.move)
     val fsNone = stringResource(R.string.fs_none_short)
@@ -157,6 +160,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     fun endActions(end: Int, name: String, model1: PanelAction? = null) = listOfNotNull(
         PanelAction(tags(HxViewModel.endCell(end)).values.distinct().joinToString(" · ").ifEmpty { fsNone }, keep = 4) { choosing = true },
         model1,
+        PanelAction(routingText, keep = 6, onClick = openRouting),
         if (end == HxViewModel.SPLIT || end == HxViewModel.MERGE) PanelAction(moveText, keep = 5) { model.startMove(HxViewModel.endCell(end)) } else null,
         PanelAction(copyText, keep = 2) { model.copyEnd(end); model.tell(app.getString(R.string.end_copied, name)) },
         if (end in endNews) PanelAction(pasteText, keep = 3) { model.pasteEnds(setOf(end)) } else null)
@@ -234,6 +238,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (st.snapshots.isNotEmpty() && !cameraInBar) DropdownMenuItem(text = { Text(snapsText) }, onClick = { menu = false; snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() })
             DropdownMenuItem(text = { Text(stringResource(R.string.tempo_menu)) }, onClick = { menu = false; timing = true })
+            DropdownMenuItem(text = { Text(routingText) }, onClick = { menu = false; openRouting() })
             DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
             DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
             DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
@@ -358,6 +363,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Column(Modifier.fillMaxSize().rolling().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.b_send_how), textAlign = TextAlign.Center)
                     OutlinedButton(onClick = { sendPick = true }) { Text(stringResource(R.string.b_out, stringResource(R.string.b_send))) }
+                    androidx.compose.material3.TextButton(onClick = openRouting) { Text(routingText) }
                 }
             st.end == HxViewModel.MERGE && st.merge != null -> {
                 val m = model.catalog[st.merge.model]
@@ -398,6 +404,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                         val apart = st.selected in st.apart
                         add(PanelAction(stringResource(if (apart) R.string.snapshot_follow else R.string.snapshot_apart)) { model.setSnapshotFollows(st.selected, apart) })
                     }
+                    if (st.selected > 10) add(PanelAction(routingText, onClick = openRouting))
                     // a block or a value the app has no name for: the unit's firmware file has it
                     if (half == null || (if (second) block.second else block.values).let { v -> model.catalog.knobs(shownModel, block.kind, v, second).let { k -> k.isEmpty() && v.isNotEmpty() || k.any { it.unknown } } })
                         add(PanelAction(stringResource(R.string.learn_offer), keep = 4) { teaching = true })
@@ -491,6 +498,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { sendPick = false }) { Text(stringResource(R.string.cancel)) } })
+    if (routing) RoutingDialog(st, onPick = model::setRoutes, onReturn = model::addReturn) { routing = false }
     if (rowsPick) RowsDialog(st, onPick = { rowsPick = false; model.setRows(it) }) { rowsPick = false }
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split  ·  $modeText") },
         text = {

@@ -72,9 +72,10 @@ fun windowClass(): WindowClass {
  */
 @Composable
 fun AppDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, modifier: Modifier = Modifier, dismissButton: (@Composable () -> Unit)? = null,
-              title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null, dismissOnClickOutside: Boolean = true) {
+              title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null, dismissOnClickOutside: Boolean = true,
+              /** how wide it gets in a wide window */ widest: Dp = 560.dp) {
     val window = windowClass()
-    val width = if (window.compactWidth) Modifier.width((window.width - DIALOG_MARGIN * 2).coerceAtLeast(240.dp)) else Modifier.widthIn(max = (window.width - DIALOG_MARGIN * 2).coerceAtMost(560.dp))
+    val width = if (window.compactWidth) Modifier.width((window.width - DIALOG_MARGIN * 2).coerceAtLeast(240.dp)) else Modifier.widthIn(max = (window.width - DIALOG_MARGIN * 2).coerceAtMost(widest))
     AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, modifier = modifier.then(width), dismissButton = dismissButton, title = title, text = text,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnClickOutside))
 }
