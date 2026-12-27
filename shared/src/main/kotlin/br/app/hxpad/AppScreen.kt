@@ -34,7 +34,7 @@ private enum class Screen { Editor, Presets, Browser, Settings, About, Commands,
 
 @Composable
 internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit,
-                 /** opens the remote control, on a computer; null on Android */ onRemote: (() -> Unit)? = null) {
+                 /** opens the remote control */ onRemote: (() -> Unit)? = null) {
     val st by model.state.collectAsStateWithLifecycle()
     val favourites by model.blockPrefs.favourites.collectAsStateWithLifecycle()
     // kept when Android makes the activity again (the language changed, or the app was let go in the background)

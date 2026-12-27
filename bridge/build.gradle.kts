@@ -11,6 +11,9 @@ java {
 }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
+// what serving the unit is made of on any system, the Android app's too (app/build.gradle.kts compiles the same folder)
+sourceSets.main { kotlin.srcDir("src/common/kotlin") }
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.jna)
@@ -108,5 +111,5 @@ val jpackageBridge by tasks.registering(Exec::class) {
 // the guard test reads this module's own sources
 tasks.test {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }      // GitHub's log says why, not only where
-    systemProperty("hxpad.bridge.src", file("src/main").path)
+    systemProperty("hxpad.bridge.src", listOf(file("src/main"), file("src/common")).joinToString(File.pathSeparator))
 }

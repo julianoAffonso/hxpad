@@ -2,6 +2,7 @@ package br.app.hxpad.desktop
 
 import br.app.hxpad.HxViewModel
 import br.app.hxpad.Link
+import br.app.hxpad.RemoteControl
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.UnitSource
 import br.app.hxpad.core.BridgeException

@@ -1,5 +1,6 @@
 package br.app.hxpad.bridge
 
+import br.app.hxpad.bridge.gui.prepare
 import br.app.hxpad.bridge.windows.Prepare
 import br.app.hxpad.bridge.windows.Prepare.Node
 import br.app.hxpad.bridge.windows.Prepare.Outcome

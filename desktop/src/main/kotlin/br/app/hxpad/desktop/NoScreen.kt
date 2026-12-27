@@ -9,6 +9,7 @@ import br.app.hxpad.bridge.StartProblem
 import br.app.hxpad.bridge.UnitProblem
 import br.app.hxpad.bridge.gui.BridgeKeeper
 import br.app.hxpad.bridge.gui.ViewState
+import br.app.hxpad.named
 import br.app.hxpad.platform.Context
 import br.app.hxpad.platform.Linux
 import br.app.hxpad.platform.Resources

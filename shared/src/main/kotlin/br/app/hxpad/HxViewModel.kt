@@ -239,8 +239,8 @@ internal fun UiState.idle() = copy(moveLoses = null, backup = null, restoring = 
  * other have frozen a unit); between commands that thread reads the unit's notifications, which keeps the streams' heartbeats
  * going and tells of changes made on the unit itself.
  */
-class HxViewModel @JvmOverloads constructor(app: Application, /** what Android gives back when it ended the app and the user returns */ private val saved: SavedStateHandle = SavedStateHandle()) : AndroidViewModel(app) {
-    private val cable: Cable = cableOf(app)
+class HxViewModel @JvmOverloads constructor(app: Application, /** what Android gives back when it ended the app and the user returns */ private val saved: SavedStateHandle = SavedStateHandle(),
+    /** this device's own USB, or a test's */ private val cable: Cable = cableOf(app)) : AndroidViewModel(app) {
     /** Line 6's catalogs and a customised firmware's, as the tools read them from each image */
     // read when first asked for, and before that on a thread of their own (at the end of this class): the first screen needs none of them
     private val stockCatalog by lazy { Catalog.load(app, Catalog.STOCK) }
@@ -440,8 +440,14 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         connect()
     }
 
-    /** No session may begin: there is one, this object is gone, or a firmware has the unit's USB (for a screen made again meanwhile, another's). */
-    private val busy get() = live != null || lent || gone || UnitWork.firmware.value > 0
+    /** Whether the unit is not to be asked of this app now: long work on it, or another computer's unit being edited here. */
+    val occupied: Boolean get() = UnitWork.running.value > 0 || _state.value.working || bridge != null && _state.value.link.let { it == Link.Connected || it == Link.Connecting }
+
+    /** [lend] for the remote control: out of a demonstration first, so the session that begins when the unit comes back is the real one's. */
+    fun lendAway() { if (_state.value.demo) leaveDemo(); lend() }
+
+    /** No session may begin: there is one, this object is gone, or a firmware, or a device through the remote control, has the unit's USB (for a screen made again meanwhile, another's). */
+    private val busy get() = live != null || lent || gone || UnitWork.firmware.value > 0 || UnitWork.away.value
 
     /** "Try again" on the screen: with no firmware on its way the unit is nobody else's, whatever became of who had it. */
     fun retry() {

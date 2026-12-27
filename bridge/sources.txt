@@ -2,6 +2,7 @@
 # these changed, so that a new version of the app alone asks nobody to update it. SourcesTest.kt checks the files of core against
 # what the program's classes really use.
 bridge/src/main
+bridge/src/common
 bridge/build.gradle.kts
 bridge/package/linux
 bridge/package/macos

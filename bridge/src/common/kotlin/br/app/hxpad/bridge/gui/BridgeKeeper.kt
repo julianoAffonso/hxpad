@@ -29,6 +29,11 @@ class BridgeKeeper(
     private val title: String = "HXpad Bridge",
     /** where there is no window: how to reach it, with the code, is printed here at each start, and why it could not start only once */
     private val terminal: PrintStream? = null,
+    /**
+     * the addresses to serve at now, where a device goes from one network to another through the day (a phone): once they are others,
+     * and nobody is connected, it starts anew. Null where only the loss of every address asks for that.
+     */
+    private val addresses: (() -> List<java.net.InetAddress>)? = null,
 ) {
     @Volatile var running: Running? = null
         private set
@@ -51,7 +56,7 @@ class BridgeKeeper(
         }
         try {
             if (renew) { Config.save(Config.codeFile(options.config), PairingCode.random()); renew = false }      // once, however many tries
-            val out = if (terminal != null) Held(terminal, failing) else if (failing) PrintStream(OutputStream.nullOutputStream()) else System.out
+            val out = if (terminal != null) Held(terminal, failing) else if (failing) PrintStream(Nowhere) else System.out
             val started = starter.start(options.copy(newCode = false, hideCode = terminal == null || options.hideCode), out, listener)
             if (started != null) (out as? Held)?.letGo()
             if (failing && started != null && terminal == null) println("$title: serving on ${started.address} port ${started.port}")
@@ -94,9 +99,10 @@ class BridgeKeeper(
             val now = running
             if (now == null) { serve(); return }
             if (options.bind != null) return
-            if (now.addresses.any { NetworkInterface.getByInetAddress(it) != null }) return
+            val new = addresses?.invoke()
+            if (if (new != null) new.toSet() == now.addresses.toSet() else now.addresses.any { NetworkInterface.getByInetAddress(it) != null }) return
             if (now.connected != null || now.installing) return
-            say("this computer no longer has ${now.address}; starting again")
+            say(if (new == null) "this computer no longer has ${now.address}; starting again" else "the network is another; starting again")
             restart()
         } catch (e: Exception) {
             say("$e")     // the next look tries again
@@ -105,9 +111,12 @@ class BridgeKeeper(
 }
 
 /** What a start prints, kept back while it is not known to be more than one more failure. */
-private class Held(private val to: PrintStream, held: Boolean) : PrintStream(OutputStream.nullOutputStream()) {
+private class Held(private val to: PrintStream, held: Boolean) : PrintStream(Nowhere) {
     private var kept: ArrayList<String>? = if (held) ArrayList() else null
     @Synchronized override fun println(x: String?) { kept?.add("$x") ?: to.println(x) }
     @Synchronized override fun println() = println("")
     @Synchronized fun letGo() { kept?.forEach(to::println); kept = null }
 }
+
+/** what is written there is gone; Java's own nullOutputStream is not on the older Androids */
+private object Nowhere : OutputStream() { override fun write(b: Int) {}; override fun write(b: ByteArray, off: Int, len: Int) {} }

@@ -25,6 +25,7 @@ typealias Configuration = android.content.res.Configuration
 typealias Context = android.content.Context
 typealias Resources = android.content.res.Resources
 typealias Uri = android.net.Uri
+typealias Store = SharedPreferences
 
 val LocalConfiguration get() = androidx.compose.ui.platform.LocalConfiguration
 val LocalContext get() = androidx.compose.ui.platform.LocalContext

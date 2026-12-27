@@ -29,15 +29,6 @@ interface LibUsb : Library {
     fun libusb_close(dev: Pointer)
 }
 
-enum class Os {
-    MAC, LINUX, WINDOWS;
-
-    companion object {
-        fun of(name: String): Os = name.lowercase().let { if ("mac" in it || "darwin" in it) MAC else if ("win" in it) WINDOWS else LINUX }
-        fun current(): Os = of(System.getProperty("os.name").orEmpty())
-    }
-}
-
 /**
  * Where libusb is, on each system, without a path written into the program. The places, in the order they are tried:
  * a file named by `-Dhxpad.libusb=FILE` or the environment's HXPAD_LIBUSB; the one that came in the package, next to the
@@ -102,34 +93,16 @@ object LibUsbLocator {
     }
 }
 
-/** Why the unit did not open, for a screen that says it in its own words; the message is what the app is told. */
-class UsbFailure(val problem: UnitProblem, message: String) : ProtocolException(message)
-
-enum class UnitProblem {
-    /** another program holds it (HX Edit, Line 6 Updater) */
-    BUSY,
-    /** the system refused this user */
-    ACCESS,
-    /** Windows: no driver libusb can use */
-    DRIVER,
-    /** not on the USB port, or it left while being opened */
-    ABSENT,
-    /** libusb did not load */
-    NO_LIBUSB,
-    OTHER;
-
-    companion object {
-        fun of(code: Int, os: Os = Os.current()): UnitProblem = when (code) {
-            UsbProblem.BUSY -> BUSY
-            // Windows' WinUSB lets one program in: the next is refused access
-            UsbProblem.ACCESS -> if (os == Os.WINDOWS) BUSY else ACCESS
-            // and libusb finds no interface where Windows gave it no driver libusb knows
-            UsbProblem.NOT_FOUND -> if (os == Os.WINDOWS) DRIVER else OTHER
-            UsbProblem.NOT_SUPPORTED -> DRIVER
-            UsbProblem.NO_DEVICE -> ABSENT
-            else -> OTHER
-        }
-    }
+/** What libusb's number means for a screen. */
+fun UnitProblem.Companion.of(code: Int, os: Os = Os.current()): UnitProblem = when (code) {
+    UsbProblem.BUSY -> UnitProblem.BUSY
+    // Windows' WinUSB lets one program in: the next is refused access
+    UsbProblem.ACCESS -> if (os == Os.WINDOWS) UnitProblem.BUSY else UnitProblem.ACCESS
+    // and libusb finds no interface where Windows gave it no driver libusb knows
+    UsbProblem.NOT_FOUND -> if (os == Os.WINDOWS) UnitProblem.DRIVER else UnitProblem.OTHER
+    UsbProblem.NOT_SUPPORTED -> UnitProblem.DRIVER
+    UsbProblem.NO_DEVICE -> UnitProblem.ABSENT
+    else -> UnitProblem.OTHER
 }
 
 /** What libusb's error numbers mean to whoever is at the computer: what to do, not what the number is. */

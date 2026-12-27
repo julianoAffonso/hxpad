@@ -67,6 +67,8 @@ android {
 
     // the screens and the session, which the computer's version (:desktop) compiles too
     sourceSets["main"].kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))
+    // what serving the unit is made of on any system, the computer's too (:bridge)
+    sourceSets["main"].kotlin.srcDir(rootProject.file("bridge/src/common/kotlin"))
     sourceSets["test"].kotlin.srcDir(rootProject.file("shared/src/test/kotlin"))
     sourceSets["test"].kotlin.srcDir(rootProject.file("core/src/standIns/kotlin"))
 
