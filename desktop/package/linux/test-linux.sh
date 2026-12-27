@@ -10,8 +10,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 dist=$here/../../build/dist
 work=$(mktemp -d "${TMPDIR:-/tmp}/hxpad-linux-test.XXXXXX")
 # a folder whose name a menu entry has to quote
-home="$work/a \$home"
-mkdir -p "$home"
+hard="$work/a \$home"
+# the user's own folder has a plain name: Ubuntu's xdg-mime (xdg-utils 1.1.3) finds nothing under one with a space, whatever the program
+home="$work/home"
+mkdir -p "$hard" "$home"
 running=
 end() { [ -z "$running" ] || kill "$running" 2>/dev/null || true; rm -rf "${work:?}"; }
 trap end EXIT
@@ -33,8 +35,8 @@ tried() {
 handler() { XDG_CURRENT_DESKTOP=X-Generic xdg-mime query default x-scheme-handler/hxpad; }
 
 # the .tar.gz, installed for one user and taken away
-tar -xzf "$dist/hxpad-desktop-linux-$arch.tar.gz" -C "$home"
-folder="$home/hxpad-desktop-linux-$arch"
+tar -xzf "$dist/hxpad-desktop-linux-$arch.tar.gz" -C "$hard"
+folder="$hard/hxpad-desktop-linux-$arch"
 (export HOME="$home"; unset XDG_DATA_HOME; sh "$folder/install.sh") || fail "install.sh"
 entry="$home/.local/share/applications/hxpad.desktop"
 desktop-file-validate "$entry" || fail "the menu entry"
