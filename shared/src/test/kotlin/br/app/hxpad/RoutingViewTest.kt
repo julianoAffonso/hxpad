@@ -208,6 +208,7 @@ class RoutingViewTest {
     private fun waitingOverAnother(): Preset {
         val own = plain().withSplit(256, listOf(half, Mp.Bool(false)))
         open(own)
+        vm.stepPauseMs = 5000      // the blocks taken off are one step, however slow the machine (GitHub's Intel Mac, 27/12/2026)
         for (b in own.blocks.filter { it.row == 1 }) { vm.remove(b.cell); until("removed") { st.blocks.none { it.cell == b.cell } && !st.busy } }
         rest()
         vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE)
