@@ -734,6 +734,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             step(run, s)      // what was done since the last reading, here or on the unit, is a step of its own first: nothing is lost unseen
             val h = run.history
             val to = (if (back) h.undo() else h.redo()) ?: return@edit
+            _state.update { it.copy(wish = null) }      // two lines asked for are not written over what comes back
             // the unit did not take the step: that is said, and the ones behind it are not kept waiting for it
             fun refused() { if (h.pass(back)) getApplication<Application>().getString(if (back) R.string.undo_passed else R.string.redo_passed).let { m -> _state.update { it.copy(message = it.message + "\n\n" + m) } } }
             try { saying {
@@ -1946,6 +1947,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      * preset has in its slot; what was changed in them and not saved is gone, as the rest of an unsaved preset is.
      */
     private fun inPlace(s: Session, of: Preset? = null, work: () -> Unit) {
+        _state.update { it.copy(wish = null) }      // two lines asked for were for the preset that was there
         val run = live
         val h = run?.history
         if (s.banks == null || h == null) return work()
@@ -2848,7 +2850,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         synchronized(run) {
             run.next = n
             // another preset, or this one as it is stored: what the last edit ran into is over
-            _state.update { it.copy(target = n, selected = 0, end = 0, snapCopied = -1, message = "") }
+            _state.update { it.copy(target = n, selected = 0, end = 0, snapCopied = -1, message = "", wish = null) }
         }
         run.jobs += job@{ s ->
             try {

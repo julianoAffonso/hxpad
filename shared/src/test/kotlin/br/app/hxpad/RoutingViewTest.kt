@@ -197,4 +197,24 @@ class RoutingViewTest {
         assertEquals(st.message, FromB.RETURN_1, unit.buffer.routes(symbol)?.fromB)
         assertEquals(null, st.wish)
     }
+
+    /** an A/B split on two lines, then path B emptied and two instruments asked for */
+    private fun waitingOverAnother(): Preset {
+        val own = plain().withSplit(256, listOf(half, Mp.Bool(false)))
+        open(own)
+        for (b in own.blocks.filter { it.row == 1 }) { vm.remove(b.cell); until("removed") { st.blocks.none { it.cell == b.cell } && !st.busy } }
+        rest()
+        vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE)
+        return own
+    }
+    private fun untouched(own: Preset) {
+        until("path B back") { st.blocks.size == own.blocks.size && !st.busy }
+        Thread.sleep(300)
+        assertEquals(own.routing(Preset.SPLIT), unit.buffer.routing(Preset.SPLIT))
+        assertEquals(null, st.wish)
+    }
+
+    @Test fun `two lines asked for are not written over what an undo brings back`() { val own = waitingOverAnother(); vm.undo(); untouched(own) }
+    @Test fun `two lines asked for are not written over the preset loaded again`() { val own = waitingOverAnother(); vm.selectPreset(1); untouched(own) }
+    @Test fun `two lines asked for are not written over a preset that came in its place`() { val own = waitingOverAnother(); vm.restorePreset(own.encode()); untouched(own) }
 }
