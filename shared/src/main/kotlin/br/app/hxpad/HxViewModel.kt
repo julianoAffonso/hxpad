@@ -452,7 +452,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The cable first; with no unit on this device's USB, the bridge that was in use, if any. */
     fun connect() {
         if (busy) return
-        val unit = cable.find() ?: return bridge?.let(::connectBridge) ?: _state.update { it.copy(link = Link.NoUnit) }
+        val unit = cable.find() ?: return bridge?.let(::connectBridge) ?: _state.update { it.copy(link = Link.NoUnit, error = cable.trouble ?: it.error) }
         bridge = null
         if (!unit.allowed) {
             _state.update { it.copy(link = Link.NeedsPermission) }

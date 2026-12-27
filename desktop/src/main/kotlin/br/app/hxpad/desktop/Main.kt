@@ -57,6 +57,9 @@ fun main(args: Array<String>) {
     // the package's own libusb is with what came beside the program
     System.getProperty("compose.application.resources.dir")?.let { if (System.getProperty("hxpad.libdir") == null) System.setProperty("hxpad.libdir", it) }
     if ("--check-libusb" in args) kotlin.system.exitProcess(br.app.hxpad.bridge.LibUsbLocator.check(System.out))
+    // a Mac hands a second launch, and a link, to the program that runs; elsewhere a new one starts, and Single sees to it
+    val single = if (br.app.hxpad.bridge.Os.current() == br.app.hxpad.bridge.Os.MAC) null
+        else Single(br.app.hxpad.platform.Context.home).also { if (!it.claim(Single.message(args))) return }
     var asked: java.awt.desktop.QuitResponse? = null
     val app = Application()
     ErrorWindow.start(app)
@@ -79,7 +82,7 @@ fun main(args: Array<String>) {
         val on by remote.on.collectAsState()
         val hidden = hidden(putAway, on, icon)
         val show: () -> Unit = { putAway = false; place.isMinimized = false; shows++ }
-        val quit: () -> Unit = { refused = UnitWork.running.value > 0 || !remote.end(); if (!refused) { Place.keep(windows, place); exitApplication() } else show() }
+        val quit: () -> Unit = { refused = UnitWork.running.value > 0 || !remote.end(); if (!refused) { Place.keep(windows, place); single?.close(); exitApplication() } else show() }
         val close: () -> Unit = { when (closing(remote.on.value, icon, windows.getBoolean(TOLD, false))) { Closing.QUIT -> quit(); Closing.TELL -> telling = true; Closing.HIDE -> putAway = true } }
         androidx.compose.runtime.LaunchedEffect(on, icon) { if (!on || !icon) putAway = false }
         if (on) BarIcon(remote, words, there = { icon = it }, open = show, quit = quit)
@@ -100,6 +103,7 @@ fun main(args: Array<String>) {
             onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) {
             // back from TONE3000's page, or a bridge's own link: the window comes to the front with it
             remember { onLinks { taken(it, model); show() } }
+            remember { single?.listen { link -> onMain { link?.let { taken(Uri.parse(it), model) }; show() } } }
             androidx.compose.runtime.LaunchedEffect(shows) { if (shows > 0) { runCatching { java.awt.Desktop.getDesktop().requestForeground(true) }; window.toFront() } }
             // a program left open for days hears of a new version when it is gone back to
             androidx.compose.runtime.DisposableEffect(Unit) {

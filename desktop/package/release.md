@@ -6,11 +6,12 @@ HXpad para computadores: as mesmas telas do app Android, com o HX Stomp no USB d
 |---|---|
 | Mac, Apple silicon (M1 or newer · M1 ou mais novo) | `hxpad-desktop-mac-arm64.zip` |
 | Mac, Intel | `hxpad-desktop-mac-x64.zip` |
-| Linux 64-bit (PC) | `hxpad-desktop-linux-x64.tar.gz` |
-| Linux 64-bit (ARM) | `hxpad-desktop-linux-arm64.tar.gz` |
+| Debian, Ubuntu (PC) | `hxpad-desktop-linux-x64.deb` |
+| Raspberry Pi OS 64-bit | `hxpad-desktop-linux-arm64.deb` |
+| Other Linux · Outros Linux | `hxpad-desktop-linux-x64.tar.gz`, `hxpad-desktop-linux-arm64.tar.gz` |
 
-On Linux it needs the system's libusb (`libusb-1.0-0`); the file `60-hxpad-bridge.rules` in the package, copied to `/etc/udev/rules.d/`, lets your user open the unit. The programs are not signed, so the computer asks before opening them. From then on the program says when a newer version is out.
+**Linux has not been tried with an HX Stomp yet.** The `.deb` brings what it needs and adds HXpad to the menu; the program then only tells of a new version, which you install the same way. With a `.tar.gz`, install your system's libusb 1.0, run `sh install.sh` in the unpacked folder (menu entry, no sudo), then the command it shows, so that your user may open the unit; this copy updates itself. The programs are not signed, so the computer may ask before opening them. From then on the program says when a newer version is out.
 
-No Linux ele precisa do libusb do sistema (`libusb-1.0-0`); o arquivo `60-hxpad-bridge.rules` do pacote, copiado para `/etc/udev/rules.d/`, deixa o seu usuário abrir o aparelho. Os programas não são assinados, por isso o computador pergunta antes de abrir. Depois disso o programa avisa quando sai uma versão mais nova.
+**O Linux ainda não foi testado com um HX Stomp.** O `.deb` traz o que precisa e põe o HXpad no menu; o programa depois só avisa da versão nova, que você instala do mesmo jeito. Com um `.tar.gz`, instale a libusb 1.0 do sistema, rode `sh install.sh` na pasta descompactada (atalho no menu, sem sudo) e depois o comando que ele mostrar, para o seu usuário poder abrir o aparelho; essa cópia se atualiza sozinha. Os programas não são assinados, por isso o computador pode perguntar antes de abrir. Depois disso o programa avisa quando sai uma versão mais nova.
 
 Version @VERSION@, from commit @COMMIT@.

@@ -33,11 +33,11 @@ class AppUpdater(
 
     /** the whole program: the .app on a Mac, the folder that has bin/ on Linux */
     private val root: File? = launcher?.let { l -> if (os == Os.MAC) l.parentFile?.parentFile?.parentFile?.takeIf { it.name.endsWith(".app") } else l.parentFile?.parentFile }
-        ?.takeIf { packaged && os != Os.WINDOWS && it.parentFile?.canWrite() == true && it.canWrite() }
+        ?.takeIf { packaged && os != Os.WINDOWS && !File(it, DEB).exists() && it.parentFile?.canWrite() == true && it.canWrite() }
     /** where the new copy is made whole: on the program's own disk, so that taking its place is a rename */
     private val stage = root?.let { File(it.parentFile, ".hxpad-update") }
 
-    /** a copy put somewhere this user cannot write, or on Windows, is the person's to replace */
+    /** a copy put somewhere this user cannot write, one the system's packages own, or one on Windows, is the person's to replace */
     override val page get() = PAGE.takeIf { root == null }
     override fun published(maxAgeMs: Long): PublishedVersion? = if (packaged || versionUrl != "$RELEASE/desktop-version.json") super.published(maxAgeMs) else null
     override fun publishedBridge(): String? = if (packaged || bridgeUrl != br.app.hxpad.core.BridgeVersion.URL) super.publishedBridge() else null
@@ -114,6 +114,8 @@ class AppUpdater(
 
     companion object {
         internal const val RELEASE = "https://github.com/julianoAffonso/hxpad/releases/download/desktop"
+        /** the file the .deb leaves in the program's folder (package/deb.sh), also for whoever runs it as root */
+        internal const val DEB = "installed-by-deb"
         internal const val PAGE = "https://github.com/julianoAffonso/hxpad/releases/tag/desktop"
     }
 }
