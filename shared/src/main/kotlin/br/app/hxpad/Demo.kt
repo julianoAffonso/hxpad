@@ -18,7 +18,7 @@ object Demo {
     fun unit(catalog: Catalog, settings: List<Settings.Def>): FakeUnit {
         val unit = FakeUnit()
         val sample = FakeUnit.sample()
-        for ((_, shelf) in catalog.browser) for ((id, m) in shelf) unit.models[id] = m.knobs.map { k ->
+        for ((id, m) in catalog.blocks) unit.models[id] = m.knobs.map { k ->
             when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
         // the sample's own models with as many values as the sample holds
         for (b in sample.blocks) {

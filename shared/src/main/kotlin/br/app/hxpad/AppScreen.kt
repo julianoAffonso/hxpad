@@ -118,11 +118,11 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
             Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
                 onCarry = model::carryPreset, onMove = model::movePreset, onErase = model::erasePreset)
             // a negative cell asks for a cab for the block at that cell
-            Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == -browserCell }?.secondModel?.takeIf { it >= 0 },
+            Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == -browserCell }?.secondModel?.takeIf { it >= 0 }?.let(model.catalog::alone),
                 onPick = { screen = Screen.Editor; model.setCab(-browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
-                only = if (model.catalog[st.blocks.firstOrNull { it.cell == -browserCell }?.model ?: -1]?.category == "cab") setOf("cab") else setOf("cab_ir_interp", "cab"),
+                only = when (val c = model.catalog[st.blocks.firstOrNull { it.cell == -browserCell }?.model ?: -1]?.category) { "cab", "cab_ir_interp" -> setOf(c); else -> setOf("cab_ir_interp", "cab") },
                 favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
-            else Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == browserCell }?.model,
+            else Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == browserCell }?.model?.let(model.catalog::alone),
                 onPick = { screen = Screen.Editor; model.setModel(browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
                 favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
             Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), onClose = { screen = Screen.Editor },

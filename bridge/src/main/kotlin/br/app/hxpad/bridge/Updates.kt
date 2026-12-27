@@ -82,17 +82,17 @@ class Updates(
         } finally { script?.delete() }
     }
 
-    /**
-     * The launcher of a package on Linux starts itself twice and tells the second by a mark in the environment, with the program's own
-     * folder in the library path: a launcher that found them in what it got from this one would take its options for Java's.
-     */
-    internal fun clean(env: MutableMap<String, String>, program: File) {
-        env.keys.removeAll { it.startsWith("_JPACKAGE") }
-        val home = program.parentFile.parentFile.path
-        env["LD_LIBRARY_PATH"]?.let { path -> path.split(':').filter { it.isNotEmpty() && !it.startsWith(home) }.let { if (it.isEmpty()) env.remove("LD_LIBRARY_PATH") else env["LD_LIBRARY_PATH"] = it.joinToString(":") } }
-    }
-
     companion object {
+        /**
+         * The launcher of a package on Linux starts itself twice and tells the second by a mark in the environment, with the program's own
+         * folder in the library path: a launcher that found them in what it got from this one would take its options for Java's.
+         */
+        fun clean(env: MutableMap<String, String>, program: File) {
+            env.keys.removeAll { it.startsWith("_JPACKAGE") }
+            val home = program.parentFile.parentFile.path
+            env["LD_LIBRARY_PATH"]?.let { path -> path.split(':').filter { it.isNotEmpty() && !it.startsWith(home) }.let { if (it.isEmpty()) env.remove("LD_LIBRARY_PATH") else env["LD_LIBRARY_PATH"] = it.joinToString(":") } }
+        }
+
         const val PAGE_EN = "https://hxpad.app.br/help/#bridge-update"
         const val PAGE_PT = "https://hxpad.app.br/ajuda/#bridge-update"
         /** what a build made from a checkout, and not packaged, calls itself */

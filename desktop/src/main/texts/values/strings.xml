@@ -13,4 +13,10 @@
     <string name="install_no_room">There is not enough free space on this computer to copy the firmware file. Free about 50 MB and try again.</string>
     <string name="install_confirm">It takes several minutes and the unit has no sound meanwhile.\n\n• Connect the unit to its own power supply.\n• Keep the computer plugged in, and do not close its lid or let it sleep.\n• Do not turn anything off and do not unplug the cable.</string>
     <string name="net_how">Connect to an HX Stomp that is on another computer: there, HXpad has its remote control on, or HXpad Bridge is open. Both computers are on the same network. The other one shows its address and code.</string>
+    <string name="learn_none">Plug your MIDI pedal or MIDI interface into this computer by USB. A Bluetooth pedal is paired in the computer\'s own settings first (on a Mac, in Audio MIDI Setup).</string>
+    <string name="update_offer_ready">Downloaded and checked. Click Install: HXpad closes, and opens again in the new version.</string>
+    <string name="update_help">Your favourites, saved block values and paired bridges stay.</string>
+    <string name="update_installing">Installing the update. HXpad closes and opens again by itself.</string>
+    <string name="update_quiet">HXpad has not closed yet. Try again, or quit it and open it again.</string>
+    <string name="update_install_failed">! The new version could not be installed\n\n→ Quit HXpad, open it again and check for updates.</string>
 </resources>

@@ -134,16 +134,30 @@ class Catalog(private val models: Map<Int, Model>,
     /** The model of that symbol. (Which model a preset file of HX Edit names is core's to say: `Hlx.model`.) */
     fun id(symbol: String): Int? = bySymbol[symbol]
 
+    /**
+     * A cab of 3.50 on is two models: one that plays alone or behind an amp, and one for each half of a pair of cabs, with Pan and
+     * Delay besides. So the unit's own presets have them. [alone] and [paired] give the one of the two; any other model is itself.
+     */
+    fun alone(id: Int): Int = models[id]?.symbol?.takeIf { it.endsWith(PAIR) }?.let { id(it.removeSuffix(PAIR)) } ?: id
+    fun paired(id: Int): Int = models[id]?.symbol?.let { id(it + PAIR) } ?: id
+
+    /** Every model a block may hold, those of a pair of cabs too. */
+    val blocks: List<Pair<Int, Model>> by lazy { models.entries.filter { it.value.category !in NOT_BLOCKS && it.value.category.isNotEmpty() }.map { it.key to it.value } }
+
     /** The models a block may be given, by category, each list in name order; the routing ends (input, output, split, join) are not blocks. */
-    val browser: List<Pair<String, List<Pair<Int, Model>>>> by lazy { models.entries
-        .filter { it.value.category !in NOT_BLOCKS && it.value.category.isNotEmpty() }
-        .groupBy { shelf(it.value) }
-        .map { (c, l) -> c to l.map { it.key to it.value }.sortedBy { it.second.name.lowercase() } }
+    val browser: List<Pair<String, List<Pair<Int, Model>>>> by lazy { blocks
+        .filter { alone(it.first) == it.first }
+        .groupBy { shelf(it.second) }
+        .map { (c, l) -> c to l.sortedBy { it.second.name.lowercase() } }
         .sortedBy { ORDER.indexOf(it.first).let { i -> if (i < 0) 99 else i } } }
 
     companion object {
         /** Where the browser lists a model: its category, but for the capture players, which get a shelf of their own at the top. */
         fun shelf(m: Model) = if (m.symbol.contains("NAM")) "nam" else m.category
+        internal const val PAIR = "WithPan"
+        /** four of the older cabs, which Line 6's firmware calls all by the name of a fifth: what their symbols say they are */
+        private const val FIFTH = "4x12 SoloLead EM"
+        private val CABS = mapOf("HD2_Cab1x12CaliExt" to "1x12 Cali EXT", "HD2_Cab1x12CaliIV" to "1x12 Cali IV", "HD2_Cab1x12DelSol" to "1x12 Del Sol", "HD2_Cab1x18DelSol" to "1x18 Del Sol")
         private val NOT_BLOCKS = setOf("input", "output", "split", "join")
         private val ORDER = listOf("nam", "distortion", "dynamics", "eq", "modulation", "delay", "reverb", "pitch", "synth", "filter", "wah",
             "amp", "preamp", "cab", "cab_ir_interp", "ir", "volume", "send", "return", "fxloop", "looper")
@@ -161,7 +175,7 @@ class Catalog(private val models: Map<Int, Model>,
                 val m = root.getJSONObject(id)
                 val knobs = m.getJSONArray("knobs")
                 val hidden = Firmware.hidden(m.optString("symbol"))
-                id.toInt() to Model(m.getString("name"), m.getString("category"), m.optInt("cost"),
+                id.toInt() to Model(m.getString("name").let { n -> if (n == FIFTH) CABS[m.optString("symbol")] ?: n else n }, m.getString("category"), m.optInt("cost"),
                     List(knobs.length()) { i ->
                         val k = knobs.getJSONObject(i)
                         Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"), k.optDouble("default", 0.0).toFloat(), k.optString("id"),

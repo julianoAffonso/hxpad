@@ -26,7 +26,7 @@ LINE = re.compile(r"^Release-Note:[ \t]*(.*)$", re.MULTILINE)
 REPLACES = re.compile(r"^Release-Note-Replaces:[ \t]*([0-9a-f]{7,40})[ \t]*$", re.MULTILINE)
 HOW = "Add to a commit: Release-Note: English sentence · Frase em português (or Release-Note: none, if nobody will notice)"
 INTERNAL = "none"
-APP = ("app", "core")   # a change under these is a change to the app: the Android app and the protocol it speaks
+APP = ("app", "core", "shared")   # a change under these is a change to the app: the Android app, the screens it shares with the computer and the protocol
 # Say what people will notice; a change they won't notice is INTERNAL, not one of these.
 GENERIC = {"bug fixes", "fixes", "improvements", "internal fixes", "internal improvements", "ajustes", "ajustes internos",
            "correções", "correções de bugs", "correções internas", "melhorias", "melhorias internas"}

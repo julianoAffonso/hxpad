@@ -32,6 +32,7 @@ import br.app.hxpad.platform.deviceName
 import br.app.hxpad.platform.followLanguage
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.onMain
+import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.warn
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
@@ -1231,7 +1232,24 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (elsewhere(of)) return editElsewhere()
         if (unknownFirmware()) return
         val b = _state.value.blocks.firstOrNull { it.cell == cell } ?: return
-        here { s -> s.setModel(cell, b.model, cab); if (cab >= 0) startWithDefault(s, cell, cab, 1); refresh(s) }
+        // two cabs are the pair's own models, with Pan and Delay; left alone, a cab is the plain one again
+        val cabs = catalog[b.model]?.category == "cab_ir_interp" && (cab < 0 || catalog[cab]?.category == "cab_ir_interp")
+        val first = if (!cabs) b.model else if (cab >= 0) catalog.paired(b.model) else catalog.alone(b.model)
+        val second = if (cabs && cab >= 0) catalog.paired(cab) else cab
+        here { s ->
+            val was = if (first == b.model) null else s.preset().blocks.firstOrNull { it.cell == cell }?.values
+            s.setModel(cell, first, second)
+            if (was != null) keepValues(s, cell, b.model, was, first)
+            if (second >= 0) startWithDefault(s, cell, second, 1)
+            refresh(s)
+        }
+    }
+
+    /** The first cab of a block has become the other of its two models: every knob both have stays where it was. */
+    private fun keepValues(s: Session, cell: Int, from: Int, values: List<Mp>, to: Int) {
+        val had = catalog[from]?.knobs.orEmpty().map { it.name }; val has = catalog[to]?.knobs.orEmpty()
+        val held = s.preset().blocks.firstOrNull { it.cell == cell && it.model == to }?.values ?: return
+        setEach(s, cell, to, 0, Blocks.changes(held, has.map { k -> values.getOrNull(had.indexOf(k.name)) }))
     }
 
     /** A value of the pair's second model, live. */
@@ -2142,6 +2160,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** "Update": downloads, with the progress in the window, and leaves it ready for Android's installer. */
     fun acceptUpdate() {
+        updater.page?.let { runCatching { getApplication<Application>().openPage(it) }; return closeUpdate() }
         val going = UpdateOffer.Downloading()
         _state.update { it.copy(update = going) }
         thread(name = "update-download") {

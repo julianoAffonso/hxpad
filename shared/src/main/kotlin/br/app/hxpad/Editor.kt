@@ -475,7 +475,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             Column(Modifier.rolling()) {
                 for (id in SPLITS) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = st.split?.model == id, role = Role.RadioButton) { splitPick = false; if (id != st.split?.model) model.setSplitModel(id) }, verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.RadioButton(selected = st.split?.model == id, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
-                    Text(model.catalog[id]?.name ?: "#$id")
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Text(model.catalog[id]?.name ?: "#$id")
+                        Text(stringResource(when (id) { 257 -> R.string.split_y; 256 -> R.string.split_ab; 258 -> R.string.split_crossover; else -> R.string.split_dynamic }), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         },

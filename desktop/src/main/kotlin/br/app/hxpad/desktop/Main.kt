@@ -26,6 +26,7 @@ import androidx.lifecycle.ViewModelStore
 import br.app.hxpad.App
 import br.app.hxpad.AppDialog
 import br.app.hxpad.Bridges
+import br.app.hxpad.BuildConfig
 import br.app.hxpad.HxViewModel
 import br.app.hxpad.Link
 import br.app.hxpad.R
@@ -43,7 +44,12 @@ import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.stringResource
 
 /** HXpad on a computer: the app's own screens over the computer's USB. */
-fun main() {
+fun main(args: Array<String>) {
+    // what an update asks of the copy it brought, before that one takes the place of this
+    if ("--version" in args) return println(BuildConfig.VERSION_NAME)
+    // the package's own libusb is with what came beside the program
+    System.getProperty("compose.application.resources.dir")?.let { if (System.getProperty("hxpad.libdir") == null) System.setProperty("hxpad.libdir", it) }
+    if ("--check-libusb" in args) kotlin.system.exitProcess(br.app.hxpad.bridge.LibUsbLocator.check(System.out))
     var asked: java.awt.desktop.QuitResponse? = null
     val app = Application()
     val model = HxViewModel(app)
@@ -55,13 +61,22 @@ fun main() {
         var refused by remember { mutableStateOf(false) }
         // over work on the unit nothing here ends: a backup, a restore or a firmware is not cut short by a window that closes
         val quit = { refused = UnitWork.running.value > 0 || !remote.end(); if (!refused) exitApplication() }
+        remember { model.updater.leave = { quit(); !refused } }
         // a Mac's Cmd-Q, and the end of its session: the system is answered no at once over work, and yes only when all is closed, so a
         // computer being turned off waits for that and is not held
         remember { runCatching { java.awt.Desktop.getDesktop().setQuitHandler { _, answer -> onMain { quit(); if (refused) answer.cancelQuit() else asked = answer } } } }
-        Window(onCloseRequest = quit, title = "HXpad", state = rememberWindowState(width = 1180.dp, height = 780.dp),
+        val place = rememberWindowState(width = 1180.dp, height = 780.dp)
+        // as Android's app in front and behind: a window put away asks the unit for no levels
+        androidx.compose.runtime.LaunchedEffect(place.isMinimized) { if (place.isMinimized) model.leftFront() else model.cameToFront() }
+        Window(onCloseRequest = quit, title = "HXpad", state = place,
             onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) {
             // back from TONE3000's page, or a bridge's own link: the window comes to the front with it
             remember { onLinks { taken(it, model); window.isMinimized = false; window.toFront() } }
+            // a program left open for days hears of a new version when it is gone back to
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                val back = object : java.awt.event.WindowAdapter() { override fun windowActivated(e: java.awt.event.WindowEvent?) { model.checkUpdate() } }
+                window.addWindowListener(back); onDispose { window.removeWindowListener(back) }
+            }
             Content(app, model, remote, words, remoteOpen, { remoteOpen = it }, if (refused) ({ refused = false }) else null)
         }
     }

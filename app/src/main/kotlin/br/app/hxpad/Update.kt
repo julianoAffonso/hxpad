@@ -28,33 +28,12 @@ internal fun sameSigner(installed: Set<String>, published: Set<String>) = instal
  * App update from the latest GitHub release: reads the published version, downloads the APK and opens the Android installer,
  * through an installer session on Android 12+ (no tap when the system allows it), the system screen otherwise.
  */
-class AppUpdater(private val context: Context) {
+class AppUpdater(private val context: Context) : Published(context, VERSION_URL) {
     // fixed file addresses (tests swap them for a local server)
     internal var apkUrl = APK_URL
-    internal var versionUrl = VERSION_URL
-    internal var bridgeUrl = br.app.hxpad.core.BridgeVersion.URL
-
-    // waits before each new try after a server error or a network failure
-    internal var retryDelaysMs = longArrayOf(1000, 3000, 6000)
 
     // the version doesn't change with the app open (updating restarts the process): ask the system only once
     val installedCode: Long by lazy { PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0)) }
-
-    // last read (time, content): in the same launch the offer and "check for updates" use the same one
-    private val last = AtomicReference<Pair<Long, PublishedVersion>?>(null)
-
-    /** What's published, or null with no internet / no answer. Reuses a read up to maxAgeMs old (0 = read now). Never on the main thread. */
-    fun published(maxAgeMs: Long = 10 * 60 * 1000L): PublishedVersion? {
-        last.get()?.let { (at, p) -> if (SystemClock.elapsedRealtime() - at < maxAgeMs) return p }
-        return runCatching { PublishedVersion.parse(get(versionUrl) { input, _ -> input.bufferedReader().readText() }) }
-            .onFailure { Log.w(TAG, "couldn't read the published version", it) }
-            .getOrNull()
-            ?.also { last.set(SystemClock.elapsedRealtime() to it) }
-    }
-
-    /** The Bridge's published version, or null when it cannot be known now. Never on the main thread. */
-    fun publishedBridge(): String? = runCatching { PublishedVersion.parse(get(bridgeUrl) { input, _ -> input.bufferedReader().readText() }).versionName }
-        .onFailure { Log.w(TAG, "couldn't read the bridge's published version", it) }.getOrNull()
 
     /**
      * Downloads the published APK and checks it's HXpad and newer than the installed one. `progress` goes from 0 to 100.
@@ -64,19 +43,7 @@ class AppUpdater(private val context: Context) {
         val dir = File(context.cacheDir, DIR).apply { mkdirs() }
         val apk = File(dir, "hxpad.apk")
         val part = File(dir, "hxpad.apk.part")
-        get(apkUrl) { input, total ->
-            part.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    if (total > 0) progress((done * 100 / total).toInt())
-                }
-            }
-        }
+        save(apkUrl, part, progress)
         val info = context.packageManager.getPackageArchiveInfo(part.path, 0)
         if (info?.packageName != context.packageName || PackageInfoCompat.getLongVersionCode(info) <= installedCode) {
             part.delete()
@@ -165,52 +132,6 @@ class AppUpdater(private val context: Context) {
 
     /** Deletes the APK of an update already installed (or abandoned). */
     fun clean() { File(context.cacheDir, DIR).deleteRecursively() }
-
-    // "Not now" holds the same version until the next day
-    private val prefs get() = context.getSharedPreferences("update", Context.MODE_PRIVATE)
-    private fun today() = System.currentTimeMillis() / 86_400_000L
-    fun declinedToday(code: Long) = prefs.getLong("declined", 0) == code && prefs.getLong("day", 0) == today()
-    fun decline(code: Long) = prefs.edit().putLong("declined", code).putLong("day", today()).apply()
-
-    // the same for the bridge's, which has a name for a version and no number
-    fun bridgeDeclinedToday(version: String) = prefs.getString("bridge", "") == version && prefs.getLong("bridgeDay", 0) == today()
-    fun declineBridge(version: String) = prefs.edit().putString("bridge", version).putLong("bridgeDay", today()).apply()
-
-    /**
-     * Reads `url`, trying again after a server error (5xx) or a network failure, waiting longer each time. A client error
-     * (4xx) is final.
-     */
-    private fun <T> get(url: String, read: (InputStream, Long) -> T): T {
-        var attempt = 0
-        while (true) {
-            try {
-                return getOnce(url, read)
-            } catch (e: IOException) {
-                val wait = retryDelaysMs.getOrNull(attempt)
-                if (e is ClientError || wait == null) throw e
-                Log.w(TAG, "download of $url failed (${e.message}), trying again in $wait ms")
-                attempt++
-                Thread.sleep(wait)
-            }
-        }
-    }
-
-    private class ClientError(code: Int) : IOException("HTTP $code")
-
-    private fun <T> getOnce(url: String, read: (InputStream, Long) -> T): T {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 8000
-        c.readTimeout = 20000
-        c.instanceFollowRedirects = true
-        try {
-            val code = c.responseCode
-            if (code in 400..499) throw ClientError(code)
-            if (code != 200) throw IOException("HTTP $code")
-            return c.inputStream.use { read(it, c.contentLengthLong) }
-        } finally {
-            c.disconnect()
-        }
-    }
 
     private companion object {
         const val TAG = "hxpad"

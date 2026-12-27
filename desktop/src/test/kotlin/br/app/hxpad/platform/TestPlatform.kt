@@ -36,4 +36,4 @@ fun deletions() = Deletions().also { d -> ContentResolver.deleting = { d.asked +
 class Deletions { internal val asked = CopyOnWriteArrayList<Uri>(); val any get() = asked.isNotEmpty(); fun forget() = asked.clear(); companion object { const val HOST = "docs.test" } }
 
 fun Application.unplug() = NoCable.pull()
-fun HxViewModel.offline() {}
+fun HxViewModel.offline() { updater.versionUrl = "http://127.0.0.1:1/v.json" }

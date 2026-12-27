@@ -360,6 +360,10 @@
     <string name="rows_title">The two rows</string>
     <string name="rows_now">Rows: %1$s</string>
     <string name="rows_parallel">In parallel</string>
+    <string name="split_y">The whole signal goes to A and to B. Balance A and Balance B choose the side each one gets: left, right or both.</string>
+    <string name="split_ab">Shares the signal between A and B. Route To says how much goes to each one.</string>
+    <string name="split_crossover">Parts the sound by frequency: the highs go to A and the lows to B. Reverse swaps them.</string>
+    <string name="split_dynamic">Parts the sound by how hard you play: loud goes to one path, soft to the other. Reverse swaps them.</string>
     <string name="rows_parallel_how">The signal divides at the split and comes together at the mixer.</string>
     <string name="rows_serial">In series</string>
     <string name="rows_serial_how">The lower row plays after the upper one: a single chain.</string>

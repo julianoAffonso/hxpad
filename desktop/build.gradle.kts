@@ -97,6 +97,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.desktop)
     implementation(libs.coroutines.swing)      // the window's own thread, as Dispatchers.Main
     implementation(libs.json)
+    implementation(libs.jna)
     testImplementation(libs.junit)
     testImplementation(libs.ui.test.desktop)
 }
@@ -106,6 +107,15 @@ val tone3000: String = Properties().apply { rootProject.file("local.properties")
     ?: System.getenv("HXPAD_TONE3000_CLIENT_ID") ?: ""
 val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim()
 
+// what goes in the package beside the program: the licences and, where no system has one, libusb as it came from its project
+//   -Phxpad.libusb=/path/to/libusb-1.0.dylib   -Phxpad.libusb.notes=/path/to/notes.txt      (as the Bridge's package takes them)
+val beside by tasks.registering(Sync::class) {
+    into(layout.buildDirectory.dir("beside"))
+    into("common/licenses") { from(rootProject.file("LICENSE"), rootProject.file("NOTICE"), rootProject.file("bridge/package/licenses")) }
+    (findProperty("hxpad.libusb") as String?)?.let { path -> into("common") { from(file(path)) { rename { if (it.endsWith(".dll")) "libusb-1.0.dll" else "libusb-1.0.dylib" } } } }
+    (findProperty("hxpad.libusb.notes") as String?)?.let { path -> into("common/licenses") { from(file(path)) { rename { "libusb-VERSION.txt" } } } }
+}
+
 compose.desktop {
     application {
         mainClass = "br.app.hxpad.desktop.MainKt"
@@ -114,6 +124,7 @@ compose.desktop {
         jvmArgs("--enable-native-access=ALL-UNNAMED", "-Dhxpad.version=0.1.$commits", "-Dhxpad.tone3000=$tone3000")
         nativeDistributions {
             packageName = "HXpad"
+            appResourcesRootDir.set(layout.dir(beside.map { it.destinationDir }))
             packageVersion = "1.0.$commits"      // macOS refuses a first number of 0
             modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
             macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(rootProject.file("bridge/package/icons/hxpad-bridge.icns"))

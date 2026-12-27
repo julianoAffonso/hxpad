@@ -47,7 +47,9 @@ fun Browser(catalog: Catalog, labels: Labels, counted: Int, limit: Int, current:
     // `only`: the shelves offered, when what is picked must be of a kind (a cab for an amp)
     val offered = catalog.browser.filter { only == null || it.first in only }
     // the models marked with the star, of the shelves offered, on a shelf of their own before the others
-    val starred = Blocks.favourites(offered, favourites) { it.second.symbol }
+    // a cab marked when its pair's half was still on a line of its own
+    val marked = favourites.map { it.removeSuffix(Catalog.PAIR) }.toSet()
+    val starred = Blocks.favourites(offered, marked) { it.second.symbol }
     val groups = if (starred.isEmpty()) offered else listOf(FAVOURITES to starred) + offered
     var picked by rememberSaveable { mutableStateOf(current?.let { catalog[it]?.let(Catalog::shelf) } ?: groups.firstOrNull()?.first ?: "") }
     // the last favourite unmarked takes its shelf away: the first of the others shows
@@ -93,9 +95,9 @@ fun Browser(catalog: Catalog, labels: Labels, counted: Int, limit: Int, current:
                             Text(cost, Modifier.alpha(0.7f))
                         }
                         // the star: this model on the favourites' shelf, or off it
-                        val on = m.symbol in favourites
+                        val on = m.symbol in marked
                         if (m.symbol.isEmpty()) Spacer(Modifier.size(44.dp))
-                        else Box(Modifier.size(44.dp).clip(CircleShape).clickable { onFavourite(m.symbol, !on) }.semantics { contentDescription = if (on) removeText else addText },
+                        else Box(Modifier.size(44.dp).clip(CircleShape).clickable { onFavourite(m.symbol, !on); if (on && m.symbol + Catalog.PAIR in favourites) onFavourite(m.symbol + Catalog.PAIR, false) }.semantics { contentDescription = if (on) removeText else addText },
                             contentAlignment = Alignment.Center) {
                             Text(if (on) "\u2605" else "\u2606", color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
                                 style = MaterialTheme.typography.titleLarge)
