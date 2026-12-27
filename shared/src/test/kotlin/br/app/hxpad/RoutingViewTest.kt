@@ -217,4 +217,14 @@ class RoutingViewTest {
     @Test fun `two lines asked for are not written over what an undo brings back`() { val own = waitingOverAnother(); vm.undo(); untouched(own) }
     @Test fun `two lines asked for are not written over the preset loaded again`() { val own = waitingOverAnother(); vm.selectPreset(1); untouched(own) }
     @Test fun `two lines asked for are not written over a preset that came in its place`() { val own = waitingOverAnother(); vm.restorePreset(own.encode()); untouched(own) }
+
+    @Test fun `two picks one right after the other are two steps`() {
+        open()
+        vm.stepPauseMs = 5000
+        val start = now; val first = start.goingTo(ToB.MAIN_RIGHT)
+        vm.setRoutes(first); until("first") { st.route?.routes == first && !st.busy }
+        val second = first.copy(fromA = JackIn.USB)
+        vm.setRoutes(second); until("second") { st.route?.routes == second && !st.busy }
+        vm.undo(); until("only the second is undone") { st.route?.routes == first }
+    }
 }
