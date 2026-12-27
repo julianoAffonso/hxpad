@@ -15,8 +15,8 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
 
     val title = "HXpad Bridge"
     val starting = t("Starting", "Abrindo")
-    val ready = t("Ready", "Pronta")
-    val readySimulated = t("Ready, with a simulated HX Stomp", "Pronta, com um HX Stomp simulado")
+    val ready = t("Ready", if (remote) "Pronto" else "Pronta")
+    val readySimulated = t("Ready, with a simulated HX Stomp", if (remote) "Pronto, com um HX Stomp simulado" else "Pronta, com um HX Stomp simulado")
     val readyHelp = t("In the app, tap Connect over the network, then Scan QR code.", "No app, toque em Conectar pela rede e depois em Ler QR code.")
     fun connected(who: String) = t("Connected: $who", "Conectado: $who")
     val connectedHelp = t("The app is using the HX Stomp.", "O app está usando o HX Stomp.")

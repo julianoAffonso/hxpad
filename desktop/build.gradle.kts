@@ -78,6 +78,7 @@ sourceSets.main {
     kotlin.srcDir(texts.flatMap { it.code })
     resources.srcDir(rootProject.file("app/src/main/assets"))
     resources.srcDir(rootProject.file("app/src/main/res/drawable-nodpi"))
+    resources.srcDir(rootProject.file("app/src/main/res/drawable"))      // the launcher's drawing, which the program's icons are drawn from
     resources.srcDir(texts.flatMap { it.tables })
 }
 
@@ -130,12 +131,20 @@ compose.desktop {
             appResourcesRootDir.set(layout.dir(beside.map { it.destinationDir }))
             packageVersion = "1.0.$commits"      // macOS refuses a first number of 0
             modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
-            macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(rootProject.file("bridge/package/icons/hxpad-bridge.icns"))
+            macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(layout.projectDirectory.file("package/icons/hxpad.icns"))
                 // the links TONE3000's page and a bridge's QR code answer with
                 infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" }
             }
+            linux { iconFile.set(layout.projectDirectory.file("package/icons/hxpad.png")) }
         }
     }
+}
+
+// the packages' icons, made again from the launcher's drawing after it changes (they are kept in the repository)
+tasks.register<JavaExec>("icons") {
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("br.app.hxpad.desktop.LogoKt")
+    args(layout.projectDirectory.dir("package/icons").asFile.path)
 }
 
 tasks.test {

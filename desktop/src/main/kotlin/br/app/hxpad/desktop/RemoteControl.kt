@@ -86,7 +86,7 @@ class RemoteControl(
     /** Another code: every device paired with this computer needs it then. */
     fun newCode() { worker.execute { if (_on.value) keeper.newCode() } }
 
-    /** "Use here": the device is sent away. Nothing happens over a firmware's install. */
+    /** "Take back the HX Stomp": the device is sent away. Nothing happens over a firmware's install. */
     fun useHere() { worker.execute { if (keeper.running?.installing != true) { synchronized(gate) { hurry = true }; keeper.running?.disconnect() } } }
 
     val installing get() = keeper.running?.installing == true

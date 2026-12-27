@@ -50,9 +50,15 @@ internal class Words(portuguese: Boolean = Resources.portuguese) {
     val allow = t("Allow remote control", "Permitir controle remoto")
     fun away(who: String) = t("The HX Stomp is in use by $who", "O HX Stomp está em uso por $who")
     val back = t("It comes back here when the device leaves.", "Ele volta para cá quando o aparelho sair.")
-    val here = t("Use on this computer", "Usar neste computador")
+    /** the way to have the unit back from a device: the screen's button and the bar's menu */
+    val takeBack = t("Take back the HX Stomp", "Retomar o HX Stomp")
     val another = t("a phone or tablet", "um celular ou tablet")
     val wait = t("There is work going on in the HX Stomp. Close HXpad when it ends.", "Há um trabalho em andamento no HX Stomp. Feche o HXpad quando ele terminar.")
+    // the icon by the clock, while the remote control is on
+    val stays = t("HXpad stays by the clock, with remote control on. To quit, use its icon there.",
+        "O HXpad continua ao lado do relógio, com o controle remoto ligado. Para sair, use o ícone dele.")
+    val openHxpad = t("Open HXpad", "Abrir o HXpad")
+    val remote = t("Remote control", "Controle remoto")
 }
 
 /** The remote control's window: whether it is on, how it goes, and what a device needs to reach it. */
@@ -109,6 +115,6 @@ internal fun Away(remote: RemoteControl, words: Words) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (view.installing) words.status.installing else words.away(view.device ?: words.another), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(if (view.installing) words.status.installingHelp else words.back, Modifier.widthIn(max = 520.dp), textAlign = TextAlign.Center)
-        if (!view.installing) Button(onClick = remote::useHere) { Text(words.here) }
+        if (!view.installing) Button(onClick = remote::useHere) { Text(words.takeBack) }
     }
 }

@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.collectLatest
 fun main(args: Array<String>) {
     // what an update asks of the copy it brought, before that one takes the place of this
     if ("--version" in args) return println(BuildConfig.VERSION_NAME)
+    System.setProperty("apple.awt.enableTemplateImages", "true")      // a Mac paints the icon for its bar; read once, before the screen
     // the package's own libusb is with what came beside the program
     System.getProperty("compose.application.resources.dir")?.let { if (System.getProperty("hxpad.libdir") == null) System.setProperty("hxpad.libdir", it) }
     if ("--check-libusb" in args) kotlin.system.exitProcess(br.app.hxpad.bridge.LibUsbLocator.check(System.out))
@@ -70,7 +71,20 @@ fun main(args: Array<String>) {
         // where the window was left, on the screen it was on
         val windows = remember { app.kept("window") }
         val place = remember { Place.state(windows) }
-        val quit = { refused = UnitWork.running.value > 0 || !remote.end(); if (!refused) { Place.keep(windows, place); exitApplication() } }
+        // with the remote control on, a closed window leaves the program in the bar (Stay.kt): put away, never without that icon
+        var putAway by remember { mutableStateOf(false) }
+        var icon by remember { mutableStateOf(false) }
+        var telling by remember { mutableStateOf(false) }
+        var shows by remember { mutableStateOf(0) }
+        val on by remote.on.collectAsState()
+        val hidden = hidden(putAway, on, icon)
+        val show: () -> Unit = { putAway = false; place.isMinimized = false; shows++ }
+        val quit: () -> Unit = { refused = UnitWork.running.value > 0 || !remote.end(); if (!refused) { Place.keep(windows, place); exitApplication() } else show() }
+        val close: () -> Unit = { when (closing(remote.on.value, icon, windows.getBoolean(TOLD, false))) { Closing.QUIT -> quit(); Closing.TELL -> telling = true; Closing.HIDE -> putAway = true } }
+        androidx.compose.runtime.LaunchedEffect(on, icon) { if (!on || !icon) putAway = false }
+        if (on) BarIcon(remote, words, there = { icon = it }, open = show, quit = quit)
+        // the Dock's icon, or the program opened again
+        remember { runCatching { java.awt.Desktop.getDesktop().addAppEventListener(java.awt.desktop.AppReopenedListener { onMain { show() } }) } }
         remember { model.updater.leave = { quit(); !refused } }
         // a Mac's Cmd-Q, and the end of its session: the system is answered no at once over work, and yes only when all is closed, so a
         // computer being turned off waits for that and is not held
@@ -79,19 +93,21 @@ fun main(args: Array<String>) {
             androidx.compose.runtime.snapshotFlow { listOf(place.position, place.size, place.placement, place.isMinimized) }.collectLatest { kotlinx.coroutines.delay(400); Place.keep(windows, place) }
         }
         // as Android's app in front and behind: a window put away asks the unit for no levels
-        androidx.compose.runtime.LaunchedEffect(place.isMinimized) { if (place.isMinimized) model.leftFront() else model.cameToFront() }
+        androidx.compose.runtime.LaunchedEffect(place.isMinimized || hidden) { if (place.isMinimized || hidden) model.leftFront() else model.cameToFront() }
         // an error of the window's own is taken here while the window is still there to be drawn; then Compose does what it does
         CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides reporting) {
-        Window(onCloseRequest = quit, title = "HXpad", state = place,
+        Window(onCloseRequest = close, title = "HXpad", state = place, visible = !hidden, icon = remember { windowIcon() },
             onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) {
             // back from TONE3000's page, or a bridge's own link: the window comes to the front with it
-            remember { onLinks { taken(it, model); window.isMinimized = false; window.toFront() } }
+            remember { onLinks { taken(it, model); show() } }
+            androidx.compose.runtime.LaunchedEffect(shows) { if (shows > 0) { runCatching { java.awt.Desktop.getDesktop().requestForeground(true) }; window.toFront() } }
             // a program left open for days hears of a new version when it is gone back to
             androidx.compose.runtime.DisposableEffect(Unit) {
                 val back = object : java.awt.event.WindowAdapter() { override fun windowActivated(e: java.awt.event.WindowEvent?) { model.checkUpdate() } }
                 window.addWindowListener(back); onDispose { window.removeWindowListener(back) }
             }
-            Content(app, model, remote, words, remoteOpen, { remoteOpen = it }, if (refused) ({ refused = false }) else null)
+            Content(app, model, remote, words, remoteOpen, { remoteOpen = it }, if (refused) ({ refused = false }) else null,
+                if (telling) ({ telling = false; windows.edit().putBoolean(TOLD, true).apply(); putAway = true }) else null)
         }
         }
     }
@@ -106,6 +122,8 @@ private val reporting = WindowExceptionHandlerFactory { window ->
     val usual = DefaultWindowExceptionHandlerFactory.exceptionHandler(window)
     WindowExceptionHandler { error -> runCatching { br.app.hxpad.ErrorReports.record(error, crash = true) }; usual.onException(error) }
 }
+
+private const val TOLD = "told-stays"
 
 /** Links of the program's own kind (hxpad://), which a Mac hands to the one that runs. */
 private fun onLinks(take: (Uri) -> Unit) { runCatching { java.awt.Desktop.getDesktop().setOpenURIHandler { e -> onMain { take(Uri.parse("${e.uri}")) } } } }
@@ -124,7 +142,8 @@ internal fun remoteOf(app: Application, model: HxViewModel) = RemoteControl(app.
     .also { r -> model.bridgeFinder.own = { r.view.value.serving?.let { PairingCode.parse(it.code)?.id }.orEmpty() } }
 
 @Composable
-internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl, words: Words, remoteOpen: Boolean, openRemote: (Boolean) -> Unit, /** it was asked to close over work on the unit */ onRefusedSeen: (() -> Unit)? = null) {
+internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl, words: Words, remoteOpen: Boolean, openRemote: (Boolean) -> Unit, /** it was asked to close over work on the unit */ onRefusedSeen: (() -> Unit)? = null,
+    /** it is closing for the first time into the bar, which is said once */ onToldStays: (() -> Unit)? = null) {
     remember(model) {
         model.askSave = { name -> model.exportTo(Files.save(name)) }
         model.askOpen = { model.importPreset(Files.open()) }
@@ -138,6 +157,8 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
                 if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
                 if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },
                     confirmButton = { TextButton(onClick = onRefusedSeen) { Text(stringResource(R.string.close)) } })
+                if (onToldStays != null) AppDialog(onDismissRequest = onToldStays, title = {}, text = { Text(words.stays) },
+                    confirmButton = { TextButton(onClick = onToldStays) { Text(stringResource(R.string.close)) } })
             }
         }
     }

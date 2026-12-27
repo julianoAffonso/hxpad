@@ -85,7 +85,7 @@ class RemoteControlTest {
         tablet.close()
     }
 
-    @Test fun `use here sends the device away and does not wait`() {
+    @Test fun `taking the unit back sends the device away and does not wait`() {
         val r = remote(grace = 60_000).up()
         val tablet = r.device()
         until("told") { r.view.value.device != null }
