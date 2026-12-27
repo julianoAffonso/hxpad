@@ -210,7 +210,7 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onP
                     if (!showB) return@drawBehind
                     val from = if (usesB) strip.splitX(st.splitAt) else strip.gapBefore(1)
                     val to = if (usesB) strip.mergeX(st.splitAt, st.mergeAt) else strip.gapBefore(9)
-                    val way = route(if (usesB && st.ownSend) listOf(at(from, 0), at(from, 1), at(output, 1)) else listOf(at(from, 0), at(from, 1), at(to, 1), at(to, 0)), 8.dp.toPx())
+                    val way = route(if (usesB && st.ownEnds != null) listOf(at(from, 0), at(from, 1), at(output, 1)) else listOf(at(from, 0), at(from, 1), at(to, 1), at(to, 0)), 8.dp.toPx())
                     // open and holding nothing: its whole way, dashed
                     if (!usesB) drawPath(way, rail.copy(alpha = 0.3f), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashes))
                     else {
@@ -226,8 +226,8 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onP
                     val middle = strip.middle(0) - strip.end / 2
                     Box(Modifier.offset(strip.pad.dp, middle.dp)) { End("IN", rail, st.end == HxViewModel.IN, strip.end.dp, ends, 4.dp) { onEnd(HxViewModel.IN) } }
                     val outLow = showB && (st.rows == Preset.SERIAL || st.rows == Preset.TAIL && usesB)
-                    Box(Modifier.offset(strip.outLeft.dp, (if (outLow) strip.middle(1) - strip.end / 2 else middle).dp)) { End("OUT", rail, st.end == HxViewModel.OUT, strip.end.dp, ends, 4.dp) { onEnd(HxViewModel.OUT) } }
-                    if (usesB && st.ownSend) Box(Modifier.offset(strip.outLeft.dp, (strip.middle(1) - strip.end / 2).dp)) { End("SEND", rail, st.end == HxViewModel.MERGE, strip.end.dp, ends * 0.85f, 4.dp) { onEnd(HxViewModel.MERGE) } }
+                    Box(Modifier.offset(strip.outLeft.dp, (if (outLow) strip.middle(1) - strip.end / 2 else middle).dp)) { End(st.ownEnds?.first ?: "OUT", rail, st.end == HxViewModel.OUT, strip.end.dp, ends, 4.dp) { onEnd(HxViewModel.OUT) } }
+                    st.ownEnds?.takeIf { usesB }?.let { Box(Modifier.offset(strip.outLeft.dp, (strip.middle(1) - strip.end / 2).dp)) { End(it.second, rail, st.end == HxViewModel.MERGE, strip.end.dp, if (st.ownSend) ends * 0.85f else ends, 4.dp) { onEnd(HxViewModel.MERGE) } } }
                     for (row in 0..if (showB) 1 else 0) for (position in 1..8) {
                         val cell = row * 10 + position
                         val block = st.blocks.firstOrNull { it.row == row && it.cell == cell }
@@ -313,8 +313,8 @@ private fun Overview(st: UiState, catalog: Catalog, strip: StripLayout, scroll: 
         if (usesB && !series) {
             val a = gapX(st.splitAt.coerceIn(1, 8))
             val b = maxOf(gapX(st.mergeAt.coerceIn(1, 9)), a + slot.dp.toPx() / 2)
-            drawPath(route(if (st.ownSend) listOf(Offset(a, y(0)), Offset(a, y(1)), Offset(r, y(1))) else listOf(Offset(a, y(0)), Offset(a, y(1)), Offset(b, y(1)), Offset(b, y(0))), 4.dp.toPx()), rail, style = Stroke(line))
-            if (st.ownSend) drawCircle(rail, 4.dp.toPx(), Offset(r, y(1)))
+            drawPath(route(if (st.ownEnds != null) listOf(Offset(a, y(0)), Offset(a, y(1)), Offset(r, y(1))) else listOf(Offset(a, y(0)), Offset(a, y(1)), Offset(b, y(1)), Offset(b, y(0))), 4.dp.toPx()), rail, style = Stroke(line))
+            if (st.ownEnds != null) drawCircle(rail, 4.dp.toPx(), Offset(r, y(1)))
         }
         for (row in 0..if (two) 1 else 0) for (position in 1..8) {
             val cell = row * 10 + position

@@ -2,7 +2,6 @@ package br.app.hxpad
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import br.app.hxpad.core.blocked
 import br.app.hxpad.core.routes
 import br.app.hxpad.core.jackClash
 import br.app.hxpad.core.returnCell
@@ -927,7 +926,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 else -> st.copy(modified = true, merge = st.merge?.let { it.copy(values = it.values.put()) })
             }
         }
-        send((ENDS + cell) to index, value) { s, last -> s.setValue(cell, index, last); played(s) { it.withPathValue(cell, index, last) } }
+        send((ENDS + cell) to index, value) { s, last -> s.setValue(cell, index, last); played(s) { it.withPathValue(cell, index, last) }; rerouted() }
     }
 
     private fun List<Mp>.with(index: Int, value: Mp) = if (index in indices) toMutableList().also { it[index] = value } else this
@@ -1022,7 +1021,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 splitAt = preset.routingPosition(Preset.SPLIT),
                 mergeAt = preset.routingPosition(Preset.MERGE),
                 ownSend = preset.ownSend,
-                route = RouteState.of(preset, ::symbolOf, st.maxBlocks),
+                route = routeState(preset, st, raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0),
                 // Line 6's firmware, and a build without More Blocks, play the rows as they always did whatever the preset holds
                 rows = if (_state.value.runs.has(Firmware.MORE_BLOCKS)) preset.rows else Preset.PARALLEL,
                 split = preset.routing(Preset.SPLIT)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.SPLIT, it.values)) },
@@ -1253,6 +1252,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The catalog's name of a model: what tells a Send or a Return from any other block. */
     private fun symbolOf(model: Int): String? = catalog[model]?.symbol
 
+    private fun routeState(p: Preset, st: UiState, dsp: Int) = RouteState.of(p, ::symbolOf, st.maxBlocks, dsp, st.runs.dspLimit) { name -> catalog.id(name)?.let { catalog[it]?.cost } ?: 0 }
+    /** The routing again after a value turned, which reads nothing back: what was turned may be part of it. */
+    private fun rerouted() { shown?.let { p -> _state.update { it.copy(route = routeState(p, it, it.dsp)) } } }
+
     /** The routing as the preset is now, the values turned since the last reading included: asked for as its window opens. */
     fun readRoutes() = here { s -> refresh(s) }
 
@@ -1273,7 +1276,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val before = s.preset()
             val cell = before.returnCell()
             val asked = before.routes(::symbolOf)?.copy(fromB = from)
-            if (cell == null || asked == null || before.blocked(asked, ::symbolOf, _state.value.maxBlocks) != null || !modelled(s, cell, model)) return@here refresh(s)
+            if (cell == null || asked == null || routeState(before, _state.value, s.currentRaw()[83]?.list?.firstOrNull()?.long?.toInt() ?: 0).blocked[asked] != null || !modelled(s, cell, model)) return@here refresh(s)
             saying {
                 try { s.write(s.preset().withOwnReturn(cell, before.blocks.none { it.row == 1 })) }
                 catch (e: Exception) { runCatching { s.write(before) }; throw e }

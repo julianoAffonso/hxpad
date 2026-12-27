@@ -765,7 +765,7 @@
     <string name="route_same">Same as A</string>
     <string name="route_right">Right side (two instruments)</string>
     <string name="route_right_how">A keeps the left side of its jacks, B takes the right one.</string>
-    <string name="route_adds_block">Adds a Return block to path B.</string>
+    <string name="route_adds_block">Adds a Return block to path B: %1$s of the DSP.</string>
     <string name="route_mixer">Joins A at the mixer</string>
     <string name="route_apart">%1$s, apart from A</string>
     <string name="route_say_a">You play into %1$s. It is heard on %2$s.</string>
@@ -779,7 +779,7 @@
     <string name="route_phones_main">The headphones play the Main outputs.</string>
     <string name="route_phones_send">The headphones play the Send.</string>
     <string name="route_return_title">Give B its own %1$s?</string>
-    <string name="route_return_text">A Return block goes first on path B, with Mix at 100%%. It takes one block of the preset and some DSP. Plug B’s instrument into %1$s.</string>
+    <string name="route_return_text">A Return block goes first on path B, with Mix at 100%%. It takes one block of the preset. Plug B’s instrument into %1$s.</string>
     <string name="route_return_add">Add the block</string>
     <string name="route_no_block_b">Put a block on path B first.</string>
     <string name="route_side_taken">B has the other side. Change where B goes first.</string>
@@ -801,4 +801,12 @@
     <string name="route_custom_return">B mixes a Return with what comes from A, or the Return is off.</string>
     <string name="why_jack_used">Another block already uses that Send or Return jack.</string>
     <string name="block_paste_jack">! “%1$s” was not pasted\n\nAnother block already uses that Send or Return jack.</string>
+    <string name="paths_together">Together</string>
+    <string name="paths_left_right">A left, B right</string>
+    <string name="paths_right_left">A right, B left</string>
+    <string name="paths_send">B by the Send</string>
+    <string name="route_cables">One cable in each output. At the mixing desk, leave the pan of both channels in the middle.</string>
+    <string name="route_return_cost">It takes %1$s of the DSP.</string>
+    <string name="route_return_cost_split">It takes %1$s of the DSP, and the split that path B opens %2$s.</string>
+    <string name="route_no_dsp">There is not enough DSP left in this preset.</string>
 </resources>

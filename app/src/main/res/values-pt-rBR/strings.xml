@@ -764,7 +764,7 @@
     <string name="route_same">O mesmo do A</string>
     <string name="route_right">Lado direito (dois instrumentos)</string>
     <string name="route_right_how">O A fica com o lado esquerdo das entradas e o B com o direito.</string>
-    <string name="route_adds_block">Põe um bloco Return no caminho B.</string>
+    <string name="route_adds_block">Põe um bloco Return no caminho B: %1$s do DSP.</string>
     <string name="route_mixer">Junta com o A no mixer</string>
     <string name="route_apart">%1$s, separado do A</string>
     <string name="route_say_a">Você toca em %1$s. O som sai em %2$s.</string>
@@ -778,7 +778,7 @@
     <string name="route_phones_main">Os fones tocam as saídas Main.</string>
     <string name="route_phones_send">Os fones tocam o Send.</string>
     <string name="route_return_title">Dar ao B o %1$s só dele?</string>
-    <string name="route_return_text">Um bloco Return entra no começo do caminho B, com o Mix em 100%%. Ele ocupa um bloco do preset e um pouco de DSP. Ligue o instrumento do B em %1$s.</string>
+    <string name="route_return_text">Um bloco Return entra no começo do caminho B, com o Mix em 100%%. Ele ocupa um bloco do preset. Ligue o instrumento do B em %1$s.</string>
     <string name="route_return_add">Pôr o bloco</string>
     <string name="route_no_block_b">Ponha antes um bloco no caminho B.</string>
     <string name="route_side_taken">O B está com o outro lado. Mude antes por onde o B sai.</string>
@@ -800,4 +800,12 @@
     <string name="route_custom_return">O B mistura um Return com o que vem do A, ou o Return está desligado.</string>
     <string name="why_jack_used">Outro bloco já usa essa conexão Send ou Return.</string>
     <string name="block_paste_jack">! “%1$s” não foi colado\n\nOutro bloco já usa essa conexão Send ou Return.</string>
+    <string name="paths_together">Juntos</string>
+    <string name="paths_left_right">A no L, B no R</string>
+    <string name="paths_right_left">A no R, B no L</string>
+    <string name="paths_send">B pelo Send</string>
+    <string name="route_cables">Um cabo em cada saída. Na mesa, deixe o pan dos dois canais no centro.</string>
+    <string name="route_return_cost">Ele gasta %1$s do DSP.</string>
+    <string name="route_return_cost_split">Ele gasta %1$s do DSP, e o split que abre o caminho B, %2$s.</string>
+    <string name="route_no_dsp">Não há DSP suficiente neste preset.</string>
 </resources>

@@ -54,6 +54,8 @@ enum class Blocked {
     NO_ROOM,
     /** the preset holds as many blocks as it takes */
     FULL,
+    /** by the unit's count there is no DSP left for the block to add ([Blocks.fits]) */
+    NO_DSP,
 }
 
 /** The catalog's name of a model; what tells a Return from any other block. */

@@ -49,6 +49,39 @@ class RoutingViewTest {
     /** until what was just done is a step of its own (see [HxViewModel.stepPauseMs]) */
     private fun rest() { Thread.sleep(400) }
 
+    /** the top bar's count is the unit's own after each route */
+    private fun counted() = until("the unit's count ${unit.cost?.invoke(unit.buffer)} and ${st.dsp}") { st.dsp == unit.cost?.invoke(unit.buffer) }
+
+    @Test fun `the chain ends each path by its own name while they stay apart`() {
+        open()
+        assertEquals(null, st.ownEnds)
+        pick(now.goingTo(ToB.MAIN_RIGHT)); assertEquals("L" to "R", st.ownEnds); counted()
+        pick(now.goingTo(ToB.MAIN_LEFT)); assertEquals("R" to "L", st.ownEnds)
+        pick(now.goingTo(ToB.SEND_BOTH)); assertEquals("OUT" to "SEND", st.ownEnds); counted()
+        pick(now.goingTo(ToB.MIXER)); assertEquals(null, st.ownEnds)
+        // turned away from its side by the knob, the routing is the preset's own and the paths are drawn joining
+        pick(now.goingTo(ToB.MAIN_RIGHT))
+        vm.setEndValue(HxViewModel.MERGE, 1, Mp.F32(0.25f)); until("custom") { st.route?.routes == null && st.ownEnds == null }
+    }
+
+    @Test fun `a Return there is no DSP for is not offered, and nothing is written`() {
+        unit.cost = { st.runs.dspLimit - 100 }      // one per cent left: less than any Return
+        open()
+        val asked = now.copy(fromB = FromB.RETURN_1); val bytes = unit.buffer.encode()
+        assertEquals(br.app.hxpad.core.Blocked.NO_DSP, st.route!!.blocked[asked])
+        vm.addReturn(FromB.RETURN_1); Thread.sleep(300)
+        assertTrue(bytes.contentEquals(unit.buffer.encode()))
+    }
+
+    @Test fun `a Return the unit refuses leaves the preset as it was`() {
+        open()
+        val bytes = unit.buffer.encode()
+        unit.refuse[6 to 0x28] = 2L to -306L
+        vm.addReturn(FromB.RETURN_1); until("said") { st.message.isNotEmpty() && !st.busy }
+        assertEquals(testApp().getString(R.string.why_no_dsp), st.message)
+        assertTrue(bytes.contentEquals(unit.buffer.encode()))
+    }
+
     private fun choices() {
         open()
         val start = now
@@ -80,6 +113,7 @@ class RoutingViewTest {
         val block = unit.buffer.blocks.filter { it.row == 1 }.minByOrNull { it.cell }!!
         assertEquals(id("HD2_ReturnMono2") to Mp.F32(1f), block.model to block.values[1])
         assertEquals(was.size + 1, unit.buffer.blocks.size)
+        counted()
         vm.undo(); until("one undo") { st.route?.routes?.fromB == FromB.SAME }
         assertEquals(was, unit.buffer.blocks)
     }
