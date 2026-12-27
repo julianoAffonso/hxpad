@@ -466,7 +466,7 @@
     <string name="install_bridge_lost">Perdemos contato com a ponte, mas a instalação continua no computador. Não desligue nada: veja o resultado na janela da ponte.</string>
     <string name="remote_control">Controle remoto</string>
     <string name="net_connect">Conectar pela rede</string>
-    <string name="net_how">Ligue o HX Stomp na porta USB de um computador com a ponte do HXpad aberta, no mesmo Wi-Fi deste tablet ou celular. A ponte mostra o endereço e o código.</string>
+    <string name="net_how">Ligue o HX Stomp na porta USB de um computador no mesmo Wi-Fi deste tablet ou celular. Nele, ligue o Controle remoto do HXpad ou abra a ponte do HXpad. O computador mostra o endereço e o código.</string>
     <string name="qr_scan">Ler QR code</string>
     <string name="qr_how">Aponte a câmera para o QR code que a ponte mostra no computador. Para digitar o código, toque em Cancelar.</string>
     <string name="qr_refused">O HXpad não tem acesso à câmera. Libere nas permissões do app ou digite o código.</string>
