@@ -42,6 +42,9 @@ Para usar pelo Wi-Fi, com o HX Stomp no USB de um computador, ligue o **Controle
 num Mac com Apple silicon; nos outros sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge). O Controle remoto
 tomou o lugar do programa separado HXpad Bridge, que [continua funcionando onde está instalado](docs/BRIDGE.pt-BR.md).
 
+Um celular Android antigo pode ficar no lugar do computador: ligue o HX Stomp nele e ative ali o **Controle remoto**. Isso é novo e
+**ainda não foi testado com um HX Stomp de verdade**. [Passo a passo](https://hxpad.app.br/ajuda/#phone-remote).
+
 ## No computador
 
 **Novidade.** O HXpad nasceu no tablet, para tocar ao vivo. As mesmas telas agora rodam no Mac, no Windows e no Linux. Não precisa de Java. Baixe o seu arquivo na
@@ -164,7 +167,7 @@ Com o cabo direto no tablet ou celular, ainda não foi testado.
 
 ## Privacidade
 
-O app fala com o aparelho pela porta USB, ou, quando você liga o Controle remoto no HXpad de um computador, por esse computador na sua
+O app fala com o aparelho pela porta USB, ou, quando você liga o Controle remoto no HXpad de um computador ou de outro celular, por ele na sua
 própria rede (cifrado, e só para um aparelho que você pareou: [quem pode o quê](docs/BRIDGE.pt-BR.md#quem-pode-o-quê)). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
 de versão nova do app, do programa de computador ou, para quem o usa, do HXpad Bridge no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, o nome da
 tela, uma imagem pequena da tela do próprio app naquele momento, a hora, o modelo do aparelho, as versões do Android e do app e o tipo de

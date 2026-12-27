@@ -18,7 +18,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.software.midi" android:required="false" />
-    <!-- Android 17: finding and reaching a bridge on the local network; asked when "Connect over the network" is opened -->
+    <!-- Android 17: finding and reaching a bridge on the local network; asked when "Connect over the network" is opened, or
+         when the remote control is turned on -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- updating the app: opens the installer with the APK downloaded from GitHub -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -28,6 +29,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- the remote control's own notification, asked for when it is turned on; refused, it works the same -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- a bridge's QR code, asked for when its button is tapped; the pictures stay on the device -->
     <uses-permission android:name="android.permission.CAMERA" />
@@ -78,6 +81,8 @@
         </activity>
         <!-- keeps the app alive while the unit is being worked on, and only then -->
         <service android:name=".WorkService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <!-- the remote control: the unit on this device's USB, edited from another one; from when the user turns it on to when they turn it off -->
+        <service android:name=".RemoteService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <!-- what Android answers about an update being installed -->
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
         <provider

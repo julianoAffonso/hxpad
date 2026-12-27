@@ -7,7 +7,7 @@ import br.app.hxpad.core.BridgeWire
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** The bridges announced on this network (DNS-SD, "_hxpad._tcp"). Anybody can announce one: only the pairing code tells whose it is. */
+/** The bridges, and the computers and phones with HXpad's remote control on, announced on this network (DNS-SD, "_hxpad._tcp"). Anybody can announce one: only the pairing code tells whose it is. */
 class BridgeFinder(context: Context) {
     data class Found(val name: String, val host: String, val port: Int, val id: String) {
         val address get() = if (port == BridgeWire.PORT) host else "$host:$port"
@@ -15,6 +15,8 @@ class BridgeFinder(context: Context) {
 
     private val nsd = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
     val found = MutableStateFlow<List<Found>>(emptyList())
+    /** the pairing id of this very device's remote control, which is not a place to go to */
+    var own: () -> String = { "" }
     private var listener: NsdManager.DiscoveryListener? = null
     // Android resolves one service at a time
     private val waiting = ArrayDeque<NsdServiceInfo>()
@@ -51,7 +53,7 @@ class BridgeFinder(context: Context) {
                 // the bridge listens on IPv4 and says where in its announcement; the resolved host may be its IPv6 one
                 val host = info.attributes["a"]?.let { String(it, Charsets.UTF_8) }?.takeIf { Bridges.address(it) != null } ?: @Suppress("DEPRECATION") info.host?.hostAddress
                 val id = info.attributes["id"]?.let { String(it, Charsets.UTF_8) }.orEmpty()
-                if (host != null && info.port in 1..65535) found.update { all -> all.filter { it.name != info.serviceName } + Found(info.serviceName, host, info.port, id) }
+                if (host != null && info.port in 1..65535 && (id.isEmpty() || id != own())) found.update { all -> all.filter { it.name != info.serviceName } + Found(info.serviceName, host, info.port, id) }
                 done()
             }
         }
