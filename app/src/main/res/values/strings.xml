@@ -819,7 +819,8 @@
     <string name="route_say_two_in">The upper line (A) comes in by %1$s and the lower one (B) by %2$s.</string>
     <string name="route_say_line">%1$s comes in by %2$s and goes out on %3$s.</string>
     <string name="route_say_silent">%1$s comes in on one side and goes out on the other with stereo blocks only: nothing is heard. Choose its output again and HXpad puts what is missing.</string>
-    <string name="route_say_side">%1$s is heard only on the side it comes in by: its blocks are stereo.</string>
+    <string name="route_say_side">%1$s is heard only on the side it comes in by: its blocks are stereo. HXpad puts a mono block for it when you choose an input or an output, if there is a place and DSP left.</string>
+    <string name="route_out_usb">At a computer, Main is also USB 1/2 and Send is USB 3/4.</string>
     <string name="route_same_input">Line B has no input of its own on the unit. It listens to A’s jacks, or to the Return by a block.</string>
     <string name="route_send_taken">The other line goes out by the Send already. Both there was not measured yet.</string>
     <string name="route_not_ours">A block in the chain does this, and it is not as HXpad puts it. Change it or take it out in the chain.</string>

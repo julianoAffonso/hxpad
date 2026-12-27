@@ -292,6 +292,27 @@ class RoutingViewTest {
     @Test fun `one side alone on HXtra`() { unit.hxtra(); sides() }
     @Test fun `one side alone on HXtra with More Blocks`() { unit.hxtra(moreBlocks = true); sides() }
 
+    /** stereo blocks alone: the side that comes in is brought to both ends by a mono Gain, in the same step, and it goes with its need */
+    private fun mono() {
+        open(oneLine().let { p -> p.blocks.fold(p) { q, b -> q.withoutAssignments(b.cell).withoutBlock(b.cell) } })
+        vm.setModel(1, id("HD2_ReverbGanymedeStereo")); until("a stereo block") { st.blocks.size == 1 && !st.busy }; vm.readRoutes(); until("read") { !st.busy }; rest()
+        val mains = setOf("Main L", "Main R")
+        choose(w.into(false, LineIn(JackIn.MAIN, Side.LEFT))); assertEquals(setOf("HD2_VolPanPanStereo" to Why.SIDE, "HD2_VolPanGainMono" to Why.CROSS), put()); counted()
+        assertEquals(mains, unit.heard(true, false)); assertEquals(emptySet<String>(), unit.heard(false, true)); assertEquals(listOf(null, null), st.route!!.heard)
+        rest(); vm.undo(); until("one undo") { st.blocks.size == 1 && !st.busy }; vm.redo(); until("again") { st.blocks.size == 3 && st.route?.wiring?.a?.from?.side == Side.LEFT && !st.busy }
+        choose(w.out(false, LineOut(JackOut.MAIN, Side.LEFT))); assertEquals("not needed on its own side", setOf("HD2_VolPanPanStereo" to Why.SIDE), put())
+        choose(w.out(false, LineOut(JackOut.MAIN, Side.RIGHT))); assertEquals(setOf("Main R"), unit.heard(true, false))
+        choose(w.into(false, LineIn(JackIn.MAIN)).out(false, LineOut(JackOut.MAIN))); assertEquals(1, st.blocks.size); counted()
+        // a Gain the player puts where this app's was is the player's
+        choose(w.into(false, LineIn(JackIn.MAIN, Side.LEFT))); val cell = st.blocks.first { vm.catalog[it.model]!!.symbol == "HD2_VolPanGainMono" }.cell
+        vm.remove(cell); until("gone") { st.blocks.size == 2 && !st.busy }; assertEquals("said where there is none", br.app.hxpad.core.Heard.ONE_SIDE, st.route!!.heard[0])
+        vm.setModel(cell, id("HD2_VolPanGainMono")); until("theirs") { st.blocks.size == 3 && !st.busy }; assertEquals(setOf("HD2_VolPanPanStereo" to Why.SIDE), put())
+        choose(w.into(false, LineIn(JackIn.MAIN))); assertEquals(2, st.blocks.size)
+    }
+    @Test fun `one side to both ends on Line 6's firmware`() = mono()
+    @Test fun `one side to both ends on HXtra`() { unit.hxtra(); mono() }
+    @Test fun `one side to both ends on HXtra with More Blocks`() { unit.hxtra(moreBlocks = true); mono() }
+
     /** the sample as it is: a player's Pan, a Send for another use and a crossover */
     private fun ownSplit() {
         open(FakeUnit.sample())

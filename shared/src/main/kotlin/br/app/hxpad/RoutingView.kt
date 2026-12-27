@@ -232,6 +232,8 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
             Jacks("A", PATH_A, upper, show.a.to) { real.out(false, it) }
             Jacks("B", PATH_B, lower, b.to) { real.out(true, it) }
         }
+        // a path cannot go to USB alone: a computer hears what the jacks do
+        Text(stringResource(R.string.route_out_usb), style = MaterialTheme.typography.bodySmall)
     }
     @Composable
     fun Card(title: Int, modifier: Modifier, content: @Composable () -> Unit) = Column(modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -253,22 +255,26 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     fun No() { said?.let { Bar { Text(it, fontWeight = FontWeight.Bold) } } }
     @Composable
     fun Tabs() = Row(Modifier.fillMaxWidth()) {
-        for ((o, name) in listOf(false to R.string.route_in, true to R.string.route_out)) Column(Modifier.weight(1f).heightIn(min = 44.dp).selectable(out == o, role = Role.Tab) { out = o }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+        for ((o, name) in listOf(false to R.string.route_in, true to R.string.route_out)) Column(Modifier.weight(1f).heightIn(min = 48.dp).selectable(out == o, role = Role.Tab) { out = o }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
             Text(stringResource(name), Modifier.padding(vertical = 8.dp).alpha(if (out == o) 1f else 0.75f), fontWeight = if (out == o) FontWeight.Bold else FontWeight.Normal)
             Box(Modifier.fillMaxWidth().height(3.dp).background(if (out == o) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest))
         }
     }
     val gap = Arrangement.spacedBy(if (window.height < 900.dp) 8.dp else 12.dp)
     val jacks = shown?.takeIf { st.rows == Preset.PARALLEL }
-    val title: (@Composable () -> Unit)? = if (lying) null else { { Text(stringResource(R.string.routing)) } }
+    @Composable
+    fun Close() = TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+    // where it is wide the way out stands beside the title, or beside the tabs lying down: a line of its own is room for the jacks
+    val above = lying || window.width >= 840.dp
+    val title: (@Composable () -> Unit)? = if (lying) null else { { Row(verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.routing), Modifier.weight(1f)); if (above) Close() } } }
     AppDialog(onDismissRequest = onDismiss, title = title, widest = 1200.dp,
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        confirmButton = { if (!above || lying && route == null) Close() },
         text = {
             when {
                 route == null -> {}
                 lying -> Row(horizontalArrangement = gap) {
                     Column(Modifier.weight(0.8f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Column(Modifier.weight(1f, fill = false).rolling(), verticalArrangement = Arrangement.spacedBy(8.dp)) { Strip(small = true); Picture(); Sizes(); Told() }; No() }
-                    if (jacks != null) Column(Modifier.weight(1f)) { Tabs(); Column(Modifier.rolling().padding(top = 4.dp)) { if (out) Outs(jacks) else Ins(jacks) } }
+                    if (jacks == null) Close() else Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Tabs() }; Close() }; Column(Modifier.rolling().padding(top = 4.dp)) { if (out) Outs(jacks) else Ins(jacks) } }
                 }
                 window.width < 840.dp -> Column(verticalArrangement = gap) {
                     Strip(small = true); Picture()
@@ -353,7 +359,7 @@ private fun JackPair(name: String, sides: List<String>, lit: Side?, colour: Colo
     val taking = stringResource(R.string.route_jack_both, "$name ${sides[0]}/${sides[1]}", of)
     Column(Modifier.width(width).clip(RoundedCornerShape(12.dp)).background(if (lit != null) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest)
         .border(1.5.dp, if (lit != null) colour else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).alpha(if (dead) 0.4f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(if (tight) 27.dp else 32.dp).semantics { contentDescription = taking }.clickable(role = Role.Button) { onSide(Side.BOTH) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(48.dp).semantics { contentDescription = taking }.clickable(role = Role.Button) { onSide(Side.BOTH) }, contentAlignment = Alignment.Center) {
             Text(name, Modifier.clearAndSetSemantics { }, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (lit != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Row(horizontalArrangement = Arrangement.spacedBy((width - 112.dp) / 3)) {

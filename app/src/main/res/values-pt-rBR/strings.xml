@@ -818,7 +818,8 @@
     <string name="route_say_two_in">A linha de cima (A) entra em %1$s e a de baixo (B) em %2$s.</string>
     <string name="route_say_line">O %1$s entra em %2$s e sai em %3$s.</string>
     <string name="route_say_silent">%1$s: entra por um lado e sai pelo outro só com blocos estéreo, então não se ouve nada. Escolha de novo a saída e o HXpad põe o que falta.</string>
-    <string name="route_say_side">%1$s: só se ouve no lado por onde entra, porque os blocos são estéreo.</string>
+    <string name="route_say_side">%1$s: só se ouve no lado por onde entra, porque os blocos são estéreo. O HXpad põe um bloco mono para isso quando você escolhe uma entrada ou saída, se houver lugar e DSP.</string>
+    <string name="route_out_usb">No computador, o Main é também USB 1/2 e o Send é USB 3/4.</string>
     <string name="route_same_input">A linha B não tem entrada própria no aparelho. Ela escuta as conexões do A, ou o Return por um bloco.</string>
     <string name="route_send_taken">A outra linha já sai pelo Send. As duas nele ainda não foi medido.</string>
     <string name="route_not_ours">Um bloco da cadeia faz isso, e não está como o HXpad o põe. Mude ou tire o bloco na cadeia.</string>

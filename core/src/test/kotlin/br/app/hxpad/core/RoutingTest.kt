@@ -14,7 +14,7 @@ class RoutingTest {
     /** their values as a unit makes them, by the stock catalog's defaults */
     private val made = mapOf(232 to listOf(0f, 0.5f), 233 to listOf(0f, 0.5f), 236 to listOf(0f, 0.5f), 250 to listOf(0f, 0f), 251 to listOf(0f, 0f), 254 to listOf(0f, 0f), 260 to listOf(0f), 262 to listOf(0f), 263 to listOf(0.5f))
         .mapValues { (_, v) -> v.map { Mp.F32(it) as Mp } }
-    private fun models(maxBlocks: Int = 8, dsp: Int = 0, limit: Int = 10000, certain: Boolean = true, ours: Set<Int> = (1..8).toSet()) =
+    private fun models(maxBlocks: Int = 8, dsp: Int = 0, limit: Int = 10000, certain: Boolean = true, ours: Set<Int> = ((1..8) + (11..18)).toSet()) =
         Models({ names[it] }, { n -> names.entries.firstOrNull { it.value == n }?.key }, { made[it] }, { 100 }, maxBlocks, dsp, limit, certain, ours)
     private val symbol: SymbolOf = { names[it] }
     private val half = Mp.F32(0.5f)
@@ -96,17 +96,20 @@ class RoutingTest {
 
     @Test fun `a Pan nobody here put is turned to the middle and stays, and is turned again`() {
         val u = stereo(2); Session(u, 3000, 1).setModel(1, 263); u.buffer = u.buffer.withoutAssignments(1).withValue(0, 0, 0, Mp.F32(1f))
-        val m = models(ours = emptySet())
+        val m = models(maxBlocks = 2, ours = emptySet())      // no room for a Gain: the Pan is what is looked at
         assertEquals(Side.RIGHT, u.buffer.wiring(symbol)!!.a.from.side); assertTrue(u.buffer.routingBlocks(u.buffer.wiring(symbol)!!, m).isEmpty())
         for (side in listOf(Side.BOTH, Side.LEFT)) { u.route(u.buffer.wiring(symbol)!!.inSide(false, side), m); assertEquals(listOf(263 to Mp.F32(side.pan), 262 to Mp.F32(0f)), u.buffer.blocks.map { it.model to it.values[0] }) }
     }
 
     @Test fun `one instrument in each line and one side for both undo each other`() {
         val u = stereo(2); u.route(u.buffer.wiring(symbol)!!.inSide(false, Side.RIGHT)); Session(u, 3000, 1).setModel(12, 262); u.buffer = u.buffer.withTwoLines(false, symbol)
-        // the Pan put for one side goes, and the split gives each line its own
-        u.route(u.buffer.wiring(symbol)!!.oneInEach!!); assertEquals(listOf(262, 262), u.buffer.blocks.map { it.model })
-        assertEquals(setOf("Main L"), u.heard(true, false)); assertEquals(setOf("Main R"), u.heard(false, true))
-        u.route(u.buffer.wiring(symbol)!!.inBoth(Side.RIGHT)); assertEquals(emptySet<String>(), u.heard(true, false)); assertEquals(2, u.buffer.blocks.size)
+        // as the app does with the first block of path B: what the new line lacks comes too
+        Session(u, 3000, 1).let { s -> s.route(s.preset().wiring(symbol)!!, models(), whole = true) }; assertEquals(listOf(263, 260, 262, 260, 262), u.buffer.blocks.sortedBy { it.cell }.map { it.model })
+        // the Pan put for one side goes, and the split gives each line its own; both go out by both sides
+        val main = setOf("Main L", "Main R")
+        u.route(u.buffer.wiring(symbol)!!.oneInEach!!); assertEquals(listOf(260, 262, 260, 262), u.buffer.blocks.sortedBy { it.cell }.map { it.model })
+        assertEquals(main, u.heard(true, false)); assertEquals(main, u.heard(false, true))
+        u.route(u.buffer.wiring(symbol)!!.inBoth(Side.RIGHT)); assertEquals(emptySet<String>(), u.heard(true, false)); assertEquals(setOf("Main L", "Main R"), u.heard(false, true)); assertEquals("a Gain on each line, by the split alone", listOf(260, 262, 260, 262), u.buffer.blocks.sortedBy { it.cell }.map { it.model })
         u.route(u.buffer.wiring(symbol)!!.oneInEach!!); u.route(u.buffer.wiring(symbol)!!.sameInBoth!!); assertEquals(Wiring(at(Side.BOTH, Side.BOTH), at(Side.BOTH, Side.BOTH)), u.buffer.wiring(symbol))
         // the player's own Pan is not taken out for it
         val p = stereo(3, 14).also { Session(it, 3000, 1).setModel(1, 263) }.let { it.buffer.withoutAssignments(1).withValue(0, 0, 0, Mp.F32(1f)).withRoutingPosition(Preset.SPLIT, 2) }
@@ -317,11 +320,14 @@ class RoutingTest {
     private fun FakeUnit.asChosen(w: Wiring) {
         val both = heard(true, true)
         val full = expected(w, true, true)
-        // a path in by one side and out by both stays on its side in stereo blocks: said on the screen ([Heard.ONE_SIDE])
-        val kept = listOf(false, true).any { buffer.heard(w, it, symbol) == Heard.ONE_SIDE }
-        if (kept) assertTrue("$w gave $both", full.containsAll(both) && both.isNotEmpty() || w.ownReturn) else assertEquals("$w", full, both)
+        assertEquals("$w", full, both)
+        // a path in by one side alone sounds everywhere it goes, not on that side only
+        for ((l, own) in listOfNotNull(w.a to false, w.b?.let { it to w.ownReturn })) if (l.from.side != Side.BOTH && !own) {
+            val alone = heard(l.from.side == Side.LEFT, l.from.side == Side.RIGHT); val ends = expected(Wiring(l), true, true)
+            assertTrue("$w: $l gave $alone", alone.containsAll(ends))
+        }
         assertTrue("$w left", expected(w, true, false).containsAll(heard(true, false))); assertTrue("$w right", expected(w, false, true).containsAll(heard(false, true)))
-        for (l in listOf(false, true)) assertTrue("$w silent", buffer.heard(w, l, symbol) != Heard.NOTHING)
+        for (l in listOf(false, true)) assertNull("$w", buffer.heard(w, l, symbol))
     }
 
     @Test fun `every choice on one path is heard where it says, and what was put goes again`() {
@@ -383,9 +389,41 @@ class RoutingTest {
         assertEquals(main, after({ it.withSnapshotValid(1, true).withSnapshotState(1, 2, false) }).first)
         assertEquals(main, after({ it.withValue(0, 1, 1, Mp.F32(-20f)) }).first)
         // a Gain (mono) that is there and takes no path across is the player's
-        val u = stereo(2, 13); Session(u, 3000, 1).setModel(1, 260)
-        u.route(u.buffer.wiring(symbol)!!.inSide(false, Side.LEFT)); u.route(u.buffer.wiring(symbol)!!.inSide(false, Side.BOTH))
+        val u = stereo(2, 13); Session(u, 3000, 1).setModel(1, 260); val none = models(ours = emptySet())
+        val left = u.buffer.wiring(symbol)!!.inSide(false, Side.LEFT); u.route(left, none); assertEquals(emptyMap<Int, Why>(), u.buffer.routingBlocks(left, none))
+        u.route(u.buffer.wiring(symbol)!!.inSide(false, Side.BOTH), none)
         assertEquals(260, u.buffer.blocks.first().model)
+    }
+
+    /** measured on 27/12/2026 on HXtra 3.80 and Line 6's 3.80.0: the left in, both out, stereo blocks alone: the left only */
+    @Test fun `one side in and both out gets a mono block, and does without where none fits`() {
+        val left = Wiring(at(Side.LEFT, Side.BOTH)); val main = setOf("Main L", "Main R")
+        val u = stereo(1, 2); val was = u.buffer; val m = models(ours = emptySet())
+        val plan = Session(u, 3000, 1).route(left, m); assertEquals(listOf(263, 260, 262, 262), u.buffer.blocks.sortedBy { it.cell }.map { it.model }); assertEquals(main, u.heard(true, false)); assertEquals(emptySet<String>(), u.heard(false, true))
+        // both are this app's, and go when they are not needed; nobody's word for it: the Pan is turned and the Gain stays
+        val mine = models(ours = plan.ours(emptySet())); assertEquals(mapOf(1 to Why.SIDE, 2 to Why.CROSS), u.buffer.routingBlocks(left, mine))
+        val put = u.buffer; u.route(Wiring(at(Side.BOTH, Side.BOTH)), mine); assertEquals(was.blocks.map { it.model }, u.buffer.blocks.map { it.model })
+        u.buffer = put; u.route(Wiring(at(Side.LEFT, Side.LEFT)), mine); assertEquals(listOf(263, 262, 262), u.buffer.blocks.sortedBy { it.cell }.map { it.model })
+        u.buffer = put; u.route(Wiring(at(Side.BOTH, Side.BOTH)), m); assertEquals(listOf(263, 260, 262, 262), u.buffer.blocks.sortedBy { it.cell }.map { it.model })
+        // no block, no place, no DSP for the second: the Pan alone, and the side is told
+        for ((cells, fits) in listOf(2 to models(3), 7 to models(16), 2 to models(dsp = 9850))) {
+            val x = stereo(*(1..cells).toList().toIntArray()); x.route(left, fits)
+            assertEquals(1, x.buffer.blocks.count { it.model == 263 }); assertEquals(0, x.buffer.blocks.count { it.model == 260 })
+            assertEquals(Heard.ONE_SIDE, x.buffer.heard(left, false, symbol)); assertEquals(setOf("Main L"), x.heard(true, false))
+        }
+        // two lines, each by its side, and room for one of the two
+        val two = stereo(1, 12); val each = two.buffer.wiring(symbol)!!.oneInEach!!; val start = two.buffer
+        two.route(each, models(4)); assertEquals(2, two.buffer.blocks.count { it.model == 260 }); assertEquals(main, two.heard(true, false)); assertEquals(main, two.heard(false, true))
+        two.buffer = start; two.route(each, models(3)); assertEquals(1, two.buffer.blocks.count { it.model == 260 }); assertEquals(listOf(null, Heard.ONE_SIDE), listOf(false, true).map { two.buffer.heard(each, it, symbol) })
+        // a block that is mono by its name, or one whose name does not tell, is let be
+        for (name in listOf("HD2_CompressorDeluxeCompMono", "HD2_AmpUSDeluxeNrm")) {
+            val x = stereo(1, 2); val by = models().let { m -> Models({ if (it == 262) name else names[it] }, m.id, m.start, m.cost, m.maxBlocks, ours = m.ours) }
+            x.route(left, by); assertEquals(0, x.buffer.blocks.count { it.model == 260 })
+        }
+        // asked for as it is, a line gets what it lacks only when that is what is asked
+        val y = stereo(1, 2).also { it.route(left, models(3)) }
+        y.route(left); assertEquals(3, y.buffer.blocks.size); Session(y, 3000, 1).route(left, models(), whole = true); assertEquals(main, y.heard(true, false))
+        val bytes = y.buffer.encode(); y.calls.clear(); Session(y, 3000, 1).route(left, models(), whole = true); assertArrayEquals(bytes, y.buffer.encode()); assertTrue(y.commands().none { it == 0x15 })
     }
 
     @Test fun `room, blocks, DSP and jacks are looked at before anything is sent`() {

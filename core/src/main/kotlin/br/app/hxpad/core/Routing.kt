@@ -13,7 +13,12 @@ package br.app.hxpad.core
  *   own output (its select goes back to 1), so this is the way for A;
  * - path A by such a Send with path B by the Main: each where it was sent.
  *
- * Not measured: one Pan before a split for both paths, and a side through any other kind of split than the Y.
+ * Then eight routings as [route] itself makes them, on HXtra 3.80 and on Line 6's 3.80.0, the same on both: one Pan before a split
+ * for both paths, through a Y and through a crossover; path A by the Send with B by one side of the Main, and the other way
+ * round; one side into a mono Send; both paths crossed; a compressor that is mono by its name taking a path across. One side in
+ * and both out through stereo blocks alone sounded on that side only: hence the Gain (mono) there too.
+ *
+ * Not measured: a Return as a source, the A/B and the Dynamic split, an amp as the mono block, the Main and the Send at once.
  */
 
 /** The pair of jacks path A comes in from, by the number the preset keeps ([Preset.INPUTS]). */
@@ -52,6 +57,8 @@ data class LineOut(val jack: JackOut, val side: Side = Side.BOTH,
 data class Line(val from: LineIn, val to: LineOut) {
     /** in by one side and out by the other: only a mono block takes the sound there */
     val crosses: Boolean get() = from.side != Side.BOTH && to.side != Side.BOTH && from.side != to.side
+    /** in by one side and out by both: stereo blocks alone leave the other side silent */
+    val spreads: Boolean get() = from.side != Side.BOTH && to.side == Side.BOTH
 }
 
 /**
@@ -381,7 +388,7 @@ enum class Heard {
 }
 
 /** Every block a sound of this path goes through is a stereo one by its name: only then is it certain that it keeps to its side. */
-private fun Preset.allStereo(row: Int, symbol: SymbolOf) = blocks.filter { it.row == row || it.row == 0 && it.cell < routingPosition(Preset.SPLIT) }.all { STEREO.matches(symbol(it.model).orEmpty()) }
+private fun Preset.allStereo(row: Int, symbol: SymbolOf, but: Collection<Int> = emptySet()) = blocks.filter { it.cell !in but }.filter { it.row == row || it.row == 0 && it.cell < routingPosition(Preset.SPLIT) }.all { STEREO.matches(symbol(it.model).orEmpty()) }
 private val STEREO = Regex("HD2_.*Stereo(1_2|3_4)?")
 
 /** [Heard] for one path (B: [second]), or null when it is heard where it goes. */
@@ -451,7 +458,7 @@ private fun Preset.withOutPan(side: Side): Preset =
 class Models(val symbol: SymbolOf, val id: (String) -> Int?, /** a model's values as the unit makes the block */ val start: (Int) -> List<Mp>?,
              /** in hundredths of a per cent of the DSP */ val cost: (String) -> Int = { 0 },
              val maxBlocks: Int = 8, val dsp: Int = 0, val dspLimit: Int = Int.MAX_VALUE, val certain: Boolean = true,
-             /** the cells of the Pans this app put here since the preset came: a Pan at an end may as well be the player's, which is turned and never taken out */ val ours: Set<Int> = emptySet(),
+             /** the cells of the Pans and of the Gains (mono) this app put here since the preset came: a Pan at an end may as well be the player's, which is turned and never taken out, and so may a Gain at 0 dB on a path that goes out by both sides */ val ours: Set<Int> = emptySet(),
              /** the Main and the Send at once for one path ([LineOut.also]); off until it is measured */ val mainAndSend: Boolean = false)
 
 /** What a block is put for: a path's output by the Send, one side of a single path's input, a path that crosses sides, a Return of B's own. */
@@ -463,19 +470,20 @@ data class Put(val cell: Int, val symbol: String, val why: Why, val values: Map<
 class Plan(val out: List<Int> = emptyList(), val moves: List<Pair<Int, Int>> = emptyList(), val put: List<Put> = emptyList(),
            /** what the split gives each path; null: it stays as it is */ internal val balances: Pair<Side, Side>? = null, /** the split and the mixer before these columns; null: where they are */ internal val between: Pair<Int, Int>? = null)
 
-/** Of the Pans this app put ([Models.ours]), those that are there after a choice, by their cells now. */
-fun Plan.ours(was: Set<Int>): Set<Int> = (was - out.toSet()).map { c -> moves.firstOrNull { it.first == c }?.second ?: c }.toSet() + put.filter { it.why == Why.SIDE && !it.turned }.map { it.cell }
+/** Of the Pans and Gains this app put ([Models.ours]), those that are there after a choice, by their cells now. */
+fun Plan.ours(was: Set<Int>): Set<Int> = (was - out.toSet()).map { c -> moves.firstOrNull { it.first == c }?.second ?: c }.toSet() + put.filter { (it.why == Why.SIDE || it.why == Why.CROSS) && !it.turned }.map { it.cell }
 
 /** The cells of the blocks that are there for the routing, as this app puts them, and what for: only those are taken out by a choice. */
 fun Preset.routingBlocks(w: Wiring, models: Models): Map<Int, Why> = buildMap {
     sendOfA(models.symbol)?.takeIf { pan(it.values.getOrNull(SEND_LEVEL)) == 0f }?.let { put(it.cell, Why.SEND) }
     firstPan(models.symbol)?.takeIf { it.cell in models.ours }?.let { put(it.cell, Why.SIDE) }
-    for (second in listOf(false, true)) if (w.crosses(second)) gainOf(if (second) 1 else 0, models.symbol)?.let { put(it.cell, Why.CROSS) }
+    for (second in listOf(false, true)) if (w.crosses(second) || w.spreads(second)) gainOf(if (second) 1 else 0, models.symbol)?.takeIf { w.crosses(second) || it.cell in models.ours }?.let { put(it.cell, Why.CROSS) }
     if (w.ownReturn) onB?.takeIf { steady(it) && same(it.values, models.start(it.model)?.toMutableList()?.also { v -> if (v.size > RETURN_MIX) v[RETURN_MIX] = Mp.F32(ALL_OF_IT) }) }?.let { put(it.cell, Why.RETURN) }
 }
 private fun same(a: List<Mp>, b: List<Mp>?) = b != null && a.size == b.size && a.zip(b).all { (x, y) -> if (x is Mp.Int && y is Mp.Int) x.value == y.value else x == y }
 
 private fun Wiring.crosses(second: Boolean) = !(second && ownReturn) && line(second)?.crosses == true
+private fun Wiring.spreads(second: Boolean) = !(second && ownReturn) && line(second)?.spreads == true
 
 private class No(val why: Blocked) : Exception() { override fun fillInStackTrace(): Throwable = this }
 
@@ -491,7 +499,17 @@ fun Preset.plan(to: Wiring, models: Models): Plan? {
     return if (now == to) Plan() else try { planned(now, to, models) } catch (e: No) { null }
 }
 
-private fun Preset.planned(now: Wiring, to: Wiring, models: Models): Plan {
+/** What a line that goes out by both sides may do without: with no place, block or DSP for its Gain it sounds on one side, which the screen says ([Heard.ONE_SIDE]). */
+private val SPARED = setOf(Blocked.NO_ROOM, Blocked.FULL, Blocked.NO_DSP)
+private val SPREADS = listOf(setOf(0, 1), setOf(0), setOf(1), emptySet())
+
+/** The plan with a Gain for as many of the lines that spread as fit. */
+private fun Preset.planned(now: Wiring, to: Wiring, models: Models, whole: Boolean = false): Plan {
+    for (rows in SPREADS) try { return planned(now, to, models, whole, rows) } catch (e: No) { if (rows.isEmpty() || e.why !in SPARED) throw e }
+    error("never")
+}
+
+private fun Preset.planned(now: Wiring, to: Wiring, models: Models, whole: Boolean, spread: Set<Int>): Plan {
     val symbol = models.symbol
     val b = to.b
     val makesB = now.b == null && b != null
@@ -586,9 +604,11 @@ private fun Preset.planned(now: Wiring, to: Wiring, models: Models): Plan {
     for (second in listOf(false, true)) {
         val row = if (second) 1 else 0
         val crosses = to.crosses(second)
-        if (now.crosses(second) && !crosses && models.certain) routingBlocks(now, models).filterValues { it == Why.CROSS }.keys.firstOrNull { (it > 10) == second }?.let { out += it }
+        val spreads = to.spreads(second)
+        if ((now.crosses(second) || now.spreads(second)) && !crosses && !spreads && models.certain) routingBlocks(now, models).filterValues { it == Why.CROSS }.keys.firstOrNull { (it > 10) == second }?.let { out += it }
         // a crossing that was there is the player's until the path is chosen anew
-        if (crosses && to.line(second) != now.line(second) && !hasMono(row, symbol)) gains += row
+        if (!whole && to.line(second) == now.line(second)) continue
+        if (crosses && !hasMono(row, symbol) || spreads && row in spread && allStereo(row, symbol, out + swap.keys)) gains += row
     }
 
     // ---- a cell for each of them, the paths' own blocks moved where they are in the way
@@ -684,13 +704,13 @@ class BlockedException(val why: Blocked) : ProtocolException("this preset cannot
 /**
  * The unit's edit buffer routed as `to` says, with the blocks that takes: put, moved and taken out here, the rest in one write.
  * Nothing is sent for a choice that cannot be made, and one the unit does not take to its end leaves the preset as it was.
- * What it did to the blocks is given back.
+ * What it did to the blocks is given back. `whole`: a line that is as asked already gets the mono block it lacks too.
  */
-fun Session.route(to: Wiring, models: Models): Plan {
+fun Session.route(to: Wiring, models: Models, whole: Boolean = false): Plan {
     val before = preset()
     val now = before.wiring(models) ?: throw ProtocolException("the preset's routing is its own")
-    if (now == to) return Plan()
-    val plan = try { before.planned(now, to, models) } catch (e: No) { throw BlockedException(e.why) }
+    if (now == to && !whole) return Plan()
+    val plan = try { before.planned(now, to, models, whole) } catch (e: No) { throw BlockedException(e.why) }
     var p = plan.out.fold(before) { q, cell -> q.withoutAssignments(cell).withoutBlock(cell) }
     val makesB = now.b == null && to.b != null
     fun done(q: Preset): Preset {
@@ -698,6 +718,7 @@ fun Session.route(to: Wiring, models: Models): Plan {
         if (r.wiring(models) != to) throw ProtocolException("this preset cannot be routed that way: $now to $to gave ${r.wiring(models.symbol) ?: r.custom(models.symbol)}")
         return r
     }
+    if (now == to && plan.put.isEmpty()) return Plan()
     if (plan.moves.isEmpty() && plan.put.isEmpty()) { write(done(p)); return plan }
     try {
         // first what goes: its place, its jack and its DSP may be what the next needs

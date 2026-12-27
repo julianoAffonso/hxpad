@@ -1081,7 +1081,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (elsewhere(of)) return editElsewhere()
         if (unknownFirmware()) return
         _state.update { it.copy(selected = cell, moving = 0) }
-        here { s -> if (modelled(s, cell, model)) startWithDefault(s, cell, model, 0); refresh(s) }
+        here { s -> if (modelled(s, cell, model)) { theirs(cell); startWithDefault(s, cell, model, 0) }; refresh(s) }
     }
 
     /** Takes the block out: the edit buffer goes back with its cell empty (and every other value as the unit gave it). */
@@ -1089,7 +1089,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (changing) return
         _state.update { it.copy(selected = 0, moving = 0) }
         val on = visits
-        jobs += { s -> if (still(s, on)) { saying { s.write(s.preset().withoutBlock(cell)) }; refresh(s) } }
+        jobs += { s -> if (still(s, on)) { saying { s.write(s.preset().withoutBlock(cell)); theirs(cell) }; refresh(s) } }
     }
 
     /** Every block out, in one write: the split, the ends and the snapshots' names stay. One undo brings them all back. */
@@ -1097,7 +1097,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (changing) return
         _state.update { it.copy(selected = 0, moving = 0) }
         val on = visits
-        jobs += { s -> if (still(s, on)) { saying { s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell).withSnapshotFollows(b.cell, true) } }) }; refresh(s) } }
+        jobs += { s -> if (still(s, on)) { saying { s.write(s.preset().let { p -> p.blocks.fold(p) { q, b -> q.withoutBlock(b.cell).withSnapshotFollows(b.cell, true) } }); ours = emptySet() }; refresh(s) } }
     }
 
     /** The block's on and off given to a footswitch (0..4), or to none (-1). The whole preset is written back. */
@@ -1286,7 +1286,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val p = s.preset(); val one = p.wiring(::symbolOf)?.a?.from?.side == br.app.hxpad.core.Side.BOTH
             val to = p.withTwoLines(one && (wish == br.app.hxpad.core.Shape.TWO_IN || wish == br.app.hxpad.core.Shape.APART), ::symbolOf)
             if (to !== p) s.write(to)
-            s.preset().wiring(::symbolOf)?.shaped(wish)?.let { routed(s, it) }
+            s.preset().wiring(::symbolOf)?.shaped(wish)?.let { routed(s, it, whole = true) }
         }
         refresh(s)
     }
@@ -1294,8 +1294,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The catalog's name of a model: what tells a Send or a Return from any other block. */
     private fun symbolOf(model: Int): String? = catalog[model]?.symbol
 
-    /** The Pans this app put at the start of a line since the preset came, by their cells: see core's `Models.ours`. */
+    /** The Pans and mono Gains this app put at the start of a line since the preset came, by their cells: see core's `Models.ours`. */
     private var ours = emptySet<Int>(); private var oursOn = -1
+    /** What the player puts in a cell, or brings there from another, is theirs; a block of this app's stays its own where it is moved to. */
+    private fun theirs(cell: Int, from: Int = 0) { ours = if (from in ours) ours - from + cell else ours - cell }
     private fun models(st: UiState, dsp: Int) = Models(::symbolOf, { catalog.id(it) },
         { id -> catalog[id]?.knobs?.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } } },
         { name -> catalog.id(name)?.let { catalog[it]?.cost } ?: 0 }, st.maxBlocks, dsp, st.runs.dspLimit,
@@ -1303,9 +1305,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         certain = st.secondBank == null && st.thirdBank == null, ours = if (oursOn == visits) ours else emptySet())
     private fun routeState(p: Preset, st: UiState, dsp: Int) = RouteState.of(p, models(st, dsp))
     private fun dspOf(s: Session) = s.currentRaw()[83]?.list?.firstOrNull()?.long?.toInt() ?: 0
-    private fun routed(s: Session, to: Wiring) {
+    private fun routed(s: Session, to: Wiring, whole: Boolean = false) {
         val m = models(_state.value, dspOf(s))
-        val plan = s.route(to, m)
+        val plan = s.route(to, m, whole)
         ours = plan.ours(m.ours); oursOn = visits
     }
 
@@ -1398,6 +1400,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             try {
                 for (m in r.moves) { s.move(m.first, m.second); done += m }
                 s.write(s.preset().withRoutingPosition(Preset.SPLIT, r.split).withRoutingPosition(Preset.MERGE, r.merge))
+                ours = ours.map { to[it] ?: it }.toSet()
             } catch (e: Exception) {
                 if (e !is ProtocolException && e !is RefusedException && e !is br.app.hxpad.core.NotAppliedException) throw e
                 // the junction stayed: so do the blocks
@@ -1565,6 +1568,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val name = catalog[clip.model]?.name ?: "#${clip.model}"
             fun cost(model: Int, cab: Int) = (catalog[model]?.cost ?: 0) + (catalog[cab]?.cost ?: 0)
             val (before, was) = at()
+            theirs(cell)
             val refusal = try { if (!clip.sameModel(before)) s.setModel(cell, clip.model, clip.cab); null } catch (e: RefusedException) { e }
             // the block is in. What the unit put on it by itself goes in a whole write, which it may not take (two blocks in one column):
             // no command takes a block out alone then, so the paste goes on to its end and says that this stayed
@@ -1650,7 +1654,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val from = st.moving
         if (from == 0 || st.blocks.any { it.cell == to }) return _state.update { it.copy(moving = 0) }
         _state.update { it.copy(moving = 0, selected = to) }
-        here { s -> s.move(from, to); refresh(s) }
+        here { s -> s.move(from, to); theirs(to, from); refresh(s) }
     }
 
     /** A block dragged from one cell and let go over another: it moves there when that one is free. */
@@ -1658,7 +1662,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (changing) return
         if (_state.value.blocks.none { it.cell == from } || _state.value.blocks.any { it.cell == to }) return
         _state.update { it.copy(moving = 0, selected = if (it.selected == from) to else it.selected) }
-        here { s -> s.move(from, to); refresh(s) }
+        here { s -> s.move(from, to); theirs(to, from); refresh(s) }
     }
 
     /** What the unit holds goes into [slot], unless it is no longer the preset [from] the user was asked about: then nothing is saved. */
@@ -1892,6 +1896,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels) else it }
         for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { it.cell == c }) p = p.withoutBlock(c)
         p = p.withRows(Preset.PARALLEL)         // what such a file means, whatever the preset before it had
+        ours = emptySet()
         s.write(p, whole = true)          // in the first bank from here on, whatever played, and with no snapshots 4 to 6
         val placed = HashMap<Pair<Int, Int>, Int>()
         for (b in plan.blocks) {
