@@ -18,10 +18,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -172,10 +168,6 @@ class HelpPictures {
         RoutingDialog(st, {}, {}, {}, m.catalog)
     }
     private fun moreOptions() { compose.onNode(hasText(say(R.string.route_more), substring = true)).performScrollTo().performClick(); compose.waitForIdle() }
-    /** the window back at its top, where the drawing is */
-    private fun toTheTop() {
-        compose.onNode(hasScrollAction() and hasAnyDescendant(hasText(say(R.string.lines_title)))).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -10_000f) }
-    }
     /** a panel of the editor under one of those presets: the input, the split or the mixer chosen */
     private fun panel(name: String, scene: String, end: Int) = Shot(name) { val (m, st) = routed(scene); EditorOf(st.copy(end = end, selected = 0), m) }
 
@@ -212,8 +204,7 @@ class HelpPictures {
             Shot("two_cabs") { EditorOf(cabs) },
             panel("routing_in", "empty", HxViewModel.IN),
             routingShot("routing_one_line", "one_line"),
-            // with an instrument in each line the window opens with "More options" showing: folded here, so the sentence is read
-            routingShot("routing_two", "two") { moreOptions(); toTheTop() },
+            routingShot("routing_two", "two"),
             routingShot("routing_amps", "amps"),
             routingShot("routing_send", "send"),
             routingShot("routing_more", "joined") { moreOptions(); compose.onNodeWithText("Return 1/2").performScrollTo() },

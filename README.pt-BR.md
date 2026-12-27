@@ -36,6 +36,8 @@
 Toque em IN, ou em ⋮ → Roteamento. Um desenho mostra o caminho do som, e você escolhe quantas linhas são, o que entra e por
 onde cada uma sai. Não precisa acertar o split, o mixer e os pans um por um.
 
+<img src="docs/ajuda/img/tablet_routing_two.jpg" width="760" alt="A tela de Roteamento: guitarra na linha A e baixo na B, um em cada saída">
+
 - **Dois instrumentos ao mesmo tempo**, cada um com a sua cadeia: a guitarra em cima, e um baixo ou uma segunda guitarra
   embaixo. Um entra em cada lado da entrada, ou o segundo ganha um Return só dele.
 - **Uma guitarra em dois amps**, um em cada saída: toque em **A no L, B no R**.

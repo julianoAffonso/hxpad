@@ -19,7 +19,7 @@ class RoutingTest {
         val mixer = p.routing(Preset.MERGE)!!
         return p.withSplit(257, listOf(half, half, Mp.Bool(false)))
             .withRouting(Preset.MERGE, mixer.model, mixer.values.toMutableList().also { it[1] = half; it[3] = half })
-            .withRoutingPosition(Preset.SPLIT, 0).withEndValues(9, listOf(half, p.endValues(9)[1])).withInputSource(1)
+            .withRoutingPosition(Preset.SPLIT, 1).withEndValues(9, listOf(half, p.endValues(9)[1])).withInputSource(1)
     }
     private fun same(a: Preset, b: Preset) = assertArrayEquals(a.encode(), b.encode())
 
@@ -69,6 +69,12 @@ class RoutingTest {
         same(p, two.withSplit(257, listOf(half, half, Mp.Bool(false))))
         val out = p.withRoutes(now.copy(toA = Side.LEFT), symbol)
         same(p, out.withEndValues(9, p.endValues(9)))
+    }
+
+    @Test fun `a split with no place yet is put at the start for two instruments, and only for them`() {
+        val p = plain().withRoutingPosition(Preset.SPLIT, 0); val now = p.routes(symbol)!!
+        assertEquals(1, p.withRoutes(now.copy(fromB = FromB.RIGHT_SIDE), symbol).routingPosition(Preset.SPLIT))
+        assertEquals(1, p.withTwoLines(true).routingPosition(Preset.SPLIT)); assertEquals(0, p.withTwoLines(false).routingPosition(Preset.SPLIT))
     }
 
     @Test fun `what is not said in these words is custom`() {

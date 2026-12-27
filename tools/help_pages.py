@@ -203,6 +203,7 @@ SECTIONS = [
             "### With the bass in the Return",
             "If the guitar uses both main inputs, the bass can come in by the Return. Under **More options**, on the Path B card, under **Comes in from**, choose **Return 1 (L)** or **Return 2 (R)** and confirm with **Add the block**. The block takes one place in the preset and a little DSP, and the screen shows how much. If the bass sounds weak or distorted, check the Send/Return level in [Global Settings](#settings). The sound coming in by the Return has not been measured.",
         ], fig("routing_two", "Guitarra na linha A e baixo na B, um em cada saída", "Guitar on line A and bass on line B, one in each output"),
+           pc("routing_two", "A mesma tela no computador", "The same screen on a computer"),
            fig("routing_more", "Mais opções: um quadro para cada linha", "More options: one card for each line"),
            fig("routing_return", "Antes de pôr o bloco Return", "Before adding the Return block")),
         topic("routing-amps", "Uma guitarra em dois amps", "One guitar into two amps", [

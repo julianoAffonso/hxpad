@@ -188,8 +188,6 @@ class HelpScreens {
             val state = routed(name, m)
             (HxViewModel::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(m) as MutableStateFlow<UiState>).value = state
             window { Content(app, m, remote, words, false, {}); RoutingDialog(state, {}, {}, {}, m.catalog) }.let {
-                // as on a tablet: "More options" folded, so the sentence under the drawing is what is read
-                if (name == "two") { it.settle(); it.press(app.getString(R.string.route_more)) }
                 it.save("routing_$name"); it.close()
             }
             m.takeBack()

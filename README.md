@@ -36,6 +36,8 @@
 Tap IN, or ⋮ → Routing. A drawing shows the path of the sound, and you choose how many lines there are, what comes in and where
 each one goes out. There is no need to set the split, the mixer and the pans one by one.
 
+<img src="docs/help/img/tablet_routing_two.jpg" width="760" alt="The Routing screen: a guitar on line A and a bass on line B, one in each output">
+
 - **Two instruments at once**, each with its own chain: a guitar on top, and a bass or a second guitar below. One goes in each
   side of the input, or the second one gets a Return of its own.
 - **One guitar into two amps**, one on each output: tap **A left, B right**.
