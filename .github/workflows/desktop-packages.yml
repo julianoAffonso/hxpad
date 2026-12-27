@@ -57,6 +57,8 @@ jobs:
           distribution: microsoft   # OpenJDK 21, as the Bridge's packages
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       # built from the project's source tarball, unchanged, for this Mac's own architecture and for macOS 14 on
       - name: libusb from source
         env:
@@ -122,6 +124,8 @@ jobs:
           distribution: microsoft
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       # the system's libusb, which the package does not carry (as the Bridge's), and a screen that is not there
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libegl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin
       - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:test
@@ -169,6 +173,8 @@ jobs:
           distribution: temurin   # as the Bridge's Windows package
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       # the DLL from the project's own Windows binaries, as the Bridge takes it
       - name: libusb DLL
         run: |

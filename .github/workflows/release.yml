@@ -50,6 +50,8 @@ jobs:
           java-version: 21
       # GitHub's Ubuntu already has the Android SDK (ANDROID_HOME)
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       - name: Signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.HXPAD_KEYSTORE_BASE64 }}

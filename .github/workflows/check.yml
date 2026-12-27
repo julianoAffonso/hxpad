@@ -70,6 +70,8 @@ jobs:
           java-version: 21
       # GitHub's Ubuntu already has the Android SDK (ANDROID_HOME)
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       # the protocol's and the bridge's tests, and the command-line tool
       - run: ./gradlew --build-cache :core:test :bridge:test :desk:assemble
       - if: failure()
@@ -94,6 +96,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       # the Android images the app's tests run on: Robolectric asks Maven for them itself, and on 26/12 Maven refused (429)
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -127,6 +131,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       - run: ./gradlew --build-cache :desktop:test
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
@@ -149,6 +155,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - run: tools/gradle_ready.sh
+        shell: bash
       - run: ./gradlew --build-cache :app:assembleDebug :app:lintDebug
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
