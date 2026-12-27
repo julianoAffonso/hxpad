@@ -316,6 +316,8 @@ class FakeUnit(slots: Int = 126) : Link {
     /** what the customised firmware's commands answer; null: a firmware without them, which refuses */
     var extras: Mp? = null
     var buildInfo: Mp? = null
+    /** something done on the unit right after it answered a command (service, command): between two questions of the app's */
+    @Volatile var after: ((Int, Int) -> Unit)? = null
     /** milliseconds a command takes before its answer */
     val slow = HashMap<Pair<Int, Int>, Long>()
 
@@ -442,6 +444,7 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(2), Channel.RESULT to Mp.map(Channel.ERROR to Mp.Int(-3)))
         }
         p.message(p.service, Mp.encode(answer ?: Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(1))))
+        after?.invoke(p.service, command)
         val late = saveEndsAfterMs
         val failed = saveFails
         if (answer == null && command == 0x47 && late != null) kotlin.concurrent.thread(isDaemon = true) {

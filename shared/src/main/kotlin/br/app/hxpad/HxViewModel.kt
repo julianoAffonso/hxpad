@@ -668,11 +668,17 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         run.due = 0L; run.asked = false
         val raw = s.currentRaw()
         if (raw[108]?.long?.toInt() != _state.value.preset) return      // another preset: the screen's next reading starts over
-        if (crossed(run, s.banks?.let { s.snapBanks()?.current } ?: raw[92]?.long?.toInt(), asked)) { refresh(s, light = true); steps(run); return }
+        // which snapshot plays is asked once, and again after a reading: a foot may come between any two questions
+        val banks = if (s.banks != null) s.snapBanks() else null
+        val at = banks?.current ?: raw[92]?.long?.toInt()
+        fun left(now: Int?, light: Boolean) = crossed(run, now, asked).also { if (it) { refresh(s, light = light); steps(run) } }
+        if (left(at, light = true)) return
         // the second bank plays: no read (see refresh); the preset the screen follows is what is heard
-        if (s.banks != null) s.snapBanks()?.takeIf { it.other }?.let { b -> shown?.let { run.history.see(b.current, it, onUnit = !asked) }; steps(run); return }
+        if (banks?.other == true) { shown?.let { run.history.see(banks.current, it, onUnit = !asked) }; steps(run); return }
         val held = s.preset()
-        run.history.see(raw[92]?.long?.toInt() ?: held.snapshot, held, onUnit = !asked)
+        // the reading took with it what the unit said of the snapshot it went to: that one is read, not followed
+        if (banks != null && left(s.snapBanks()?.current, light = false)) return
+        run.history.see(at ?: held.snapshot, held, onUnit = !asked)
         steps(run)
     }
 

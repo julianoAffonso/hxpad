@@ -765,6 +765,30 @@ class PresetSafetyTest {
         }
     }
 
+    /** The foot comes between any two of the questions a step asks the unit, wherever that is. */
+    @Test fun `a footswitch pressed at any moment of the reading of a step leaves the step in its own snapshot`() {
+        banked()
+        vm.stepPauseMs = 200
+        for ((from, to) in listOf(4 to 5, 0 to 4, 4 to 0)) for (moment in 1..5) {
+            vm.selectPreset(8); done(); vm.selectPreset(7); done()
+            if (from != 0) { vm.recallSnapshot(from); done() }
+            Thread.sleep(300); done()
+            val was = shown().values[0]
+            vm.setValue(knob, 0, Mp.F32(0.77f)); done()
+            val left = java.util.concurrent.atomic.AtomicInteger(moment)
+            unit.after = { service, _ -> if (service == FakeUnit.EDITOR && left.decrementAndGet() == 0) unit.chosen(to) }
+            Thread.sleep(400)
+            unit.after = null
+            if (left.get() > 0) unit.chosen(to)
+            until("followed") { st.snapshot == to }
+            done(); Thread.sleep(300); done()
+            assertTrue("$from to $to at $moment", st.canUndo)
+            vm.undo(); rested()
+            assertEquals("$from to $to at $moment", from, st.snapshot); assertEquals("$from to $to at $moment", was, shown().values[0])
+            assertFalse("one step, $from to $to at $moment", st.canUndo)
+        }
+    }
+
     @Test fun `an edit undone after a file came keeps the name its snapshot 5 was given since`() {
         banked(); vm.selectPreset(8); done()
         open("six.hxp", six().encode()); rested()
