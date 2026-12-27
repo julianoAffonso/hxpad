@@ -11,7 +11,9 @@ mais gente. Quase tudo dispensa saber programar: é um arquivo de texto.
 2. Traduza só o texto entre as tags. Não mexa no `name="…"`, nos `%1$s` e `%1$d` (são o nome de um preset, um número…)
    nem no `\n` (quebra de linha), nem nas marcas que diagramam um aviso: `! ` e `✓ ` antes de um título, `• ` antes de um
    item, `→ ` antes do que fazer. O `app_name` pode ficar de fora: o nome do app é o mesmo em todo lugar.
-3. Abra um pull request. O app segue o idioma do aparelho, então a tradução aparece assim que entra numa versão.
+3. Abra um pull request. O app Android segue o idioma do aparelho, então a tradução aparece assim que entra numa versão.
+
+A versão de computador e a ponte hoje só têm inglês e português. Outro idioma nelas também pede código.
 
 O arquivo precisa estar completo para entrar: o Check recusa uma tradução com um texto faltando, com um texto que a
 base não tem ou com um `%1$s` perdido (o `python3 -I tools/translations_check.py` diz qual). Pela metade também vale:

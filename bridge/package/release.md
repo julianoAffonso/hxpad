@@ -1,6 +1,6 @@
-The program for the computer that has the HX Stomp on its USB port. With it open, the [HXpad app](https://hxpad.app.br/) finds the unit over your Wi-Fi.
+The program for the computer that has the HX Stomp on its USB port. With it open, the [HXpad app](https://hxpad.app.br/) finds the unit over your Wi-Fi. To edit on the computer itself, use [HXpad for computers](https://github.com/julianoAffonso/hxpad/releases/tag/desktop), which has the same function built in as Remote control.
 
-O programa para o computador que está com o HX Stomp no USB. Com ele aberto, o [app HXpad](https://hxpad.app.br/) encontra o aparelho pelo Wi-Fi.
+O programa para o computador que está com o HX Stomp no USB. Com ele aberto, o [app HXpad](https://hxpad.app.br/) encontra o aparelho pelo Wi-Fi. Para editar no próprio computador, use o [HXpad para computadores](https://github.com/julianoAffonso/hxpad/releases/tag/desktop), que traz a mesma função dentro, como Controle remoto.
 
 | Computer · Computador | File · Arquivo | Tried · Testado |
 |---|---|---|

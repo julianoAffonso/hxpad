@@ -29,7 +29,7 @@ Fazer primeiro, com a cabeça fresca. Depois de cada item, conferir no visor do 
 3. **[GRAVA]** Em V com uma alteração: seta › → pergunta Salvar / Descartar / Cancelar; conferir os três (Cancelar fica; Descartar perde; Salvar guarda).
 4. **[GRAVA]** Lista: segurar um preset seu com tempo próprio → Copiar; segurar W → Colar → W igual ao original, **inclusive o BPM** (comparar no visor).
 5. **[GRAVA]** Lista: segurar W → Renomear → nome novo na lista e no visor, sem carregar W.
-6. **[GRAVA]** **[1ª vez]** Restaurar tudo: abrir o backup feito agora (Abrir arquivo de preset… → o zip) → Restaurar tudo… → confirmar → mensagem com W e V "gravados" e o resto "já iguais"; V e W vazios de novo; seu preset principal igual; BPM e VOLUME como anotados.
+6. **[GRAVA]** **[1ª vez]** Restaurar tudo: abrir o backup feito agora (Abrir arquivo… → o zip) → Restaurar tudo… → confirmar → mensagem com W e V "gravados" e o resto "já iguais"; V e W vazios de novo; seu preset principal igual; BPM e VOLUME como anotados.
 7. **[GRAVA]** **[1ª vez]** Restaurar tudo de novo, sem mudar nada → "0 gravados", e nada pisca no aparelho.
 8. **[GRAVA]** **[1ª vez]** Restaurar tudo a partir do `.hxb` do próprio HX Edit, feito deste aparelho: antes, mude um botão de um preset que está no backup e salve; depois abra o `.hxb` → Restaurar tudo… → esse (e o que mais diferir) é gravado, o resto fica "já igual", uma posição vazia no backup fica como está, e o aparelho volta ao preset em que estava. Se parar, anote a posição e o motivo.
 9. **[GRAVA]** Configurações → Preferências: trocar uma opção e destrocar → o visor do aparelho acompanha as duas vezes.
@@ -44,7 +44,7 @@ Ao fim: `tools/unit-check.sh` do computador (ou a comparação com o backup) con
 
 ## 2. Preset em edição: blocos e botões (20 min)
 
-Tudo em V, sem salvar. No fim, Desfazer.
+Tudo em V, sem salvar. No fim, Menu → Descartar alterações….
 
 16. Adicionar bloco (Distorção), trocar o modelo, arrastar para outra posição e para a fileira de baixo, remover → a cadeia do app e o visor do aparelho iguais a cada passo.
 17. **[1ª vez]** Botão giratório: arrastar para cima e para baixo (faixa inteira em uns 200 dp), devagar (ajuste fino), começando de lado (segue o arco) → o som acompanha sem atraso; um toque só não muda nada.
@@ -58,7 +58,7 @@ Tudo em V, sem salvar. No fim, Desfazer.
 25. **[1ª vez]** Estrela num modelo da lista → prateleira "★ Favoritos" no topo; fechar e abrir o app → continua lá.
 26. **[1ª vez]** ⋯ → "Salvar como meu padrão" num modelo; adicionar o mesmo modelo em outra posição → nasce com esses valores; ⋯ → limpar → nasce de fábrica.
 27. Amp: "+ Cab" → par montado; alternar as metades; mexer no cab; "Cab…" → tirar.
-28. Duas fileiras: S abre o split, trocar para Crossover e A/B; setas mudam a posição do split e do mix → o visor mostra o mesmo desenho; o som de cada lado confere.
+28. **[1ª vez]** Duas fileiras: S abre o split, trocar para Crossover e A/B; setas mudam a posição do split e do mix → o visor mostra o mesmo desenho; o som de cada lado confere. Depois, com cabos: IN → Roteamento → Duas, "Um em cada linha", um instrumento em Input L e outro em R, "A no L, B no R", um cabo em cada saída Main → cada saída traz só o seu instrumento.
 29. Painel IN: "De:" Return L/R e USB 5/6 → o som some/entra conforme a origem; gate, threshold e decay mudam o som. Painel OUT: level e pan.
 30. Topo: arrastar o VOLUME → o nível muda; segurar → o que o botão físico controla, inclusive "Nada".
 31. Tocando: as barras de IN e OUT se mexem; "medido" ao lado do DSP muda ao ligar um bloco pesado.
@@ -118,4 +118,4 @@ Tudo em V, sem salvar. No fim, Desfazer.
 
 ## Conta
 
-66 itens; 15 gravam a memória; 36 nunca rodaram num aparelho. Sem os dois últimos: cerca de 2 h 20 min.
+66 itens; 15 gravam a memória; 37 nunca rodaram num aparelho. Sem os dois últimos: cerca de 2 h 20 min.

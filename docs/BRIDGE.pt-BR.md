@@ -7,6 +7,10 @@ ou tablet na mesma rede, chega ao aparelho por ela, e tudo funciona como pelo ca
 Linux (x64 e arm64) e Windows, sem precisar de Java, com um ícone na barra e uma janela que mostra o código, e também roda
 no terminal. É ainda um comando da ferramenta de desenvolvimento.
 
+**O HXpad para computadores já traz a ponte.** Se você usa o [HXpad no próprio computador](../README.pt-BR.md#no-computador),
+ligue o **Controle remoto** (menu ⋮): a mesma função, a mesma porta e o mesmo código de pareamento, sem precisar deste
+programa. O HXpad precisa ficar aberto. O programa desta página continua para o computador que só atende o aparelho.
+
 **Para que ela existe.** A ponte nasceu para o desenvolvimento do HXpad: com ela o app roda num tablet ou no emulador
 enquanto o aparelho fica ligado no computador de quem programa. Nada impede o uso no dia a dia, e ela pode funcionar assim
 (por exemplo um notebook ou um computador sobrando perto do pedalboard); só não é o caminho principal, que continua sendo o
@@ -184,6 +188,8 @@ Sem tela (um servidor, SSH num Mac, um Raspberry Pi sem área de trabalho) ela r
 isso.
 
 ## No app
+
+Na versão de computador o mesmo botão conecta a uma ponte de outro computador; ela não lê QR code, então o código é digitado.
 
 Com nada na porta USB do próprio celular ou tablet, a primeira tela tem **Conectar pela rede**. Uma ponte na mesma rede
 aparece ali sozinha: toque nela e digite o código de pareamento, uma vez. Ou digite o endereço que a ponte mostra. Ou toque
