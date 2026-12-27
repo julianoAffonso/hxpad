@@ -227,4 +227,27 @@ class RoutingViewTest {
         vm.setRoutes(second); until("second") { st.route?.routes == second && !st.busy }
         vm.undo(); until("only the second is undone") { st.route?.routes == first }
     }
+
+    @Test fun `a firmware HXpad does not know is not written`() {
+        val p = plain()
+        val other = Preset(p.magic, p.sections.with(7, p.sections[7]!!.map!!.with(35, Mp.Int(0x03820000))))
+        unit.buffer = other
+        unit.store(0, "Other", other)
+        open(other)
+        val bytes = unit.buffer.encode(); val asked = writes()
+        vm.setRoutes(now.goingTo(ToB.SEND_BOTH)); Thread.sleep(400)
+        assertEquals(asked, writes()); assertTrue(bytes.contentEquals(unit.buffer.encode()))
+    }
+
+    /** More Blocks without the rule for the second row takes no whole preset over stacked blocks: values go one by one, the Send does not */
+    @Test fun `over stacked blocks an older More Blocks takes the sides and refuses the Send, and says so`() {
+        unit.hxtra(moreBlocks = true); unit.guardsColumns = true
+        open()
+        vm.setModel(Preset.cell(1, 0), id("HD2_DistHorizonDriveMono")); until("a block under another") { unit.buffer.keepsOthersOut && st.route?.routes != null && !st.busy }
+        pick(now.goingTo(ToB.MAIN_RIGHT))
+        pick(now.copy(fromB = FromB.RIGHT_SIDE))
+        val bytes = unit.buffer.encode()
+        vm.setRoutes(now.goingTo(ToB.SEND_BOTH)); until("said") { st.message.isNotEmpty() && !st.busy }
+        assertTrue(bytes.contentEquals(unit.buffer.encode()))
+    }
 }

@@ -1293,7 +1293,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** Both paths routed as `r` says, in one write; a preset already so is left as it is. */
     fun setRoutes(r: br.app.hxpad.core.Routes) {
-        if (r == _state.value.route?.routes) return
+        if (r == _state.value.route?.routes || unknownFirmware()) return
         here { s -> flush(s); saying { val p = s.preset(); val to = p.withRoutes(r, ::symbolOf); if (to !== p) s.write(to) }; refresh(s) }      // what was done just before stays a step of its own
     }
 
