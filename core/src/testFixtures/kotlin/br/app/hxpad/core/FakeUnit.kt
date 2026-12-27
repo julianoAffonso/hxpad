@@ -206,7 +206,7 @@ class FakeUnit(slots: Int = 126) : Link {
         if (n / 3 == 2) thirdBank = true
         if (liveBank != 0) leaves()
         val was = apart()
-        if (liveBank == 0) firstSnapshot = snapshot
+        if (liveBank == 0) { firstSnapshot = snapshot; if (n > 2) keepStates() } else if (n < 3) snapshot = firstSnapshot      // the first bank's record is that of the one it was left in
         liveBank = n / 3
         if (liveBank == 0) recall(n % 3) else snapshot = n % 3
         readSince = false
@@ -580,7 +580,8 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.Nil
         }
         0x50 -> buildInfo ?: no(-45)
-        0x58 -> { recall(int(params, 0x5c)); Mp.Nil }
+        // the unit counts a snapshot recalled as an edit, Line 6's firmware too (hxpad issue 7, 27/12/2026)
+        0x58 -> { recall(int(params, 0x5c)); modified = true; Mp.Nil }
         0x65 -> {
             if (!moreSnapshots) no(-45)
             params.map?.get(0x5c)?.long?.toInt()?.let { n ->
@@ -590,7 +591,7 @@ class FakeUnit(slots: Int = 126) : Link {
                     if (!made(n)) no()
                     if (n < 3) buffer = buffer.withSnapshotColour(n, colour) else secondColours[n - 3] = colour
                     modified = true
-                } else if (params.map?.get(NAME) == null) choose(n)
+                } else if (params.map?.get(NAME) == null) { choose(n); modified = true }
                 params.map?.get(NAME)?.let { sent -> val named = name(sent); if (!made(n)) no(); if (n < 3) snap(n) { it.with(4, text(named)) } else secondNames[n - 3] = named }
             }
             Mp.map(0L to Mp.Bool(secondBank), 1L to Mp.Int(liveBank.toLong()), 2L to Mp.Int((liveBank * 3 + snapshot).toLong()),
@@ -794,11 +795,17 @@ class FakeUnit(slots: Int = 126) : Link {
     /** the loaded snapshot takes each block's on and off as it is now */
     private fun keepStates() {
         for (b in buffer.blocks) buffer = buffer.withSnapshotState(snapshot, b.cell, b.on)
+        for ((c, i) in played()) heard(c)?.getOrNull(c.param)?.let { v -> buffer = runCatching { buffer.withSnapshotValue(snapshot, i, v) }.getOrDefault(buffer) }
     }
+    /** what the snapshots give back (all that is assigned but what a pedal moves), and the number each keeps it under */
+    private fun played() = buffer.controllers.filter { it.source !in 1..2 && !it.bypass }.map { it to it.index }
+    private fun heard(c: Preset.Controller) = if (c.part == 1) buffer.blocks.firstOrNull { it.cell == c.cell }?.second else buffer.pathValues(c.cell)
 
     private fun applyStates(index: Int) {
         val states = buffer.snapshotStates(index)
         for (b in buffer.blocks) { val cell = b.cell; body(cell) { it.with(10, Mp.Bool(states.getOrElse(cell) { b.on })) } }
+        for ((c, i) in played()) buffer.snapshotValue(index, i)?.first?.let { v -> buffer = runCatching {
+            buffer.blocks.firstOrNull { it.cell == c.cell }?.let { b -> buffer.withValue(b.row, b.column, c.param, v, c.part) } ?: buffer.withPathValue(c.cell, c.param, v) }.getOrDefault(buffer) }
     }
 
     private fun recall(index: Int) {
