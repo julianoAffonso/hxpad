@@ -113,4 +113,12 @@ class RoutingTest {
         val cell = p.blocks.first().cell
         assertTrue(!p.jackClash(cell, 232, symbol))
     }
+
+    /** a unit's screen routine shows input 0 as it shows 1, Main L/R (stock 3.80): see [Preset.INPUTS] */
+    @Test fun `input 0 is the Main input too`() {
+        val p = plain().withInputSource(0)
+        val now = p.routes(symbol)
+        assertEquals(JackIn.MAIN, now?.fromA)
+        assertSame(p, p.withRoutes(now!!, symbol))
+    }
 }

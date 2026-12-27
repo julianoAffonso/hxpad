@@ -734,6 +734,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             step(run, s)      // what was done since the last reading, here or on the unit, is a step of its own first: nothing is lost unseen
             val h = run.history
             val to = (if (back) h.undo() else h.redo()) ?: return@edit
+            _state.update { it.copy(wish = null) }      // two lines asked for are not written over what comes back
             // the unit did not take the step: that is said, and the ones behind it are not kept waiting for it
             fun refused() { if (h.pass(back)) getApplication<Application>().getString(if (back) R.string.undo_passed else R.string.redo_passed).let { m -> _state.update { it.copy(message = it.message + "\n\n" + m) } } }
             try { saying {
@@ -1292,8 +1293,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** Both paths routed as `r` says, in one write; a preset already so is left as it is. */
     fun setRoutes(r: br.app.hxpad.core.Routes) {
-        if (r == _state.value.route?.routes) return
-        here { s -> saying { val p = s.preset(); val to = p.withRoutes(r, ::symbolOf); if (to !== p) s.write(to) }; refresh(s) }
+        if (r == _state.value.route?.routes || unknownFirmware()) return
+        here { s -> flush(s); saying { val p = s.preset(); val to = p.withRoutes(r, ::symbolOf); if (to !== p) s.write(to) }; refresh(s) }      // what was done just before stays a step of its own
     }
 
     /**
@@ -1304,6 +1305,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val model = from.symbol?.let { catalog.id(it) } ?: return
         if (changing || unknownFirmware()) return
         here { s ->
+            flush(s)
             val before = s.preset()
             val cell = before.returnCell()
             val asked = before.routes(::symbolOf)?.copy(fromB = from)
@@ -1311,6 +1313,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             saying {
                 try { s.write(s.preset().withOwnReturn(cell, before.blocks.none { it.row == 1 })) }
                 catch (e: Exception) { runCatching { s.write(before) }; throw e }
+                _state.update { it.copy(wish = null) }      // B comes in by its Return now, whatever two lines were asked for
             }
             refresh(s)
         }
@@ -1945,6 +1948,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      * preset has in its slot; what was changed in them and not saved is gone, as the rest of an unsaved preset is.
      */
     private fun inPlace(s: Session, of: Preset? = null, work: () -> Unit) {
+        _state.update { it.copy(wish = null) }      // two lines asked for were for the preset that was there
         val run = live
         val h = run?.history
         if (s.banks == null || h == null) return work()
@@ -2847,7 +2851,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         synchronized(run) {
             run.next = n
             // another preset, or this one as it is stored: what the last edit ran into is over
-            _state.update { it.copy(target = n, selected = 0, end = 0, snapCopied = -1, message = "") }
+            _state.update { it.copy(target = n, selected = 0, end = 0, snapCopied = -1, message = "", wish = null) }
         }
         run.jobs += job@{ s ->
             try {

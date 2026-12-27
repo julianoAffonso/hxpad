@@ -188,4 +188,66 @@ class RoutingViewTest {
         assertEquals(testApp().getString(R.string.why_jack_used), st.message)
         assertTrue(unit.buffer.blocks.none { it.cell == 17 })
     }
+
+    @Test fun `a Return added while two instruments were asked for keeps its routing`() {
+        open(oneLine())
+        vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE)
+        vm.addReturn(FromB.RETURN_1); until("a Return on B") { st.blocks.any { it.row == 1 } && !st.busy }
+        Thread.sleep(200)
+        assertEquals(st.message, FromB.RETURN_1, unit.buffer.routes(symbol)?.fromB)
+        assertEquals(null, st.wish)
+    }
+
+    /** an A/B split on two lines, then path B emptied and two instruments asked for */
+    private fun waitingOverAnother(): Preset {
+        val own = plain().withSplit(256, listOf(half, Mp.Bool(false)))
+        open(own)
+        for (b in own.blocks.filter { it.row == 1 }) { vm.remove(b.cell); until("removed") { st.blocks.none { it.cell == b.cell } && !st.busy } }
+        rest()
+        vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE)
+        return own
+    }
+    private fun untouched(own: Preset) {
+        until("path B back") { st.blocks.size == own.blocks.size && !st.busy }
+        Thread.sleep(300)
+        assertEquals(own.routing(Preset.SPLIT), unit.buffer.routing(Preset.SPLIT))
+        assertEquals(null, st.wish)
+    }
+
+    @Test fun `two lines asked for are not written over what an undo brings back`() { val own = waitingOverAnother(); vm.undo(); untouched(own) }
+    @Test fun `two lines asked for are not written over the preset loaded again`() { val own = waitingOverAnother(); vm.selectPreset(1); untouched(own) }
+    @Test fun `two lines asked for are not written over a preset that came in its place`() { val own = waitingOverAnother(); vm.restorePreset(own.encode()); untouched(own) }
+
+    @Test fun `two picks one right after the other are two steps`() {
+        open()
+        vm.stepPauseMs = 5000
+        val start = now; val first = start.goingTo(ToB.MAIN_RIGHT)
+        vm.setRoutes(first); until("first") { st.route?.routes == first && !st.busy }
+        val second = first.copy(fromA = JackIn.USB)
+        vm.setRoutes(second); until("second") { st.route?.routes == second && !st.busy }
+        vm.undo(); until("only the second is undone") { st.route?.routes == first }
+    }
+
+    @Test fun `a firmware HXpad does not know is not written`() {
+        val p = plain()
+        val other = Preset(p.magic, p.sections.with(7, p.sections[7]!!.map!!.with(35, Mp.Int(0x03820000))))
+        unit.buffer = other
+        unit.store(0, "Other", other)
+        open(other)
+        val bytes = unit.buffer.encode(); val asked = writes()
+        vm.setRoutes(now.goingTo(ToB.SEND_BOTH)); Thread.sleep(400)
+        assertEquals(asked, writes()); assertTrue(bytes.contentEquals(unit.buffer.encode()))
+    }
+
+    /** More Blocks without the rule for the second row takes no whole preset over stacked blocks: values go one by one, the Send does not */
+    @Test fun `over stacked blocks an older More Blocks takes the sides and refuses the Send, and says so`() {
+        unit.hxtra(moreBlocks = true); unit.guardsColumns = true
+        open()
+        vm.setModel(Preset.cell(1, 0), id("HD2_DistHorizonDriveMono")); until("a block under another") { unit.buffer.keepsOthersOut && st.route?.routes != null && !st.busy }
+        pick(now.goingTo(ToB.MAIN_RIGHT))
+        pick(now.copy(fromB = FromB.RIGHT_SIDE))
+        val bytes = unit.buffer.encode()
+        vm.setRoutes(now.goingTo(ToB.SEND_BOTH)); until("said") { st.message.isNotEmpty() && !st.busy }
+        assertTrue(bytes.contentEquals(unit.buffer.encode()))
+    }
 }
