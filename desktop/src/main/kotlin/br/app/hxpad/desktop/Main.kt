@@ -39,6 +39,7 @@ import br.app.hxpad.platform.stringResource
 
 /** HXpad on a computer: the app's own screens over the computer's USB. */
 fun main() {
+    var asked: java.awt.desktop.QuitResponse? = null
     val app = Application()
     val model = HxViewModel(app)
     val remote = remoteOf(app, model)
@@ -48,8 +49,10 @@ fun main() {
         var remoteOpen by remember { mutableStateOf(false) }
         var refused by remember { mutableStateOf(false) }
         // over work on the unit nothing here ends: a backup, a restore or a firmware is not cut short by a window that closes
-        val quit = { if (UnitWork.running.value > 0 || !remote.end()) refused = true else exitApplication() }
-        remember { runCatching { java.awt.Desktop.getDesktop().setQuitHandler { _, answer -> answer.cancelQuit(); onMain(quit) } } }     // a Mac's Cmd-Q
+        val quit = { refused = UnitWork.running.value > 0 || !remote.end(); if (!refused) exitApplication() }
+        // a Mac's Cmd-Q, and the end of its session: the system is answered no at once over work, and yes only when all is closed, so a
+        // computer being turned off waits for that and is not held
+        remember { runCatching { java.awt.Desktop.getDesktop().setQuitHandler { _, answer -> onMain { quit(); if (refused) answer.cancelQuit() else asked = answer } } } }
         Window(onCloseRequest = quit, title = "HXpad", state = rememberWindowState(width = 1180.dp, height = 780.dp),
             onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) {
             Content(app, model, remote, words, remoteOpen, { remoteOpen = it }, if (refused) ({ refused = false }) else null)
@@ -57,6 +60,7 @@ fun main() {
     }
     owned.clear()
     model.awaitEnd()
+    asked?.performQuit()
     kotlin.system.exitProcess(0)
 }
 
