@@ -1311,6 +1311,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             saying {
                 try { s.write(s.preset().withOwnReturn(cell, before.blocks.none { it.row == 1 })) }
                 catch (e: Exception) { runCatching { s.write(before) }; throw e }
+                _state.update { it.copy(wish = null) }      // B comes in by its Return now, whatever two lines were asked for
             }
             refresh(s)
         }

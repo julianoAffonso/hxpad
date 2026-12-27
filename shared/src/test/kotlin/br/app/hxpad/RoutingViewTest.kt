@@ -188,4 +188,13 @@ class RoutingViewTest {
         assertEquals(testApp().getString(R.string.why_jack_used), st.message)
         assertTrue(unit.buffer.blocks.none { it.cell == 17 })
     }
+
+    @Test fun `a Return added while two instruments were asked for keeps its routing`() {
+        open(oneLine())
+        vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE)
+        vm.addReturn(FromB.RETURN_1); until("a Return on B") { st.blocks.any { it.row == 1 } && !st.busy }
+        Thread.sleep(200)
+        assertEquals(st.message, FromB.RETURN_1, unit.buffer.routes(symbol)?.fromB)
+        assertEquals(null, st.wish)
+    }
 }
