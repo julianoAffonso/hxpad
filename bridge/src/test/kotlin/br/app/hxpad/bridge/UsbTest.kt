@@ -113,8 +113,18 @@ class UsbTest {
         val usb = { FakeUsb(listOf(stomp), open = UsbProblem.ACCESS) }
         assertTrue(problem(usb(), Os.LINUX).contains("udev"))
         assertTrue(problem(usb(), Os.MAC).contains("quit HX Edit"))
-        assertTrue(problem(usb(), Os.WINDOWS).contains("driver"))
-        assertTrue(problem(FakeUsb(listOf(stomp), open = UsbProblem.NOT_SUPPORTED), Os.WINDOWS).contains("WinUSB"))
+        // Windows refuses the second program, and finds no interface where it gave no driver
+        assertTrue(problem(usb(), Os.WINDOWS).contains("quit HX Edit"))
+        for (code in listOf(UsbProblem.NOT_SUPPORTED, UsbProblem.NOT_FOUND)) assertTrue(problem(FakeUsb(listOf(stomp), open = code), Os.WINDOWS).contains("--prepare-windows"))
+        assertEquals(UnitProblem.BUSY, UnitProblem.of(UsbProblem.ACCESS, Os.WINDOWS))
+        assertEquals(UnitProblem.DRIVER, UnitProblem.of(UsbProblem.NOT_FOUND, Os.WINDOWS))
+        assertEquals(UnitProblem.ACCESS, UnitProblem.of(UsbProblem.ACCESS, Os.LINUX))
+        for ((code, problem) in listOf(0 to null, UsbProblem.BUSY to UnitProblem.BUSY)) {
+            val p = FakeUsb(listOf(stomp), claim = code)
+            assertEquals(problem, runCatching { UsbLink.probe(p, Os.WINDOWS) }.exceptionOrNull()?.let { (it as UsbFailure).problem })
+            assertEquals(p.calls.count { it == "init" }, p.calls.count { it == "exit" })
+            assertTrue("close" in p.calls && "bulk" !in p.calls.joinToString())
+        }
         assertTrue(problem(FakeUsb(listOf(stomp), open = -99)).contains("-99"))
         val u = usb()
         problem(u)

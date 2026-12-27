@@ -45,7 +45,8 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
             Os.MAC -> t("Quit HX Edit and any program that uses the HX Stomp, then connect again.", "Feche o HX Edit e qualquer programa que use o HX Stomp e conecte de novo.")
             Os.WINDOWS -> t("Quit HX Edit and Line 6 Updater. If it goes on, see the driver notes in the guide.", "Feche o HX Edit e o Line 6 Updater. Se continuar, veja no guia a parte do driver.")
         }
-        UnitProblem.DRIVER -> t("See the Windows notes in the guide.", "Veja no guia a parte do Windows.")
+        UnitProblem.DRIVER -> if (os != Os.WINDOWS) t("See the notes in the guide.", "Veja as notas no guia.") else
+            t("Open the icon's menu and choose Prepare Windows.", "Abra o menu do ícone e escolha Preparar o Windows.")
         UnitProblem.ABSENT -> noUnitHelp
         UnitProblem.NO_LIBUSB -> when (os) {
             Os.MAC -> t("In Terminal, run: brew install libusb", "No Terminal, rode: brew install libusb")
@@ -62,6 +63,7 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
     val noNetworkHelp = t("Join your Wi-Fi or plug in the network cable. $again", "Entre no seu Wi-Fi ou ligue o cabo de rede. $again")
     fun noAddress(a: String) = t("This computer does not have the address $a", "Este computador não tem o endereço $a")
     val noAddressHelp = t("Check the address given with --bind.", "Confira o endereço passado em --bind.")
+    val prepare = br.app.hxpad.bridge.windows.Prepare.Words(portuguese)
     val failed = if (remote) t("The remote control could not start", "O controle remoto não abriu") else t("The bridge could not start", "A ponte não abriu")
 
     val disconnect = t("Disconnect", "Desconectar")

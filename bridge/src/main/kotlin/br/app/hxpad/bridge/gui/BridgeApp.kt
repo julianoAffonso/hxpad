@@ -4,6 +4,9 @@ import br.app.hxpad.bridge.BridgeCommand
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.Config
 import br.app.hxpad.bridge.Os
+import br.app.hxpad.bridge.UnitSource
+import br.app.hxpad.bridge.windows.FolderUpdate
+import br.app.hxpad.bridge.windows.Prepare
 import br.app.hxpad.bridge.Updates
 import java.awt.CheckboxMenuItem
 import java.awt.Desktop
@@ -106,6 +109,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
         if (options.updates) updates.daily { v -> println("HXpad Bridge: " + Updates.told(v)); update { it.copy(newer = v) } }
         worker.scheduleWithFixedDelay(keeper::look, 5, 5, TimeUnit.SECONDS)
         worker.scheduleWithFixedDelay(::asked, 1, 1, TimeUnit.SECONDS)
+        if (os == Os.WINDOWS && options.source == UnitSource.REAL) worker.scheduleWithFixedDelay(::lookAtDriver, 3, 5, TimeUnit.SECONDS)
     }
 
     /** A second start of the program asks this one, by a file, to show its window. */
@@ -249,6 +253,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
             Action.NEW_CODE -> actions.newCode()
             Action.UPDATE -> actions.update()
             Action.QUIT -> actions.quit()
+            Action.PREPARE -> prepare()
             Action.START_WITH_COMPUTER, null -> {}
         }
     }
@@ -273,6 +278,27 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
 
     private val leaving = Leaving({ state.installing || running?.installing == true }, { worker.execute(it) }, { running?.holdInstalls() ?: true }) {
         leave()
+    }
+
+    private var offered = false     // on the screen's thread
+
+    /** Windows: the unit's interface 0 may have no driver. Looked at without opening the unit, and offered once by itself. */
+    private fun lookAtDriver() {
+        val needed = Prepare.look() == Prepare.State.NEEDED
+        ui {
+            shown.change { it.copy(prepare = needed) }
+            if (needed && !offered) { offered = true; prepare() }
+        }
+    }
+
+    private fun prepare() {
+        if (!confirm(texts.prepare.what, texts.prepare.title, texts.prepare.yes)) return
+        // on a thread of its own: Windows' own question waits for the person
+        kotlin.concurrent.thread(name = "hx-bridge-prepare", isDaemon = true) {
+            val done = Prepare.ask(undo = false, configDir)
+            ui { tell(texts.prepare.told(done)) }
+            worker.execute(::lookAtDriver)
+        }
     }
 
     private val putting = java.util.concurrent.atomic.AtomicBoolean()
@@ -386,6 +412,7 @@ class BridgeApp private constructor(private val options: BridgeOptions, private 
                 exitProcess(0)
             }
             File(dir, SHOW).delete()
+            if (app.os == Os.WINDOWS) FolderUpdate.folder(System.getProperty("jpackage.app-path")?.let(::File))?.let(FolderUpdate::cleanLater)
             Runtime.getRuntime().addShutdownHook(Thread { app.running?.close() })
             try { EventQueue.invokeAndWait { app.open(options.inBar) } } catch (e: java.lang.reflect.InvocationTargetException) {
                 println("HXpad Bridge: the window could not be made (${e.cause}); running in the terminal")

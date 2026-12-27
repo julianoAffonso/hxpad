@@ -57,8 +57,10 @@ The pairing code stays in `~/.config/hxpad`, so a later install keeps your devic
 When a new version of the bridge is out, the window and the icon's menu offer **Update**, the terminal program says so in a
 line, and the app tells you when it connects to an old one. A copy put there by the command above replaces itself, from its own
 window or from the app, which can ask for it because it holds the pairing code, and gets nothing but the published version in: it runs the same script, which is packed in the program and checks the SHA-256, and opens again. If the download fails or
-does not match, nothing is replaced. Any other copy (Windows, the `.deb`, a zip opened elsewhere) opens the help page, and you
-replace it by hand. An update never starts while a firmware is being installed, and no install starts during an update.
+does not match, nothing is replaced. On Windows the unzipped folder is replaced in the same way: the new version is checked,
+put in place once the old one has closed, and put back if that fails (not tried on a Windows PC). Any other copy (the `.deb`, a
+zip opened elsewhere on a Mac or Linux, a Windows folder that holds other files) opens the help page, and you replace it by
+hand. An update never starts while a firmware is being installed, and no install starts during an update.
 
 You are only told when the bridge itself changed since the version last announced, not at each version of the app: what it is
 made of is listed in [bridge/sources.txt](../bridge/sources.txt). To know it, the bridge reads one small file from GitHub when
@@ -107,19 +109,32 @@ libusb is found.
 
 In a terminal, use `hxpad-bridge-cli.exe`, next to it (the other has no console).
 
-libusb (`libusb-1.0.dll`) is inside the package. **Not tried on a Windows PC with a unit**, so this is no promise. libusb
-opens a USB device through Microsoft's WinUSB (or libusbK / libusb-win32). What the INF files of Line 6's driver package say,
-read and not tried:
+libusb (`libusb-1.0.dll`) is inside the package. **Not tried on a Windows PC with a unit**, so none of this is a promise.
 
-- The HX Stomp is a composite device (Windows lists its interfaces as `USB\VID_0E41&PID_4246&MI_xx`), and each has its own
-  driver.
-- Line 6's installer already binds Microsoft's WinUSB to the control interface (`MI_00`), the one the Bridge uses, and Line
-  6's own audio driver to `MI_01`.
-- So with Line 6's driver installed, the Bridge may open the unit with no driver change, once HX Edit is closed.
+**The driver.** The HX Stomp is a composite device (Windows lists its interfaces as `USB\VID_0E41&PID_4246&MI_xx`), and each
+has its own driver. The Bridge uses the control interface, `MI_00`, which libusb opens through Microsoft's WinUSB.
 
-**Do not use Zadig, or otherwise replace a driver, where Line 6's driver is installed:** it may break their setup. If the
-Bridge says "The HX Stomp has no driver the bridge can use" with their driver installed, please open an issue with that
-message. Without Line 6's driver, what Windows needs has not been looked into.
+- **With Line 6's driver installed** (HX Edit brings it) there should be nothing to change: its INF files, read and not
+  tried, bind WinUSB to `MI_00`. Close HX Edit first: WinUSB lets one program in at a time.
+- **Without it, Prepare Windows.** The icon's menu offers it, or run `hxpad-bridge-cli.exe --prepare-windows`. It gives that
+  one interface the WinUSB driver that Windows already has (`winusb.inf`): what Device Manager does by hand under
+  [Universal Serial Bus devices > WinUsb Device](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/winusb-installation). It acts only when `MI_00` has
+  no driver at all, asks for an administrator once, adds no driver file and no certificate, and leaves sound and MIDI alone.
+- **To take it back:** `hxpad-bridge-cli.exe --undo-windows`, with the unit plugged in. It removes only what HXpad bound.
+  A note of what was done is kept in `%APPDATA%\hxpad\windows-driver-note.txt`.
+- **Installing Line 6's driver afterwards** should replace it, because Windows
+  [ranks a package written for the exact device](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/how-windows-ranks-driver-packages) above this one.
+  Whether Windows does so on an interface that already has a driver is not known: if HX Edit does not see the unit, run
+  `--undo-windows` and plug it in again.
+- Windows cannot choose WinUSB by itself for this unit: it has no Microsoft OS descriptors.
+- **Sound and MIDI** are class-compliant. Windows 10 1703 and later has a
+  [USB Audio 2.0 driver](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/usb-2-0-audio-drivers) of its own; not tried with the HX Stomp.
+
+**Do not use Zadig, or otherwise replace a driver, where Line 6's driver is installed:** it may break their setup.
+
+**When it does not work:** run `hxpad-bridge-cli.exe --windows-check` and paste what it prints in an issue. It only reads:
+the Windows version, whether the unit is seen, which driver holds each interface and whether libusb opens it. No serial
+number, user name or computer name is in it.
 
 ### From a checkout of the repository (developers)
 
@@ -197,8 +212,8 @@ it and writes it with its own cable. So a Wi-Fi that drops does not leave the fi
 the app comes back to it. While it writes, the bridge takes no other device, and Ctrl-C waits for the end.
 
 - Make a backup first, and power the unit from its own supply.
-- Do not turn off the unit or the computer, and do not let the computer sleep (on a Mac the bridge keeps it awake; on Linux
-  and Windows see to it yourself).
+- Do not turn off the unit or the computer, and do not let the computer sleep (on a Mac and on Windows the bridge keeps it
+  awake; on Linux see to it yourself). On Windows, do not shut down or log off either: the bridge cannot hold that back.
 - If it stops half way: turn the unit off, hold PAGE > while turning it on, and install again.
 - The bootloader is never sent. A bridge started with `--no-install` refuses every install.
 - **Check** goes the same way and writes nothing: afterwards turn the unit off and on.
@@ -209,6 +224,7 @@ the app comes back to it. While it writes, the bridge takes no other device, and
     hxpad-bridge [--terminal] [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--no-announce] [--hide-code] [--no-install] [--no-update-check] [--config DIR] [--fake | --no-usb]
     hxpad-bridge code [--config DIR]
     hxpad-bridge --check-libusb | --version
+    hxpad-bridge --windows-check | --prepare-windows | --undo-windows
 
 (`desk bridge` takes the same.)
 
@@ -219,7 +235,7 @@ the app comes back to it. While it writes, the bridge takes no other device, and
 - `--name NAME`: the name the app shows for this bridge (the computer's name by default).
 - `--new-code`: throws the pairing code away and makes another. Every device paired before must be given the new one.
 - `--no-announce`: does not announce the bridge on the network; the app then needs the address typed. (Announcing uses
-  `dns-sd` on a Mac and `avahi-publish-service` on Linux; Windows has neither by default, so type the address or scan the QR.)
+  `dns-sd` on a Mac and `avahi-publish-service` on Linux; on Windows the bridge announces itself, which is not tried.)
 - `--hide-code`: does not show the code or the QR code until asked (for a bridge whose screen others can see): **Show code**
   in the program, `hxpad-bridge code` in a terminal.
 - `--config DIR`: where the pairing code is kept (`~/.config/hxpad` on a Mac or Linux, `%APPDATA%\hxpad` on Windows).
@@ -257,10 +273,11 @@ Found a way around any of this? See the [security policy](../SECURITY.md).
   that stalls that long ends it. The bridge's line for each device that leaves says how long the way there and back
   took; on a good network it is a few milliseconds.
 - **Access to the HX Stomp refused**: on Linux, the udev rule is missing or you are not in `plugdev` (unplug and plug the unit again
-  after installing the rule); on a Mac, another program has the unit; on Windows, see the driver notes above.
+  after installing the rule); on a Mac, another program has the unit; on Windows, see [the driver notes](#windows-x64).
 - **libusb is missing**: `hxpad-bridge --check-libusb` lists where it looked. Linux: `sudo apt install libusb-1.0-0`.
 - **The app does not find the bridge by itself** (but typing the address works): announcing needs `dns-sd` (Mac),
-  `avahi-publish-service` (Linux, package `avahi-utils`); on Windows there is none. Or the Wi-Fi blocks multicast.
+  `avahi-publish-service` (Linux, package `avahi-utils`); on Windows the firewall must let the bridge in on private
+  networks. Or the Wi-Fi blocks multicast.
 - **The bridge shows another address than yesterday**: the router gave the computer another. The program in the bar starts
   again on the new one by itself when the old one is gone and nobody is connected; the terminal one must be restarted. A
   fixed address in the router avoids it.

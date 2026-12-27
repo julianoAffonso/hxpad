@@ -119,9 +119,12 @@ enum class UnitProblem {
     OTHER;
 
     companion object {
-        fun of(code: Int): UnitProblem = when (code) {
+        fun of(code: Int, os: Os = Os.current()): UnitProblem = when (code) {
             UsbProblem.BUSY -> BUSY
-            UsbProblem.ACCESS -> ACCESS
+            // Windows' WinUSB lets one program in: the next is refused access
+            UsbProblem.ACCESS -> if (os == Os.WINDOWS) BUSY else ACCESS
+            // and libusb finds no interface where Windows gave it no driver libusb knows
+            UsbProblem.NOT_FOUND -> if (os == Os.WINDOWS) DRIVER else OTHER
             UsbProblem.NOT_SUPPORTED -> DRIVER
             UsbProblem.NO_DEVICE -> ABSENT
             else -> OTHER
@@ -131,8 +134,10 @@ enum class UnitProblem {
 
 /** What libusb's error numbers mean to whoever is at the computer: what to do, not what the number is. */
 object UsbProblem {
+    private const val NO_DRIVER = "Windows has no driver for the HX Stomp's control interface: on that computer, use Prepare Windows (hxpad-bridge-cli --prepare-windows, or what the program there offers)"
     const val ACCESS = -3
     const val NO_DEVICE = -4
+    const val NOT_FOUND = -5
     const val BUSY = -6
     const val NOT_SUPPORTED = -12
 
@@ -140,9 +145,10 @@ object UsbProblem {
         ACCESS -> when (os) {
             Os.LINUX -> "USB access refused: this user may not open the HX Stomp. Install the udev rule (60-hxpad-bridge.rules, in docs/BRIDGE.md), unplug the unit and plug it in again; or run the bridge as root to test"
             Os.MAC -> "USB access refused by the system: another program may have the unit (quit HX Edit, Line 6 Updater and any program that uses it)"
-            Os.WINDOWS -> "USB access refused: another program has the unit (quit HX Edit and Line 6 Updater), or its driver is not the one libusb needs (docs/BRIDGE.md, Windows)"
+            Os.WINDOWS -> "another program has the HX Stomp: quit HX Edit, Line 6 Updater and HXpad (Windows lets one program at a time use it)"
         }
-        NOT_SUPPORTED -> if (os == Os.WINDOWS) "the HX Stomp's USB interface has no driver libusb can use: it needs WinUSB for that interface (docs/BRIDGE.md, Windows)" else "this system cannot open the HX Stomp through libusb (error $code)"
+        NOT_SUPPORTED -> if (os == Os.WINDOWS) NO_DRIVER else "this system cannot open the HX Stomp through libusb (error $code)"
+        NOT_FOUND -> if (os == Os.WINDOWS) NO_DRIVER else "libusb could not open the HX Stomp (error $code)"
         NO_DEVICE -> "the HX Stomp left the USB port while it was being opened"
         BUSY -> "the HX Stomp is in use by another program: quit HX Edit and Line 6 Updater"
         else -> "libusb could not open the HX Stomp (error $code)"
@@ -152,6 +158,7 @@ object UsbProblem {
         BUSY -> "interface 0 is taken: quit HX Edit and Line 6 Updater"
         ACCESS -> opening(ACCESS, os)
         NOT_SUPPORTED -> opening(NOT_SUPPORTED, os)
+        NOT_FOUND -> if (os == Os.WINDOWS) NO_DRIVER else "libusb could not take the HX Stomp's interface 0 (error $code)"
         NO_DEVICE -> "the HX Stomp left the USB port"
         else -> "libusb could not take the HX Stomp's interface 0 (error $code)"
     }
@@ -173,7 +180,7 @@ class UsbLink(product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.lo
             h = handle
             usb.libusb_set_auto_detach_kernel_driver(handle, 1)         // Linux's own driver, if it holds the interface; the others say "not supported"
             val claimed = usb.libusb_claim_interface(handle, 0)
-            if (claimed != 0) throw UsbFailure(UnitProblem.of(claimed), UsbProblem.claiming(claimed, os))
+            if (claimed != 0) throw UsbFailure(UnitProblem.of(claimed, os), UsbProblem.claiming(claimed, os))
             dev = handle
             val end = System.currentTimeMillis() + 500      // stale inbound data, as Line 6 Updater discards it
             while (System.currentTimeMillis() < end) read(100)
@@ -221,13 +228,26 @@ class UsbLink(product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.lo
                     if ((desc.getShort(8).toInt() and 0xFFFF) != VENDOR || (desc.getShort(10).toInt() and 0xFFFF) != product) continue
                     val handle = PointerByReference()
                     val r = usb.libusb_open(d, handle)
-                    if (r != 0) throw UsbFailure(UnitProblem.of(r), UsbProblem.opening(r, os))
+                    if (r != 0) throw UsbFailure(UnitProblem.of(r, os), UsbProblem.opening(r, os))
                     return handle.value
                 }
             } finally {
                 usb.libusb_free_device_list(list.value, 1)
             }
             throw UsbFailure(UnitProblem.ABSENT, "no HX Stomp on USB")
+        }
+
+        /** Opens the unit and its interface 0 and lets them go, with nothing sent or read; a [UsbFailure] says why not. */
+        fun probe(usb: LibUsb, os: Os = Os.current(), product: Int = PRODUCT) {
+            usb.libusb_init(null)
+            try {
+                val handle = openDevice(usb, product, os)
+                try {
+                    val claimed = usb.libusb_claim_interface(handle, 0)
+                    if (claimed != 0) throw UsbFailure(UnitProblem.of(claimed, os), UsbProblem.claiming(claimed, os))
+                    usb.libusb_release_interface(handle, 0)
+                } finally { usb.libusb_close(handle) }
+            } finally { usb.libusb_exit(null) }
         }
 
         /** Whether the unit is on the USB port. It only looks at the list: the unit is not opened, so a program that has it is not disturbed. */
