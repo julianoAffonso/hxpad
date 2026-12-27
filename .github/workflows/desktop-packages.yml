@@ -122,7 +122,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       # the system's libusb, which the package does not carry (as the Bridge's), and a screen that is not there
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin
       - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:test
       - name: Package
         env:
@@ -139,6 +139,11 @@ jobs:
           "$dir/hxpad/bin/HXpad" --check-libusb
           test -f "$dir/60-hxpad-bridge.rules"
           test -f "$dir/hxpad/lib/app/resources/licenses/libusb-COPYING.txt"
+      # installed, opened under a screen that is not there, handed a link, removed; the .deb beside the Bridge's own
+      - name: Install and remove the packages
+        run: |
+          ./gradlew --configure-on-demand --max-workers=4 :bridge:jpackageBridge -Phxpad.type=deb
+          xvfb-run -a desktop/package/linux/test-linux.sh ${{ matrix.arch }} "0.1.$(git rev-list --count HEAD)"
       - name: It updates itself
         run: xvfb-run -a desktop/package/test-update.sh linux ${{ matrix.arch }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
@@ -170,8 +175,8 @@ jobs:
         run: |
           python3 -I tools/desktop_release_test.py
           mkdir out
-          # the names the program's update asks for (Update.kt), and the Mac's zips to open by hand
-          for f in mac-arm64.tar.gz mac-x64.tar.gz linux-x64.tar.gz linux-arm64.tar.gz mac-arm64.zip mac-x64.zip; do
+          # the names the program's update asks for (Update.kt), and what is only opened by hand: the Mac's zips, Linux's .deb
+          for f in mac-arm64.tar.gz mac-x64.tar.gz linux-x64.tar.gz linux-arm64.tar.gz linux-x64.deb linux-arm64.deb mac-arm64.zip mac-x64.zip; do
             cp "packages/hxpad-desktop-$f" out/
           done
           (cd out && sha256sum hxpad-desktop-* > SHA256SUMS.txt)

@@ -17,6 +17,9 @@ interface Cable {
     /** the running unit, or null with none plugged in */
     fun find(): Plugged?
 
+    /** why no unit could be seen at all, in the user's words; null where looking works */
+    val trouble: String? get() = null
+
     /** one of these devices is plugged in */
     fun any(ids: List<RamRun.UsbId>): Boolean
 

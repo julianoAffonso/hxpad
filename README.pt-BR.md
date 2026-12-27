@@ -46,7 +46,8 @@ sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge).
 O mesmo editor roda no Mac e no Linux. Ainda não há versão para Windows. Baixe na
 [página da versão de computador](https://github.com/julianoAffonso/hxpad/releases/tag/desktop); não precisa de Java. O programa não é
 assinado pela Apple, então o Mac bloqueia na primeira vez: feche o aviso e vá em Ajustes do Sistema → Privacidade e Segurança →
-**Abrir Mesmo Assim**. No Linux são precisas a libusb 1.0 e a regra do udev que vem no pacote. [Passo a passo](https://hxpad.app.br/ajuda/#computer).
+**Abrir Mesmo Assim**. Para Linux há um `.deb` (Debian, Ubuntu, Raspberry Pi OS 64 bits) e um `.tar.gz` com `install.sh`; nenhum foi
+testado com um HX Stomp ainda. [Passo a passo](https://hxpad.app.br/ajuda/#computer).
 
 Ligue o HX Stomp no computador com um cabo de dados. Só um programa fica com o aparelho por vez: antes, feche o HX Edit, o Line 6
 Updater e o HXpad Bridge.

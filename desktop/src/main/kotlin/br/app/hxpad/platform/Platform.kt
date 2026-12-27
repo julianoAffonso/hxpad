@@ -40,8 +40,10 @@ open class Context {
                 "mac" in os -> "$user/Library/Application Support/HXpad"
                 "win" in os -> (System.getenv("APPDATA") ?: user) + "/HXpad"
                 else -> (System.getenv("XDG_DATA_HOME") ?: "$user/.local/share") + "/hxpad"
-            }).apply { mkdirs() }
+            }).apply { mkdirs(); if (Linux.here) ownersAlone(this) }
         }
+        /** what is kept (the paired bridges' codes, TONE3000's token) is for this user's eyes: Linux's folders are made open to others */
+        internal fun ownersAlone(folder: File) { runCatching { java.nio.file.Files.setPosixFilePermissions(folder.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")) } }
     }
 }
 
@@ -119,7 +121,7 @@ class Store(private val file: File) {
         fun apply() { commit() }
         fun commit(): Boolean = synchronized(this@Store) {
             changes.forEach { it(values) }
-            val next = File.createTempFile(file.name, ".new", file.parentFile)      // made for the user's eyes alone
+            val next = java.nio.file.Files.createTempFile(file.parentFile.toPath(), file.name, ".new").toFile()      // made for the user's eyes alone (File's own is not)
             next.outputStream().use { values.store(it, null) }
             java.nio.file.Files.move(next.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             true
@@ -159,7 +161,17 @@ object Back {
 val deviceName: String by lazy { runCatching { java.net.InetAddress.getLocalHost().hostName.substringBefore('.') }.getOrNull()?.ifEmpty { null } ?: "HXpad" }
 
 /** The user's browser at an address; throws where there is none. */
-fun Context.openPage(address: String) = java.awt.Desktop.getDesktop().browse(java.net.URI(address))
+fun Context.openPage(address: String) {
+    // Java opens one only where GNOME's libraries are (not on KDE, for one): Linux's own tool first
+    if (Linux.here && runCatching { open("xdg-open", address) }.isSuccess) return
+    java.awt.Desktop.getDesktop().browse(java.net.URI(address))
+}
+
+private fun open(tool: String, address: String) {
+    val p = ProcessBuilder(tool, address).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD)
+    System.getProperty("jpackage.app-path")?.let { br.app.hxpad.bridge.Updates.clean(p.environment(), File(it)) }      // the browser is no Java of ours
+    p.start()
+}
 
 /** A computer's language does not change under a program that runs. */
 fun Application.followLanguage(@Suppress("UNUSED_PARAMETER") changed: (Configuration) -> Unit): () -> Unit = {}
@@ -188,23 +200,26 @@ object Files {
 
 /** Whether a QR code can be read here. */
 const val READS_QR = false
-/** Whether a page in the browser can hand the program a link (hxpad://): a Mac does, by the package's Info.plist. Elsewhere TONE3000 is signed in to with a code. */
-val TAKES_LINKS = "mac" in System.getProperty("os.name").lowercase()
+/** Whether a page in the browser can hand the program a link (hxpad://): a Mac does, by the package's Info.plist, and Linux by its menu entry. Elsewhere TONE3000 is signed in to with a code. */
+val TAKES_LINKS get() = "mac" in System.getProperty("os.name").lowercase() || Linux.here && Linux.takesLinks(System.getProperty("jpackage.app-path"))
 
 /** The right to reach the local network: a computer's program has it (macOS asks by itself, on the first try). */
 class NetworkAccess internal constructor(val allowed: () -> Boolean, val ask: () -> Unit)
 @Composable fun rememberNetworkAccess(onAnswer: (Boolean) -> Unit): NetworkAccess = NetworkAccess({ true }, { onAnswer(true) })
 
-/** Keeps a Mac from going to sleep while there is work on the unit; the program itself no system here ends. */
+/** Keeps a Mac or a Linux computer from going to sleep while there is work on the unit; the program itself no system here ends. */
 fun Context.keepAlive() = Awake.whileWorking()
 private object Awake {
     private var on = false
     @Synchronized private fun over(): Boolean = (br.app.hxpad.UnitWork.running.value == 0).also { if (it) on = false }
     @Synchronized fun whileWorking() {
-        if (on || "mac" !in System.getProperty("os.name").lowercase()) return
-        val p = ProcessBuilder("caffeinate", "-is", "-w", "${ProcessHandle.current().pid()}").start()
+        val mac = "mac" in System.getProperty("os.name").lowercase()
+        if (on || !mac && !Linux.here) return
+        val command = if (mac) listOf("caffeinate", "-is", "-w", "${ProcessHandle.current().pid()}") else Linux.INHIBIT
+        // a Linux with no systemd has no such tool: the work goes on all the same
+        val p = runCatching { ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start() }.getOrNull() ?: return
         on = true
-        kotlin.concurrent.thread(name = "awake", isDaemon = true) { try { while (!over()) Thread.sleep(500) } finally { p.destroy() } }
+        kotlin.concurrent.thread(name = "awake", isDaemon = true) { try { while (!over()) Thread.sleep(500) } finally { runCatching { p.outputStream.close() }; if (mac) p.destroy() } }
     }
 }
 

@@ -97,6 +97,10 @@ class UpdateTest {
         assertNull(AppUpdater(testApp(), null, null).publishedBridge())
         assertEquals(AppUpdater.PAGE, updater(os = Os.WINDOWS).page)
         assertNull(updater().page)
+        // the .deb's is the system's package manager's to replace, also when root runs it
+        File(place, AppUpdater.DEB).apply { parentFile.mkdirs() }.writeText("")
+        assertEquals(AppUpdater.PAGE, updater().page)
+        File(place, AppUpdater.DEB).delete()
         val locked = File(home, "locked").apply { mkdirs() }; val l = program(File(locked, "hxpad"), "0.1.400"); locked.setWritable(false)
         try { assertEquals(AppUpdater.PAGE, updater(launcher = l).page) } finally { locked.setWritable(true) }
         val mac = File(home, "a/HXpad.app/Contents/MacOS/HXpad").apply { parentFile.mkdirs(); writeText("") }
