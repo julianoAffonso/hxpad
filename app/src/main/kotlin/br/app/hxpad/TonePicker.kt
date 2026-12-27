@@ -1,8 +1,5 @@
 package br.app.hxpad
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,7 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
@@ -230,7 +227,7 @@ internal fun short(n: Int) = if (n < 1000) "$n" else if (n < 10_000) "%.1fk".for
 private fun WebPicture(url: String, size: Dp, shape: Shape, instead: String) {
     val picture by produceState(Pictured.held(url), url) { if (value == null) value = withContext(Dispatchers.IO) { Pictured.get(url) } }
     Box(Modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-        picture?.let { Image(it.asImageBitmap(), null, Modifier.size(size), contentScale = ContentScale.Crop) }
+        picture?.let { Image(it, null, Modifier.size(size), contentScale = ContentScale.Crop) }
             ?: Text(instead, style = if (size < 30.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
@@ -239,24 +236,16 @@ private fun WebPicture(url: String, size: Dp, shape: Shape, instead: String) {
 internal object Pictured {
     private const val MOST = 4 * 1024 * 1024
     private const val SIDE = 168
-    private val held = LruCache<String, Bitmap>(60)
+    private val held = object : LinkedHashMap<String, ImageBitmap>(16, 0.75f, true) { override fun removeEldestEntry(eldest: Map.Entry<String, ImageBitmap>) = size > 60 }
     private val few = Semaphore(4)
 
-    fun held(url: String): Bitmap? = if (url.isEmpty()) null else held.get(url)
+    fun held(url: String): ImageBitmap? = if (url.isEmpty()) null else synchronized(held) { held[url] }
 
-    suspend fun get(url: String): Bitmap? = if (!url.startsWith("https://")) null else held.get(url) ?: few.withPermit {
+    suspend fun get(url: String): ImageBitmap? = if (!url.startsWith("https://")) null else held(url) ?: few.withPermit {
         runCatching {
             val c = URL(url).openConnection() as HttpURLConnection
             val bytes = try { c.connectTimeout = 10_000; c.readTimeout = 15_000; c.inputStream.use { it.readUpTo(MOST) } } finally { c.disconnect() }
-            small(bytes)?.also { held.put(url, it) }
+            pictureOf(bytes, SIDE)?.also { synchronized(held) { held[url] = it } }
         }.getOrNull()
-    }
-
-    fun small(bytes: ByteArray): Bitmap? {
-        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
-        var by = 1
-        while (minOf(size.outWidth, size.outHeight) / (by * 2) >= SIDE) by *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = by })
     }
 }

@@ -14,31 +14,12 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import br.app.hxpad.core.InstallPlan
 import br.app.hxpad.core.PublishedVersion
-import br.app.hxpad.core.VersionNotes
-import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicReference
-
-/** The update window's states. */
-sealed interface UpdateOffer {
-    class Available(val versionName: String, val notes: List<VersionNotes> = emptyList()) : UpdateOffer
-    /** its progress is told apart from the rest of the screen, which is not made again for every hundredth of it */
-    class Downloading(percent: Int = 0) : UpdateOffer { val percent = MutableStateFlow(percent) }
-    class Ready(val apk: File) : UpdateOffer         // downloaded: Android's "Install" is still needed
-    class Installing(val apk: File) : UpdateOffer    // handed to Android, which has not answered yet
-    object Failed : UpdateOffer
-    /** the installed app was not signed by who signs the published one: Android never puts one over the other */
-    object OtherSigner : UpdateOffer
-    /** asked for by hand, and the installed version is the published one */
-    object UpToDate : UpdateOffer
-}
-
-/** The published app and the installed one are signed by different keys (a build made at home, say). */
-class OtherSignerException : IOException("the installed app is signed with another key")
 
 /** Whether Android would take one over the other, as far as can be told: what could not be read is left for Android to say. */
 internal fun sameSigner(installed: Set<String>, published: Set<String>) = installed.isEmpty() || published.isEmpty() || installed.any { it in published }
@@ -157,6 +138,30 @@ class AppUpdater(private val context: Context) {
 
     /** Whether Android lets this app install the APK, or it still needs to allow "install apps from this source". */
     fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    /**
+     * Installs the downloaded APK. The first time, Android must allow "install apps from this source" for HXpad: that screen
+     * opens instead (then Install again). On Android 12+ it goes through an installer session; otherwise, or when the session
+     * cannot start, Android's own installer screen opens. [free]: another install may be asked for; [going]: the session is about
+     * to be handed over; [stopped]: it was not; [ended]: how Android answered, later.
+     */
+    fun install(context: Context, apk: File, free: () -> Unit, going: () -> Unit, stopped: () -> Unit, ended: (Boolean) -> Unit) {
+        when (InstallPlan.choose(Build.VERSION.SDK_INT, canInstall(), InstallResults.sessionFailed)) {
+            InstallPlan.NEEDS_SOURCE_PERMISSION -> {
+                free()
+                runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.fromParts("package", context.packageName, null))) }
+            }
+            InstallPlan.SESSION -> kotlin.concurrent.thread(name = "update-install") {
+                InstallResults.onEnded = ended
+                going()      // before the session: the install can close the app at any moment
+                try { if (!installWithSession(apk)) { stopped(); runCatching { context.startActivity(installIntent(apk)) } } } finally { free() }
+            }
+            InstallPlan.SCREEN -> { free(); runCatching { context.startActivity(installIntent(apk)) } }
+        }
+    }
+
+    /** Whoever was to hear how an install ended is gone. */
+    fun forget(ended: (Boolean) -> Unit) { if (InstallResults.onEnded === ended) InstallResults.onEnded = {} }
 
     /** Deletes the APK of an update already installed (or abandoned). */
     fun clean() { File(context.cacheDir, DIR).deleteRecursively() }

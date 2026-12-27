@@ -12,6 +12,9 @@ junit = "4.13.2"
 robolectric = "4.17"
 roborazzi = "1.77.0"
 kover = "0.9.11"
+composeDesktop = "1.13.0"
+json = "20250517"
+coroutines = "1.9.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -35,9 +38,17 @@ roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = 
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+json = { module = "org.json:json", version.ref = "json" }
+lifecycle-viewmodel-desktop = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+lifecycle-runtime-desktop = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+ui-desktop = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeDesktop" }
+foundation-desktop = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeDesktop" }
+material3-desktop = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeDesktop" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
+compose-desktop = { id = "org.jetbrains.compose", version.ref = "composeDesktop" }

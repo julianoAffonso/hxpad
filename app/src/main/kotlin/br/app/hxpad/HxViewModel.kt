@@ -1,12 +1,6 @@
 package br.app.hxpad
 
 import android.app.Application
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.hardware.usb.UsbManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -226,7 +220,7 @@ internal fun UiState.idle() = copy(moveLoses = null, backup = null, restoring = 
  * going and tells of changes made on the unit itself.
  */
 class HxViewModel @JvmOverloads constructor(app: Application, /** what Android gives back when it ended the app and the user returns */ private val saved: SavedStateHandle = SavedStateHandle()) : AndroidViewModel(app) {
-    private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
+    private val cable: Cable = cableOf(app)
     /** Line 6's catalogs and a customised firmware's, as the tools read them from each image */
     // read when first asked for, and before that on a thread of their own (at the end of this class): the first screen needs none of them
     private val stockCatalog by lazy { Catalog.load(app, Catalog.STOCK) }
@@ -395,19 +389,6 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             if (main.isCurrentThread) keep() else android.os.Handler(main).post { keep() }
         }
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                // refused: the screen goes on saying so, and Try again asks again. Asking at once would never let the user go
-                PERMISSION -> if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) connect()
-                // a session through a bridge has no cable to lose: something else left this device's USB
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> if (bridge == null && !demo) disconnect(Link.NoUnit)
-                // a demonstration is left by the user, not by a cable: the unit plugged in meanwhile waits for that
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> if (!demo) connect()
-            }
-        }
-    }
-
     /** true while something else talks to the unit on USB in the session's place (a firmware run from RAM) */
     @Volatile private var lent = false
 
@@ -448,21 +429,17 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The cable first; with no unit on this device's USB, the bridge that was in use, if any. */
     fun connect() {
         if (busy) return
-        val device = AndroidLink.find(usb) ?: return bridge?.let(::connectBridge) ?: _state.update { it.copy(link = Link.NoUnit) }
+        val unit = cable.find() ?: return bridge?.let(::connectBridge) ?: _state.update { it.copy(link = Link.NoUnit) }
         bridge = null
-        if (!usb.hasPermission(device)) {
+        if (!unit.allowed) {
             _state.update { it.copy(link = Link.NeedsPermission) }
-            return askPermission(device)
+            return askPermission(unit)
         }
-        start { AndroidLink(usb, device) }
+        start { unit.open() }
     }
 
-    /** Android's own window; a test counts how often it is asked for. */
-    internal var askPermission: (android.hardware.usb.UsbDevice) -> Unit = { device ->
-        val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        val intent = Intent(PERMISSION).setPackage(app.packageName)
-        usb.requestPermission(device, PendingIntent.getBroadcast(app, 0, intent, flags))
-    }
+    /** The system's own window; a test counts how often it is asked for. */
+    internal var askPermission: (Cable.Plugged) -> Unit = { it.ask() }
 
     /** The unit on a computer's USB, through the bridge running there (core's Bridge.kt). Remembered once its code was proved. */
     fun connectBridge(b: Bridges.Bridge) = connectBridge(b, until = 0)
@@ -494,8 +471,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** The bridge a firmware install goes through: the one in use, unless an HX Stomp (running or in update mode) is on this device's own USB. */
-    fun installBridge(): Bridges.Bridge? = bridge?.takeIf { usb.deviceList.values.none { d ->
-        listOf(RamRun.UNIT, RamRun.UNIT_XL, RamRun.DFU).any { it.vendor == d.vendorId && it.product == d.productId } } }
+    fun installBridge(): Bridges.Bridge? = bridge?.takeIf { !cable.any(listOf(RamRun.UNIT, RamRun.UNIT_XL, RamRun.DFU)) }
 
     /** A paired bridge no longer known: with no session through it, "Try again" does not look for it either. */
     fun forgetBridge(b: Bridges.Bridge) {
@@ -530,7 +506,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (!demo) return
         demo = false
         disconnect(Link.NoUnit)
-        if (AndroidLink.find(usb) != null) connect()
+        if (cable.find() != null) connect()
     }
 
     /** How a session is made over a link; a test gives one that does not wait on a unit that is none. */
@@ -1581,7 +1557,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     private fun isEmpty(uri: android.net.Uri) = runCatching { getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.read() } == -1 }.getOrDefault(false)
-    private fun delete(uri: android.net.Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(getApplication<Application>().contentResolver, uri) } }
+    private fun delete(uri: android.net.Uri) = getApplication<Application>().throwAway(uri)
 
     /** Nothing will be written at the place the user picked: the empty file the picker made there is not left behind, and the user is told. */
     private fun nothingFor(uri: android.net.Uri?, said: Int) {
@@ -2162,27 +2138,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
-    /**
-     * Installs the downloaded APK. The first time, Android must allow "install apps from this source" for HXpad: that screen
-     * opens instead (then Install again). On Android 12+ it goes through an installer session; otherwise, or when the session
-     * cannot start, Android's own installer screen opens.
-     */
+    /** Installs the downloaded APK, as Android lets it ([AppUpdater.install]). */
     fun installUpdate(context: android.content.Context) {
         val apk = (_state.value.update as? UpdateOffer.Ready)?.apk ?: return
         if (_state.value.working || UnitWork.running.value > 0) return      // the install closes the app: never over work on the unit
         if (!installing.compareAndSet(false, true)) return      // a second tap would abandon the session being written
-        when (br.app.hxpad.core.InstallPlan.choose(android.os.Build.VERSION.SDK_INT, updater.canInstall(), InstallResults.sessionFailed)) {
-            br.app.hxpad.core.InstallPlan.NEEDS_SOURCE_PERMISSION -> {
-                installing.set(false)
-                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.fromParts("package", context.packageName, null))) }
-            }
-            br.app.hxpad.core.InstallPlan.SESSION -> thread(name = "update-install") {
-                InstallResults.onEnded = installEnded
-                _state.update { it.copy(update = UpdateOffer.Installing(apk)) }      // before the session: the install can close the app at any moment
-                try { if (!updater.installWithSession(apk)) { installStopped(); runCatching { context.startActivity(updater.installIntent(apk)) } } } finally { installing.set(false) }
-            }
-            br.app.hxpad.core.InstallPlan.SCREEN -> { installing.set(false); runCatching { context.startActivity(updater.installIntent(apk)) } }
-        }
+        updater.install(context, apk, free = { installing.set(false) }, going = { _state.update { it.copy(update = UpdateOffer.Installing(apk)) } }, stopped = ::installStopped, ended = installEnded)
     }
     private val installEnded = { failed: Boolean -> installStopped(); if (failed) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.update_install_failed)) } }
     private val installing = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2791,26 +2752,32 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     // last in the class, so everything a session or that thread touches is there
     init {
-        val filter = IntentFilter().apply { addAction(PERMISSION); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED) }
-        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") app.registerReceiver(receiver, filter)
+        cable.watch(
+            // a demonstration is left by the user, not by a cable: the unit plugged in meanwhile waits for that
+            arrived = { allowed -> if (allowed || !demo) connect() },
+            // a session through a bridge has no cable to lose: something else left this device's USB
+            gone = { if (bridge == null && !demo) disconnect(Link.NoUnit) })
         // read ahead of the screens that will ask for them
         thread(name = "catalogs") { _clip.value; labels(""); settingDefs; customSettings; catalog.browser; synchronized(naming) { _state.update { it.copy(learned = learned.what) } } }
         // the bridge that was in use when Android ended the app, if it is still among the paired ones; the cable goes first, as always
         val last = saved.get<String>(BRIDGE)?.let { id -> bridges.saved.value.firstOrNull { it.id == id } }
         // it may not have noticed yet that the last session is over, nor the Wi-Fi be back: tried for a while, as after a silence
-        if (last != null && AndroidLink.find(usb) == null) connectBridge(last, System.currentTimeMillis() + AGAIN_MS) else connect()
+        if (last != null && cable.find() == null) connectBridge(last, System.currentTimeMillis() + AGAIN_MS) else connect()
         // a screen made while an install ran in another's name has waited for its end
         viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }
     }
+
+    /** After [onCleared]: waits for the session to let the unit go. For a program about to end, which would otherwise cut it short. */
+    internal fun awaitEnd(ms: Long = 5000) { worker?.join(ms) }
 
     override fun onCleared() {
         synchronized(turn) { live = null; gone = true }
         meter.stop()
         pairing = false
         // held by objects that outlive this one, or holding the activity that made them
-        if (InstallResults.onEnded === installEnded) InstallResults.onEnded = {}
+        updater.forget(installEnded)
         askSave = {}; askOpen = {}
-        runCatching { getApplication<Application>().unregisterReceiver(receiver) }
+        cable.close()
         getApplication<Application>().unregisterComponentCallbacks(languageFollower)
     }
 
