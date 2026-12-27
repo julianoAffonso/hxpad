@@ -148,8 +148,12 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      */
     fun withOwnOf(first: Preset): Preset {
         val moved = controllers.filter { it.source == 9 && !it.bypass }.map { Triple(it.cell, it.part, it.param) }.toSet()
+        // a block that stands in another cell there is the same one, moved: what it has of its own is there
+        val left = first.blocks.filter { o -> blocks.none { it.cell == o.cell } }.toMutableList()
+        val stood = blocks.filter { b -> first.blocks.none { it.cell == b.cell } }.mapNotNull { b ->
+            left.firstOrNull { it.model == b.model && it.secondModel == b.secondModel }?.let { o -> left -= o; b.cell to o } }.toMap()
         return blocks.fold(this) { p, b ->
-            val o = first.blocks.firstOrNull { it.cell == b.cell && it.model == b.model && it.secondModel == b.secondModel } ?: return@fold p
+            val o = first.blocks.firstOrNull { it.cell == b.cell && it.model == b.model && it.secondModel == b.secondModel } ?: stood[b.cell] ?: return@fold p
             var q = if (snapshotFollows(b.cell) && o.on != b.on) p.withOn(b.cell, o.on) else p
             for ((cell, part, index) in moved) if (cell == b.cell) (if (part == 1) o.second else o.values).getOrNull(index)?.let { v -> q = runCatching { q.withValue(b.row, b.column, index, v, part) }.getOrDefault(q) }
             q

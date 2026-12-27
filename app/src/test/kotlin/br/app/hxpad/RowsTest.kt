@@ -288,4 +288,22 @@ class RowsTest {
         vm.undo(); rested()
         assertEquals("", st.message); assertEquals(Preset.PARALLEL, st.rows); assertEquals(was, st.blocks.first { it.cell == 1 }.values[0])
     }
+
+    /** hxpad issue 7, 27/12/2026 (kazt81): undone while snapshot 5 played, the way forward again was refused. A block had been compared with nothing where it stood before. */
+    private fun movedLater(split: Int, on: Map<Pair<Int, Int>, Boolean>) {
+        unit.moreSnapshots = true; unit.nineSnapshots = true; unit.globals[73] = Mp.Int(1)
+        with(1, 2, 13, 14, split = split); turned(Preset.SERIAL); unit.secondBank = true; unit.thirdBank = true; unit.secondOn.putAll(on)
+        vm.recallSnapshot(1); rested(); vm.recallSnapshot(0); rested(); unit.guardsColumns = true
+        vm.recallSnapshot(4); rested(); assertEquals(4, st.snapshot)
+        fun all() = st.blocks.map { it.cell to it.on }
+        val was = all()
+        vm.drop(1, 11); until("moved") { st.blocks.any { it.cell == 11 } }; rested(); val moved = all()
+        for (i in 1..2) {
+            vm.undo(); rested(); assertEquals("", st.message); assertEquals(was, all())
+            vm.redo(); rested(); assertEquals("", st.message); assertEquals(moved, all())
+        }
+    }
+    @Test fun `a block moved in series under a later snapshot goes back and forward, the split with it`() = movedLater(3, emptyMap())
+    @Test fun `and so does one that is off in that snapshot alone`() = movedLater(1, mapOf((1 to 1) to false))
+    @Test fun `and one beside another that is off in that snapshot alone`() = movedLater(1, mapOf((1 to 13) to false))
 }

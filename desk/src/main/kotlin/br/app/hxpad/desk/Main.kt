@@ -49,12 +49,12 @@ fun main(args: Array<String>) {
                 for (n in args[1].toInt()..args[2].toInt()) {
                     s.select(n)
                     val slot = br.app.hxpad.core.Preset.decode(s.stored(n)!!)
-                    if (slot.blocks.isEmpty()) continue
-                    val seen = (slot.snapshots.indices + listOf(1, 0)).map { i -> s.recallSnapshot(i); s.onlyRecalled().also { if (it) told++ else asked++ } }
+                    // for a recall taken for an edit, what was found over the slot: in words, with nothing of the preset's
+                    val seen = (slot.snapshots.indices + listOf(1, 0)).map { i -> s.recallSnapshot(i); s.overSlot(followed = true).also { if (it == null) told++ else asked++ } ?: "recall" }
                     // an edit beside it must never pass for a recall
                     val pedal = slot.controllers.filter { it.source in 1..2 && !it.bypass && it.param == 0 }.map { it.cell }      // where a pedal stands is no edit
                     val b = s.preset().blocks.firstOrNull { it.cell !in pedal && it.values.firstOrNull() is br.app.hxpad.core.Mp.F32 }
-                    val edit = b?.let { val v = (it.values[0] as br.app.hxpad.core.Mp.F32).value; s.setValue(it.cell, 0, br.app.hxpad.core.Mp.F32(if (v > 0.5f) v - 0.05f else v + 0.05f)); Thread.sleep(60); s.onlyRecalled() }
+                    val edit = b?.let { val v = (it.values[0] as br.app.hxpad.core.Mp.F32).value; s.setValue(it.cell, 0, br.app.hxpad.core.Mp.F32(if (v > 0.5f) v - 0.05f else v + 0.05f)); Thread.sleep(60); s.onlyRecalled(followed = true) }
                     if (edit == true) missed++
                     println("$n $seen${if (slot.snapshots.all { it.valid }) "" else " some never saved"}${if (edit == true) " AN EDIT WAS NOT SEEN" else ""}")
                 }

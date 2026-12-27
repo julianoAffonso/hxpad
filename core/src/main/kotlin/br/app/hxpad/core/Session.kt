@@ -929,36 +929,53 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * saved ones. Anything that cannot be told is false: with snapshots after the third, whose edits no document shows, unless they were [followed]: the caller has seen all that
      * the unit said since it called the preset not edited, and none of it was an edit.
      */
-    fun onlyRecalled(followed: Boolean = false): Boolean {
-        if (banks?.more == true && !followed) return false
+    fun onlyRecalled(followed: Boolean = false): Boolean = overSlot(followed) == null
+    /** What [onlyRecalled] found that is no recall, in a few words with nothing of the preset's in them; null when it is one. */
+    fun overSlot(followed: Boolean = false): String? {
+        if (banks?.more == true && !followed) return "snapshots after the third, not followed"
         val at = current()
-        val slot = stored(at.preset, at.setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() } ?: return false
+        val slot = stored(at.preset, at.setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() } ?: return "the slot was not read"
         val now = preset()
         // the unit's own word for which one plays: the document's need not follow a recall
-        val n = currentRaw()[92]?.long?.toInt() ?: return false
+        val n = currentRaw()[92]?.long?.toInt() ?: return "which snapshot plays was not said"
+        // one tempo for every preset is no preset's own, and what runs then need not be what any of them has
+        val tempo = if (global(TEMPO_SELECT)?.long == 2L) null else (global(TEMPO) as? Mp.F32)?.value ?: return "the tempo was not read"
         // while one after the third plays the document is the first bank's, as one of its three left it
-        return (if (banks?.other == true) slot.snapshots.indices.toList() else listOf(n)).any { plays ->
+        var why = ""
+        for (plays in if (banks?.other == true) slot.snapshots.indices.toList() else listOf(n)) {
             val saved = slot.snapshots.indices.filter { slot.snapshots[it].valid }
-            (if (plays in saved) listOf(plays) else saved).any { recalled(slot, now, plays, it) } }
+            for (from in if (plays in saved) listOf(plays) else saved) why = differsFrom(slot, now, plays, from, tempo) ?: return null
+        }
+        return why.ifEmpty { "no snapshot of the slot was ever saved" }
     }
-    /** [n] plays, with what [slot] has for its snapshot [from]. */
-    private fun recalled(slot: Preset, now: Preset, n: Int, from: Int): Boolean {
-        if (differs(now, slot.withPlayOf(now)) || now.inputImpedance != slot.inputImpedance || now.inputPad != slot.inputPad) return false
+    /** What keeps [now] from being [n] playing with what [slot] has for its snapshot [from]; [tempo]: the one that runs, null where it is no preset's. */
+    private fun differsFrom(slot: Preset, now: Preset, n: Int, from: Int, tempo: Float?): String? {
+        if (differs(now, slot.withPlayOf(now))) return "the blocks, the path, an assignment, a command or a snapshot's name or colour"
+        if (now.inputImpedance != slot.inputImpedance) return "the input's impedance"
+        if (now.inputPad != slot.inputPad) return "the input's pad"
         val moved = slot.controllers.filter { !it.bypass }.associateBy { key(it) }
         fun stands(cell: Int, part: Int, a: List<Mp>, b: List<Mp>) = a.size == b.size && b.indices.all { i ->
             val c = moved[Triple(cell, part, i)]
             if (c != null && !c.recalled) true else a[i] == (if (c == null) b[i] else slot.snapshotValue(from, c.index)?.first) }
         val states = slot.snapshotStates(from)
         val blocks = now.blocks.associateBy { it.cell }
-        if (!slot.blocks.all { b -> blocks[b.cell].let { a -> a != null && a.on == (if (slot.snapshotFollows(b.cell)) states.getOrNull(b.cell) else b.on) &&
-                stands(b.cell, 0, a.values, b.values) && stands(b.cell, 1, a.second, b.second) } }) return false
-        if (!listOf(0, 9, Preset.SPLIT, Preset.MERGE).all { stands(it, 0, now.pathValues(it), slot.pathValues(it)) }) return false
+        for (b in slot.blocks) {
+            val a = blocks[b.cell] ?: return "the block at cell ${b.cell}"
+            if (a.on != (if (slot.snapshotFollows(b.cell)) states.getOrNull(b.cell) else b.on)) return "on or off at cell ${b.cell}"
+            if (!stands(b.cell, 0, a.values, b.values) || !stands(b.cell, 1, a.second, b.second)) return "a value at cell ${b.cell}"
+        }
+        listOf(0, 9, Preset.SPLIT, Preset.MERGE).firstOrNull { !stands(it, 0, now.pathValues(it), slot.pathValues(it)) }?.let { return "a value at cell $it" }
         // one never saved holds what it had, or what played as it was gone to
         fun kept(m: Int) = if (slot.snapshots[m].valid) listOf(m) else slot.snapshots.indices.filter { it == m || slot.snapshots[it].valid }
-        if (!slot.snapshots.indices.all { m -> now.snapshots[m].tempo == slot.snapshots[m].tempo && (m == n || kept(m).any { now.heardStates(m) == slot.heardStates(it) && given(now, m) == given(slot, it) }) &&
-                slot.commands.all { now.snapshotCommand(m, it.slot) == slot.snapshotCommand(m, it.slot) } }) return false
+        for (m in slot.snapshots.indices) {
+            if (tempo != null && now.snapshots[m].tempo != slot.snapshots[m].tempo) return "the tempo of snapshot ${m + 1}"
+            if (m != n && kept(m).none { now.heardStates(m) == slot.heardStates(it) }) return "on or off in snapshot ${m + 1}"
+            if (m != n && kept(m).none { now.heardStates(m) == slot.heardStates(it) && given(now, m) == given(slot, it) }) return "a value in snapshot ${m + 1}"
+            if (!slot.commands.all { now.snapshotCommand(m, it.slot) == slot.snapshotCommand(m, it.slot) }) return "a command in snapshot ${m + 1}"
+        }
+        if (tempo == null) return null
         val tempos = setOf(slot.tempo, slot.snapshots[from].tempo)
-        return now.tempo in tempos && (global(TEMPO) as? Mp.F32)?.value in tempos
+        return if (now.tempo !in tempos) "the preset's tempo" else if (tempo !in tempos) "the tempo that runs" else null
     }
 
     private fun named(preset: Int, name: String, setlist: Int) = presetNames(setlist).getOrNull(preset)?.trim() == name.take(16).trim()
@@ -1297,6 +1314,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         const val BANK_BACK_MS = 500L
         /** the Global Setting that holds the tempo a save writes into the preset */
         const val TEMPO = 16
+        /** 0 a tempo for each snapshot, 1 for each preset, 2 one for all (settings.json, "Tempo Select") */
+        const val TEMPO_SELECT = 14
         const val SETLIST = 0x6bL
         const val PRESET = 0x6cL
         const val NAME = 0x6dL
