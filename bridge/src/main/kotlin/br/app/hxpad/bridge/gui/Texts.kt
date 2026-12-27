@@ -103,6 +103,12 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
     val updateFailed = t("The bridge was not updated: the new version could not be downloaded or installed. This version goes on working. Check the internet and try again.",
         "A ponte não foi atualizada: não deu para baixar ou instalar a versão nova. Esta versão continua funcionando. Confira a internet e tente de novo.")
     val updatePage = if (portuguese) br.app.hxpad.bridge.Updates.PAGE_PT else br.app.hxpad.bridge.Updates.PAGE_EN
+    /** the last version of this program says what goes on in its place: in the window and in the menu, never in a window of its own */
+    val ended = t("The Bridge became Remote control in HXpad for computers. This one keeps working, with the same pairing.",
+        "O Bridge virou o Controle remoto do HXpad para computadores. Este continua funcionando, com o mesmo pareamento.")
+    val endedOpen = t("See it", "Conhecer")
+    val endedMenu = t("The Bridge became Remote control in HXpad…", "O Bridge virou o Controle remoto do HXpad…")
+    val endedByHand = "$ended\n${br.app.hxpad.bridge.Ended.PAGE}"
     val updateByHand = t("See how to update at:\n$updatePage", "Veja como atualizar em:\n$updatePage")
 
     companion object {

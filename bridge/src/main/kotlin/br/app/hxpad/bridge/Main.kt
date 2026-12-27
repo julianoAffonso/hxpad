@@ -28,6 +28,6 @@ fun main(args: Array<String>) {
     }
     System.setProperty("java.awt.headless", "true")     // the terminal program shows nothing: no icon in a Mac's Dock
     Windows.colours()
-    val code = BridgeCommand.main(args.toList())
+    val code = BridgeCommand.main(args.toList(), once = Ended.SAID)
     if (code != 0) exitProcess(code)
 }
