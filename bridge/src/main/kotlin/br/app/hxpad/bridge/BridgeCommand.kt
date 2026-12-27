@@ -48,6 +48,10 @@ data class BridgeOptions(
     val updates: Boolean = true,
     /** the process of the copy this one takes the place of, which is ending */
     val after: Long? = null,
+    /** what a device on the network sees it named, with this computer's name */
+    val title: String = "HXpad bridge",
+    /** the version a device is told; the app offers the Bridge's update only over a plain number (core's BridgeVersion) */
+    val says: String = BridgeCommand.version(),
 )
 
 /** What the unit on USB is, as far as a look at the USB list tells. */
@@ -241,7 +245,7 @@ object BridgeCommand {
                 UnitSource.NONE -> throw ProtocolException("this bridge was started with --no-usb: it has no unit")
                 UnitSource.REAL -> UsbLink(usb = usb.value ?: throw UsbFailure(UnitProblem.NO_LIBUSB, LibUsbLocator.hint(os)), os = os)
             }
-        }, log = { out.println(stamp() + "  " + it) }, listener = listener, version = version(), updater = updater)
+        }, log = { out.println(stamp() + "  " + it) }, listener = listener, version = o.says, updater = updater)
         val listening = try { server.listen(addresses, o.port) } catch (e: java.io.IOException) {
             out.println("The bridge could not listen on ${addresses.joinToString { it.hostAddress }} port ${o.port}: ${e.message}. Is another bridge running? Try --port N.")
             server.close()
@@ -257,7 +261,7 @@ object BridgeCommand {
         val where = addresses.first().hostAddress + port
         val link = pairingLink(addresses.first().hostAddress, listening, code)
 
-        out.println("HXpad bridge \"$name\" ${version()}")
+        out.println("${o.title} \"$name\" ${o.says}")
         out.println()
         out.println("  Address       " + addresses.joinToString("  or  ") { it.hostAddress + port })
         out.println("  Pairing code  " + if (o.hideCode) "(not shown here: run `bridge code` on this computer)" else code.text)
@@ -279,7 +283,7 @@ object BridgeCommand {
         }
         out.println()
 
-        val announced = if (o.announce) announce(name, addresses.first().hostAddress, listening, code.id) else null
+        val announced = if (o.announce) announce("${o.title} ($name)", addresses.first().hostAddress, listening, code.id) else null
         if (o.announce && announced == null) out.println("(Not announced on the network: no dns-sd or avahi-publish-service here. The app needs the address typed.)")
 
         // the unit's state, told when it changes: it only looks at the USB list, it does not open the unit
@@ -381,8 +385,7 @@ object BridgeCommand {
     }
 
     /** Announces the bridge with the system's own DNS-SD tool, which runs for as long as the announcement lasts. */
-    private fun announce(name: String, address: String, port: Int, id: String): Process? {
-        val title = "HXpad bridge ($name)"
+    private fun announce(title: String, address: String, port: Int, id: String): Process? {
         // the address goes along: the bridge listens on IPv4, and a name may resolve to the computer's IPv6 address
         val txt = listOf("v=${BridgeWire.VERSION}", "id=$id", "a=$address")
         for (command in listOf(listOf("dns-sd", "-R", title, BridgeWire.SERVICE, "local", port.toString()) + txt,            // macOS (and Windows with Bonjour)

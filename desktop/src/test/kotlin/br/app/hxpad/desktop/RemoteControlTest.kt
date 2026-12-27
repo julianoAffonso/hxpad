@@ -76,6 +76,15 @@ class RemoteControlTest {
         again.close()
     }
 
+    @Test fun `a device is never offered the Bridge's update for it`() {
+        val r = remote().up()
+        val tablet = r.device()
+        until("it said its version") { tablet.bridgeVersion != null }
+        assertTrue(tablet.bridgeVersion, tablet.bridgeVersion!!.startsWith("HXpad"))
+        assertFalse(br.app.hxpad.core.BridgeVersion.newer("99.0.0", tablet.bridgeVersion!!)); assertFalse(tablet.bridgeUpdates)
+        tablet.close()
+    }
+
     @Test fun `use here sends the device away and does not wait`() {
         val r = remote(grace = 60_000).up()
         val tablet = r.device()

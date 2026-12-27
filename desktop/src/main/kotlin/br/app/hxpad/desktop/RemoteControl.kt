@@ -1,5 +1,6 @@
 package br.app.hxpad.desktop
 
+import br.app.hxpad.BuildConfig
 import br.app.hxpad.bridge.BridgeOptions
 import br.app.hxpad.bridge.gui.BridgeKeeper
 import br.app.hxpad.bridge.gui.ViewState
@@ -38,7 +39,7 @@ class RemoteControl(
     /** the unit is with a device, or a firmware one sent is being installed: this window has nothing to edit */
     val away = _away.asStateFlow()
 
-    private val keeper = BridgeKeeper(options, { change -> _view.update(change) }, lend = ::lendNow, title = "HXpad, remote control", presence = presence)
+    private val keeper = BridgeKeeper(options.copy(title = "HXpad", says = "HXpad.${BuildConfig.VERSION_NAME}"), { change -> _view.update(change) }, lend = ::lendNow, title = "HXpad, remote control", presence = presence)
     private val gate = Any()
     private var freeSince = 0L      // under the gate; 0: somebody has it
     private var hurry = false       // under the gate: the user asked for it back
