@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import br.app.hxpad.core.withTwoLines
 import br.app.hxpad.core.routes
 import br.app.hxpad.core.jackClash
 import br.app.hxpad.core.returnCell
@@ -116,6 +117,8 @@ data class UiState(
     val mergeAt: Int = 9,
     /** path B goes out by the Send jacks, a chain of its own, and not back at the mixer */
     val ownSend: Boolean = false,
+    /** two lines asked for while path B holds nothing: what B is to listen to, written with its first block; null: not asked */
+    val wish: br.app.hxpad.core.FromB? = null,
     /** where both paths come in and go out; null until a preset was read */
     val route: RouteState? = null,
     /** how the two rows run (core's `Preset.rows`): HXtra's More Blocks may put the second after the first */
@@ -596,7 +599,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 // held by the system for some seconds (another app in front, the screen off): the unit has ended this session
                 if (s.hushed && !demo) throw ProtocolException("the app was held, and the unit ended the session", ProtocolException.Limit.SILENT)
                 val job = run.jobs.poll()
-                if (job != null) try { job(s) } catch (e: RefusedException) {
+                if (job != null) try { job(s); wished(s) } catch (e: RefusedException) {
                     // the unit said no (a full DSP, a wrong value): the session goes on, the screen shows what the unit holds
                     _state.update { it.copy(message = why(e), moving = 0) }
                     runCatching { refresh(s) }
@@ -1007,6 +1010,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             st.copy(
                 preset = number,
                 moving = if (another) 0 else st.moving,
+                wish = if (another) null else st.wish,
                 pickAgain = if (another) null else st.pickAgain,
                 name = (raw[109] as? Mp.Str)?.text?.substringBefore('\u0000') ?: "",
                 modified = ((raw[117] as? Mp.Bool)?.value ?: false) || touched,
@@ -1248,6 +1252,33 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** Path B out by the Send jacks, or back into path A at the mixer. */
     fun setOwnSend(on: Boolean) { if (on != _state.value.ownSend) rewrite { if (it.blocks.any { b -> b.row == 1 }) it.withOwnSend(on) else it } }
+
+    /**
+     * One line, one long line or two, as the Routing window asks ([Lines]). How the rows run is [setRows]; two lines over an
+     * empty path B are only remembered ([UiState.wish]), and written with the first block put there.
+     */
+    fun setLines(lines: Lines) {
+        val st = _state.value
+        val onB = st.blocks.any { it.row == 1 }
+        // one line leaves no block behind, and takes none away
+        if (lines == Lines.ONE && onB) return
+        if (lines == Lines.LONG) { _state.update { it.copy(wish = null) }; return setRows(Preset.SERIAL) }
+        if (st.rows != Preset.PARALLEL) setRows(Preset.PARALLEL)
+        _state.update { it.copy(wish = if (lines == Lines.TWO && !onB) st.wish ?: br.app.hxpad.core.FromB.SAME else null) }
+    }
+
+    /** What the second line is to listen to once it has its first block. */
+    fun wishFrom(from: br.app.hxpad.core.FromB) = _state.update { if (it.wish == null) it else it.copy(wish = from) }
+
+    /** After something asked here: the first block of path B brings with it the two lines that were asked for. */
+    private fun wished(s: Session) {
+        val st = _state.value
+        val wish = st.wish ?: return
+        if (st.rows != Preset.PARALLEL || st.blocks.none { it.row == 1 }) return
+        _state.update { it.copy(wish = null) }
+        saying { val p = s.preset(); val to = p.withTwoLines(wish == br.app.hxpad.core.FromB.RIGHT_SIDE); if (to !== p) s.write(to) }
+        refresh(s)
+    }
 
     /** The catalog's name of a model: what tells a Send or a Return from any other block. */
     private fun symbolOf(model: Int): String? = catalog[model]?.symbol

@@ -760,7 +760,7 @@
     <string name="route_from">Entra por</string>
     <string name="route_to">Sai por</string>
     <string name="route_to_both">O B se junta ao A, então os dois saem por aqui.</string>
-    <string name="route_no_b">Ponha antes um bloco na linha de baixo, ou dê ao B uma entrada dele em Mais opções.</string>
+    <string name="route_no_b">Ponha antes um bloco na linha de baixo.</string>
     <string name="route_same">O mesmo do A</string>
     <string name="route_right">Lado direito (dois instrumentos)</string>
     <string name="route_right_how">O A fica com o lado esquerdo das entradas e o B com o direito.</string>
@@ -813,4 +813,16 @@
     <string name="route_a_has">O A fica com o %1$s.</string>
     <string name="route_say_a_in">O sinal de %1$s vai para a linha de cima (A).</string>
     <string name="route_say_a_out">Ele sai em %1$s.</string>
+    <string name="lines_title">Linhas</string>
+    <string name="lines_one">Uma</string>
+    <string name="lines_long">Uma longa (16)</string>
+    <string name="lines_two">Duas</string>
+    <string name="lines_wait">Ponha o primeiro bloco na linha de baixo.</string>
+    <string name="lines_take_b">Para uma linha, tire antes os blocos da linha de baixo.</string>
+    <string name="lines_long_ends">Numa linha longa, a entrada se escolhe no painel IN e a saída no painel OUT.</string>
+    <string name="route_in">Entrada</string>
+    <string name="route_out">Saída</string>
+    <string name="route_one_instrument">Um instrumento nas duas</string>
+    <string name="route_two_instruments">Um em cada linha</string>
+    <string name="route_from_return">O B entra por %1$s (Mais opções).</string>
 </resources>

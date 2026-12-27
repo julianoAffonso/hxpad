@@ -82,6 +82,42 @@ class RoutingViewTest {
         assertTrue(bytes.contentEquals(unit.buffer.encode()))
     }
 
+    private fun oneLine() = plain().let { p -> p.blocks.filter { it.row == 1 }.fold(p) { q, b -> q.withoutAssignments(b.cell).withoutBlock(b.cell) } }.withRowClosed()
+
+    /** two lines asked for over an empty path B wait, unwritten, for its first block, and go with it as one step */
+    private fun waits() {
+        open(oneLine())
+        val bytes = unit.buffer.encode(); val asked = writes()
+        vm.setLines(Lines.TWO); vm.wishFrom(FromB.RIGHT_SIDE); Thread.sleep(200)
+        assertEquals(FromB.RIGHT_SIDE, st.wish); assertEquals(asked, writes()); assertTrue(bytes.contentEquals(unit.buffer.encode()))
+        vm.setModel(Preset.cell(1, 2), id("HD2_DistHorizonDriveMono"))
+        until("two instruments") { st.wish == null && st.route?.routes?.fromB == FromB.RIGHT_SIDE && st.canUndo }
+        assertEquals(st.route!!.routes, unit.buffer.routes(symbol)); counted()
+        rest()
+        vm.undo(); until("one step") { st.blocks.none { it.row == 1 } }
+        assertEquals(unit.buffer.routing(Preset.SPLIT), Preset.decode(bytes).routing(Preset.SPLIT))
+    }
+    @Test fun `two lines wait for a block on Line 6's firmware`() = waits()
+    @Test fun `two lines wait for a block on HXtra`() { unit.hxtra(); waits() }
+    @Test fun `two lines wait for a block on HXtra with More Blocks`() { unit.hxtra(moreBlocks = true); waits() }
+
+    @Test fun `the wish goes with the preset, and one line takes no block away`() {
+        open(oneLine())
+        vm.setLines(Lines.TWO); assertEquals(FromB.SAME, st.wish)
+        vm.selectPreset(0); until("another") { st.preset == 0 && !st.busy && st.wish == null }
+        val was = unit.buffer.encode(); val asked = writes()
+        vm.setLines(Lines.ONE); Thread.sleep(200)
+        assertEquals(asked, writes()); assertTrue(was.contentEquals(unit.buffer.encode()))
+    }
+
+    @Test fun `one long line is the same change of the rows as the output's`() {
+        unit.hxtra(moreBlocks = true); unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1); open(oneLine())
+        until("offered") { Preset.SERIAL in st.rowChoices }
+        vm.setLines(Lines.LONG); until("in series") { st.rows == Preset.SERIAL && unit.buffer.rows == Preset.SERIAL }
+        vm.setLines(Lines.ONE); until("parallel") { st.rows == Preset.PARALLEL && unit.buffer.rows == Preset.PARALLEL }
+        assertEquals(null, st.wish)
+    }
+
     private fun choices() {
         open()
         val start = now

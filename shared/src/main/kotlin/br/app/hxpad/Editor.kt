@@ -157,10 +157,14 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // what moves a block's values, or those of the input, the output, the split and the mixer: a tag under each
     fun tags(cell: Int) = st.controllers.filter { it.cell == cell && !it.bypass && it.part == 0 }.associate { it.param to ((if (it.source == 8) holds.heldBy(it.number)?.let { n -> app.getString(R.string.held_tag, n) } else null) ?: sourceTag(it.source)) }
     // the same buttons as a block's, in the same order, each doing what it does there
+    // with nothing in the preset, its routing is what the input's panel is looked at for: that action stands first
+    fun routingFirst(end: Int) = end == HxViewModel.IN && st.blocks.isEmpty()
     fun endActions(end: Int, name: String, model1: PanelAction? = null) = listOfNotNull(
+        if (routingFirst(end)) PanelAction(routingText, keep = 6, onClick = openRouting) else null,
         PanelAction(tags(HxViewModel.endCell(end)).values.distinct().joinToString(" · ").ifEmpty { fsNone }, keep = 4) { choosing = true },
         model1,
-        PanelAction(routingText, keep = 6, onClick = openRouting),
+        // first into "⋯" where the line is short (it is in the top menu too): the others stay as they were
+        if (routingFirst(end)) null else PanelAction(routingText, keep = 1, onClick = openRouting),
         // a mixer that is not drawn, because each path has its own end, has no place to be moved to
         if (end == HxViewModel.SPLIT || end == HxViewModel.MERGE && st.ownEnds == null) PanelAction(moveText, keep = 5) { model.startMove(HxViewModel.endCell(end)) } else null,
         PanelAction(copyText, keep = 2) { model.copyEnd(end); model.tell(app.getString(R.string.end_copied, name)) },
@@ -380,7 +384,9 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Box(Modifier.weight(1f)) {
                 Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
                     { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
-                    actions = endActions(HxViewModel.MERGE, "Mixer", if (st.rows != Preset.PARALLEL || st.route?.routes != null) null else PanelAction(stringResource(R.string.b_out, "Mixer"), keep = 3) { sendPick = true }))
+                    // a routing of its own keeps the choice of where B goes, and the line as it was: Routing is then in the other panels and the top menu
+                    actions = if (st.rows != Preset.PARALLEL || st.route?.routes != null) endActions(HxViewModel.MERGE, "Mixer")
+                        else endActions(HxViewModel.MERGE, "Mixer", PanelAction(stringResource(R.string.b_out, "Mixer"), keep = 3) { sendPick = true }).filter { it.text != routingText })
                 } }
             }
             block == null -> Ends(st.split != null && st.merge != null, model::selectEnd, series = st.rows == Preset.SERIAL,
@@ -510,7 +516,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { sendPick = false }) { Text(stringResource(R.string.cancel)) } })
-    if (routing) RoutingDialog(st, onPick = model::setRoutes, onReturn = model::addReturn, onDismiss = { routing = false }, catalog = model.catalog)
+    if (routing) RoutingDialog(st, onPick = model::setRoutes, onReturn = model::addReturn, onDismiss = { routing = false }, catalog = model.catalog, onLines = model::setLines, onWish = model::wishFrom)
     if (rowsPick) RowsDialog(st, onPick = { rowsPick = false; model.setRows(it) }) { rowsPick = false }
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split  ·  $modeText") },
         text = {
@@ -518,7 +524,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 for (id in SPLITS) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = st.split?.model == id, role = Role.RadioButton) { splitPick = false; if (id != st.split?.model) model.setSplitModel(id) }, verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.RadioButton(selected = st.split?.model == id, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
                     Column(Modifier.padding(vertical = 6.dp)) {
-                        Text((model.catalog[id]?.name ?: "#$id") + (model.catalog[id]?.let { "  ·  " + dspShare(it.cost) } ?: ""))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(model.catalog[id]?.name ?: "#$id")
+                            model.catalog[id]?.let { Text(dspShare(it.cost), Modifier.alpha(0.7f)) }
+                        }
                         Text(stringResource(when (id) { 257 -> R.string.split_y; 256 -> R.string.split_ab; 258 -> R.string.split_crossover; else -> R.string.split_dynamic }), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -832,7 +841,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val full = st.blocks.size >= st.maxBlocks
     val folds = window.compactHeight
     var openB by rememberSaveable { mutableStateOf(false) }
-    val showB = !folds || usesB || openB || st.moving != 0
+    val showB = !folds || usesB || openB || st.moving != 0 || st.wish != null
     // a block held and dragged: where each cell is on the screen, which one is carried, and how far the finger went
     val bounds = remember { mutableStateMapOf<Int, Rect>() }
     val carry = remember(st.preset) { Carry() }

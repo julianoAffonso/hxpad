@@ -106,6 +106,7 @@ class ScreenTest {
         for (cell in model.state.value.blocks.filter { it.row == 1 }.map { it.cell }) { model.remove(cell); until("gone") { model.state.value.let { st -> !st.busy && st.blocks.none { it.cell == cell } } } }
         model.readRoutes(); until("one line") { model.state.value.route?.routes?.let { it.toB == null } == true }
         pictures("routing-one-line")
+        model.setLines(br.app.hxpad.Lines.TWO); pictures("routing-waiting")
     }
 
     /** the choice in the mixer's panel, and each path's own end in the chain */

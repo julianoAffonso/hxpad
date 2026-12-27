@@ -198,6 +198,20 @@ fun Preset.withOwnReturn(cell: Int, madeB: Boolean): Preset {
     return p
 }
 
+/**
+ * This preset with its split a Y for two lines: both take the whole input, or with `twoInstruments` A the left side of it
+ * and B the right, the split then before A's first block. It says nothing of how they go out. It is written together with the
+ * first block of path B: nothing is known of a unit taking a split's flags over an empty second row ([Preset.withRowClosed]).
+ */
+fun Preset.withTwoLines(twoInstruments: Boolean): Preset {
+    val values = listOf(Mp.F32(if (twoInstruments) Side.LEFT.pan else Side.BOTH.pan), Mp.F32(if (twoInstruments) Side.RIGHT.pan else Side.BOTH.pan), Mp.Bool(false))
+    val split = routing(Preset.SPLIT) ?: return this
+    var p = if (split.model == SPLIT_Y && split.values == values) this else withSplit(SPLIT_Y, values)
+    // 1 is before the first cell of the row: the split's first place
+    if (twoInstruments && p.blocks.any { it.row == 0 && it.cell < p.routingPosition(Preset.SPLIT) }) p = p.withRoutingPosition(Preset.SPLIT, 1)
+    return p
+}
+
 private fun Preset.withPans(a: Mp, b: Mp): Preset {
     val mixer = routing(Preset.MERGE) ?: return this
     if (mixer.values.getOrNull(A_PAN) == a && mixer.values.getOrNull(B_PAN) == b) return this

@@ -130,7 +130,7 @@ internal class StripLayout(val viewport: Float, fontScale: Float, val showB: Boo
 internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onPlace: (Int, Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
     val usesB = st.blocks.any { it.row == 1 }
     var openB by rememberSaveable { mutableStateOf(false) }
-    val showB = usesB || openB || st.moving != 0
+    val showB = usesB || openB || st.moving != 0 || st.wish != null
     val full = st.blocks.size >= st.maxBlocks
     val density = LocalDensity.current
     val rail = MaterialTheme.colorScheme.outline

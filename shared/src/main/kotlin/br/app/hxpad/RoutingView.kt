@@ -122,6 +122,82 @@ fun PathsOut(st: UiState, onPick: (Routes) -> Unit, modifier: Modifier = Modifie
 /** Global Setting 158, Phones Monitor: 1 the Main L/R, 2 the Send (its options in the settings catalog). */
 private const val PHONES_MONITOR = 158
 
+/** How many lines the preset has: one, the two rows as one of sixteen (HXtra's More Blocks), or two side by side. */
+enum class Lines { ONE, LONG, TWO }
+
+/** As the preset is, or as it was asked to be; null with a tail, which is none of the three. */
+private val UiState.lines: Lines? get() = when {
+    rows == Preset.SERIAL -> Lines.LONG
+    rows != Preset.PARALLEL -> null
+    wish != null || blocks.any { it.row == 1 } -> Lines.TWO
+    else -> Lines.ONE
+}
+
+/**
+ * The view's three steps, in the order of the sound: how many lines, what comes in, where it goes out. Each is one tap, and
+ * the same [Routes] as the cards under "More options".
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Steps(st: UiState, onPick: (Routes) -> Unit, onLines: (Lines) -> Unit, onWish: (FromB) -> Unit) {
+    val route = st.route ?: return
+    val r = route.routes
+    val lines = st.lines
+    val onB = st.blocks.any { it.row == 1 }
+    @Composable
+    fun Head(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    @Composable
+    fun Why(text: String) = Text(text, style = MaterialTheme.typography.bodySmall)
+    @Composable
+    fun Chips(content: @Composable () -> Unit) = FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    @Composable
+    fun Chip(chosen: Boolean, can: Boolean, text: String, pick: () -> Unit) =
+        FilterChip(selected = chosen, enabled = can || chosen, onClick = { if (!chosen) pick() }, label = { Text(text) })
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Head(R.string.lines_title)
+        Chips {
+            Chip(lines == Lines.ONE, !onB, stringResource(R.string.lines_one)) { onLines(Lines.ONE) }
+            if (Preset.SERIAL in st.rowChoices) Chip(lines == Lines.LONG, true, stringResource(R.string.lines_long)) { onLines(Lines.LONG) }
+            Chip(lines == Lines.TWO, true, stringResource(R.string.lines_two)) { onLines(Lines.TWO) }
+        }
+        if (onB && lines == Lines.TWO) Why(stringResource(R.string.lines_take_b))
+        if (st.wish != null) Text(stringResource(R.string.lines_wait), fontWeight = FontWeight.Bold)
+        if (lines == null) Why(stringResource(R.string.route_custom) + ". " + stringResource(R.string.route_custom_rows))
+    }
+    if (lines == Lines.LONG) { Why(stringResource(R.string.lines_long_ends)); return }
+    if (lines == null) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Head(R.string.route_in)
+        Chips {
+            if (lines == Lines.TWO) for ((from, name) in listOf(FromB.SAME to R.string.route_one_instrument, FromB.RIGHT_SIDE to R.string.route_two_instruments)) {
+                val asked = r?.copy(fromB = from)
+                if (st.wish != null) Chip(st.wish == from, true, stringResource(name)) { onWish(from) }
+                else Chip(r?.fromB == from, asked != null && route.blocked[asked] == null, stringResource(name)) { asked?.let(onPick) }
+            } else for (j in JackIn.entries) {
+                val asked = r?.copy(fromA = j)
+                Chip(r?.fromA == j, asked != null && route.blocked[asked] == null, Preset.INPUTS.getValue(j.source)) { asked?.let(onPick) }
+            }
+        }
+        if (lines == Lines.TWO && st.wish == null && r != null) {
+            r.fromB?.takeIf { it.symbol != null }?.let { Why(stringResource(R.string.route_from_return, fromName(it))) }
+            route.blocked[r.copy(fromB = FromB.RIGHT_SIDE)]?.let { Why(stringResource(blockedText(it))) }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Head(R.string.route_out)
+        if (lines == Lines.TWO) PathsOut(st, onPick, inWindow = true)
+        else {
+            Chips {
+                for (s in Side.entries) {
+                    val asked = r?.copy(toA = s)
+                    Chip(r?.toA == s, asked != null && route.blocked[asked] == null, if (s == Side.BOTH) mainName(s) else stringResource(R.string.route_only, mainName(s))) { asked?.let(onPick) }
+                }
+            }
+            if (r == null) route.custom?.let { Why(stringResource(R.string.route_custom) + ". " + stringResource(customText(it))) }
+        }
+    }
+}
+
 /** What the four one-tap choices cannot tell of a routing: the options under them are then open from the start. */
 private fun beyondFour(r: Routes) = r.fromB != null && r.fromB != FromB.SAME || r.toB == ToB.SEND_LEFT || r.toB == ToB.SEND_RIGHT ||
     r.toB == ToB.MIXER && r.toA != Side.BOTH
@@ -133,7 +209,8 @@ private fun beyondFour(r: Routes) = r.fromB != null && r.fromB != FromB.SAME || 
  */
 @Composable
 fun RoutingDialog(st: UiState, onPick: (Routes) -> Unit, onReturn: (FromB) -> Unit, onDismiss: () -> Unit,
-                  /** the blocks' names and colours for the drawing; none: no drawing */ catalog: Catalog? = null) {
+                  /** the blocks' names and colours for the drawing; none: no drawing */ catalog: Catalog? = null,
+                  onLines: (Lines) -> Unit = {}, onWish: (FromB) -> Unit = {}) {
     var adding by remember { mutableStateOf<FromB?>(null) }
     /** as the user last left it; null until it is touched */
     var opened by remember { mutableStateOf<Boolean?>(null) }
@@ -154,10 +231,9 @@ fun RoutingDialog(st: UiState, onPick: (Routes) -> Unit, onReturn: (FromB) -> Un
                 if (route == null) return@Column
                 // the drawing is of the two rows side by side: in series or with a tail the chain itself is the only picture
                 if (catalog != null && st.rows == Preset.PARALLEL) RoutingDrawing(st, catalog)
-                PathsOut(st, onPick, inWindow = true)
+                Steps(st, onPick, onLines, onWish)
                 val r = route.routes ?: return@Column
                 Sentence(r, route.lateSplit, (st.settings[PHONES_MONITOR] as? br.app.hxpad.core.Mp.Int)?.value)
-                if (r.toB == null) Text(stringResource(R.string.route_no_b), style = MaterialTheme.typography.bodyMedium)
                 val open = opened ?: beyondFour(r)
                 TextButton(onClick = { opened = !open }) { Text(stringResource(R.string.route_more) + if (open) "  ▴" else "  ▾") }
                 if (!open) return@Column
