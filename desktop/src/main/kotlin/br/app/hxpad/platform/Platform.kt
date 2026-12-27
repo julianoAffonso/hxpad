@@ -4,6 +4,7 @@
  */
 package br.app.hxpad.platform
 
+import br.app.hxpad.core.takePlaceOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -123,10 +124,7 @@ class Store(private val file: File) {
             changes.forEach { it(values) }
             val next = java.nio.file.Files.createTempFile(file.parentFile.toPath(), file.name, ".new").toFile()      // made for the user's eyes alone (File's own is not)
             next.outputStream().use { values.store(it, null) }
-            // on Windows an antivirus may be reading the file for a moment, and it cannot be replaced meanwhile
-            var tries = 0
-            while (true) try { java.nio.file.Files.move(next.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); break }
-                catch (e: java.nio.file.AccessDeniedException) { if (++tries > 20) throw e; Thread.sleep(50) }
+            next.takePlaceOf(file)
             true
         }
     }

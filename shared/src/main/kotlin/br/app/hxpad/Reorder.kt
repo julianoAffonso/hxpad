@@ -3,6 +3,7 @@ package br.app.hxpad
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.Session
+import br.app.hxpad.core.takePlaceOf
 import br.app.hxpad.platform.kept
 import java.io.File
 import java.util.zip.ZipEntry
@@ -84,7 +85,7 @@ object Reorder {
             zip.putNextEntry(ZipEntry("presets.json")); zip.write(names.toString().toByteArray()); zip.closeEntry()
             zip.finish(); out.flush(); out.fd.sync()
         }
-        if (!part.renameTo(file)) throw java.io.IOException("the presets to move could not be kept on this device")
+        part.takePlaceOf(file)
     }
 
     /** Every move left unfinished and kept in [dir]: one of another unit's, or one that could not be looked at, may be waiting there. */

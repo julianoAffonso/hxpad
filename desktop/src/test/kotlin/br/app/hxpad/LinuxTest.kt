@@ -7,12 +7,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class LinuxTest {
     @get:Rule val folder = TemporaryFolder()
+    /** Windows writes a path its own way, and these are never asked for there */
+    private fun pathsAsLinux() = assumeFalse(System.getProperty("os.name").startsWith("Windows"))
 
     @Test fun `a link reaches a copy only by the menu entry that starts it and declares the scheme`() {
         val mine = File(folder.root, "mine.desktop"); val all = File(folder.root, "all.desktop")
@@ -29,6 +32,7 @@ class LinuxTest {
     }
 
     @Test fun `the user's menu entries are under XDG_DATA_HOME, and under the home where that is not a whole path`() {
+        pathsAsLinux()
         fun first(data: String?) = Linux.entries({ data }, "/home/a").first().path
         assertEquals("/d/applications/hxpad.desktop", first("/d"))
         assertEquals("/home/a/.local/share/applications/hxpad.desktop", first(null))
@@ -36,6 +40,7 @@ class LinuxTest {
     }
 
     @Test fun `a refused unit says what to do, with a command that takes any folder's name`() {
+        pathsAsLinux()
         assertFalse("sudo" in Linux.refused(false, installed = true, rule = null))
         val command = Linux.refused(false, installed = false, rule = File("/home/a/it's \$here/60-hxpad-bridge.rules")).lines().last()
         assertTrue(command, command.startsWith("sudo cp '/home/a/it'\\''s \$here/60-hxpad-bridge.rules' /etc/udev/rules.d/ && "))

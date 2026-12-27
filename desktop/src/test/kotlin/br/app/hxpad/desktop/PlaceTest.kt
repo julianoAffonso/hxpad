@@ -33,7 +33,7 @@ class PlaceTest {
     }
     @Test fun `kept, and there again the next time`() {
         val kept = testApp().kept("window"); kept.edit().putString("place", "-1500,40,1000,700,Floating").apply()
-        assertEquals(WindowPosition(-1500.dp, 40.dp), Place.state(kept, listOf(main, left)).position)
-        assertEquals(DpSize(1180.dp, 780.dp), Place.state(kept, listOf(main)).size)
+        assertEquals(WindowPosition(-1500.dp, 40.dp), Place.state(kept, listOf(main, left), usable = null).position)
+        assertEquals(DpSize(1180.dp, 780.dp), Place.state(kept, listOf(main), usable = null).size)
     }
 }

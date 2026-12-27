@@ -4,6 +4,7 @@ import br.app.hxpad.core.Firmware
 import br.app.hxpad.core.FirmwareCatalog
 import br.app.hxpad.core.FirmwareSettings
 import br.app.hxpad.core.RamImage
+import br.app.hxpad.core.takePlaceOf
 import br.app.hxpad.platform.Context
 import br.app.hxpad.platform.kept
 import java.io.File
@@ -149,7 +150,7 @@ class Learned(context: Context) {
                 if (fresh.settings != null) put(SETTINGS, fresh.settings)
                 zip.finish(); out.flush(); out.fd.sync()
             }
-            if (!part.renameTo(whole)) throw IOException("the names could not be kept on this device")
+            part.takePlaceOf(whole)
         } finally { part.delete() }
         old.forEach { it.delete() }         // only now: until here they were what is kept
         inUse = fresh.kept; looked = true
