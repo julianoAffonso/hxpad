@@ -85,6 +85,49 @@ class ScreenTest {
         }
     }
 
+    /** where both paths come in and go out: a custom preset left as it is, then one said in the window's words */
+    @Test fun `the routing window says where each path comes from and goes to`() {
+        model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
+        val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860))
+        fun pictures(what: String) { for ((name, size) in sizes) {
+            val scene = ImageComposeScene(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
+                br.app.hxpad.RoutingDialog(model.state.value, {}, {}, {}, model.catalog) } } }
+            scene.settle("$what-$name"); scene.close()
+        } }
+        model.readRoutes(); until("read") { model.state.value.route != null }
+        pictures("routing-custom")
+        model.setSplitModel(257); until("a Y") { model.state.value.split?.model == 257 }
+        for (i in listOf(1, 3)) model.setEndValue(br.app.hxpad.HxViewModel.MERGE, i, br.app.hxpad.core.Mp.F32(0.5f))
+        model.readRoutes(); until("said") { model.state.value.route?.routes != null }
+        pictures("routing")
+        fun pick(to: br.app.hxpad.core.ToB) { val r = model.state.value.route!!.routes!!.goingTo(to); model.setRoutes(r); until("$to") { model.state.value.route?.routes == r && !model.state.value.busy } }
+        pick(br.app.hxpad.core.ToB.MAIN_RIGHT); pictures("routing-apart")
+        pick(br.app.hxpad.core.ToB.SEND_LEFT); pictures("routing-send")      // a side of the Send: the options are open from the start
+        for (cell in model.state.value.blocks.filter { it.row == 1 }.map { it.cell }) { model.remove(cell); until("gone") { model.state.value.let { st -> !st.busy && st.blocks.none { it.cell == cell } } } }
+        model.readRoutes(); until("one line") { model.state.value.route?.routes?.let { it.toB == null } == true }
+        pictures("routing-one-line")
+        model.setLines(br.app.hxpad.Lines.TWO); pictures("routing-waiting")
+    }
+
+    /** the choice in the mixer's panel, and each path's own end in the chain */
+    @Test fun `each path goes to its own side, chosen at the mixer`() {
+        model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
+        model.setSplitModel(257); until("a Y") { model.state.value.split?.model == 257 }
+        for (i in listOf(1, 3)) model.setEndValue(br.app.hxpad.HxViewModel.MERGE, i, br.app.hxpad.core.Mp.F32(0.5f))
+        model.readRoutes(); until("said") { model.state.value.route?.routes?.toB == br.app.hxpad.core.ToB.MIXER }
+        val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860))
+        fun pictures(what: String) { model.selectEnd(br.app.hxpad.HxViewModel.MERGE); until("the mixer") { model.state.value.end == br.app.hxpad.HxViewModel.MERGE }
+            for ((name, size) in sizes) {
+                val scene = ImageComposeScene(size.first, size.second, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
+                scene.settle("$what-$name"); scene.close()
+            }
+            model.selectEnd(br.app.hxpad.HxViewModel.MERGE) }
+        pictures("paths-together")
+        model.setRoutes(model.state.value.route!!.routes!!.goingTo(br.app.hxpad.core.ToB.MAIN_RIGHT))
+        until("apart") { model.state.value.route?.routes?.toB == br.app.hxpad.core.ToB.MAIN_RIGHT && !model.state.value.busy }
+        pictures("paths-apart")
+    }
+
     /** made up from end to end: another folder, this computer's own address, a unit that is none */
     @Test fun `the remote control shows its code, and who has the unit`() {
         val folder = kotlin.io.path.createTempDirectory("remote").toFile()

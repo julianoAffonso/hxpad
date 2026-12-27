@@ -284,6 +284,10 @@ class FakeUnit(slots: Int = 126) : Link {
         rows == Preset.TAIL && (routingPosition(Preset.MERGE) !in 5..8 || routing(Preset.SPLIT) == null) -> withRows(Preset.PARALLEL)
         else -> this
     }
+    /** the Send and Return jacks of each model ([br.app.hxpad.core.jacks]); a second block on one of them is refused, -306 (27/12/2026) */
+    val jacks = HashMap<Int, Set<String>>()
+    /** the split given an input of its own (key 14 of its cell): a unit empties its edit buffer for it (27/12/2026) */
+    private fun ownInput(sent: Preset) = (sent.grid[Preset.SPLIT].map?.get(20)?.map?.get(14)?.map?.get(5)?.long ?: 0L) != 0L
     /**
      * whether the firmware's loader takes a preset; one it does not take leaves the edit buffer empty, from a slot or from a
      * write, with no word of it. Line 6's firmware does so to a block with more values than its model has.
@@ -471,7 +475,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             val was = buffer
-            if (dropWrites > 0 || !takes(sent) || openRow(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
@@ -522,6 +526,8 @@ class FakeUnit(slots: Int = 126) : Link {
         0x25 -> { val was = buffer; assign(int(params, 0x62), int(params, 0x1c), int(params, 0x4a), int(params, 0x47)); renumber(was); Mp.Nil }
         0x28 -> {
             val what = params.map?.get(0x64)?.map ?: no()
+            val wanted = jacks[what[25]?.long?.toInt()].orEmpty()
+            if (buffer.blocks.any { b -> b.cell != int(params, 0x62) && jacks[b.model].orEmpty().any { it in wanted } }) no(-306)
             setModel(int(params, 0x62), what[25]?.long?.toInt() ?: no(), if ((what[23] as? Mp.Bool)?.value == true) what[26]?.long?.toInt() ?: -1 else -1)
             modified = true
             Mp.Nil

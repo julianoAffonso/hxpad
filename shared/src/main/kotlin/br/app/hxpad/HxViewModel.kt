@@ -2,6 +2,12 @@ package br.app.hxpad
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import br.app.hxpad.core.withTwoLines
+import br.app.hxpad.core.routes
+import br.app.hxpad.core.jackClash
+import br.app.hxpad.core.returnCell
+import br.app.hxpad.core.withOwnReturn
+import br.app.hxpad.core.withRoutes
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.Firmware
@@ -111,6 +117,10 @@ data class UiState(
     val mergeAt: Int = 9,
     /** path B goes out by the Send jacks, a chain of its own, and not back at the mixer */
     val ownSend: Boolean = false,
+    /** two lines asked for while path B holds nothing: what B is to listen to, written with its first block; null: not asked */
+    val wish: br.app.hxpad.core.FromB? = null,
+    /** where both paths come in and go out; null until a preset was read */
+    val route: RouteState? = null,
     /** how the two rows run (core's `Preset.rows`): HXtra's More Blocks may put the second after the first */
     val rows: Int = Preset.PARALLEL,
     /** the unit answered for its More Blocks setting: a build that does not name its features has it then */
@@ -589,7 +599,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 // held by the system for some seconds (another app in front, the screen off): the unit has ended this session
                 if (s.hushed && !demo) throw ProtocolException("the app was held, and the unit ended the session", ProtocolException.Limit.SILENT)
                 val job = run.jobs.poll()
-                if (job != null) try { job(s) } catch (e: RefusedException) {
+                if (job != null) try { job(s); wished(s) } catch (e: RefusedException) {
                     // the unit said no (a full DSP, a wrong value): the session goes on, the screen shows what the unit holds
                     _state.update { it.copy(message = why(e), moving = 0) }
                     runCatching { refresh(s) }
@@ -919,7 +929,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 else -> st.copy(modified = true, merge = st.merge?.let { it.copy(values = it.values.put()) })
             }
         }
-        send((ENDS + cell) to index, value) { s, last -> s.setValue(cell, index, last); played(s) { it.withPathValue(cell, index, last) } }
+        send((ENDS + cell) to index, value) { s, last -> s.setValue(cell, index, last); played(s) { it.withPathValue(cell, index, last) }; rerouted() }
     }
 
     private fun List<Mp>.with(index: Int, value: Mp) = if (index in indices) toMutableList().also { it[index] = value } else this
@@ -1000,6 +1010,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             st.copy(
                 preset = number,
                 moving = if (another) 0 else st.moving,
+                wish = if (another) null else st.wish,
                 pickAgain = if (another) null else st.pickAgain,
                 name = (raw[109] as? Mp.Str)?.text?.substringBefore('\u0000') ?: "",
                 modified = ((raw[117] as? Mp.Bool)?.value ?: false) || touched,
@@ -1014,6 +1025,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 splitAt = preset.routingPosition(Preset.SPLIT),
                 mergeAt = preset.routingPosition(Preset.MERGE),
                 ownSend = preset.ownSend,
+                route = routeState(preset, st, raw[83]?.list?.firstOrNull()?.long?.toInt() ?: 0),
                 // Line 6's firmware, and a build without More Blocks, play the rows as they always did whatever the preset holds
                 rows = if (_state.value.runs.has(Firmware.MORE_BLOCKS)) preset.rows else Preset.PARALLEL,
                 split = preset.routing(Preset.SPLIT)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.SPLIT, it.values)) },
@@ -1067,7 +1079,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (elsewhere(of)) return editElsewhere()
         if (unknownFirmware()) return
         _state.update { it.copy(selected = cell, moving = 0) }
-        here { s -> s.setModel(cell, model); startWithDefault(s, cell, model, 0); refresh(s) }
+        here { s -> if (modelled(s, cell, model)) startWithDefault(s, cell, model, 0); refresh(s) }
     }
 
     /** Takes the block out: the edit buffer goes back with its cell empty (and every other value as the unit gave it). */
@@ -1240,6 +1252,76 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** Path B out by the Send jacks, or back into path A at the mixer. */
     fun setOwnSend(on: Boolean) { if (on != _state.value.ownSend) rewrite { if (it.blocks.any { b -> b.row == 1 }) it.withOwnSend(on) else it } }
+
+    /**
+     * One line, one long line or two, as the Routing window asks ([Lines]). How the rows run is [setRows]; two lines over an
+     * empty path B are only remembered ([UiState.wish]), and written with the first block put there.
+     */
+    fun setLines(lines: Lines) {
+        val st = _state.value
+        val onB = st.blocks.any { it.row == 1 }
+        // one line leaves no block behind, and takes none away
+        if (lines == Lines.ONE && onB) return
+        if (lines == Lines.LONG) { _state.update { it.copy(wish = null) }; return setRows(Preset.SERIAL) }
+        if (st.rows != Preset.PARALLEL) setRows(Preset.PARALLEL)
+        _state.update { it.copy(wish = if (lines == Lines.TWO && !onB) st.wish ?: br.app.hxpad.core.FromB.SAME else null) }
+    }
+
+    /** What the second line is to listen to once it has its first block. */
+    fun wishFrom(from: br.app.hxpad.core.FromB) = _state.update { if (it.wish == null) it else it.copy(wish = from) }
+
+    /** After something asked here: the first block of path B brings with it the two lines that were asked for. */
+    private fun wished(s: Session) {
+        val st = _state.value
+        val wish = st.wish ?: return
+        if (st.rows != Preset.PARALLEL || st.blocks.none { it.row == 1 }) return
+        _state.update { it.copy(wish = null) }
+        saying { val p = s.preset(); val to = p.withTwoLines(wish == br.app.hxpad.core.FromB.RIGHT_SIDE); if (to !== p) s.write(to) }
+        refresh(s)
+    }
+
+    /** The catalog's name of a model: what tells a Send or a Return from any other block. */
+    private fun symbolOf(model: Int): String? = catalog[model]?.symbol
+
+    private fun routeState(p: Preset, st: UiState, dsp: Int) = RouteState.of(p, ::symbolOf, st.maxBlocks, dsp, st.runs.dspLimit) { name -> catalog.id(name)?.let { catalog[it]?.cost } ?: 0 }
+    /** The routing again after a value turned, which reads nothing back: what was turned may be part of it. */
+    private fun rerouted() { shown?.let { p -> _state.update { it.copy(route = routeState(p, it, it.dsp)) } } }
+
+    /** The routing as the preset is now, the values turned since the last reading included: asked for as its window opens. */
+    fun readRoutes() = here { s -> refresh(s) }
+
+    /** Both paths routed as `r` says, in one write; a preset already so is left as it is. */
+    fun setRoutes(r: br.app.hxpad.core.Routes) {
+        if (r == _state.value.route?.routes) return
+        here { s -> saying { val p = s.preset(); val to = p.withRoutes(r, ::symbolOf); if (to !== p) s.write(to) }; refresh(s) }
+    }
+
+    /**
+     * A Return block put first on path B, with all of it the Return: the block by the unit's own command, the rest in one
+     * write. A write the unit does not take leaves the preset as it was, the block gone with it.
+     */
+    fun addReturn(from: br.app.hxpad.core.FromB) {
+        val model = from.symbol?.let { catalog.id(it) } ?: return
+        if (changing || unknownFirmware()) return
+        here { s ->
+            val before = s.preset()
+            val cell = before.returnCell()
+            val asked = before.routes(::symbolOf)?.copy(fromB = from)
+            if (cell == null || asked == null || routeState(before, _state.value, s.currentRaw()[83]?.list?.firstOrNull()?.long?.toInt() ?: 0).blocked[asked] != null || !modelled(s, cell, model)) return@here refresh(s)
+            saying {
+                try { s.write(s.preset().withOwnReturn(cell, before.blocks.none { it.row == 1 })) }
+                catch (e: Exception) { runCatching { s.write(before) }; throw e }
+            }
+            refresh(s)
+        }
+    }
+
+    /** A model put at a cell; false when the unit's "no DSP" was for a Send or Return jack another block has, which is said. */
+    private fun modelled(s: Session, cell: Int, model: Int): Boolean = try { s.setModel(cell, model); true } catch (e: RefusedException) {
+        if (!e.noDsp || !s.preset().jackClash(cell, model, ::symbolOf)) throw e
+        _state.update { it.copy(message = getApplication<Application>().getString(R.string.why_jack_used)) }
+        false
+    }
 
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
 
@@ -1480,6 +1562,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             } } }
             val (b, p) = if (refusal == null) at() else null to null
             val said = when {
+                refusal != null && refusal.noDsp && s.preset().jackClash(cell, clip.model, ::symbolOf) -> app.getString(R.string.block_paste_jack, name)
                 refusal != null -> {
                     val room = !refusal.noDsp && Blocks.fits(_state.value.dsp, cost(clip.model, clip.cab), _state.value.runs.dspLimit, before?.let { cost(it.model, it.secondModel) } ?: 0)
                     app.getString(if (room) R.string.block_paste_refused else R.string.block_paste_no_dsp, name) + (if (refusal.noDsp) "" else "\n\n" + why(refusal))
@@ -1800,7 +1883,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val placed = HashMap<Pair<Int, Int>, Int>()
         for (b in plan.blocks) {
             val name = catalog[b.model]?.name ?: b.block.model
-            try { s.setModel(b.cell, b.model, b.cab) } catch (e: RefusedException) { left += Hlx.Left(Hlx.What.BLOCK_REFUSED, name, why(e)); continue }
+            try { s.setModel(b.cell, b.model, b.cab) } catch (e: RefusedException) {
+                    val jack = e.noDsp && s.preset().jackClash(b.cell, b.model, ::symbolOf)
+                    left += Hlx.Left(Hlx.What.BLOCK_REFUSED, name, if (jack) getApplication<Application>().getString(R.string.why_jack_used) else why(e)); continue }
             placed[b.block.path to b.block.position] = b.cell
             for (v in b.values) {
                 val k = catalog[if (v.part == 0) b.model else b.cab]?.knobs?.getOrNull(v.index)?.takeIf { !it.hidden } ?: continue
