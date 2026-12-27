@@ -316,7 +316,7 @@ private fun Shapes(st: UiState, shown: Wiring?, small: Boolean, onTap: (Shape, S
             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
                 .then(if (on) Modifier.border(1.5.dp, dot, RoundedCornerShape(14.dp)) else Modifier)
                 .selectable(on, role = Role.RadioButton) { if (!on) onTap(shape, if (shown == null) custom else takeB) }
-                .alpha(if (not) 0.45f else 1f).padding(horizontal = 2.dp, vertical = if (small) 6.dp else 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                .alpha(if (not) 0.45f else 1f).padding(horizontal = if (small) 0.dp else 2.dp, vertical = if (small) 6.dp else 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Canvas(Modifier.size(if (small) 44.dp else 84.dp, if (small) 22.dp else 34.dp)) {
                     val r = if (small) 2.5.dp.toPx() else 4.dp.toPx(); val e = size.width - r; val up = r + 1; val low = size.height - r - 1; val mid = size.height / 2
                     val s = size.width * 0.3f; val m = size.width * 0.7f
@@ -327,7 +327,7 @@ private fun Shapes(st: UiState, shown: Wiring?, small: Boolean, onTap: (Shape, S
                     for (y in if (twoIn) listOf(up, low) else listOf(mid)) drawCircle(plain, r, Offset(r, y))
                     for (y in if (twoOut) listOf(up, low) else listOf(mid)) drawCircle(dot, r, Offset(e, y))
                 }
-                Text(stringResource(names.getValue(shape)), fontSize = if (small) 10.sp else 13.sp, lineHeight = if (small) 12.sp else 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(stringResource(names.getValue(shape)), fontSize = if (small) 10.sp else 13.sp, lineHeight = if (small) 12.sp else 16.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
         }
     }
