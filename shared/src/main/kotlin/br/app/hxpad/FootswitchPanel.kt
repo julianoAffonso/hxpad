@@ -367,6 +367,7 @@ internal fun HeldBehind(holds: Holds, labels: Labels, modifier: Modifier = Modif
 internal fun FootswitchDialog(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, blocks: List<BlockRef>, actions: FsActions, startHeld: Boolean = false, onDismiss: () -> Unit) {
     val window = windowClass()
     val whole = window.compactWidth || window.compactHeight
+    CoversScreen()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(if (whole) Modifier.fillMaxSize() else Modifier.width(640.dp).heightIn(max = window.height - 64.dp), shape = if (whole) RoundedCornerShape(0.dp) else RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
             Column {

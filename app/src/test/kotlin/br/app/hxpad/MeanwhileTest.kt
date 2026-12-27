@@ -404,7 +404,7 @@ class MeanwhileTest {
         compose.onNode(one and hasText(Preset.INPUTS[1]!!)).assertIsSelected()
         compose.onNodeWithText(text(R.string.cancel)).performClick()
         shown = shown.copy(end = HxViewModel.SPLIT); compose.waitForIdle()
-        compose.onNodeWithText(text(R.string.model)).performClick()
+        compose.onNodeWithText(text(R.string.split_mode)).performClick()
         compose.onNode(one and hasText(vm.catalog[257]!!.name)).assertIsSelected()
         compose.onNode(one and hasText(vm.catalog[256]!!.name)).assertIsNotSelected()
     }

@@ -102,8 +102,11 @@ dependencies {
     testImplementation(libs.ui.test.desktop)
 }
 
-// who the app is to TONE3000, as the Android app takes it: never in the source
-val tone3000: String = Properties().apply { rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load) }.getProperty("tone3000.clientId")
+// who the app is to TONE3000 and where its errors go, as the Android app takes them: never in the source
+val local = Properties().apply { rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load) }
+// a build without it reports nothing (ErrorReports)
+val errorRelay: String = local.getProperty("errors.relay") ?: System.getenv("HXPAD_ERROR_RELAY") ?: ""
+val tone3000: String = local.getProperty("tone3000.clientId")
     ?: System.getenv("HXPAD_TONE3000_CLIENT_ID") ?: ""
 val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim()
 
@@ -121,7 +124,7 @@ compose.desktop {
         mainClass = "br.app.hxpad.desktop.MainKt"
         // the Java that goes in the package, as the Bridge's: 21, which still comes with what jlink cuts it from
         javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.get().metadata.installationPath.asFile.path
-        jvmArgs("--enable-native-access=ALL-UNNAMED", "-Dhxpad.version=0.1.$commits", "-Dhxpad.tone3000=$tone3000")
+        jvmArgs("--enable-native-access=ALL-UNNAMED", "-Dhxpad.version=0.1.$commits", "-Dhxpad.tone3000=$tone3000", "-Dhxpad.errorRelay=$errorRelay")
         nativeDistributions {
             packageName = "HXpad"
             appResourcesRootDir.set(layout.dir(beside.map { it.destinationDir }))

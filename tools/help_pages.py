@@ -223,8 +223,8 @@ SECTIONS = [
             "Ligue o pedal ou a interface MIDI no computador por USB. Um pedal Bluetooth é pareado antes nos ajustes do computador (no Mac, em Configuração de Áudio e MIDI). Depois use **Aprender** como em [Mudar um valor com o pedal](#controllers). Isso ainda não foi testado com um pedal de verdade.",
             "### Atualização",
             "O HXpad procura versão nova ao abrir, quando você volta para a janela e em Sobre → Procurar atualização. Ele baixa, confere o arquivo e, quando você clica em **Instalar**, fecha e abre de novo na versão nova. Se o programa está numa pasta em que você não pode escrever, ele abre a página para você baixar. No Linux, a atualização ainda não foi testada.",
-            "### Barras IN e OUT e relatório de erro",
-            "Com o firmware original, as barras IN e OUT ficam paradas no computador, porque o HXpad não escuta o áudio do aparelho. A versão de computador não envia relatório de erro.",
+            "### Barras IN e OUT",
+            "Com o firmware original, as barras IN e OUT ficam paradas no computador, porque o HXpad não escuta o áudio do aparelho.",
         ], [
             "### The window",
             "The window comes back the next time with the same size, on the screen it was on, also if it filled that screen.",
@@ -232,8 +232,8 @@ SECTIONS = [
             "Plug the MIDI pedal or interface into the computer by USB. A Bluetooth pedal is paired in the computer's settings first (on a Mac, in Audio MIDI Setup). Then use **Learn** as in [Controlling a value with a pedal](#controllers). This has not been tried with a real pedal yet.",
             "### Updates",
             "HXpad looks for a new version when it opens, when you come back to its window, and in About → Check for updates. It downloads it, checks the file and, when you click **Install**, closes and opens again in the new version. If the program is in a folder you can't write to, it opens the page for you to download it. Updating has not been tried on Linux.",
-            "### IN and OUT bars, and error reports",
-            "On the original firmware the IN and OUT bars don't move on a computer, because HXpad does not listen to the unit's audio. The computer version sends no error report.",
+            "### IN and OUT bars",
+            "On the original firmware the IN and OUT bars don't move on a computer, because HXpad does not listen to the unit's audio.",
         ]),
     ]),
     section("blocks", "Blocos e controles", "Blocks and controls", [], [], subs=[
@@ -522,13 +522,13 @@ SECTIONS = [
             "- **Mac com Apple silicon:** testado num Mac de verdade, com um HX Stomp. Um tablet Android leu o QR code com a câmera e editou pelo Wi-Fi.",
             "- **Mac Intel:** ainda não testado.",
             "- **Linux e Windows:** o programa só foi aberto nas máquinas de teste do GitHub. Nenhuma pessoa usou ainda.",
-            "- No **Windows**, o driver da Line 6 talvez impeça a ponte de abrir o aparelho. Só troque o driver se souber desfazer a troca.",
+            "- No **Windows**, ainda não testado: com o driver da Line 6 instalado, a ponte pode conseguir abrir o aparelho sem trocar nada, com o HX Edit fechado. Não use o Zadig nesse caso: pode quebrar o que já funciona.",
             f"Os detalhes de cada sistema estão no [guia do Bridge]({REPO}/blob/main/docs/BRIDGE.pt-BR.md).",
         ], [
             "- **Mac with Apple silicon:** tried on a real Mac with an HX Stomp. An Android tablet read the QR code with its camera and edited over Wi-Fi.",
             "- **Intel Mac:** not tested yet.",
             "- **Linux and Windows:** the program has only been started on GitHub's test machines. No person has used it yet.",
-            "- On **Windows**, Line 6's driver might keep the bridge from opening the unit. Don't replace the driver unless you know how to put it back.",
+            "- On **Windows**, not tried yet: with Line 6's driver installed, the bridge may open the unit with no change, once HX Edit is closed. Don't use Zadig there: it may break what already works.",
             f"The [Bridge guide]({REPO}/blob/main/docs/BRIDGE.md) covers each system in detail.",
         ]),
         topic("bridge-install", "Instalar no computador", "Installing it on the computer", [
@@ -755,7 +755,7 @@ SECTIONS = [
         "- ver no GitHub se há versão nova do app ou da ponte;",
         "- enviar um relatório curto quando o app falha, com o erro, a hora, o modelo do tablet ou celular, as versões do Android, do app e do firmware e uma imagem pequena da tela do próprio app.",
         "Essa imagem pode mostrar o nome e os valores de um preset. Nenhum preset, IR ou configuração é enviado como arquivo. O relatório passa por errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh.",
-        "A versão de computador não envia relatório de erro.",
+        "A versão de computador envia o mesmo relatório quando falha, com o sistema do computador (nome, versão e tipo de processador) no lugar do modelo e uma imagem da janela do próprio HXpad. O nome de usuário, o nome do computador e os caminhos de pastas são tirados do texto.",
     ], [
         "About shows the app's version and the unit's firmware, and has Check for updates. Updating the app doesn't change anything on the HX Stomp.",
         "HXpad has no account, no ads and no tracking. On a tablet or phone, it only uses the internet to:",
@@ -763,7 +763,7 @@ SECTIONS = [
         "- check GitHub for a new version of the app or the bridge;",
         "- send a short report when the app crashes, with the error, the time, the tablet's or phone's model, the versions of Android, the app and the firmware, and a small picture of the app's own screen.",
         "That picture may show a preset's name and values. No preset, IR or setting is ever sent as a file. The report goes through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh.",
-        "The computer version sends no error report.",
+        "The computer version sends the same report when it fails, with the computer's system (name, version and processor type) in place of the model, and a picture of HXpad's own window. Your user name, the computer's name and folder paths are taken out of the text.",
     ], figs=[fig("about", "A tela Sobre", "The About screen")]),
     section("problems", "Quando algo não funciona", "When something does not work", [
         "- **O HX Stomp não aparece:** use um cabo de dados, ligado direto, sem hub, e confira se o HX Stomp terminou de iniciar. Alguns celulares não têm USB host.",

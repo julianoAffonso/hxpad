@@ -107,21 +107,19 @@ libusb is found.
 
 In a terminal, use `hxpad-bridge-cli.exe`, next to it (the other has no console).
 
-libusb (`libusb-1.0.dll`) is inside the package. **The driver is the open question on Windows.** libusb opens a USB device
-through Microsoft's WinUSB (or libusbK / libusb-win32), and the HX Stomp's interface that the bridge uses is, with Line 6's
-drivers installed, handled by Line 6's driver. What was found out, and how sure it is:
+libusb (`libusb-1.0.dll`) is inside the package. **Not tried on a Windows PC with a unit**, so this is no promise. libusb
+opens a USB device through Microsoft's WinUSB (or libusbK / libusb-win32). What the INF files of Line 6's driver package say,
+read and not tried:
 
-- Read, not tried: the HX Stomp is a composite device (several interfaces; Windows lists them as `USB\VID_0E41&PID_4246&MI_xx`),
-  and Line 6's driver package for it is `l6hxstomp.inf`. libusb's own documentation says a device that is neither HID nor
-  WinUSB "must" be given a libusb-compatible driver before libusb can talk to it, and that Zadig is the tool for that;
-  Windows gives each interface of a composite device its own driver.
-- Not known: which interface carries the bulk endpoints the bridge uses under Windows (the code uses interface 0) and
-  whether Line 6's driver binds that interface itself or the whole device. Not known either: whether replacing the driver of
-  that one interface with WinUSB (Zadig, "Replace Driver", on that interface only) leaves the unit's audio and HX Edit
-  working. If it takes HX Edit's driver away, Line 6's installer puts it back.
-- So on Windows the bridge may answer "The HX Stomp has no driver the bridge can use". Do not install a driver you cannot
-  undo: make a restore point first, and expect that HX Edit may need Line 6's driver reinstalled afterwards. This needs a
-  person with a Windows computer and a unit; until then Windows is the least certain of the systems.
+- The HX Stomp is a composite device (Windows lists its interfaces as `USB\VID_0E41&PID_4246&MI_xx`), and each has its own
+  driver.
+- Line 6's installer already binds Microsoft's WinUSB to the control interface (`MI_00`), the one the Bridge uses, and Line
+  6's own audio driver to `MI_01`.
+- So with Line 6's driver installed, the Bridge may open the unit with no driver change, once HX Edit is closed.
+
+**Do not use Zadig, or otherwise replace a driver, where Line 6's driver is installed:** it may break their setup. If the
+Bridge says "The HX Stomp has no driver the bridge can use" with their driver installed, please open an issue with that
+message. Without Line 6's driver, what Windows needs has not been looked into.
 
 ### From a checkout of the repository (developers)
 

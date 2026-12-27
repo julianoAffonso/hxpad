@@ -35,6 +35,10 @@ object ErrorReports {
     internal var device = "?"
     /** draws the program's own window into the first file and then gives it the second's name; without one the text goes alone */
     internal var capture: (part: File, to: File) -> Unit = { _, _ -> }
+    /** takes out of an error's text what tells of the device's user; a computer's errors name its folders */
+    internal var clean: (String) -> String = { it }
+    /** how many windows of the program's are open over the screen (see [AppDialog]) */
+    @Volatile internal var dialogs = 0
     private val sending = AtomicBoolean(false)
     private val seen = HashSet<String>()   // one report per error and session: a loop that fails doesn't fill the queue
     internal var post: (text: String, image: File?) -> Boolean = ::send   // the tests take its place
@@ -86,7 +90,7 @@ object ErrorReports {
             append("Versão: ").append(version).append('\n')
             append("HX Stomp: ").append(unit.ifEmpty { "?" }).append('\n')
             append("Quando: ").append(SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(Date())).append("\n\n")
-            append(trace)
+            append(clean(trace))
         }.take(TEXT_CHARS)
         // sent only when whole: the text takes its own name after the picture has
         val written = File(d, name + NEW).apply { writeText(text) }

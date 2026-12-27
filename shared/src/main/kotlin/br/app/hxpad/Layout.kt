@@ -75,9 +75,14 @@ fun AppDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Uni
               title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null, dismissOnClickOutside: Boolean = true) {
     val window = windowClass()
     val width = if (window.compactWidth) Modifier.width((window.width - DIALOG_MARGIN * 2).coerceAtLeast(240.dp)) else Modifier.widthIn(max = (window.width - DIALOG_MARGIN * 2).coerceAtMost(560.dp))
+    CoversScreen()
     AlertDialog(onDismissRequest = onDismissRequest, confirmButton = confirmButton, modifier = modifier.then(width), dismissButton = dismissButton, title = title, text = text,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnClickOutside))
 }
+
+/** Counted while a window is open over the screen, for the picture of an error report. */
+@Composable
+internal fun CoversScreen() = androidx.compose.runtime.DisposableEffect(Unit) { ErrorReports.dialogs++; onDispose { ErrorReports.dialogs-- } }
 
 /** What a window over the screen leaves free either side of it. */
 private val DIALOG_MARGIN = 24.dp

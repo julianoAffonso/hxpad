@@ -128,8 +128,9 @@ de versão nova do app ou da ponte no GitHub; e, quando o próprio app falha, um
 tela, uma imagem pequena da tela do próprio app naquele momento, a hora, o modelo do aparelho, as versões do Android e do app e o tipo de
 firmware do HX Stomp). A imagem pode
 mostrar o nome e os valores de um preset; nenhum preset, IR ou configuração é enviado como arquivo. O aviso passa por
-errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh. Uma compilação feita deste código não envia aviso nenhum,
-e a versão de computador também não.
+errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh. A versão de computador envia o
+mesmo aviso, com o sistema do computador no lugar do modelo, e sem o nome de usuário, o nome do computador nem os caminhos
+de pastas no texto. Uma compilação feita deste código não envia aviso nenhum.
 
 ## Problemas e ideias
 
