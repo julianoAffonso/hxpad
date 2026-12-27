@@ -73,7 +73,7 @@ SECTIONS = [
             "- **Arquivos do HX Edit:** presets, backups e [setlists](#setlists).",
             "- **O aparelho todo:** configurações globais, EQ global, IRs, [backup](#backup) e restauração.",
             "- **Firmware:** [instalar um arquivo `.hxf`](#install-firmware) pelo cabo ou pela ponte.",
-            "O setlist e os IRs já foram testados num HX Stomp de verdade. Falta testar a restauração de um setlist inteiro e a troca de arquivos com o HX Edit.",
+            "O setlist, a restauração dele inteiro e os IRs já foram testados num HX Stomp de verdade. Falta testar a troca de arquivos com o HX Edit.",
             f"Ainda falta ler os favoritos e padrões que o HX Edit guarda no aparelho. A [comparação completa]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad), em inglês, mostra item por item.",
         ], [
             "On Android, HXpad does the work of two computer programs: HX Edit, which edits the presets, and Line 6 Updater, which installs the firmware.",
@@ -81,7 +81,7 @@ SECTIONS = [
             "- **HX Edit's files:** presets, backups and [setlists](#setlists).",
             "- **The whole unit:** Global Settings, Global EQ, IRs, [backup](#backup) and restore.",
             "- **Firmware:** [install an `.hxf` file](#install-firmware) over the cable or through the bridge.",
-            "Setlists and the IR tools have been tried on a real HX Stomp. Restoring a whole setlist and exchanging files with HX Edit have not been tried yet.",
+            "Setlists, restoring a whole one, and the IR tools have been tried on a real HX Stomp. Exchanging files with HX Edit has not been tried yet.",
             f"Still missing: reading the favourites and defaults HX Edit keeps on the unit. The [full comparison]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) goes item by item.",
         ]),
         topic("install-app", "Instalar o app", "Installing the app", [
@@ -323,14 +323,14 @@ SECTIONS = [
         topic("setlists", "Setlists do HX Edit", "HX Edit's setlists", [
             "- **Abrir:** menu ⋮ → Abrir arquivo… e escolha o `.hls` ou o `.hlb`. O app mostra os presets do arquivo.",
             "- **Um preset só:** toque nele para abrir e ouvir. Ele só fica guardado se você salvar.",
-            "- **Restaurar tudo…:** grava no aparelho os presets que estiverem diferentes, por cima dos que estão nessas posições. [Faça um backup](#backup) antes.",
+            "- **Restaurar tudo…:** grava no aparelho os presets que estiverem diferentes, por cima dos que estão nessas posições. O app relê cada um depois de gravar e avisa se algum não ficou. [Faça um backup](#backup) antes.",
             "- Num bundle com mais de um setlist com presets, dá para pegar só um preset por vez.",
             "- **Exportar:** menu ⋮ → **Exportar a setlist (.hls)…** grava os presets do aparelho num arquivo. Se algum preset não fosse voltar igual, nada é gravado e o app diz quais são. **Exportar como bundle (.hlb)…** faz o mesmo, no formato de bundle.",
             "A troca desses arquivos com o HX Edit ainda não foi testada.",
         ], [
             "- **Open:** menu ⋮ → Open a file… and pick the `.hls` or `.hlb`. You'll see the presets in the file.",
             "- **A single preset:** tap it to open and listen. It isn't kept unless you save it.",
-            "- **Restore everything…:** writes the presets that differ to the unit, over the ones in those positions. [Make a backup](#backup) first.",
+            "- **Restore everything…:** writes the presets that differ to the unit, over the ones in those positions. The app reads each one back after saving it and tells you if one was not kept. [Make a backup](#backup) first.",
             "- From a bundle with presets in more than one setlist, you can only take one preset at a time.",
             "- **Export:** menu ⋮ → **Export the setlist (.hls)…** saves the unit's presets to a file. If any preset wouldn't come back the same, nothing is written and the app says which. **Export as a bundle (.hlb)…** does the same in the bundle format.",
             "Exchanging these files with HX Edit hasn't been tried yet.",
@@ -346,12 +346,12 @@ SECTIONS = [
         topic("restore", "Restaurar", "Restoring", [
             "Menu ⋮ → Abrir arquivo… e escolha o backup. O app mostra os presets que estão nele.",
             "- **Um preset só:** toque nele para abrir e ouvir. Ele só fica guardado se você salvar.",
-            "- **Restaurar tudo…:** grava tudo o que estiver diferente do aparelho e substitui os presets e IRs dessas posições.",
+            "- **Restaurar tudo…:** grava tudo o que estiver diferente do aparelho e substitui os presets e IRs dessas posições. Cada preset é relido depois de gravado, e o app avisa se algum não ficou.",
             "O backup do HX Edit (`.hxb`) restaura os presets e as configurações globais, menos o Global EQ. Ele não traz os IRs.",
         ], [
             "Menu ⋮ → Open a file… and pick the backup. You'll see a list of its presets.",
             "- **A single preset:** tap it to open and listen. It isn't kept unless you save it.",
-            "- **Restore everything…:** writes everything that differs from the unit, replacing the presets and IRs in those positions.",
+            "- **Restore everything…:** writes everything that differs from the unit, replacing the presets and IRs in those positions. Each preset is read back after it is saved, and the app tells you if one was not kept.",
             "An HX Edit backup (`.hxb`) restores the presets and the Global Settings, except the Global EQ. The IRs don't come with it.",
         ], fig("restore", "A confirmação antes de restaurar tudo", "Confirming before restoring everything")),
     ]),

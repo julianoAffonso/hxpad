@@ -66,7 +66,8 @@ mostra item por item o que ele cobre e o que ainda falta, como os favoritos que 
 - Instalar um arquivo de firmware (`.hxf`), pelo cabo ou pela ponte. Leia antes o aviso acima.
 - Desfazer e refazer uma mudança de cada vez, limpar todos os blocos e deixar um bloco fora do liga e desliga dos snapshots.
 - Setlists e bundles do HX Edit: abrir, pegar um preset ou restaurar todos, e exportar o setlist. Os IRs saem em `.wav` e podem
-  ser copiados ou movidos para outro slot. Falta testar a restauração de um setlist inteiro e a troca de arquivos com o HX Edit.
+  ser copiados ou movidos para outro slot. A restauração relê cada preset e diz qual o aparelho não
+  guardou. Falta testar a troca de arquivos com o próprio HX Edit.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
 - Experimentar sem aparelho: o app abre num HX Stomp de mentira, para conhecer tudo sem nada em risco.
 

@@ -67,7 +67,8 @@ favourites HX Edit keeps on the unit.
 - Installing a firmware file (`.hxf`), over the cable or through the bridge. Read the warning above first.
 - Undo and redo one change at a time, clear all blocks, and leave a block out of the snapshots' on and off.
 - HX Edit's setlists and bundles: open one, take a preset or restore them all, and export the setlist. User IRs go out as `.wav`
-  and can be copied or moved to another slot. Restoring a whole setlist and exchanging files with HX Edit have not been tried yet.
+  and can be copied or moved to another slot. Restoring reads each preset back and names
+  any the unit did not keep. Exchanging files with HX Edit itself has not been tried yet.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
 - Try it without a unit: the app opens on a made-up HX Stomp, so anyone can look around with nothing at risk.
 
