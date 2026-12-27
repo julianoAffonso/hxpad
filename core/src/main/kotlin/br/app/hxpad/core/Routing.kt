@@ -208,8 +208,10 @@ fun Preset.withTwoLines(twoInstruments: Boolean): Preset {
     val values = listOf(Mp.F32(if (twoInstruments) Side.LEFT.pan else Side.BOTH.pan), Mp.F32(if (twoInstruments) Side.RIGHT.pan else Side.BOTH.pan), Mp.Bool(false))
     val split = routing(Preset.SPLIT) ?: return this
     var p = if (split.model == SPLIT_Y && split.values == values) this else withSplit(SPLIT_Y, values)
-    // 1 is before the first cell of the row: the split's first place
-    if (twoInstruments && p.blocks.any { it.row == 0 && it.cell < p.routingPosition(Preset.SPLIT) }) p = p.withRoutingPosition(Preset.SPLIT, 1)
+    // 1 is before the first cell of the row: the split's first place. 0 is no place yet: over an empty second row Line 6's 3.80.0 says
+    // so, and with the first whole write puts the split itself just before B's first block, past A's (measured, 27/12/2026)
+    val at = p.routingPosition(Preset.SPLIT)
+    if (twoInstruments && p.blocks.any { it.row == 0 && (at == 0 || it.cell < at) }) p = p.withRoutingPosition(Preset.SPLIT, 1)
     return p
 }
 
