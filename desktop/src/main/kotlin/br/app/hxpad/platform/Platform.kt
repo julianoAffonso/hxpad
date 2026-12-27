@@ -121,7 +121,10 @@ class Store(private val file: File) {
             changes.forEach { it(values) }
             val next = File.createTempFile(file.name, ".new", file.parentFile)      // made for the user's eyes alone
             next.outputStream().use { values.store(it, null) }
-            java.nio.file.Files.move(next.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            // on Windows an antivirus may be reading the file for a moment, and it cannot be replaced meanwhile
+            var tries = 0
+            while (true) try { java.nio.file.Files.move(next.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); break }
+                catch (e: java.nio.file.AccessDeniedException) { if (++tries > 20) throw e; Thread.sleep(50) }
             true
         }
     }
@@ -180,7 +183,9 @@ object Files {
     }
     fun open(): Uri? = ask(FileDialog.LOAD).firstOrNull()
     fun openMany(): List<Uri> = ask(FileDialog.LOAD, many = true)
-    fun save(name: String): Uri? = ask(FileDialog.SAVE, name).firstOrNull()
+    fun save(name: String): Uri? = ask(FileDialog.SAVE, fileName(name)).firstOrNull()
+    /** A suggested name Windows takes: a preset's name may have what it refuses. */
+    fun fileName(name: String, os: String = System.getProperty("os.name")) = if (!os.startsWith("Windows")) name else name.replace(Regex("""[<>:"/\\|?*\x00-\x1F]"""), "_").trimEnd(' ', '.').ifEmpty { "HXpad" }
 }
 
 /** The system's window to pick one file; the picked one, or null. */
@@ -188,20 +193,30 @@ object Files {
 
 /** Whether a QR code can be read here. */
 const val READS_QR = false
-/** Whether a page in the browser can hand the program a link (hxpad://): a Mac does, by the package's Info.plist. Elsewhere TONE3000 is signed in to with a code. */
-val TAKES_LINKS = "mac" in System.getProperty("os.name").lowercase()
+/**
+ * Whether a page in the browser can hand the program a link (hxpad://): a Mac does, by the package's Info.plist, and the Windows
+ * package by what it writes in the registry. Elsewhere TONE3000 is signed in to with a code.
+ */
+val TAKES_LINKS = "mac" in System.getProperty("os.name").lowercase() || System.getProperty("os.name").startsWith("Windows") && System.getProperty("jpackage.app-path") != null
 
 /** The right to reach the local network: a computer's program has it (macOS asks by itself, on the first try). */
 class NetworkAccess internal constructor(val allowed: () -> Boolean, val ask: () -> Unit)
 @Composable fun rememberNetworkAccess(onAnswer: (Boolean) -> Unit): NetworkAccess = NetworkAccess({ true }, { onAnswer(true) })
 
-/** Keeps a Mac from going to sleep while there is work on the unit; the program itself no system here ends. */
+/** Keeps a Mac or a Windows PC from going to sleep while there is work on the unit; the program itself no system here ends. */
 fun Context.keepAlive() = Awake.whileWorking()
 private object Awake {
     private var on = false
     @Synchronized private fun over(): Boolean = (br.app.hxpad.UnitWork.running.value == 0).also { if (it) on = false }
     @Synchronized fun whileWorking() {
-        if (on || "mac" !in System.getProperty("os.name").lowercase()) return
+        if (on) return
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            on = true
+            // Windows ties it to the thread that asked
+            kotlin.concurrent.thread(name = "awake", isDaemon = true) { br.app.hxpad.bridge.windows.Windows.awake { while (!over()) Thread.sleep(500) } }
+            return
+        }
+        if ("mac" !in System.getProperty("os.name").lowercase()) return
         val p = ProcessBuilder("caffeinate", "-is", "-w", "${ProcessHandle.current().pid()}").start()
         on = true
         kotlin.concurrent.thread(name = "awake", isDaemon = true) { try { while (!over()) Thread.sleep(500) } finally { p.destroy() } }

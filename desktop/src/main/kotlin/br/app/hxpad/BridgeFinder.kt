@@ -1,6 +1,7 @@
 package br.app.hxpad
 
 import br.app.hxpad.bridge.BridgeCommand
+import br.app.hxpad.bridge.Mdns
 import br.app.hxpad.bridge.Os
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.platform.Context
@@ -10,7 +11,8 @@ import kotlin.concurrent.thread
 
 /**
  * The bridges, and the computers with HXpad's remote control on, announced on this network (DNS-SD, "_hxpad._tcp"), found with the
- * system's own tool as the Bridge announces itself with it. With no such tool the list stays empty, and the address is typed.
+ * system's own tool as the Bridge announces itself with it. Windows without Bonjour has none: there the program asks by itself
+ * (bridge/…/Mdns.kt). With neither the list stays empty, and the address is typed.
  */
 class BridgeFinder(@Suppress("UNUSED_PARAMETER") context: Context, private val os: Os = Os.current()) {
     data class Found(val name: String, val host: String, val port: Int, val id: String) { val address get() = if (port == BridgeWire.PORT) host else "$host:$port" }
@@ -25,7 +27,7 @@ class BridgeFinder(@Suppress("UNUSED_PARAMETER") context: Context, private val o
     private inner class Search {
         @Volatile private var over = false
         @Volatile private var tool: Process? = null
-        init { thread(name = "hx-finder", isDaemon = true) { runCatching { if (os == Os.LINUX) avahi() else zone() } } }
+        init { thread(name = "hx-finder", isDaemon = true) { runCatching { if (os == Os.LINUX) avahi() else if (os != Os.WINDOWS) zone() else if (runCatching { zone() }.isFailure) ask() } } }
         fun end() { over = true; synchronized(this) { tool?.let { runCatching { it.outputStream.close() }; it.destroy() } } }
 
         private fun run(vararg command: String, line: (String) -> Unit) {
@@ -37,6 +39,15 @@ class BridgeFinder(@Suppress("UNUSED_PARAMETER") context: Context, private val o
         private fun zone() {
             val zone = Zone()
             run("dns-sd", "-Z", BridgeWire.SERVICE, "local") { l -> zone.read(l)?.let { f -> tell { all -> all.filter { it.name != f.name } + f } } }
+        }
+
+        /** Asked again and again, on each network this computer is on. */
+        private fun ask() {
+            while (!over) {
+                val now = BridgeCommand.lan().flatMap { from -> runCatching { Mdns.browse(from) }.getOrDefault(emptyList()) }.mapNotNull(::found)
+                tell { now.distinctBy { it.name } }
+                Thread.sleep(3000)
+            }
         }
 
         /** Linux's: it looks once and ends, so it is asked again. */
@@ -64,6 +75,8 @@ class BridgeFinder(@Suppress("UNUSED_PARAMETER") context: Context, private val o
             if (f.size < 10 || f[0] != "=") return null
             return of(plain(f[3]), f[8].toIntOrNull() ?: return null, f[9], f[7].takeIf { f[2] == "IPv4" })
         }
+
+        fun found(s: Mdns.Seen): Found? = of(s.instance, s.port, s.words.entries.joinToString(" ") { "\"${it.key}=${it.value}\"" }, s.address?.hostAddress)
 
         // the bridge listens on IPv4 and says where in its announcement
         private fun of(name: String, port: Int, words: String, address: String?): Found? {

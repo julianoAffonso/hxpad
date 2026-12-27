@@ -1,7 +1,7 @@
 #!/bin/sh
 # Puts the program Compose made into what people download (a Mac's zip, to open by hand) and what the program updates itself from
-# (a tar.gz on both). Run after `./gradlew :desktop:createDistributable`.
-#   usage: archive.sh mac|linux ARCH        ARCH: arm64 or x64
+# (a tar.gz on both; Windows takes its zip for both). Run after `./gradlew :desktop:createDistributable`.
+#   usage: archive.sh mac|linux|windows ARCH        ARCH: arm64 or x64
 # The files land in desktop/build/dist, by the names the release "desktop" has them.
 set -eu
 os=${1:?usage: archive.sh mac|linux ARCH}
@@ -21,6 +21,10 @@ linux)
     cp -R "$build/compose/binaries/main/app/HXpad" "$build/stage/$name/hxpad"
     cp "$here/../../bridge/package/linux/60-hxpad-bridge.rules" "$build/stage/$name/"
     tar -C "$build/stage" -czf "$build/dist/$name.tar.gz" "$name"
+    ;;
+windows)
+    cp -R "$build/compose/binaries/main/app/HXpad" "$build/stage/$name/HXpad"
+    (cd "$build/stage" && 7z a -tzip "$build/dist/$name.zip" "$name" > /dev/null)
     ;;
 *) echo "unknown system $os" >&2; exit 2 ;;
 esac

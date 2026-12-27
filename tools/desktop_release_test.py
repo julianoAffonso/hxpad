@@ -61,6 +61,8 @@ class DesktopReleaseTest(unittest.TestCase):
             text = (d.ROOT / '.github/workflows' / name).read_text(encoding='utf-8')
             return [re.search(rf'^  {key}: (\S+)', text, re.M).group(1) for key in ('LIBUSB_VERSION', 'LIBUSB_SRC_SHA256')]
         self.assertEqual(pinned('bridge-packages.yml'), pinned('desktop-packages.yml'))
+        win = lambda name: re.search(r'^  LIBUSB_WIN_SHA256: (\S+)', (d.ROOT / '.github/workflows' / name).read_text(encoding='utf-8'), re.M).group(1)
+        self.assertEqual(win('bridge-packages.yml'), win('desktop-packages.yml'))
 
 
 if __name__ == '__main__':

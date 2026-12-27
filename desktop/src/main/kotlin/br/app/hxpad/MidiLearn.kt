@@ -102,7 +102,9 @@ internal fun LearnPanel(ears: MidiEars) {
     Text(when {
         heard != null -> stringResource(R.string.learn_heard, heard.cc, heard.channel, heard.from)
         ears.otherKind -> stringResource(R.string.learn_other)
-        ears.names.isEmpty() -> stringResource(R.string.learn_none)
+        ears.names.isEmpty() -> if (!br.app.hxpad.desktop.onWindows) stringResource(R.string.learn_none) else if (br.app.hxpad.platform.Resources.portuguese)
+            "Ligue seu pedal ou interface MIDI neste computador por USB. No Windows este programa não enxerga um pedal Bluetooth."
+            else "Plug your MIDI pedal or MIDI interface into this computer by USB. A Bluetooth pedal is not seen by this program on Windows."
         else -> stringResource(R.string.learn_move, ears.names.joinToString())
     }, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
 }

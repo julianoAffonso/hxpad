@@ -31,6 +31,9 @@ class UpdateTest {
     private val place = File(home, "apps/hxpad")
     private val stage = File(home, "apps/.hxpad-update")
 
+    // its programs are shell scripts; Windows' own way is tried in the bridge's FolderUpdateTest
+    @org.junit.Before fun unix() { org.junit.Assume.assumeFalse(Os.current() == Os.WINDOWS) }
+
     @After fun end() { server.stop(0); home.deleteRecursively() }
 
     private fun program(root: File, version: String) = File(root, "bin/HXpad").apply {

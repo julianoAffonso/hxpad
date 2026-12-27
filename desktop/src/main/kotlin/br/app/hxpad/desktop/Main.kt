@@ -36,7 +36,10 @@ import br.app.hxpad.Link
 import br.app.hxpad.R
 import br.app.hxpad.UnitWork
 import br.app.hxpad.working
+import br.app.hxpad.bridge.windows.FolderUpdate
+import br.app.hxpad.bridge.windows.Prepare
 import br.app.hxpad.core.PairingCode
+import br.app.hxpad.platform.Context
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.Back
 import br.app.hxpad.platform.Files
@@ -50,7 +53,13 @@ import kotlinx.coroutines.flow.collectLatest
 
 /** HXpad on a computer: the app's own screens over the computer's USB. */
 @OptIn(ExperimentalComposeUiApi::class)
-fun main(args: Array<String>) {
+fun main(given: Array<String>) {
+    val args = WindowsLinks.arguments(given)
+    // Windows: the same program started again as the administrator, or a newer copy taking the old one's place (bridge/…/windows)
+    if (args.firstOrNull() == Prepare.PREPARE_ELEVATED || args.firstOrNull() == Prepare.UNDO_ELEVATED) kotlin.system.exitProcess(Prepare.elevated(args[0]))
+    if (args.firstOrNull() == FolderUpdate.SWAP) kotlin.system.exitProcess(FolderUpdate.helper(args.toList()))
+    if (onWindows && (args.firstOrNull() == Prepare.PREPARE || args.firstOrNull() == Prepare.UNDO)) return prepareInAWindow(args[0] == Prepare.UNDO, Context.home)
+    if (onWindows && args.firstOrNull() == "--unregister-links") { WindowsLinks.unregister(); return }
     // what an update asks of the copy it brought, before that one takes the place of this
     if ("--version" in args) return println(BuildConfig.VERSION_NAME)
     System.setProperty("apple.awt.enableTemplateImages", "true")      // a Mac paints the icon for its bar; read once, before the screen
@@ -58,6 +67,10 @@ fun main(args: Array<String>) {
     System.getProperty("compose.application.resources.dir")?.let { if (System.getProperty("hxpad.libdir") == null) System.setProperty("hxpad.libdir", it) }
     if ("--check-libusb" in args) kotlin.system.exitProcess(br.app.hxpad.bridge.LibUsbLocator.check(System.out))
     var asked: java.awt.desktop.QuitResponse? = null
+    if (onWindows) System.getProperty("jpackage.app-path")?.let { exe ->
+        kotlin.concurrent.thread(name = "windows-start", isDaemon = true) { WindowsLinks.register(exe) }
+        FolderUpdate.folder(java.io.File(exe))?.let(FolderUpdate::cleanLater)
+    }
     val app = Application()
     ErrorWindow.start(app)
     val model = HxViewModel(app)
@@ -155,6 +168,7 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
                 else App(model, onBackup = { Files.save("hx-stomp-" + java.time.LocalDate.now() + ".zip")?.let(model::backup) },
                     onPickFile = { model.importPicked(Files.openMany()) }, onTone = { kind -> runCatching { app.openPage("${model.tone3000.selectUri(if (kind == "nam") "nam" else "ir")}") } }, onMeters = { model.meter.start() }, onRemote = { openRemote(true) })
                 if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
+                if (onWindows) WindowsOffer()
                 if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },
                     confirmButton = { TextButton(onClick = onRefusedSeen) { Text(stringResource(R.string.close)) } })
                 if (onToldStays != null) AppDialog(onDismissRequest = onToldStays, title = {}, text = { Text(words.stays) },

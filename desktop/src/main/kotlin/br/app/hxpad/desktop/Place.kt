@@ -30,9 +30,12 @@ internal data class Place(val x: Int, val y: Int, val width: Int, val height: In
         }.getOrNull()
         fun screens(): List<Rectangle> = runCatching { GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration.bounds } }.getOrDefault(emptyList())
 
-        fun state(kept: Store, screens: List<Rectangle> = screens()): WindowState = parse(kept.getString(KEY, null))?.on(screens)
+        /** Windows: what is free of the main screen, which a laptop's scale can make smaller than the window */
+        private fun usable(): Rectangle? = if (!onWindows) null else runCatching { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
+
+        fun state(kept: Store, screens: List<Rectangle> = screens(), usable: Rectangle? = usable()): WindowState = parse(kept.getString(KEY, null))?.on(screens)
             ?.let { WindowState(it.fills, position = WindowPosition(it.x.dp, it.y.dp), size = DpSize(it.width.dp, it.height.dp)) }
-            ?: WindowState(size = DpSize(1180.dp, 780.dp))
+            ?: WindowState(size = DpSize(minOf(1180, usable?.width ?: 1180).dp, minOf(780, usable?.height ?: 780).dp))
 
         /**
          * What to keep of the window as it is now, [before] being what was kept. One that fills a screen keeps the size it goes back to,
