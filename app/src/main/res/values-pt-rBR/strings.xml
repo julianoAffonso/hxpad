@@ -627,12 +627,14 @@
     <string name="cmd_less">%1$s, um a menos</string>
     <string name="cmd_more">%1$s, um a mais</string>
     <string name="fs_panel_close">Voltar</string>
-    <string name="fs_p_command">Comando neste preset</string>
+    <string name="fs_kept_at_once">Fica gravado no aparelho na hora</string>
+    <string name="fs_save_note">Salve o preset para não perder esta parte.</string>
+    <string name="fs_in_preset">Só no preset %1$s</string>
     <string name="fs_p_blocks">Neste preset, também liga e desliga: %1$s (definido no painel do bloco).</string>
-    <string name="fs_p_function">No aparelho, em todos os presets</string>
+    <string name="fs_p_function">Em todos os presets</string>
     <string name="fs_p_mode">A função do FS1 e do FS2 depende do modo de footswitch, escolhido no aparelho.</string>
     <string name="fs_choose">+ Escolher</string>
-    <string name="fs_page_hint">Toque em um footswitch para escolher as funções de pisar e de segurar.</string>
+    <string name="fs_page_hint">Toque em um footswitch para escolher as funções de pisar e de segurar. Os blocos e comandos mostrados são do preset %1$s.</string>
     <string name="fs_said">%1$s. Ao pisar: %2$s. Ao segurar: %3$s</string>
     <string name="fs_held_which">Segurar qual footswitch liga e desliga este bloco?</string>
     <string name="fs_held_row">Segurar FS%1$d</string>
@@ -657,7 +659,6 @@
     <string name="hold_c_block">Ligar e desligar um bloco</string>
     <string name="hold_c_command">Enviar um comando</string>
     <string name="hold_scope_all">Vale para todos os presets</string>
-    <string name="hold_scope_this">Só neste preset</string>
     <string name="hold_block_none">Este preset não tem blocos.</string>
     <string name="hold_command_note">O aparelho só guarda comandos do FS1 ao FS5. Por isso, segurar o footswitch vai agir como FS4 ou FS5. Se houver um footswitch ligado no conector EXP 1/2 · FS 4/5, ele enviará o mesmo comando.</string>
     <string name="hold_command_setup">Preparar</string>

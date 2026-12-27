@@ -629,12 +629,14 @@
     <string name="cmd_less">%1$s, one less</string>
     <string name="cmd_more">%1$s, one more</string>
     <string name="fs_panel_close">Back</string>
-    <string name="fs_p_command">Command it sends, in this preset</string>
+    <string name="fs_kept_at_once">The unit keeps it at once</string>
+    <string name="fs_save_note">Save the preset to keep this part.</string>
+    <string name="fs_in_preset">Only in preset %1$s</string>
     <string name="fs_p_blocks">In this preset it also turns on and off: %1$s (set in the block\'s panel).</string>
-    <string name="fs_p_function">On the unit, in every preset</string>
+    <string name="fs_p_function">In every preset</string>
     <string name="fs_p_mode">What FS1 and FS2 do depends on the footswitch mode, chosen on the unit.</string>
     <string name="fs_choose">+ Choose</string>
-    <string name="fs_page_hint">Tap a footswitch to choose its press and hold functions.</string>
+    <string name="fs_page_hint">Tap a footswitch to choose its press and hold functions. The blocks and commands shown are those of preset %1$s.</string>
     <string name="fs_said">%1$s. Pressed: %2$s. Held: %3$s</string>
     <string name="fs_held_which">Holding which footswitch turns this block on and off?</string>
     <string name="fs_held_row">Hold FS%1$d</string>
@@ -658,7 +660,6 @@
     <string name="hold_c_block">Turn a block on and off</string>
     <string name="hold_c_command">Send a command</string>
     <string name="hold_scope_all">Every preset</string>
-    <string name="hold_scope_this">This preset only</string>
     <string name="hold_block_none">This preset has no blocks.</string>
     <string name="hold_command_note">The unit stores commands for FS1 to FS5 only, so the hold will act as FS4 or FS5. A footswitch plugged into the EXP 1/2 · FS 4/5 jack will send the same command.</string>
     <string name="hold_command_setup">Set it up</string>

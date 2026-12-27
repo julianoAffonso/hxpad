@@ -523,12 +523,12 @@ SECTIONS = [
             "Escolha o bloco e toque em **FS –**. Escolha de FS1 a FS5 e confirme com OK; o FS4 e o FS5 são externos. **Momentâneo** deixa o bloco ligado só enquanto você pisa.",
             "Na mesma janela você define o nome do footswitch no aparelho e a cor do LED. Eles valem para tudo o que esse footswitch controla no preset. Em **Automática**, a cor é a da categoria do bloco.",
             "### Ao segurar um footswitch",
-            "Só com HXtra. Na mesma janela, toque em **Ao segurar um footswitch** e escolha qual deles, segurado, liga e desliga o bloco. A seta **›** abre o footswitch inteiro, com o que ele faz **Ao pisar** e **Ao segurar**. Segurando, ele pode não fazer nada, usar uma função do aparelho, ligar e desligar um bloco ou enviar um comando. O que vale para todos os presets o app avisa e pergunta antes de mudar.",
+            "Só com HXtra. Na mesma janela, toque em **Ao segurar um footswitch** e escolha qual deles, segurado, liga e desliga o bloco. A seta **›** abre o footswitch inteiro, com o que ele faz **Ao pisar** e **Ao segurar**. Segurando, ele pode não fazer nada, usar uma função do aparelho, ligar e desligar um bloco ou enviar um comando. O que vale para todos os presets o app avisa e pergunta antes de mudar. O que vale só no preset aberto aparece com o nome dele: salve o preset para não perder.",
         ], [
             "Select the block and tap **FS –**. Pick FS1 to FS5 and tap OK; FS4 and FS5 are external. **Momentary** keeps the block on only while you hold the switch down.",
             "The same window sets the footswitch's name on the unit and the colour of its LED. They apply to everything that footswitch controls in the preset. With **Automatic**, the colour is the block's category's.",
             "### Holding a footswitch",
-            "With HXtra only. In the same window, tap **When a footswitch is held** and pick the one that, held, turns the block on and off. The **›** arrow opens the whole footswitch, with what it does when **Pressed** and when **Held**. Held, it can do nothing, do a function of the unit, turn a block on and off or send a command. When a change applies to every preset, the app says so and asks first.",
+            "With HXtra only. In the same window, tap **When a footswitch is held** and pick the one that, held, turns the block on and off. The **›** arrow opens the whole footswitch, with what it does when **Pressed** and when **Held**. Held, it can do nothing, do a function of the unit, turn a block on and off or send a command. When a change applies to every preset, the app says so and asks first. What belongs only to the open preset carries its name: save the preset to keep it.",
         ], fig("footswitch", "Escolhendo o footswitch de um bloco", "Choosing a block's footswitch")),
         topic("controllers", "Mudar um valor com o pedal", "Controlling a value with a pedal", [
             "Toque no valor de um controle e depois em **Controlar com footswitch ou pedal**. Tocar no **nome** do controle abre a mesma janela. Funciona nos blocos, na entrada, no split, no mixer e na saída. Escolha o que mexe no valor:",
@@ -683,11 +683,13 @@ SECTIONS = [
     section("settings", "Configurações globais", "Global Settings", [
         "Menu ⋮ → Configurações globais. Elas valem para todos os presets, e **cada mudança já fica gravada**, sem passar por Salvar.",
         "As páginas são as mesmas do menu do aparelho, com entradas e saídas, preferências, MIDI e andamento, footswitches, pedais de expressão, telas e o EQ global. A busca no topo procura em todas elas.",
+        "Na página dos footswitches, toque em um deles para abrir o que ele faz. **Em todos os presets** é configuração do aparelho e grava na hora. **Só no preset…** mostra o que é do preset aberto, com o nome dele, e só fica guardado depois de **Salvar**.",
         "Um ajuste que o app não pode mudar aparece apagado: mude no próprio aparelho.",
         "Se o som mudou em todos os presets de uma vez, confira aqui o nível das entradas e saídas e o EQ global.",
     ], [
         "Menu ⋮ → Global Settings. They apply to every preset, and **changes are stored as you make them**, without tapping Save.",
         "The pages match the unit's own menu, with inputs and outputs, preferences, MIDI and tempo, footswitches, expression pedals, displays and the Global EQ. The search at the top looks through all of them.",
+        "On the footswitches page, tap one to open what it does. **In every preset** is a setting of the unit, kept at once. **Only in preset…** shows what belongs to the open preset, by its name, and is kept only after you **Save**.",
         "A setting the app cannot change is greyed out: change it on the unit.",
         "If every preset suddenly sounds different, check the input and output levels and the Global EQ.",
     ], figs=[fig("settings", "Entradas e saídas", "Inputs and outputs"), fig("settings_eq", "O EQ global", "The Global EQ")]),

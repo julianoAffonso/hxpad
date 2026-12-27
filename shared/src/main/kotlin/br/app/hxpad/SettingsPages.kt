@@ -314,7 +314,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
                 Box(Modifier.offset(w * at.x - reach / 2, w * at.y - reach / 2).size(reach).clip(CircleShape).clickable { open = (i + 1) to false }.clearAndSetSemantics {})
             }
         }
-        Text(stringResource(R.string.fs_page_hint), Modifier.padding(top = 8.dp).alpha(0.7f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.fs_page_hint, presetSaid(context.st)), Modifier.padding(top = 8.dp).alpha(0.7f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) { for ((n, p, h) in unit) Switch(n, p, h, Modifier.weight(1f), drawn = false) }
     }
 
@@ -345,7 +345,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         if (defs.any { it.readonly && it.id in used }) Text(stringResource(R.string.on_unit_only_note), Modifier.alpha(0.6f), style = MaterialTheme.typography.bodySmall)
         Box(Modifier.widthIn(max = 680.dp)) { Rest(defs, used, look, stringResource(R.string.fs_general)) }
     }
-    if (open.first > 0) FootswitchDialog(open.first, context.st, context.raw, context.labels, context.blocks, context.actions, startHeld = open.second) { open = 0 to false }
+    if (open.first > 0) FootswitchDialog(open.first, context.st, context.raw, context.labels, context.blocks, context.actions, startHeld = open.second, global = true) { open = 0 to false }
 }
 
 private const val EQ_LOW = 20f
