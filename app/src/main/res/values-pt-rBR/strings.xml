@@ -363,6 +363,11 @@
     <string name="split_ab">Reparte o sinal entre A e B. Route To diz quanto vai para cada um.</string>
     <string name="split_crossover">Separa o som por frequência: os agudos vão para A e os graves para B. Reverse troca os dois.</string>
     <string name="split_dynamic">Separa o som pela força com que você toca: forte vai para um caminho, fraco para o outro. Reverse troca os dois.</string>
+    <string name="b_out">B vai para: %1$s</string>
+    <string name="b_out_title">Para onde vai o caminho B</string>
+    <string name="b_send">Send L/R</string>
+    <string name="b_mixer_how">O caminho B volta a se juntar ao A e os dois saem juntos.</string>
+    <string name="b_send_how">O caminho B sai sozinho pelo Send, como uma cadeia separada do A. Para ter também entrada própria, ponha um bloco Return no começo do B com o Mix em 100%.</string>
     <string name="rows_parallel_how">O sinal se divide no split e volta a se juntar no mixer.</string>
     <string name="rows_serial">Em série</string>
     <string name="rows_serial_how">A linha de baixo toca depois da de cima: uma cadeia só.</string>

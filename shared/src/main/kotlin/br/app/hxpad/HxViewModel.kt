@@ -109,6 +109,8 @@ data class UiState(
     /** where the split leaves the first row and the merge comes back (before the cell of that number; 9 after the last) */
     val splitAt: Int = 0,
     val mergeAt: Int = 9,
+    /** path B goes out by the Send jacks, a chain of its own, and not back at the mixer */
+    val ownSend: Boolean = false,
     /** how the two rows run (core's `Preset.rows`): HXtra's More Blocks may put the second after the first */
     val rows: Int = Preset.PARALLEL,
     /** the unit answered for its More Blocks setting: a build that does not name its features has it then */
@@ -342,8 +344,16 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
+    /**
+     * A value about to show: known to be on its way before the screen has it. Shown first, a reading of the unit that ended just
+     * between the two put the old value back on the screen, with the new one on the unit.
+     */
+    internal var sendPauseMs = 0L       // more than 0 only in a test, to widen that moment
+    private fun coming(key: Pair<Int, Int>, value: Mp) { live?.latest?.set(key, value) }
+
     /** A value moved on the screen: of those waiting for the same place only the last is sent. */
     private fun send(key: Pair<Int, Int>, value: Mp, how: (Session, Mp) -> Unit) {
+        if (sendPauseMs > 0) Thread.sleep(sendPauseMs)
         val run = live ?: return
         run.latest[key] = value
         run.jobs += { s -> run.latest.remove(key)?.let { how(s, it) } }
@@ -837,6 +847,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun setVolume(level: Float) {
         if (unknownFirmware()) return
         val v = level.coerceIn(0f, 1f)
+        coming(-1 to VOLUME, Mp.F32(v))
         _state.update { it.copy(volume = v) }
         send(-1 to VOLUME, Mp.F32(v)) { s, last -> s.setGlobal(VOLUME, last) }
     }
@@ -859,6 +870,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (changing) return
         if (unknownFirmware()) return
         val v = bpm.coerceIn(TapTempo.LOW, TapTempo.HIGH)
+        coming(-1 to TEMPO, Mp.F32(v))
         _state.update { it.copy(tempo = v) }
         send(-1 to TEMPO, Mp.F32(v)) { s, last -> s.setGlobal(tempoSetting(s), last) }
     }
@@ -897,6 +909,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val cell = endCell(end)
         val now = _state.value.let { when (end) { IN -> it.input; OUT -> it.output; SPLIT -> it.split?.values; else -> it.merge?.values } }
         if (index !in now.orEmpty().indices) return
+        coming((ENDS + cell) to index, value)
         _state.update { st ->
             fun List<Mp>.put() = with(index, value)
             when (end) {
@@ -1000,6 +1013,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 commands = preset.commands,
                 splitAt = preset.routingPosition(Preset.SPLIT),
                 mergeAt = preset.routingPosition(Preset.MERGE),
+                ownSend = preset.ownSend,
                 // Line 6's firmware, and a build without More Blocks, play the rows as they always did whatever the preset holds
                 rows = if (_state.value.runs.has(Firmware.MORE_BLOCKS)) preset.rows else Preset.PARALLEL,
                 split = preset.routing(Preset.SPLIT)?.takeIf { blocks.any { it.row == 1 } }?.let { it.copy(values = onItsWay(ENDS + Preset.SPLIT, it.values)) },
@@ -1224,6 +1238,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         null
     }
 
+    /** Path B out by the Send jacks, or back into path A at the mixer. */
+    fun setOwnSend(on: Boolean) { if (on != _state.value.ownSend) rewrite { if (it.blocks.any { b -> b.row == 1 }) it.withOwnSend(on) else it } }
+
     fun setInputSource(source: Int) = rewrite { it.withInputSource(source) }
 
     /** A cab for the amp at the cell (or a second cab for a cab), or none (-1): the block becomes the pair, or the one model again. */
@@ -1255,6 +1272,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** A value of the pair's second model, live. */
     fun setSecondValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
         if (elsewhere(of) || _state.value.blocks.none { it.cell == cell && index in it.second.indices }) return
+        coming((SECOND + cell) to index, value)
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (b.cell == cell) b.copy(second = b.second.with(index, value)) else b }) }
         send((SECOND + cell) to index, value) { s, last -> s.setValue(cell, index, last, 1); played(s) { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last, 1) } } }
     }
@@ -2772,6 +2790,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     fun setOn(cell: Int, on: Boolean) {
         if (changing) return
+        coming(ON + cell to 0, Mp.Bool(on))
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { if (it.cell == cell) it.copy(on = on) else it }) }
         send(ON + cell to 0, Mp.Bool(on)) { s, last -> s.setOn(cell, (last as Mp.Bool).value); played(s) { it.withOn(cell, last.value) } }
     }
@@ -2779,6 +2798,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** A knob moved: the screen follows at once; of the values waiting to go for the same knob only the last is sent. */
     fun setValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
         if (elsewhere(of) || _state.value.blocks.none { it.cell == cell && index in it.values.indices }) return
+        coming(cell to index, value)
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (b.cell == cell) b.copy(values = b.values.with(index, value)) else b }) }
         send(cell to index, value) { s, last -> s.setValue(cell, index, last); played(s) { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last) } } }
     }

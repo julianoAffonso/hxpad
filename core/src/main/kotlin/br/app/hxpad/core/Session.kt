@@ -164,7 +164,7 @@ private fun differs(a: Preset, b: Preset): Boolean {
             y == null || x.model != y.model || x.secondModel != y.secondModel || x.on != y.on || values(x.values, y.values) || values(x.second, y.second) } }) return true
     if (a.blocks.any { it.row == 1 } && listOf(Preset.SPLIT, Preset.MERGE).any { c -> val x = a.routing(c); val y = b.routing(c)
             x?.model != y?.model || values(x?.values.orEmpty(), y?.values.orEmpty()) || a.routingPosition(c) != b.routingPosition(c) }) return true
-    if (a.rows != b.rows || a.inputSource != b.inputSource || values(a.endValues(0), b.endValues(0)) || values(a.endValues(9), b.endValues(9))) return true
+    if (a.ownSend != b.ownSend || a.rows != b.rows || a.inputSource != b.inputSource || values(a.endValues(0), b.endValues(0)) || values(a.endValues(9), b.endValues(9))) return true
     fun switches(p: Preset) = p.switches.map { listOf(it.switch, it.kind, it.cell, it.param, it.part, it.custom, it.momentary, it.colour) }.toSet()
     fun controllers(p: Preset) = p.controllers.map { it.copy(index = 0) }.toSet()
     return switches(a) != switches(b) || controllers(a) != controllers(b) || a.commands.filter { it.type != 0 } != b.commands.filter { it.type != 0 } ||

@@ -93,7 +93,7 @@ import br.app.hxpad.platform.stringResource
 import java.util.Locale
 
 @Composable
-fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: () -> Unit = {}, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit) {
+fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null, onHolds: () -> Unit = {}, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit) {
     val levels = model.meter.levels.collectAsStateWithLifecycle()         // not read here: see LevelStrip
     val window = windowClass()
     val narrow = window.compactWidth      // a phone standing: the chain rolls sideways
@@ -144,6 +144,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var choosing by remember(st.preset, st.selected, st.end) { mutableStateOf(false) }       // the list of values one is picked from to be controlled
     var splitPick by remember(st.preset) { mutableStateOf(false) }
     var rowsPick by remember(st.preset) { mutableStateOf(false) }
+    var sendPick by remember(st.preset) { mutableStateOf(false) }
     val modelText = stringResource(R.string.model)
     val moveText = stringResource(R.string.move)
     val fsNone = stringResource(R.string.fs_none_short)
@@ -242,6 +243,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text(stringResource(R.string.bundle_export)) }, onClick = { menu = false; model.exportSetlist(bundle = true) })
             DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
             DropdownMenuItem(text = { Text(stringResource(R.string.learn_menu)) }, onClick = { menu = false; teaching = true })
+            if (onRemote != null) DropdownMenuItem(text = { Text(stringResource(R.string.remote_control)) }, onClick = { menu = false; onRemote() })
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
     }
@@ -351,10 +353,16 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.SPLIT)), onControl = { controlling = it }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
                     actions = endActions(HxViewModel.SPLIT, "Split", PanelAction(modelText, keep = 3) { splitPick = true }))
             }
+            st.end == HxViewModel.MERGE && st.merge != null && st.ownSend ->
+                Column(Modifier.fillMaxSize().rolling().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.b_send_how), textAlign = TextAlign.Center)
+                    OutlinedButton(onClick = { sendPick = true }) { Text(stringResource(R.string.b_out, stringResource(R.string.b_send))) }
+                }
             st.end == HxViewModel.MERGE && st.merge != null -> {
                 val m = model.catalog[st.merge.model]
                 Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.MERGE, "Mixer"))
+                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
+                    actions = endActions(HxViewModel.MERGE, "Mixer", if (st.rows != Preset.PARALLEL) null else PanelAction(stringResource(R.string.b_out, "Mixer"), keep = 3) { sendPick = true }))
             }
             block == null -> Ends(st.split != null && st.merge != null, model::selectEnd, series = st.rows == Preset.SERIAL,
                 paste = listOf(HxViewModel.IN, HxViewModel.SPLIT, HxViewModel.MERGE, HxViewModel.OUT).filter { it in endNews }.map { endName(it) }) { model.pasteEnds(endNews) }
@@ -469,6 +477,19 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             },
             confirmButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) } })
     }
+    if (sendPick) AppDialog(onDismissRequest = { sendPick = false }, title = { Text(stringResource(R.string.b_out_title)) },
+        text = {
+            Column(Modifier.rolling()) {
+                for (own in listOf(false, true)) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = st.ownSend == own, role = Role.RadioButton) { sendPick = false; model.setOwnSend(own) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected = st.ownSend == own, onClick = null, modifier = Modifier.padding(horizontal = 10.dp))
+                    Column {
+                        Text(if (own) stringResource(R.string.b_send) else "Mixer")
+                        Text(stringResource(if (own) R.string.b_send_how else R.string.b_mixer_how), Modifier.alpha(0.8f), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { sendPick = false }) { Text(stringResource(R.string.cancel)) } })
     if (rowsPick) RowsDialog(st, onPick = { rowsPick = false; model.setRows(it) }) { rowsPick = false }
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split") },
         text = {
@@ -852,7 +873,8 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                     style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, pathEffect = dashes))
                 else -> {
                     // down from the first row at the split, along the second, and up again at the merge
-                    drawPath(route(listOf(at(splitX, yA), at(splitX, yB), at(mergeX, yB), at(mergeX, yA)), turn), rail, style = stroke)
+                    // (or on to an output of its own)
+                    drawPath(route(if (st.ownSend) listOf(at(splitX, yA), at(splitX, yB), Offset(outX, yB.toPx())) else listOf(at(splitX, yA), at(splitX, yB), at(mergeX, yB), at(mergeX, yA)), turn), rail, style = stroke)
                     // the second row's cells outside that stretch stay on a faint rail: nothing flows there
                     val dim = rail.copy(alpha = 0.25f)
                     val placing = st.moving != 0 || carry.cell != 0
@@ -883,7 +905,8 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                     }
                 }
                 // the output stands where the signal ends: on the second row when the rows run one after the other
-                End(if (row == (if (outLow) 1 else 0)) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
+                if (row == 1 && usesB && st.ownSend) End("SEND", rail, st.end == HxViewModel.MERGE) { onEnd(HxViewModel.MERGE) }
+                else End(if (row == (if (outLow) 1 else 0)) "OUT" else "", rail, st.end == HxViewModel.OUT) { onEnd(HxViewModel.OUT) }
             }
             Line(0, Preset.ROW_A)
             if (showB) { Spacer(Modifier.height(inner)); Line(1, Preset.ROW_B) }

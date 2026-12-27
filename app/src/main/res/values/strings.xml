@@ -364,6 +364,11 @@
     <string name="split_ab">Shares the signal between A and B. Route To says how much goes to each one.</string>
     <string name="split_crossover">Parts the sound by frequency: the highs go to A and the lows to B. Reverse swaps them.</string>
     <string name="split_dynamic">Parts the sound by how hard you play: loud goes to one path, soft to the other. Reverse swaps them.</string>
+    <string name="b_out">B goes to: %1$s</string>
+    <string name="b_out_title">Where path B goes</string>
+    <string name="b_send">Send L/R</string>
+    <string name="b_mixer_how">Path B joins path A again and both go out together.</string>
+    <string name="b_send_how">Path B goes out by the Send jacks alone, a chain apart from path A. To give it its own input too, put a Return block first on path B with Mix at 100%.</string>
     <string name="rows_parallel_how">The signal divides at the split and comes together at the mixer.</string>
     <string name="rows_serial">In series</string>
     <string name="rows_serial_how">The lower row plays after the upper one: a single chain.</string>

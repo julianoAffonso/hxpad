@@ -21,7 +21,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.ViewModelStore
 import br.app.hxpad.App
 import br.app.hxpad.AppDialog
@@ -42,6 +41,7 @@ import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.onMain
 import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.stringResource
+import kotlinx.coroutines.flow.collectLatest
 
 /** HXpad on a computer: the app's own screens over the computer's USB. */
 fun main(args: Array<String>) {
@@ -60,12 +60,17 @@ fun main(args: Array<String>) {
         var remoteOpen by remember { mutableStateOf(false) }
         var refused by remember { mutableStateOf(false) }
         // over work on the unit nothing here ends: a backup, a restore or a firmware is not cut short by a window that closes
-        val quit = { refused = UnitWork.running.value > 0 || !remote.end(); if (!refused) exitApplication() }
+        // where the window was left, on the screen it was on
+        val windows = remember { app.kept("window") }
+        val place = remember { Place.state(windows) }
+        val quit = { refused = UnitWork.running.value > 0 || !remote.end(); if (!refused) { Place.keep(windows, place); exitApplication() } }
         remember { model.updater.leave = { quit(); !refused } }
         // a Mac's Cmd-Q, and the end of its session: the system is answered no at once over work, and yes only when all is closed, so a
         // computer being turned off waits for that and is not held
         remember { runCatching { java.awt.Desktop.getDesktop().setQuitHandler { _, answer -> onMain { quit(); if (refused) answer.cancelQuit() else asked = answer } } } }
-        val place = rememberWindowState(width = 1180.dp, height = 780.dp)
+        androidx.compose.runtime.LaunchedEffect(place) {
+            androidx.compose.runtime.snapshotFlow { listOf(place.position, place.size, place.placement, place.isMinimized) }.collectLatest { kotlinx.coroutines.delay(400); Place.keep(windows, place) }
+        }
         // as Android's app in front and behind: a window put away asks the unit for no levels
         androidx.compose.runtime.LaunchedEffect(place.isMinimized) { if (place.isMinimized) model.leftFront() else model.cameToFront() }
         Window(onCloseRequest = quit, title = "HXpad", state = place,

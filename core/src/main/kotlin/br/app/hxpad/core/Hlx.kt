@@ -70,7 +70,8 @@ object Hlx {
     data class Preset(val name: String, val blocks: List<Block>, val split: Routing?, val join: Routing?, val switches: List<Switch>,
                       val snapshots: List<Snapshot>, val current: Int, val left: List<Left>, val tempo: Double? = null,
                       val input: Routing? = null, val output: Routing? = null, val impedance: Int = 0, val pad: Boolean = false,
-                      val controllers: List<Controller> = emptyList(), val commands: List<Command> = emptyList())
+                      val controllers: List<Controller> = emptyList(), val commands: List<Command> = emptyList(),
+                      /** the second row goes out by the Send jacks */ val ownSend: Boolean = false)
 
     @Suppress("UNCHECKED_CAST")
     private fun Any?.obj() = this as? Map<String, Any?>
@@ -188,7 +189,8 @@ object Hlx {
         val global = tone["global"].obj()
         return Preset((data["meta"].obj()?.get("name") as? String ?: "").take(16), named.values.sortedWith(compareBy({ it.path }, { it.position })),
             routing("split"), routing("join"), switches, snapshots, global?.get("@current_snapshot").int() ?: 0, left, global?.get("@tempo") as? Double,
-            input, routing("outputA", "@output"), global?.get("@guitarinputZ").int() ?: 0, global?.get("@guitarpad").int() == 1, controllers, commands)
+            input, routing("outputA", "@output"), global?.get("@guitarinputZ").int() ?: 0, global?.get("@guitarpad").int() == 1, controllers, commands,
+            global?.get("@topology0") == "SAB" && routing("outputB", "@output")?.position == br.app.hxpad.core.Preset.SEND)
     }
 
     /** What reading and writing need to know of the models: the catalog the app carries, asked by a model's number in a preset. */
@@ -350,6 +352,7 @@ object Hlx {
         if (file.split != null && file.join != null && q.blocks.any { it.row == 1 }) attempt(Left(What.ROUTING)) {
             q.withRoutingPosition(br.app.hxpad.core.Preset.SPLIT, file.split.position + 1).withRoutingPosition(br.app.hxpad.core.Preset.MERGE, file.join.position + 1)
         }
+        if (q.blocks.any { it.row == 1 } && q.ownSend != file.ownSend) attempt(Left(What.ROUTING)) { q.withOwnSend(file.ownSend) }
         if (q.blocks.any { it.row == 1 }) for ((cell, r) in listOf(br.app.hxpad.core.Preset.SPLIT to file.split, br.app.hxpad.core.Preset.MERGE to file.join))
             if (r != null) attempt(Left(What.ROUTING)) { q.withSnapshotFollows(cell, r.follows) }
         file.tempo?.let { t -> attempt(Left(What.TEMPO)) { q.withTempo(t.toFloat(), file.snapshots.map { (it.tempo ?: t).toFloat() }.take(q.snapshots.size)) } }
@@ -592,7 +595,7 @@ object Hlx {
         dsp["inputA"] = end("HelixStomp_AppDSPFlowInput", "@input", p.inputSource, listOf("noiseGate", "threshold", "decay"), p.endValues(0))
         dsp["inputB"] = end("HelixStomp_AppDSPFlowInput", "@input", 0, listOf("noiseGate", "threshold", "decay"), listOf(Mp.Bool(false), Mp.F32(-48f), Mp.F32(0.5f)))
         dsp["outputA"] = end("HelixStomp_AppDSPFlowOutputMain", "@output", 1, listOf("pan", "gain"), p.endValues(9))
-        dsp["outputB"] = end("HelixStomp_AppDSPFlowOutputSend", "@output", 0, listOf("pan", "gain"), listOf(Mp.F32(0.5f), Mp.F32(0f))).apply { put("Type", true) }
+        dsp["outputB"] = end("HelixStomp_AppDSPFlowOutputSend", "@output", if (p.ownSend) br.app.hxpad.core.Preset.SEND else 0, listOf("pan", "gain"), listOf(Mp.F32(0.5f), Mp.F32(0f))).apply { put("Type", true) }
         val second = p.blocks.any { it.row == 1 }
         for ((key, c) in listOf("split" to br.app.hxpad.core.Preset.SPLIT, "join" to br.app.hxpad.core.Preset.MERGE)) p.routing(c)?.let { r ->
             val o = LinkedHashMap<String, Any?>()
@@ -634,7 +637,7 @@ object Hlx {
         if (switches.isNotEmpty()) tone["footswitch"] = mapOf("dsp0" to switches)
         if (controllers.isNotEmpty()) tone["controller"] = mapOf("dsp0" to controllers)
         for (c in commands) tone[COMMAND_SLOTS[c.slot]] = command(c.type, c.values).apply { put("@command", c.type) }
-        tone["global"] = linkedMapOf<String, Any?>("@model" to "@global_params", "@tempo" to p.tempo.toDouble(), "@current_snapshot" to p.snapshot, "@topology0" to if (second) "SABJ" else "A",
+        tone["global"] = linkedMapOf<String, Any?>("@model" to "@global_params", "@tempo" to p.tempo.toDouble(), "@current_snapshot" to p.snapshot, "@topology0" to if (p.ownSend) "SAB" else if (second) "SABJ" else "A",
             "@topology1" to 0, "@cursor_dsp" to 0, "@cursor_path" to 0, "@cursor_position" to 0, "@cursor_group" to "", "@pedalstate" to p.pedalState,
             "@guitarinputZ" to p.inputImpedance, "@guitarpad" to if (p.inputPad) 1 else 0, "@DtSelect" to 2, "@PowercabSelect" to 2, "@PowercabMode" to 0, "@PowercabVoicing" to 0)
         // an HX Stomp has no Variax input; HX Edit writes these all the same, at what they start with

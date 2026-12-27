@@ -188,6 +188,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      * of a tail too.
      */
     fun runningRows(rows: Int): Preset {
+        if (ownSend && rows != PARALLEL) return withOwnSend(false).runningRows(rows)
         val low = blocks.filter { it.row == 1 }.map { it.cell - 10 }
         var p = withRows(rows)
         val merge = routingPosition(MERGE)
@@ -216,6 +217,7 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      */
     fun withRowClosed(): Preset {
         if (blocks.any { it.row == 1 }) return this
+        if (sendB != 0) return withSendB(0, emptyList()).withRowClosed()
         val s0 = sections[0]!!.map!!
         val g = s0[22] as Mp.Arr
         val items = g.items.toMutableList()
@@ -346,6 +348,38 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also { it[index] = r.with(12, Mp.Int(colour.toLong())) }))))
     }
 
+    /** Where the second row goes out by itself: 0 nowhere (it comes back at the merge), [SEND] the Send jacks. */
+    private val sendB: Int get() = grid.getOrNull(MERGE)?.map?.get(20)?.map?.get(16)?.map?.get(6)?.long?.toInt() ?: 0
+
+    /**
+     * Whether the second row does not come back to the first but goes out by the Send jacks, as its own chain: the merge off and the
+     * second row's own output on. A unit takes and keeps a preset written so (HXtra 3.80, 27/12/2026: the edit buffer read back);
+     * an input of its own (key 14 of the split's cell, the split off) it did not take, by the Return nor by USB.
+     */
+    val ownSend: Boolean get() = sendB == SEND && blocks.any { it.row == 1 } && (grid[MERGE].map?.get(20)?.map?.get(18) as? Mp.Bool)?.value != true
+
+    /** This preset with the second row going out by the Send jacks, or back to the first at the merge, which is where it was. */
+    fun withOwnSend(on: Boolean): Preset {
+        if (on == ownSend) return this
+        if (blocks.none { it.row == 1 }) throw ProtocolException("nothing in the second row")
+        if (on) return withSendB(SEND, listOf(Mp.F32(0.5f), Mp.F32(0f), Mp.Bool(true))).flagged(MERGE, false)
+        val at = grid[MERGE].map!![20]!!.map!![17]?.map?.get(13)?.long?.toInt() ?: 0
+        val back = withSendB(0, emptyList()).flagged(MERGE, true)
+        return if (at > blocks.filter { it.row == 1 }.maxOf { it.cell - 10 }) back else back.withRoutingPosition(MERGE, 9)
+    }
+
+    private fun inEnd(cell: Int, change: (Mp.Map) -> Mp.Map): Preset {
+        val s0 = sections[0]!!.map!!
+        val g = s0[22] as Mp.Arr
+        val e = g.items[cell].map ?: throw ProtocolException("no cell $cell")
+        val body = e[20]?.map ?: throw ProtocolException("the preset has no split")
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[cell] = e.with(20, change(body)) }))))
+    }
+    private fun flagged(cell: Int, on: Boolean) = inEnd(cell) { it.with(18, Mp.Bool(on)) }
+    private fun withSendB(select: Int, values: List<Mp>) = inEnd(MERGE) { b ->
+        val n = Mp.Int(values.size.toLong())
+        b.with(16, (b[16]?.map ?: Mp.map()).with(6, Mp.Int(select.toLong())).with(7, Mp.map(2L to n, 3L to n, 4L to Mp.Arr(values)))) }
+
     /** Where the split (cell 10) leaves the first row, or the merge (cell 19) comes back to it: before the first row's cell of that number; 9 is after the last. */
     fun routingPosition(cell: Int): Int {
         val body = grid.getOrNull(cell)?.map?.get(20)?.map
@@ -354,13 +388,16 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return body[if (cell == SPLIT) 15 else 17]?.map?.get(13)?.long?.toInt() ?: 0
     }
 
-    /** This preset with the split or the merge at another place; both cells' flags go on, without which the unit keeps the ends. */
+    /**
+     * This preset with the split or the merge at another place; both cells' flags go on, without which the unit keeps the ends.
+     * Where the second row has its own output there is no merge to move, and it stays off.
+     */
     fun withRoutingPosition(cell: Int, position: Int): Preset {
         if (position !in 0..9) throw ProtocolException("no position $position")
         val s0 = sections[0]!!.map!!
         val g = s0[22] as Mp.Arr
         val items = g.items.toMutableList()
-        for (c in listOf(SPLIT, MERGE)) {
+        for (c in if (ownSend) listOf(SPLIT) else listOf(SPLIT, MERGE)) {
             val e = items[c].map ?: throw ProtocolException("no cell $c")
             val body = e[20]?.map ?: throw ProtocolException("the preset has no split")
             val key = if (c == SPLIT) 15L else 17L
@@ -822,6 +859,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         /** a snapshot's table has this many places; an unused one carries this number */
         const val UNUSED = 64L
         const val MERGE = 19
+        /** an output's number for the Send jacks (its `select`, seen in a unit's edit buffer; HX Edit's `@output`) */
+        const val SEND = 6
         /**
          * A footswitch's colour for a block of a category, lit and unlit, as the unit's own presets carry them (read from
          * the 404 on/off assignments of a unit's 125 presets; the unlit ones of the last two rows were not among them).

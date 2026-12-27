@@ -145,6 +145,16 @@ class FirmwaresTest(private val on: On) {
         assertEquals(unit.dsp, st.dsp)
     }
 
+    /** The unit read between the moment the screen shows a value and the moment it is sent: the old one must not come back. */
+    @Test fun `a value turned while the unit is being read stays on the screen`() {
+        playing(); vm.sendPauseMs = 5
+        val end = System.currentTimeMillis() + 1500
+        while (System.currentTimeMillis() < end) for (cell in listOf(moved, plain)) {
+            vm.setValue(cell, 0, Mp.F32(0.77f)); done(); same("$cell turned")
+            vm.undo(); done(); same("$cell undone")
+        }
+    }
+
     @Test fun `a value and an on and off are changed, undone and done again`() {
         playing()
         for (cell in listOf(moved, plain)) {

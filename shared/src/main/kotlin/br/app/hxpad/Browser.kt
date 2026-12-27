@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +42,8 @@ import java.util.Locale
 
 /** the favourites' own shelf, first in the list while there is any */
 private const val FAVOURITES = "\u2605"
+/** the least a model's line takes: a second column comes with room for two */
+private val COLUMN = 340.dp
 
 /** The models a cell may take, by category; each with the DSP it costs as the unit counts it. [limit] is the firmware's own ([br.app.hxpad.core.Firmware.dspLimit]). */
 @Composable
@@ -79,7 +84,8 @@ fun Browser(catalog: Catalog, labels: Labels, counted: Int, limit: Int, current:
                     }
                 }
             }
-            LazyColumn(Modifier.fillMaxSize()) {
+            // side by side where there is room: over a wide window one line a model leaves its name and its cost far apart
+            LazyVerticalGrid(GridCells.Adaptive(COLUMN), Modifier.fillMaxSize()) {
                 items(groups.firstOrNull { it.first == category }?.second ?: emptyList()) { (id, m) ->
                     val stereo = m.symbol.endsWith("Stereo")
                     Row(Modifier.fillMaxWidth().clickable { onPick(id) }

@@ -108,6 +108,7 @@ internal fun Junctions(st: UiState, rail: Color, splitX: Dp, mergeX: Dp, y: Dp, 
                        gap: (Int) -> Dp, onPlace: (end: Int, position: Int) -> Unit, onEnd: (Int) -> Unit) {
     val density = LocalDensity.current
     for ((x, what) in listOf(splitX to HxViewModel.SPLIT, mergeX to HxViewModel.MERGE)) {
+        if (what == HxViewModel.MERGE && st.ownSend) continue      // path B has its own output: no mixer
         val on = st.end == what
         val text = if (what == HxViewModel.SPLIT) "Split" else "Mixer"
         val at = if (what == HxViewModel.SPLIT) st.splitAt.coerceIn(1, 8) else st.mergeAt.coerceIn(1, 9)

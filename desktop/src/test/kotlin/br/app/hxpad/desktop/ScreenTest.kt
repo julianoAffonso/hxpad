@@ -68,6 +68,23 @@ class ScreenTest {
         scene.close()
     }
 
+    /** the list of blocks over a whole screen and on a tablet lying down: columns side by side, and path B out by the Send */
+    @Test fun `the list of blocks fills the width, and path B goes to the Send`() {
+        for ((name, size) in listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 800))) {
+            val scene = ImageComposeScene(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
+                br.app.hxpad.Browser(model.catalog, model.labels, 3000, 10000, model.catalog.id("HD2_CabMicIr_4x12CaliV30"), {}, {}) } } }
+            scene.settle("browser-$name"); scene.close()
+        }
+        model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
+        if (model.state.value.blocks.none { it.row == 1 }) { model.startMove(model.state.value.blocks.last().cell); model.moveTo(14); until("on B") { model.state.value.blocks.any { it.row == 1 } } }
+        model.setOwnSend(true); until("out by the Send") { model.state.value.ownSend }
+        model.selectEnd(br.app.hxpad.HxViewModel.MERGE)
+        for ((name, size) in listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 800))) {
+            val scene = ImageComposeScene(size.first, size.second, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
+            scene.settle("own-send-$name"); scene.close()
+        }
+    }
+
     /** made up from end to end: another folder, this computer's own address, a unit that is none */
     @Test fun `the remote control shows its code, and who has the unit`() {
         val folder = kotlin.io.path.createTempDirectory("remote").toFile()
