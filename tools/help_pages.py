@@ -161,7 +161,7 @@ SECTIONS = [
         "- As duas linhas dividem o DSP e o limite de blocos do preset. Dois amps com cab gastam bastante.",
         "- O HX Stomp não deixa a linha B ter um bloco de entrada próprio. Para o B entrar por outro conector, o HXpad põe um bloco **Return** no começo dela.",
         "- Se o preset foi roteado de outro jeito, a tela diz **Personalizado, fica como está**, com o motivo, e não troca as entradas e saídas dele.",
-        "- Testado num HX Stomp com firmware HXtra. Com o firmware original, essa tela ainda não foi testada num aparelho.",
+        "- Testado num HX Stomp de verdade, com o firmware original da Line 6 e com o HXtra.",
     ], [
         "The HX Stomp has two lines of effects, A (the upper one) and B (the lower one). On the **Routing** screen you choose how many to use, what goes into each and where each goes out, with the path drawn above. You don't have to set the Split, the Mixer, the pans and the blocks one by one.",
         "- [Two instruments](#routing-two) at once, such as guitar and bass, each with its own chain.",
@@ -178,7 +178,7 @@ SECTIONS = [
         "- The two lines share the preset's DSP and block limit. Two amps with cabs take a lot of it.",
         "- The HX Stomp does not let line B have an input block of its own. For B to come in by another jack, HXpad puts a **Return** block first on it.",
         "- If the preset is routed some other way, the screen says **Custom, left as it is**, with the reason, and does not change its inputs and outputs.",
-        "- Tried on an HX Stomp with HXtra firmware. With the original firmware, this screen has not been tried on a unit.",
+        "- Tried on a real HX Stomp, with Line 6's own firmware and with HXtra.",
     ], figs=[fig("routing_in", "O botão Roteamento nos controles do IN", "The Routing button on the IN controls")], subs=[
         topic("routing-two", "Dois instrumentos: guitarra e baixo", "Two instruments: guitar and bass", [
             "Vale também para duas guitarras.",
@@ -346,7 +346,7 @@ SECTIONS = [
             "- **What it has:** the state, who is connected, **Open HXpad**, **Remote control** (untick it to turn it off), **Take back the HX Stomp** while another device has it, and **Quit**.",
             "- **Its shape:** filled blocks, a device is connected. Struck through, no HX Stomp. A warning sign, a problem.",
             "With remote control off, or on a Linux with no place for the icon, closing the window quits HXpad. During a backup, a restore or a firmware install it does not close.",
-        ]),
+        ], pc("bar", "O ícone na barra de menus do Mac: aguardando, com um aparelho conectado, sem HX Stomp e com um problema", "The icon in the Mac's menu bar: waiting, a device connected, no HX Stomp, and a problem")),
         topic("computer-differences", "O que muda no computador", "What differs on a computer", [
             "### A janela",
             "A janela volta na próxima vez com o mesmo tamanho, na tela em que estava, também se ocupava a tela inteira.",

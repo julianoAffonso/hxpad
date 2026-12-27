@@ -284,6 +284,10 @@ class FakeUnit(slots: Int = 126) : Link {
         rows == Preset.TAIL && (routingPosition(Preset.MERGE) !in 5..8 || routing(Preset.SPLIT) == null) -> withRows(Preset.PARALLEL)
         else -> this
     }
+    /** a split written with no place (0) over a second row with blocks goes just before the first of them (Line 6's 3.80.0 on a unit, 27/12/2026) */
+    private fun Preset.placed(): Preset = blocks.filter { it.row == 1 }.minOfOrNull { it.column }.let { first ->
+        if (first == null || routing(Preset.SPLIT) == null || routingPosition(Preset.SPLIT) != 0) this else withRoutingPosition(Preset.SPLIT, first + 1)
+    }
     /** the Send and Return jacks of each model ([br.app.hxpad.core.jacks]); a second block on one of them is refused, -306 (27/12/2026) */
     val jacks = HashMap<Int, Set<String>>()
     /** the split given an input of its own (key 14 of its cell): a unit empties its edit buffer for it (27/12/2026) */
@@ -475,7 +479,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             val was = buffer
-            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded().placed(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
@@ -722,6 +726,8 @@ class FakeUnit(slots: Int = 126) : Link {
         if ((cost?.invoke(buffer) ?: 0) > dspLimit) { buffer = was; no(RefusedException.NO_DSP) }
         // seen on a unit (24/12/2026): a Pan it makes comes on EXP 2, its on/off on the fifth footswitch
         if (fresh && model == PAN) buffer = buffer.withController(cell, 0, 2, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Pan").withBypass(cell, 4, "Pan", 0 to 0)
+        // HXtra places the split as the block comes; Line 6's own says 0 until a whole preset is written (both on a unit, 27/12/2026)
+        if (extras != null) buffer = buffer.placed()
     }
 
     /** A footswitch's own node for its command (kind 3), which the unit makes and takes away itself. */

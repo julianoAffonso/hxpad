@@ -35,7 +35,7 @@ class RoutingViewTest {
         val mixer = p.routing(Preset.MERGE)!!
         p.withSplit(257, listOf(half, half, Mp.Bool(false)))
             .withRouting(Preset.MERGE, mixer.model, mixer.values.toMutableList().also { it[1] = half; it[3] = half })
-            .withRoutingPosition(Preset.SPLIT, 0).withEndValues(9, listOf(half, p.endValues(9)[1])).withInputSource(1)
+            .withRoutingPosition(Preset.SPLIT, 1).withEndValues(9, listOf(half, p.endValues(9)[1])).withInputSource(1)
     }
     private fun open(p: Preset = plain()) {
         unit.store(1, "Routing", p)
@@ -100,6 +100,12 @@ class RoutingViewTest {
     @Test fun `two lines wait for a block on Line 6's firmware`() = waits()
     @Test fun `two lines wait for a block on HXtra`() { unit.hxtra(); waits() }
     @Test fun `two lines wait for a block on HXtra with More Blocks`() { unit.hxtra(moreBlocks = true); waits() }
+
+    @Test fun `over two lines made by hand on Line 6's firmware, two instruments leave the split at the start`() {
+        // the split has no place yet (0), as that firmware says until a whole preset is written
+        open(plain().withRoutingPosition(Preset.SPLIT, 0))
+        pick(now.copy(fromB = FromB.RIGHT_SIDE)); assertEquals(1, unit.buffer.routingPosition(Preset.SPLIT))
+    }
 
     @Test fun `the wish goes with the preset, and one line takes no block away`() {
         open(oneLine())

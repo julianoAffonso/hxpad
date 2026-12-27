@@ -194,7 +194,7 @@ private fun Steps(st: UiState, onPick: (Routes) -> Unit, onLines: (Lines) -> Uni
 }
 
 /** What the four one-tap choices cannot tell of a routing: the options under them are then open from the start. */
-private fun beyondFour(r: Routes) = r.fromB != null && r.fromB != FromB.SAME || r.toB == ToB.SEND_LEFT || r.toB == ToB.SEND_RIGHT ||
+private fun beyondFour(r: Routes) = r.fromB?.symbol != null || r.toB == ToB.SEND_LEFT || r.toB == ToB.SEND_RIGHT ||
     r.toB == ToB.MIXER && r.toA != Side.BOTH
 
 /**

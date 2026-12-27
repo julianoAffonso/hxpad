@@ -209,12 +209,18 @@ fun Preset.withTwoLines(twoInstruments: Boolean): Preset {
     val values = listOf(Mp.F32(if (twoInstruments) Side.LEFT.pan else Side.BOTH.pan), Mp.F32(if (twoInstruments) Side.RIGHT.pan else Side.BOTH.pan), Mp.Bool(false))
     val split = routing(Preset.SPLIT) ?: return this
     var p = if (split.model == SPLIT_Y && split.values == values) this else withSplit(SPLIT_Y, values)
-    // 1 is before the first cell of the row: the split's first place. 0 is no place yet: over an empty second row Line 6's 3.80.0 says
-    // so, and with the first whole write puts the split itself just before B's first block, past A's (measured, 27/12/2026)
-    val at = p.routingPosition(Preset.SPLIT)
-    if (twoInstruments && p.blocks.any { it.row == 0 && (at == 0 || it.cell < at) }) p = p.withRoutingPosition(Preset.SPLIT, 1)
+    if (twoInstruments && p.blocks.any { it.row == 0 && it.cell < p.routingPosition(Preset.SPLIT) }) p = p.withRoutingPosition(Preset.SPLIT, FIRST)
+    if (twoInstruments) p = p.splitPlaced()
     return p
 }
+
+/** The split's first place, before the first cell of the row. */
+private const val FIRST = 1
+/**
+ * This preset with its split at the start when it has no place yet (0). Line 6's 3.80.0 says 0 of a path B made block by block,
+ * and with the first whole write puts the split itself just before B's first block, past A's (measured, 27/12/2026).
+ */
+private fun Preset.splitPlaced() = if (routingPosition(Preset.SPLIT) == 0) withRoutingPosition(Preset.SPLIT, FIRST) else this
 
 private fun Preset.withPans(a: Mp, b: Mp): Preset {
     val mixer = routing(Preset.MERGE) ?: return this
@@ -250,6 +256,7 @@ private fun Preset.written(now: Routes, r: Routes): Preset {
         val two = r.fromB == FromB.RIGHT_SIDE
         p = p.withSplit(split.model, split.values.toMutableList().also {
             it[BALANCE_A] = Mp.F32(if (two) Side.LEFT.pan else Side.BOTH.pan); it[BALANCE_B] = Mp.F32(if (two) Side.RIGHT.pan else Side.BOTH.pan) })
+        if (two) p = p.splitPlaced()
     }
     return p
 }
