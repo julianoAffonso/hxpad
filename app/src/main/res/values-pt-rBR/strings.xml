@@ -814,11 +814,12 @@
     <string name="route_say_a_out">Ele sai em %1$s.</string>
     <string name="lines_title">Linhas</string>
     <string name="lines_one">Uma</string>
-    <string name="lines_long">Uma longa (16)</string>
+    <string name="lines_one_8">Uma (8)</string>
+    <string name="lines_long">Uma (16)</string>
     <string name="lines_two">Duas</string>
     <string name="lines_wait">Ponha o primeiro bloco na linha de baixo.</string>
     <string name="lines_take_b">Para uma linha, tire antes os blocos da linha de baixo.</string>
-    <string name="lines_long_ends">Numa linha longa, a entrada se escolhe no painel IN e a saída no painel OUT.</string>
+    <string name="lines_long_ends">Numa linha de 16, a entrada se escolhe no painel IN e a saída no painel OUT.</string>
     <string name="route_in">Entrada</string>
     <string name="route_out">Saída</string>
     <string name="route_one_instrument">Um instrumento nas duas</string>

@@ -84,6 +84,25 @@ class ScreenTest {
         }
     }
 
+    /** two sizes of one line are told apart by their places; where the firmware has one size, no number is shown */
+    @Test fun `one line says how many places it has only where there are two sizes`() {
+        model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
+        model.readRoutes(); until("read") { model.state.value.route != null }
+        fun said(state: br.app.hxpad.UiState): Set<String> {
+            val scene = Drawn(1280, 760, Density(1f)) { androidx.compose.material3.MaterialTheme { br.app.hxpad.RoutingDialog(state, {}, {}, {}, model.catalog) } }
+            scene.settle()
+            fun all(n: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+            return scene.looked { owners -> owners.flatMap { all(it.rootSemanticsNode) }.flatMap { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.map { it.text } }.toSet() }
+                .also { scene.close() }
+        }
+        fun text(id: Int) = app.getString(id)
+        val sizes = setOf(text(br.app.hxpad.R.string.lines_one_8), text(br.app.hxpad.R.string.lines_long)); val one = text(br.app.hxpad.R.string.lines_one)
+        val stock = said(model.state.value.copy(runs = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.STOCK)))
+        assertTrue("$stock", one in stock && stock.none { it in sizes })
+        val more = said(model.state.value.copy(runs = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA, setOf(br.app.hxpad.core.Firmware.MORE_BLOCKS))))
+        assertTrue("$more", one !in more && more.containsAll(sizes))
+    }
+
     /** where both paths come in and go out: a custom preset left as it is, then one said in the window's words */
     @Test fun `the routing window says where each path comes from and goes to`() {
         model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }

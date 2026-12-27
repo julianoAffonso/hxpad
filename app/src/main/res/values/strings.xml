@@ -815,11 +815,12 @@
     <string name="route_say_a_out">It goes out on %1$s.</string>
     <string name="lines_title">Lines</string>
     <string name="lines_one">One</string>
-    <string name="lines_long">One long (16)</string>
+    <string name="lines_one_8">One (8)</string>
+    <string name="lines_long">One (16)</string>
     <string name="lines_two">Two</string>
     <string name="lines_wait">Put the first block on the lower line.</string>
     <string name="lines_take_b">For one line, take the blocks off the lower line first.</string>
-    <string name="lines_long_ends">A long line comes in by the IN panel and goes out by the OUT panel.</string>
+    <string name="lines_long_ends">A line of 16 comes in by the IN panel and goes out by the OUT panel.</string>
     <string name="route_in">In</string>
     <string name="route_out">Out</string>
     <string name="route_one_instrument">One instrument in both</string>

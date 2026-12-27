@@ -151,8 +151,10 @@ private fun Steps(st: UiState, onPick: (Routes) -> Unit, onLines: (Lines) -> Uni
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Head(R.string.lines_title)
         Chips {
-            Chip(lines == Lines.ONE, !onB, stringResource(R.string.lines_one)) { onLines(Lines.ONE) }
-            if (Preset.SERIAL in st.rowChoices) Chip(lines == Lines.LONG, true, stringResource(R.string.lines_long)) { onLines(Lines.LONG) }
+            // how many places each has is told only where there are two sizes of one line to tell apart
+            val long = Preset.SERIAL in st.rowChoices
+            Chip(lines == Lines.ONE, !onB, stringResource(if (long) R.string.lines_one_8 else R.string.lines_one)) { onLines(Lines.ONE) }
+            if (long) Chip(lines == Lines.LONG, true, stringResource(R.string.lines_long)) { onLines(Lines.LONG) }
             Chip(lines == Lines.TWO, true, stringResource(R.string.lines_two)) { onLines(Lines.TWO) }
         }
         if (onB && lines == Lines.TWO) Why(stringResource(R.string.lines_take_b))
