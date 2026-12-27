@@ -359,6 +359,7 @@
     <string name="rows_title">As duas linhas</string>
     <string name="rows_now">Linhas: %1$s</string>
     <string name="rows_parallel">Em paralelo</string>
+    <string name="split_mode">Modo</string>
     <string name="split_y">O sinal inteiro vai para A e para B. Balance A e Balance B escolhem o lado que cada um recebe: esquerdo, direito ou os dois.</string>
     <string name="split_ab">Reparte o sinal entre A e B. Route To diz quanto vai para cada um.</string>
     <string name="split_crossover">Separa o som por frequência: os agudos vão para A e os graves para B. Reverse troca os dois.</string>
