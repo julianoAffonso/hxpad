@@ -1,6 +1,8 @@
 package br.app.hxpad
 
-import android.net.Uri
+import br.app.hxpad.platform.SystemRunner
+import br.app.hxpad.platform.Uri
+import br.app.hxpad.platform.testApp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -8,18 +10,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
 /** What the install screen tells the app of an install that went to its end: once, however often the screen is opened after it. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@RunWith(SystemRunner::class)
 class InstallOnceTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun `the names of an installed file are asked for once`() {
-        val model = InstallModel(RuntimeEnvironment.getApplication())
+        val model = InstallModel(testApp())
         // an install at its end, which only a unit gives: put where the model keeps it
         @Suppress("UNCHECKED_CAST")
         val state = InstallModel::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(model) as MutableStateFlow<InstallState>

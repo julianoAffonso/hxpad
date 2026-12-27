@@ -25,6 +25,7 @@ open class Context {
     val resources = Resources
     val assets = Assets
     val contentResolver = ContentResolver
+    val noBackupFilesDir: File get() = home
     val filesDir: File get() = File(home, "files").apply { mkdirs() }
     val cacheDir: File get() = File(home, "cache").apply { mkdirs() }
     fun getString(id: Int, vararg args: Any?): String = Resources.getString(id, *args)
@@ -44,7 +45,10 @@ open class Context {
     }
 }
 
-class Application : Context()
+class Application : Context() {
+    /** what outlives its screen (see [lasting]) */
+    val models = HashMap<Class<*>, ViewModel>()
+}
 
 open class AndroidViewModel(private val app: Application) : ViewModel() { @Suppress("UNCHECKED_CAST") fun <T : Application> getApplication(): T = app as T }
 
@@ -187,10 +191,24 @@ class NetworkAccess internal constructor(val allowed: () -> Boolean, val ask: ()
 @Composable fun rememberNetworkAccess(onAnswer: (Boolean) -> Unit): NetworkAccess = NetworkAccess({ true }, { onAnswer(true) })
 
 /** Keeps a Mac from going to sleep while there is work on the unit; the program itself no system here ends. */
-fun Context.keepAlive() {
-    if ("mac" !in System.getProperty("os.name").lowercase() || awake?.isAlive == true) return
-    val p = ProcessBuilder("caffeinate", "-is", "-w", "${ProcessHandle.current().pid()}").start()
-    awake = p
-    kotlin.concurrent.thread(name = "awake", isDaemon = true) { while (br.app.hxpad.UnitWork.running.value > 0) Thread.sleep(500); p.destroy() }
+fun Context.keepAlive() = Awake.whileWorking()
+private object Awake {
+    private var on = false
+    @Synchronized private fun over(): Boolean = (br.app.hxpad.UnitWork.running.value == 0).also { if (it) on = false }
+    @Synchronized fun whileWorking() {
+        if (on || "mac" !in System.getProperty("os.name").lowercase()) return
+        val p = ProcessBuilder("caffeinate", "-is", "-w", "${ProcessHandle.current().pid()}").start()
+        on = true
+        kotlin.concurrent.thread(name = "awake", isDaemon = true) { try { while (!over()) Thread.sleep(500) } finally { p.destroy() } }
+    }
 }
-@Volatile private var awake: Process? = null
+
+/** A file of the user's is read for as long as it is there. */
+fun Context.keepReading(@Suppress("UNUSED_PARAMETER") uri: Uri) {}
+fun Context.stillReadable(): (Uri) -> Boolean = { runCatching { it.file.isFile }.getOrDefault(false) }
+
+/** A model that outlives its screen, for as long as the program runs. */
+@Composable inline fun <reified T : ViewModel> lasting(crossinline make: (Application) -> T): T {
+    val app = LocalContext.current as Application
+    return remember { app.models.getOrPut(T::class.java) { make(app) } as T }
+}

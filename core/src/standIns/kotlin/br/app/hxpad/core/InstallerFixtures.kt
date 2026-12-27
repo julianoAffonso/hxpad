@@ -25,7 +25,7 @@ object InstallerFixtures {
     fun body(img: Image, wrongCrc: Boolean = false): ByteArray {
         val crc = RamImage.crc32(img.payload) xor (if (wrongCrc) 1L else 0L)
         val sub = be(0x56112603, img.version, crc, img.payload.size.toLong()) + ByteArray(Installer.SECTOR - 16)
-        return sub + Installer.swap(img.payload)
+        return sub + Bytes.swap(img.payload)
     }
 
     /** The updater app's DFU image: a header with its block count, the blocks, the product's name inside. */

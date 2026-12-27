@@ -431,7 +431,7 @@ what `dev` brought since (its own tests and new code are in the second number):
 | `app/Tone3000.kt` | 91 | 2 % | 4 % |
 | `app/AndroidLink.kt` | 41 | 5 % | 5 % |
 | `app/Update.kt` | 101 | 7 % | 7 % |
-| `app/RamTrial.kt` | 184 | 33 % | 33 % |
+| `shared/RamTrial.kt` | 184 | 33 % | 33 % |
 | `app/TopBar.kt` | 64 | 65 % | 100 % |
 | `app/Editor.kt` | 758 | 67 % | 83 % |
 

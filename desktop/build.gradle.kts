@@ -16,11 +16,13 @@ kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 /** The app's texts (res/values*) as an R.string of numbers and a table per language, for a computer, where Android's aapt is not. */
 abstract class Texts : DefaultTask() {
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val res: DirectoryProperty
+    /** the texts a computer says in another way, in the same folders */
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val own: DirectoryProperty
     @get:OutputDirectory abstract val code: DirectoryProperty
     @get:OutputDirectory abstract val tables: DirectoryProperty
 
-    private fun read(folder: String): Map<String, String> {
-        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(res.get().file("$folder/strings.xml").asFile)
+    private fun read(folder: String, from: DirectoryProperty = res): Map<String, String> {
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(from.get().file("$folder/strings.xml").asFile)
         val nodes = doc.getElementsByTagName("string")
         return (0 until nodes.length).associate { nodes.item(it).attributes.getNamedItem("name").nodeValue to plain(nodes.item(it).textContent) }
     }
@@ -55,7 +57,9 @@ abstract class Texts : DefaultTask() {
             pictures.forEachIndexed { n, name -> append("        const val $name = $n\n") }
             append("    }\n}\n")
         })
-        mapOf("en" to base, "pt" to base + read("values-pt-rBR")).forEach { (language, table) ->
+        val ownBase = read("values", own); val ownPortuguese = read("values-pt-rBR", own)
+        check(ownBase.keys == ownPortuguese.keys && base.keys.containsAll(ownBase.keys)) { "desktop/src/main/texts: a name that is not in every language, or not the app's" }
+        mapOf("en" to base + ownBase, "pt" to base + read("values-pt-rBR") + ownPortuguese).forEach { (language, table) ->
             Properties().apply { names.forEachIndexed { n, name -> setProperty("$n", table.getValue(name)) } }
                 .let { p -> tables.get().file("texts-$language.properties").asFile.outputStream().use { p.store(it, null) } }
         }
@@ -64,6 +68,7 @@ abstract class Texts : DefaultTask() {
 
 val texts = tasks.register<Texts>("texts") {
     res.set(rootProject.layout.projectDirectory.dir("app/src/main/res"))
+    own.set(layout.projectDirectory.dir("src/main/texts"))
     code.set(layout.buildDirectory.dir("texts/kotlin"))
     tables.set(layout.buildDirectory.dir("texts/resources"))
 }
@@ -76,7 +81,10 @@ sourceSets.main {
     resources.srcDir(texts.flatMap { it.tables })
 }
 
-sourceSets.test { kotlin.srcDir(rootProject.file("shared/src/test/kotlin")) }     // the app's own tests of the session: what was once wrong stays right here too
+sourceSets.test {
+    kotlin.srcDir(rootProject.file("shared/src/test/kotlin"))      // the app's own tests of the session: what was once wrong stays right here too
+    kotlin.srcDir(rootProject.file("core/src/standIns/kotlin"))      // the unit's updater and the firmware files of the tests, in no program
+}
 
 dependencies {
     implementation(project(":core"))

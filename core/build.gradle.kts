@@ -14,6 +14,9 @@ java {
 }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
+// src/standIns: the unit's updater and firmware files, made up, for the tests here and those of the app's two versions
+sourceSets.test { kotlin.srcDir("src/standIns/kotlin") }
+
 dependencies {
     testImplementation(libs.junit)
 }

@@ -1,12 +1,5 @@
 package br.app.hxpad
 
-import android.app.Application
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,16 +24,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RamImage
 import br.app.hxpad.core.RamRun
 import br.app.hxpad.core.RamRunException
+import br.app.hxpad.platform.AndroidViewModel
+import br.app.hxpad.platform.Application
+import br.app.hxpad.platform.BackHandler
+import br.app.hxpad.platform.Uri
+import br.app.hxpad.platform.keepReading
+import br.app.hxpad.platform.kept
+import br.app.hxpad.platform.lasting
+import br.app.hxpad.platform.rememberFilePicker
+import br.app.hxpad.platform.stillReadable
+import br.app.hxpad.platform.stringResource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -75,7 +75,7 @@ data class TrialState(
  * HXtra project's tools). The unit is three USB devices on the way, and Android asks for each as it appears.
  */
 class RamTrialModel(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("ram_trial", Context.MODE_PRIVATE)
+    private val prefs = app.kept("ram_trial")
     private val _state = MutableStateFlow(TrialState(files = remembered()))
     val state: StateFlow<TrialState> = _state
     @Volatile private var cancelled = false
@@ -90,8 +90,8 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
     private fun name(uri: Uri): String = getApplication<Application>().nameOf(uri)
 
     private fun remembered(): Map<TrialFile, Pair<Uri, String>> {
-        val held = getApplication<Application>().contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
-        return TrialFile.entries.mapNotNull { f -> prefs.getString(f.name, null)?.let(Uri::parse)?.takeIf { it in held }?.let { f to (it to name(it)) } }.toMap()
+        val held = getApplication<Application>().stillReadable()
+        return TrialFile.entries.mapNotNull { f -> prefs.getString(f.name, null)?.let(Uri::parse)?.takeIf(held)?.let { f to (it to name(it)) } }.toMap()
     }
 
     fun pick(file: TrialFile, uri: Uri?) {
@@ -100,7 +100,7 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
             prefs.edit().remove(file.name).apply()
             return _state.update { it.copy(files = it.files - file) }
         }
-        runCatching { getApplication<Application>().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        getApplication<Application>().keepReading(uri)
         prefs.edit().putString(file.name, uri.toString()).apply()
         _state.update { it.copy(files = it.files + (file to (uri to name(uri))), end = null, error = "") }
     }
@@ -189,11 +189,11 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun RamTrialScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: RamTrialModel = viewModel()) {
+fun RamTrialScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: RamTrialModel = lasting { RamTrialModel(it) }) {
     val st by model.state.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf<TrialFile?>(null) }
     var confirm by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> picking?.let { if (uri != null) model.pick(it, uri) }; picking = null }
+    val picker = rememberFilePicker { uri -> picking?.let { if (uri != null) model.pick(it, uri) }; picking = null }
     BackHandler { if (!st.busy) onClose() }       // a run is not left half way
     if (confirm) AppDialog(onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.ram_trial_start)) },
@@ -206,7 +206,7 @@ fun RamTrialScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, 
         }
         if (st.busy) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TrialBody(st, onPick = { picking = it; picker.launch(arrayOf("*/*")) }, onClear = { model.pick(it, null) }, onStart = { confirm = true }, onCancel = model::cancel)
+            TrialBody(st, onPick = { picking = it; picker() }, onClear = { model.pick(it, null) }, onStart = { confirm = true }, onCancel = model::cancel)
         }
     }
 }

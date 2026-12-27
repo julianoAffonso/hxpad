@@ -80,3 +80,14 @@ private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
 /** Asks Android to leave the app alive, and the device awake, while there is work on the unit. */
 fun Context.keepAlive() { startService(Intent(this, br.app.hxpad.WorkService::class.java)) }
+
+/** Asks to read this document again in the app's next lives, too. */
+fun Context.keepReading(uri: Uri) { runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+/** Which of the documents picked before may still be read. */
+fun Context.stillReadable(): (Uri) -> Boolean { val held = contentResolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet(); return { it in held } }
+
+/** A model that outlives its screen, for as long as the app's window is there. */
+@Composable inline fun <reified T : androidx.lifecycle.ViewModel> lasting(crossinline make: (Application) -> T): T {
+    val app = LocalContext.current.applicationContext as Application
+    return androidx.lifecycle.viewmodel.compose.viewModel { make(app) }
+}

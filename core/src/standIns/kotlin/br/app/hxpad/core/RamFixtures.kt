@@ -91,9 +91,9 @@ object RamFixtures {
 
         override fun write(data: ByteArray) {
             sent += data.joinToString("") { "%02x".format(it) }
-            val w0 = RamImage.u32(data, 0)
+            val w0 = Bytes.u32(data, 0)
             val p = if (w0 shr 28 == 2L) 12 else 8
-            val flags = (RamImage.u32(data, p) shr 24).toInt()
+            val flags = (Bytes.u32(data, p) shr 24).toInt()
             if (flags and 0x01 != 0) { seq = 0; return queue(0x01, syn = true) }
             if (flags and 0x04 == 0) return
             rx += data.copyOfRange(p + 8, 8 + (w0 and 0xFFFF).toInt())

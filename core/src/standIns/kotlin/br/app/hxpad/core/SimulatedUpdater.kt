@@ -72,7 +72,7 @@ class SimulatedUpdater(
         for ((i, v) in installed) store[i] = word(0x56112603L) + word(v.first) + word(0) + word(v.second.size.toLong()) + ByteArray(496) + v.second
     }
 
-    private fun w(b: ByteArray, i: Int) = RamImage.u32(b, 4 * i)
+    private fun w(b: ByteArray, i: Int) = Bytes.u32(b, 4 * i)
     private fun word(v: Long) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
     private fun words(vararg v: Int) = v.fold(ByteArray(0)) { a, x -> a + word(x.toLong() and 0xFFFFFFFFL) }
     private fun say(b: ByteArray) { tx += b }
@@ -107,7 +107,7 @@ class SimulatedUpdater(
     private fun fletcher(b: ByteArray): Pair<Long, Long> {
         val f = Installer.Fletcher()
         var i = 0
-        while (i + 4 <= b.size) { f.add(RamImage.u32(b, i)); i += 4 }
+        while (i + 4 <= b.size) { f.add(Bytes.u32(b, i)); i += 4 }
         return f.a to f.b
     }
 
@@ -159,7 +159,7 @@ class SimulatedUpdater(
                     return done()
                 }
                 if (left() < 16) return false
-                val count = RamImage.u32(rx, at + 12).toInt()
+                val count = Bytes.u32(rx, at + 12).toInt()
                 if (left() < 16 + count * 4) return false
                 taken += 7
                 var body = rx.copyOfRange(at + 16, at + 16 + count * 4)
@@ -187,10 +187,10 @@ class SimulatedUpdater(
                 active = null
                 val f = Installer.Fletcher()
                 var i = 0
-                while (i < 16) { f.add(RamImage.u32(header, i)); i += 4 }
+                while (i < 16) { f.add(Bytes.u32(header, i)); i += 4 }
                 val rest = storeAt(id, 16, (args[2] - 4) * 4)
                 i = 0
-                while (i < rest.size) { f.add(RamImage.u32(rest, i)); i += 4 }
+                while (i < rest.size) { f.add(Bytes.u32(rest, i)); i += 4 }
                 if (refuseEnd == id || f.a != (args[3].toLong() and 0xFFFFFFFFL) || f.b != (args[4].toLong() and 0xFFFFFFFFL)) { say(words(-5)); return done() }
                 put(id, 0, header)                                          // the header goes in last
                 if (typeOf(id) == 2 && !appChecks(id)) { say(words(-5)); return done() }
@@ -200,7 +200,7 @@ class SimulatedUpdater(
             }
             0xA -> {
                 if (left() < 4) return false
-                val more = RamImage.u32(rx, at) != 0L
+                val more = Bytes.u32(rx, at) != 0L
                 if (more && left() < 8) return false
                 at += if (more) 8 else 4
                 taken += 0xA
@@ -210,7 +210,7 @@ class SimulatedUpdater(
             }
             0xD -> {
                 if (left() < 16) return false
-                val count = RamImage.u32(rx, at + 12).toInt()
+                val count = Bytes.u32(rx, at + 12).toInt()
                 if (left() < 16 + count * 4) return false
                 taken += 0xD
                 at += 16 + count * 4

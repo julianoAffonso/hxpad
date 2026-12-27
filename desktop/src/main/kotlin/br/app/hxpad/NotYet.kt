@@ -35,8 +35,6 @@ object AutoBlocker { fun available(c: Context) = false; fun open(c: Context) {} 
 @Composable private fun Later(what: String, onClose: () -> Unit) = Column(Modifier.padding(24.dp)) {
     Text(what); TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
 }
-@Composable fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, onInstalled: (br.app.hxpad.platform.Uri) -> Unit) = Later("Not in this prototype.", onClose)
-@Composable fun RamTrialScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit) = Later("Not in this prototype.", onClose)
 @Composable fun QrScan(onFound: (Bridges.Bridge) -> Unit, onClose: () -> Unit) = Later("Not in this prototype.", onClose)
 @Composable internal fun rememberOnline(): State<Boolean> = remember { mutableStateOf(true) }
 

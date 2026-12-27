@@ -1,32 +1,30 @@
 package br.app.hxpad
 
-import android.app.Application
-import android.net.Uri
+import br.app.hxpad.platform.Application
+import br.app.hxpad.platform.SystemRunner
+import br.app.hxpad.platform.Uri
+import br.app.hxpad.platform.reads
+import br.app.hxpad.platform.testApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 
 /** The app's own copy of the file an install by the cable works from (core's FirmwareCopy has the rest of its tests). */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@RunWith(SystemRunner::class)
 class InstallCopyTest {
-    private val app: Application = RuntimeEnvironment.getApplication()
+    private val app: Application = testApp()
     private val dir = File(app.noBackupFilesDir, "install")
     private var lent = 0
 
     private fun ended(source: () -> InputStream): InstallState {
         val uri = Uri.parse("content://test/mine.hxf")
-        shadowOf(app.contentResolver).registerInputStreamSupplier(uri, source)
+        app.reads(uri, source)
         val model = InstallModel(app)
         model.pick(uri); model.start(true, { lent++ }, {})
         val until = System.currentTimeMillis() + 10_000

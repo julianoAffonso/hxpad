@@ -1,11 +1,5 @@
 package br.app.hxpad
 
-import android.app.Application
-import android.net.Uri
-import android.os.Build
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,12 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import br.app.hxpad.core.BridgeException
 import br.app.hxpad.core.FirmwareCopy
 import br.app.hxpad.core.InstallPhase
@@ -46,6 +37,14 @@ import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RamRunException
 import br.app.hxpad.core.RemoteInstall
 import br.app.hxpad.core.RemoteState
+import br.app.hxpad.platform.AndroidViewModel
+import br.app.hxpad.platform.Application
+import br.app.hxpad.platform.BackHandler
+import br.app.hxpad.platform.Uri
+import br.app.hxpad.platform.deviceName
+import br.app.hxpad.platform.lasting
+import br.app.hxpad.platform.rememberFilePicker
+import br.app.hxpad.platform.stringResource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -93,7 +92,9 @@ data class InstallState(
 )
 
 /** A firmware file checked against the unit and installed in it (core's Installer, which cannot send the bootloader). */
-class InstallModel(app: Application) : AndroidViewModel(app) {
+class InstallModel(app: Application,
+                   /** the unit's USB devices on the way: the system's own, and a stand-in in the tests */
+                   private val hosts: (asking: (Boolean) -> Unit, gaveUp: () -> Boolean) -> Installer.Host = { asking, gaveUp -> UnitUsb(app, asking, gaveUp) }) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(InstallState())
     val state: StateFlow<InstallState> = _state
     private val stop = GiveUp()
@@ -132,7 +133,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
         UnitWork.begin(getApplication(), firmware = true)
         thread(name = "install") {
             var lent = false; var end = InstallEnd.Failed; var error = ""; var wrote = false; var untouched = true; var lost = false
-            var host: UnitUsb? = null
+            var host: Installer.Host? = null
             try {
                 val open = { getApplication<Application>().contentResolver.openInputStream(uri) ?: throw IOException(text(R.string.why_file)) }
                 fun goOn() { if (stop.asked) throw RamRunException(text(R.string.ram_trial_cancelled)) }
@@ -150,7 +151,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
                 FirmwareCopy.use(copies, open, name, { stop.asked }) { plan ->
                     goOn()
                     lend(); lent = true; untouched = false
-                    val usb = UnitUsb(getApplication(), asking = { on -> _state.update { it.copy(asking = on) } }, gaveUp = { stop.asked }).also { host = it }
+                    val usb = hosts({ on -> _state.update { it.copy(asking = on) } }, { stop.asked }).also { host = it }
                     val back = Installer.install(usb, plan, Installer.Options(dryRun = !write, cancelled = { stop.asked }),
                         stage = { s ->
                             if (write && s == Installer.Stage.Write) stop.close()
@@ -171,7 +172,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 ErrorReports.background(e); error = e.message ?: e.toString(); wrote = write && _state.value.step >= 3
             } finally {
-                host?.close()
+                (host as? AutoCloseable)?.close()
                 _state.update { it.copy(busy = false, asking = false, progress = null, end = end, error = error, wrote = wrote, untouched = untouched, lost = lost) }
                 UnitWork.end(firmware = true)
                 // after a check, or a stop, the unit is in its updater until it is turned off and on
@@ -184,7 +185,7 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
     private fun through(b: Bridges.Bridge, uri: Uri, name: String, write: Boolean): RemoteState {
         val app = getApplication<Application>()
         val code = PairingCode.parse(b.code) ?: throw BridgeException(BridgeException.Reason.CODE, "")
-        return RemoteInstall(b.host, b.port, code, Build.MODEL).run({ app.contentResolver.openInputStream(uri) ?: throw IOException(text(R.string.why_file)) }, name, write, { stop.asked },
+        return RemoteInstall(b.host, b.port, code, deviceName).run({ app.contentResolver.openInputStream(uri) ?: throw IOException(text(R.string.why_file)) }, name, write, { stop.asked },
             sent = { p -> _state.update { it.copy(progress = p) } },
             told = { s ->
                 if (write && s.phase == InstallPhase.WRITE) stop.close()
@@ -202,13 +203,13 @@ class InstallModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: InstallModel = viewModel(),
+fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: InstallModel = lasting { InstallModel(it) },
                   /** the file the unit now runs: its names are the app's to read (see [Learned]) */
-                  onInstalled: (android.net.Uri) -> Unit = {}) {
+                  onInstalled: (Uri) -> Unit = {}) {
     val st by model.state.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(st.end) { if (st.end == InstallEnd.Installed && model.justInstalled()) st.file?.first?.let(onInstalled) }
     var confirm by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::pick) }
+    val picker = rememberFilePicker { uri -> uri?.let(model::pick) }
     // leaving after a check or a stop: the app looks for the unit again
     val leave = { if (st.end != null && st.end != InstallEnd.Installed && (!st.untouched || bridge != null)) takeBack(); onClose() }
     BackHandler { if (!st.busy) leave() }
@@ -220,7 +221,7 @@ fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Uni
         Row(Modifier.fillMaxWidth().clickable(enabled = !st.busy, onClick = leave).padding(16.dp)) { Text("‹  " + stringResource(R.string.install_title), style = MaterialTheme.typography.headlineSmall) }
         if (st.busy) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            InstallBody(st, onPick = { picker.launch(arrayOf("*/*")) }, onCheck = { model.start(false, lend, takeBack, bridge) }, onInstall = { confirm = true }, onCancel = model::cancel, bridge = bridge?.address)
+            InstallBody(st, onPick = { picker() }, onCheck = { model.start(false, lend, takeBack, bridge) }, onInstall = { confirm = true }, onCancel = model::cancel, bridge = bridge?.address)
         }
     }
 }

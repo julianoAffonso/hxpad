@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Os textos do app (app/src/main/res) que um computador diz de outro jeito: os mesmos nomes, nos mesmos idiomas. -->
+<resources>
+    <string name="no_unit">Ligue o HX Stomp na porta USB deste computador. Se o HX Edit ou o HXpad Bridge estiver aberto, feche-o.</string>
+    <string name="move_not_this">! Este HX Stomp não é o daquela mudança\n\nEle não tem os presets da mudança que parou, então nada foi gravado nele.\n\nOs presets continuam guardados neste computador. Conecte o aparelho de onde eles vieram, e o HXpad oferece terminar.</string>
+    <string name="move_stopped">! A mudança parou no meio\n\n%1$s\n\nNenhum preset se perdeu: todos estão guardados neste computador.\n\n→ Reconecte o aparelho e clique em Terminar.</string>
+    <string name="move_unfinished">Uma mudança de posição parou no meio. Todos os presets estão guardados neste computador, e o HXpad pode colocá-los no lugar agora.</string>
+    <string name="move_unfinished_unsure">Uma mudança de posição parou no meio. Todos os presets estão guardados neste computador. As posições para onde eles vão estão vazias neste aparelho, e o HXpad não sabe se a mudança foi feita nele.\n\n→ Termine só se o aparelho for este.</string>
+    <string name="learn_how">Escolha esse arquivo (termina em .hxf, o mesmo que você deu ao atualizador) e o HXpad lê os nomes dele. O arquivo fica neste computador, nada é enviado a lugar nenhum e nada muda no HX Stomp.</string>
+    <string name="learn_no_memory">Não há memória livre suficiente para ler o arquivo. Feche outros programas e tente de novo.</string>
+    <string name="ram_trial_usb">Durante o processo, o aparelho aparece como três dispositivos USB diferentes. O HXpad encontra cada um sozinho.</string>
+    <string name="install_what">Instala um arquivo de firmware (.hxf) num HX Stomp ligado por cabo USB a este computador.\n\nFaça um backup antes.</string>
+    <string name="install_no_room">Não há espaço livre neste computador para copiar o arquivo de firmware. Libere uns 50 MB e tente de novo.</string>
+    <string name="install_confirm">Leva vários minutos, e o aparelho fica sem som durante esse tempo.\n\n• Ligue o aparelho na fonte dele.\n• Deixe o computador na tomada, não feche a tampa nem o deixe dormir.\n• Não desligue nada nem desconecte o cabo.</string>
+</resources>

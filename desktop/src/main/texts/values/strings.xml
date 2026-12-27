@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's texts (app/src/main/res) that a computer says in another way: the same names, in the same languages. -->
+<resources>
+    <string name="no_unit">Plug the HX Stomp into this computer\'s USB port and turn it on. If HX Edit or HXpad Bridge is open, close it.</string>
+    <string name="move_not_this">! This HX Stomp is not the one of that move\n\nIt does not have the presets of the move that stopped, so nothing was written to it.\n\nThe presets are still kept on this computer. Connect the unit they came from and HXpad offers to finish.</string>
+    <string name="move_stopped">! The move stopped halfway\n\n%1$s\n\nNo preset was lost: they are all kept on this computer.\n\n→ Reconnect the unit and click Finish.</string>
+    <string name="move_unfinished">A move stopped halfway. All the presets are kept on this computer, and HXpad can put them in their places now.</string>
+    <string name="move_unfinished_unsure">A move stopped halfway. All the presets are kept on this computer. The positions they go to are empty on this unit, so HXpad cannot tell whether they were moved here.\n\n→ Finish only if this is the unit.</string>
+    <string name="learn_how">Pick that file (it ends in .hxf, the same one you gave the updater) and HXpad reads the names from it. The file stays on this computer, nothing is sent anywhere and nothing is changed on the unit.</string>
+    <string name="learn_no_memory">There is not enough free memory to read the file. Close other programs and try again.</string>
+    <string name="ram_trial_usb">During the process the unit shows up as three different USB devices. HXpad finds each one by itself.</string>
+    <string name="install_what">Installs a firmware file (.hxf) in an HX Stomp connected to this computer by USB cable.\n\nMake a backup first.</string>
+    <string name="install_no_room">There is not enough free space on this computer to copy the firmware file. Free about 50 MB and try again.</string>
+    <string name="install_confirm">It takes several minutes and the unit has no sound meanwhile.\n\n• Connect the unit to its own power supply.\n• Keep the computer plugged in, and do not close its lid or let it sleep.\n• Do not turn anything off and do not unplug the cable.</string>
+</resources>
