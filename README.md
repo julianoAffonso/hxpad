@@ -36,8 +36,8 @@
 Tap IN, or ⋮ → Routing. A drawing shows the path of the sound, and you choose how many lines there are, what comes in and where
 each one goes out. There is no need to set the split, the mixer and the pans one by one.
 
-- **Two instruments at once**, each with its own chain: a guitar on top, and a bass, a second guitar or a voice (through a mic
-  preamp) below. One goes in each side of the input, or the second one gets a Return of its own.
+- **Two instruments at once**, each with its own chain: a guitar on top, and a bass or a second guitar below. One goes in each
+  side of the input, or the second one gets a Return of its own.
 - **One guitar into two amps**, one on each output: tap **A left, B right**.
 - **One line out by the Send**, for example to a second amp: tap **B by the Send**.
 
