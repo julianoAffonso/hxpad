@@ -61,6 +61,11 @@ Tried on a Mac with Apple silicon and a real HX Stomp: the cable, remote control
 Bridge program, and one firmware install. **Not tried**: Linux, an Intel Mac, MIDI Learn with a real pedal, TONE3000 with an
 account, and trying a firmware without installing it.
 
+<table>
+<tr><td width="50%"><img src="docs/help/img/pc_editor.jpg" alt="HXpad on a computer"><br><b>HXpad on a computer</b></td>
+<td width="50%"><img src="docs/help/img/pc_remote.jpg" alt="The remote control window, with a made-up code and address"><br><b>The remote control window, with a made-up code and address</b></td></tr>
+</table>
+
 ## What it does
 
 Line 6 gives HX Stomp owners two computer programs: HX Edit for the presets and Line 6 Updater for the firmware. HXpad brings the

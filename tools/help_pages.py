@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """
 The help: docs/ajuda/ (Portuguese) and docs/help/ (English), one page each, made from the texts below, from the app's own
-screens as HelpPictures.kt draws them and from the Bridge's window and icons as its PicturesTest.kt draws them
-(tools/screenshots.sh runs all three). Every screen of the app is there on a tablet and on a phone, and the reader switches
+screens as HelpPictures.kt draws them, the computer version's as desktop's HelpScreens.kt does and the Bridge's window and icons as its PicturesTest.kt draws them
+(tools/screenshots.sh runs them all). Every screen of the app is there on a tablet and on a phone, and the reader switches
 between the two. Needs a Mac (sips makes the JPEGs).
     tools/help_pages.py [folder with pt-BR/ and en/]      (default: app/build/outputs/pictures/help)
 
@@ -22,6 +22,7 @@ CAPS = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "app/build/outputs/pic
 OUT = {"pt-BR": ROOT / "docs/ajuda", "en": ROOT / "docs/help"}
 REPO = "https://github.com/julianoAffonso/hxpad"
 BRIDGE = f"{REPO}/releases/download/bridge/hxpad-bridge-"      # the names bridge-packages.yml publishes
+PC_CAPS = CAPS if len(sys.argv) > 1 else ROOT / "desktop/build/outputs/pictures/help"
 BRIDGE_CAPS = ROOT / "bridge/build/pictures"                    # where :bridge:test draws the window and the icons
 INSTALL = "curl -fsSL https://hxpad.app.br/bridge.sh | sh"
 
@@ -34,6 +35,11 @@ def fig(name, pt, en):
 def window(state, pt, en):
     """The Bridge's window in one of the states PicturesTest.kt draws, and its caption: a computer's, so there is only one."""
     return "window", state, pt, en
+
+
+def pc(name, pt, en):
+    """A screen of the computer's version: its name in HelpScreens.kt, and its caption."""
+    return "pc", name, pt, en
 
 
 # the four icons of the bar, in the order they are shown
@@ -141,7 +147,7 @@ SECTIONS = [
         "HXpad also runs on a Mac and on Linux, with the same screens as on a tablet. Where this help says tap, on a computer you click, and the Esc key goes back one screen. There is no Windows version yet.",
         "- **Tried on a Mac with Apple silicon and a real HX Stomp:** the cable, remote control with an Android tablet, connecting over the network through the Bridge program, and one firmware install.",
         "- **Not tried yet:** Linux, an Intel Mac, MIDI Learn with a real pedal, TONE3000 with an account, trying a firmware without installing it, and connecting two computers through HXpad's remote control.",
-    ], subs=[
+    ], figs=[pc("editor", "O HXpad no computador, com um amp escolhido", "HXpad on a computer, with an amp selected")], subs=[
         topic("computer-install", "Baixar e abrir", "Getting it and opening it", [
             f"Baixe o do seu computador na [página da versão de computador]({REPO}/releases/tag/desktop). Não precisa instalar Java.",
             "### Mac",
@@ -190,7 +196,7 @@ SECTIONS = [
             "- Click the other computer in the list, or type its address.",
             "- Type the pairing code it shows and click **Connect**. A computer does not read QR codes.",
             "On Linux, the list needs the `avahi-browse` program. Without it, type the address.",
-        ]),
+        ], pc("network", "Outro computador na lista. O nome e o endereço são inventados", "Another computer in the list. The name and address are made up")),
         topic("computer-remote", "Controle remoto", "Remote control", [
             "Com o Controle remoto, você edita pelo celular ou tablet o HX Stomp que está no cabo deste computador. No mesmo computador, ele substitui o programa [HXpad Bridge](#bridge), que continua existindo para quem não quer o editor no computador. Use um ou outro, nunca os dois ao mesmo tempo.",
             "- Abra o menu ⋮ → **Controle remoto** e ligue **Permitir controle remoto**. O mesmo botão está na primeira tela e em Sobre.",
@@ -207,7 +213,9 @@ SECTIONS = [
             "HXpad has to stay open and the computer on and awake. Quitting HXpad ends the remote control. Once on, it stays on the next time you open the program. While the computer is doing a backup, a restore or an install, the phone or tablet is refused.",
             "The pairing code is the same as that computer's HXpad Bridge uses, so a phone or tablet already paired stays paired. **New code** changes it, and every device has to pair again.",
             "! Anyone with the code can change everything on your HX Stomp. Don't post pictures of this window.",
-        ]),
+        ], pc("menu", "Controle remoto no menu ⋮", "Remote control in the ⋮ menu"),
+           pc("remote", "A janela do controle remoto. O código e o endereço desta figura são inventados", "The remote control window. The code and address in this picture are made up"),
+           pc("away", "Enquanto um tablet usa o HX Stomp", "While a tablet is using the HX Stomp")),
         topic("computer-differences", "O que muda no computador", "What differs on a computer", [
             "### A janela",
             "A janela volta na próxima vez com o mesmo tamanho, na tela em que estava, também se ocupava a tela inteira.",
@@ -258,7 +266,7 @@ SECTIONS = [
             "- **Remove:** tap Remove and confirm.",
             "- **Clear everything:** menu ⋮ → **Clear all blocks…** takes them all out at once, after asking. [Undo](#undo) brings them back.",
             "The list shows how much DSP each model takes. Tap the star on the ones you use most and they'll be in Favourites, at the top.",
-        ], fig("models", "A lista de modelos, com os favoritos", "The model list, showing favourites"), fig("clear_blocks", "Antes de limpar todos os blocos", "Before clearing all blocks")),
+        ], fig("models", "A lista de modelos, com os favoritos", "The model list, showing favourites"), pc("models", "No computador, a lista ocupa colunas lado a lado", "On a computer the list fills columns side by side"), fig("clear_blocks", "Antes de limpar todos os blocos", "Before clearing all blocks")),
         topic("undo", "Desfazer e refazer", "Undo and redo", [
             "As duas setas curvas na barra de cima desfazem e refazem uma mudança de cada vez, como um botão girado, um bloco posto ou tirado, uma atribuição ou um comando.",
             "- Dá para voltar até 50 passos no preset em uso. Girar um botão conta como um passo só.",
@@ -289,13 +297,13 @@ SECTIONS = [
         ], [
             "On an amp or cab, **+ Cab** adds a cab to the same block. Tap the button with the other half's name to switch between the amp's controls and the cab's. **Cab…** changes or removes the cab.",
             "A cab block can hold **two cabs**: on a cab, tap **+ Cab** and pick the second one. Each gets its own Pan and Delay. How two cabs sound together was not measured.",
-        ]),
+        ], fig("two_cabs", "Um bloco com dois cabs", "A block with two cabs")),
         topic("two-paths", "Dois caminhos, entrada e saída", "Two paths, input and output", [
             "Ponha um bloco na linha de baixo para abrir o caminho B (no celular, toque antes em + Caminho B). O sinal se divide no **Split** e volta a se juntar no **Mixer** (no celular, **S** e **M**). Toque em um deles para ver os controles. Para mudar a posição, arraste-o pela cadeia, ou toque em **Mover** e depois em um dos pontos que acendem. Os blocos do caminho B que estiverem na frente são empurrados junto.",
             "- **Levar para outro preset:** abra a entrada, o split, o mixer ou a saída e toque em **Copiar**. Dá para copiar os quatro. Depois abra o outro preset e toque no botão **Colar** que aparece abaixo da cadeia. A posição do split e do mixer continua a do outro preset, que precisa ter um bloco no caminho B para recebê-los.",
             "Toque em **IN** para o gate da entrada e a origem do sinal, e em **OUT** para o nível e o pan da saída.",
-            "### Os tipos de split",
-            "Toque no Split e depois em **Modelo** para escolher.",
+            "### Os modos do split",
+            "Toque no Split e depois em **Modo** para escolher. A lista diz o que cada um faz.",
             "- **Y:** o sinal inteiro vai para A e para B. Balance A e Balance B escolhem o lado que cada um recebe: esquerdo, direito ou os dois.",
             "- **A/B:** reparte o sinal entre A e B. Route To diz quanto vai para cada um.",
             "- **Crossover:** separa o som por frequência, com os agudos para A e os graves para B. Reverse troca os dois.",
@@ -310,8 +318,8 @@ SECTIONS = [
             "Put a block on the lower line to open path B (on a phone, tap + Path B first). The signal parts at the **Split** and joins again at the **Mixer** (on a phone, **S** and **M**). Tap either one to see its controls. To move it, drag it along the chain, or tap **Move** and then one of the points that light up. Blocks of path B in its way are pushed along.",
             "- **Take them to another preset:** open the input, the split, the mixer or the output and tap **Copy**. You can copy all four. Then open the other preset and tap the **Paste** button that shows under the chain. The split and the mixer keep their place in that preset, which needs a block on path B to take them.",
             "Tap **IN** for the input gate and source, and **OUT** for the output level and pan.",
-            "### The kinds of split",
-            "Tap the Split and then **Model** to choose.",
+            "### The split modes",
+            "Tap the Split and then **Mode** to choose. The list says what each one does.",
             "- **Y:** the whole signal goes to A and to B. Balance A and Balance B choose the side each one gets: left, right or both.",
             "- **A/B:** shares the signal between A and B. Route To says how much goes to each one.",
             "- **Crossover:** parts the sound by frequency, the highs to A and the lows to B. Reverse swaps them.",
@@ -322,7 +330,9 @@ SECTIONS = [
             "This was tried on the screen and in the memory of an HX Stomp with HXtra firmware. The sound was not measured.",
             "- **Rows in parallel or in series:** with an HXtra firmware that has More Blocks, the output also has a **Rows** button. In parallel, the signal divides at the split and comes together at the mixer. In series, the lower row plays after the upper one, as a single chain. If the mixer is in the middle of the chain there is a third choice: in series only after the mixer.",
             "With blocks on the lower row the unit may refuse the change, and the preset stays as it was. Then make it on the unit: select the Output block and turn the Lower Knob, right for series, left for parallel.",
-        ], fig("two_paths", "Um preset com dois caminhos", "A preset with two paths")),
+        ], fig("two_paths", "Um preset com dois caminhos", "A preset with two paths"), fig("split_modes", "Os modos do split", "The split modes"),
+           fig("path_b", "Para onde vai o caminho B", "Where path B goes"), fig("own_send", "O caminho B saindo pelo Send", "Path B going out by the Send"),
+           pc("own_send", "No computador, a cadeia terminando em SEND", "On a computer, the chain ending in SEND")),
         topic("dsp", "DSP e volume", "DSP and volume", [
             "**Previsto** é quanto DSP o HX Stomp calcula que o preset gasta, e é o que ele usa para decidir se cabe mais um bloco. Com firmware customizado, **medido** mostra o gasto real.",
             "Toque em **VOL** para o volume geral e para escolher o que o botão VOLUME do aparelho controla.",
@@ -355,7 +365,7 @@ SECTIONS = [
             "- **When a footswitch is held:** with customised firmware, the value goes from one end to the other each time you hold the footswitch you pick.",
             "- **Snapshots:** each snapshot keeps its own value.",
             "- **MIDI CC:** the value follows the CC number you type. To save finding the number out, connect the MIDI pedal to the tablet or phone, by USB (directly or through a MIDI interface) or Bluetooth, tap **Learn** and move the pedal. The app only finds the number out: to control the sound, the pedal has to be connected to the HX Stomp's MIDI. On a computer, see [What differs on a computer](#computer-differences).",
-        ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal")),
+        ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal"), fig("midi_learn", "Aprendendo o número de CC de um pedal MIDI", "Learning a MIDI pedal's CC number")),
         topic("snapshots", "Snapshots", "Snapshots", [
             "Toque em um snapshot para ir a ele. Toque de novo no que já está escolhido para renomear, copiar ou mudar a cor. Para colar, vá a outro snapshot, toque nele de novo e escolha Substituir.",
             "A câmera na barra de cima esconde e mostra a linha dos snapshots. O app lembra como você deixou. Quando os snapshots não cabem na largura da tela, a linha rola sozinha até o que está tocando sempre que ele muda.",
@@ -952,7 +962,7 @@ def blocks(lines):
 
 def picture(lang, name, img_dir):
     """Copies a capture into the help as a JPEG no larger than 1400 px (light pages); returns its file name."""
-    src = next((CAPS / lang).rglob(f"{name}.png"), None)
+    src = next(((PC_CAPS if name.startswith("pc_") else CAPS) / lang).rglob(f"{name}.png"), None)
     if src is None:
         raise SystemExit(f"no such capture: {lang}/{name}.png (run tools/screenshots.sh)")
     dst = img_dir / f"{name}.jpg"
@@ -996,6 +1006,9 @@ def figures(part, ui, key, lang, img_dir):
         # "pc": the computer's own, with no tablet and phone to switch between (tools/help_check.py knows the mark)
         if tablet == "window":
             figs.append(f'<figure class="pc"><img src="img/{computer(lang, phone, img_dir)}" alt="{cap}" loading="lazy"><figcaption>{cap}</figcaption></figure>')
+            continue
+        if tablet == "pc":
+            figs.append(f'<figure class="pc"><img src="img/{picture(lang, "pc_" + phone, img_dir)}" alt="{cap}" loading="lazy"><figcaption>{cap}</figcaption></figure>')
             continue
         if tablet == "icons":
             items = "".join(f'<li><img src="img/{icon(mark, img_dir)}" alt="">{html.escape(pt if key == "pt" else en)}</li>' for mark, pt, en in phone)

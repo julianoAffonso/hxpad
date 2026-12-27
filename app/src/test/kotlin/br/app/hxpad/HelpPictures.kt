@@ -102,6 +102,13 @@ class HelpPictures {
         val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
         stock.bridges.remember(Bridges.Bridge("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
         val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
+        // two paths, with one of the chain's ends chosen
+        fun ends(end: Int, ownSend: Boolean = false) = preset(stock, listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus"), listOf("Minotaur", "Glitz")).copy(end = end, ownSend = ownSend)
+        val cabs = preset(stock, chain, selected = 3).let { st ->
+            val (one, two) = listOf("HD2_CabMicIr_4x12CaliV30", "HD2_CabMicIr_4x12Greenback25").map { stock.catalog.paired(stock.catalog.id(it)!!) }
+            st.copy(blocks = st.blocks.map { b -> if (b.cell != 3) b else b.copy(model = one, secondModel = two, kind = kindOf(stock.catalog[one]!!),
+                values = valuesOf(stock.catalog[one]!!), shown = stock.catalog[one]!!.knobs.size, second = valuesOf(stock.catalog[two]!!)) })
+        }
         return listOf(
             Shot("connect") { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onDemo = {}) },
             Shot("network") { NetConnect(stock) {} },
@@ -110,6 +117,11 @@ class HelpPictures {
             Shot("models") { Browser(stock.catalog, stock.labels, 6140, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}, favourites = starred) },
             Shot("block_menu", { said(R.string.block_more).performClick() }) { EditorOf(edit) },
             Shot("control", { compose.onNodeWithText("Drive").performScrollTo().performClick(); compose.onNodeWithText("EXP 1").performScrollTo().performClick() }) { EditorOf(edit) },
+            Shot("midi_learn", { compose.onNodeWithText("Drive").performScrollTo().performClick(); compose.onNodeWithText("MIDI CC").performScrollTo().performClick(); text(R.string.learn).performScrollTo().performClick() }) { EditorOf(edit) },
+            Shot("split_modes", { text(R.string.split_mode).performClick() }) { EditorOf(ends(HxViewModel.SPLIT)) },
+            Shot("path_b", { compose.onNodeWithText(app.getString(R.string.b_out, "Mixer")).performClick() }) { EditorOf(ends(HxViewModel.MERGE)) },
+            Shot("own_send", { runCatching { compose.onNodeWithText("SEND").performScrollTo() } }) { EditorOf(ends(HxViewModel.MERGE, ownSend = true)) },
+            Shot("two_cabs") { EditorOf(cabs) },
             Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, st.blocks.first { it.cell == 1 }.let { stock.catalog[it.model]?.name }.orEmpty(), blockRefs(st, stock.catalog), { _, _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },
             Shot("snapshot", { compose.onNodeWithText("Lead").performScrollTo().performClick() }) { EditorOf(preset(stock, chain)) },
             Shot("irs", { compose.onNode(hasText("4x12 SM57", substring = true)).performScrollTo().performClick() }) { EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1)) },

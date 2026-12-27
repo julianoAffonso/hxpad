@@ -141,6 +141,7 @@ tasks.test {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
     systemProperty("hxpad.nousb", "1")
     systemProperty("hxpad.home", temporaryDir.resolve("home").path)       // each test process then takes a folder of its own in it (testApp)
-    systemProperty("hxpad.language", "en")      // as the app's tests, which read the English words
+    // as the app's tests, which read the English words; the help's pictures (HelpScreens.kt) are also drawn with -PpicturesLanguage=pt
+    systemProperty("hxpad.language", project.findProperty("picturesLanguage")?.toString() ?: "en")
     systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)
 }

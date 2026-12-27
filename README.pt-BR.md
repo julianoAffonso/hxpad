@@ -61,6 +61,11 @@ Testado num Mac com Apple silicon e um HX Stomp de verdade: o cabo, o controle r
 programa Bridge e uma instalação de firmware. **Não testado**: Linux, Mac Intel, o MIDI Aprender com um pedal de verdade, o
 TONE3000 com uma conta e experimentar um firmware sem instalar.
 
+<table>
+<tr><td width="50%"><img src="docs/ajuda/img/pc_editor.jpg" alt="O HXpad no computador"><br><b>O HXpad no computador</b></td>
+<td width="50%"><img src="docs/ajuda/img/pc_remote.jpg" alt="A janela do controle remoto, com código e endereço inventados"><br><b>A janela do controle remoto, com código e endereço inventados</b></td></tr>
+</table>
+
 ## O que faz
 
 Para cuidar de um HX Stomp, a Line 6 oferece dois programas de computador: o HX Edit, para os presets, e o Line 6 Updater, para o
