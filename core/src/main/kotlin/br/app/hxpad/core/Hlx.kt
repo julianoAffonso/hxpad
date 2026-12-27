@@ -37,14 +37,16 @@ object Hlx {
                      /** false: the snapshots leave it on or off as it is ("@no_snapshot_bypass") */
                      val follows: Boolean = true)
     /** `index` counts the footswitches from 1, as the file does. `custom` is the name its owner gave it; `colour` a place in the unit's list, 0 its own. */
-    data class Switch(val path: Int, val position: Int, val index: Int, val momentary: Boolean, val label: String, val custom: String, val colour: Int)
+    data class Switch(val path: Int, val position: Int, val index: Int, val momentary: Boolean, val label: String, val custom: String, val colour: Int,
+                      /** the one of all a footswitch holds that names and colours it ("@fs_primary") */
+                      val primary: Boolean = false)
     data class Snapshot(val name: String, val colour: Int, val valid: Boolean, val states: Map<Pair<Int, Int>, Boolean>, val tempo: Double? = null)
     /** `position`: where the split leaves the first row or the merge comes back to it, counted as the file counts the row's places. */
     data class Routing(val model: String, val values: Map<String, Any>, val position: Int = 0, val follows: Boolean = true)
     /** What a snapshot keeps for a controller: the value, and whether its footswitch is lit. */
     data class Step(val value: Any, val lit: Boolean)
     /** How the footswitch of a controller looks. */
-    data class Look(val label: String, val custom: String, val colour: Int, val momentary: Boolean, val lit: Boolean)
+    data class Look(val label: String, val custom: String, val colour: Int, val momentary: Boolean, val lit: Boolean, val primary: Boolean = false)
     /**
      * A value moved between `min` and `max` by `source`, numbered as the unit numbers it (1 and 2 the pedals, 3 to 7 the
      * footswitches, 8 a MIDI CC, whose number is `cc`, 9 the snapshots). `where` is "block" (with its path and position;
@@ -139,7 +141,7 @@ object Hlx {
             // a block turned on and off by a MIDI CC: HX Edit keeps the CC here; what else it writes for one was not read, so it is said and not made
             o["@cc"].int()?.let { left += Left(What.SWITCH, named[key]?.model.orEmpty(), "MIDI CC $it") }
             Switch(path, position, o["@fs_index"].int() ?: return@mapNotNull null, o["@fs_momentary"] as? Boolean ?: false,
-                o["@fs_label"] as? String ?: "", o["@fs_customlabel"] as? String ?: "", o["@fs_customcolor"].int() ?: 0)
+                o["@fs_label"] as? String ?: "", o["@fs_customlabel"] as? String ?: "", o["@fs_customcolor"].int() ?: 0, o["@fs_primary"] == true)
         } ?: emptyList()
         val shots = (0..2).map { tone["snapshot$it"].obj() }
         val controllers = ArrayList<Controller>()
@@ -155,7 +157,7 @@ object Hlx {
             if (c["@snapshot_disable"] == true) left += Left(What.SNAPSHOT_DISABLE, "${(dsp[key].obj()?.get("@model") as? String).orEmpty()}: $knob")
             val steps = shots.map { s -> s?.get("controllers").obj()?.get("dsp0").obj()?.get(key).obj()?.get(knob).obj()?.let { o -> o["@value"]?.let { Step(it, o["@fs_enabled"] as? Boolean ?: false) } } }
             val look = if ("@fs_label" !in c) null else Look(c["@fs_label"] as? String ?: "", c["@fs_customlabel"] as? String ?: "", c["@fs_customcolor"].int() ?: 0,
-                c["@fs_momentary"] as? Boolean ?: false, c["@fs_enabled"] as? Boolean ?: false)
+                c["@fs_momentary"] as? Boolean ?: false, c["@fs_enabled"] as? Boolean ?: false, c["@fs_primary"] == true)
             controllers += Controller(where, at?.first ?: 0, at?.second ?: 0, if (key.startsWith("cab")) 1 else 0, knob, source, min, max, steps, look, c["@cc"].int() ?: 0)
         }
         val commands = ArrayList<Command>()
@@ -399,7 +401,74 @@ object Hlx {
             c.snapshots.forEachIndexed { s, v -> if (v != null && s < n.snapshots.size) n = n.withSnapshotCommand(s, c.slot, v) }
             n
         }
-        return q to left
+        return firsts(q, file, models) to left
+    }
+
+    /** What the unit's preset has for a value the file says is moved. */
+    private fun moved(q: br.app.hxpad.core.Preset, c: Controller, models: Models): br.app.hxpad.core.Preset.Controller? {
+        val at = when (c.where) { "split" -> br.app.hxpad.core.Preset.SPLIT; "join" -> br.app.hxpad.core.Preset.MERGE
+            else -> (if (c.path == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(c.position) } ?: return null
+        val b = q.blocks.firstOrNull { it.cell == at }
+        val model = (if (b != null) (if (c.part == 1) b.secondModel else b.model) else q.routing(at)?.model) ?: return null
+        val i = if (model < 0) -1 else knob(models, model, c.knob)
+        return q.controllers.firstOrNull { !it.bypass && it.source == c.source && it.cell == at && it.param == i && it.part == c.part }
+    }
+
+    /** What the file says is the first thing of each footswitch in the first place: it names the footswitch and colours it. */
+    private fun firsts(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): br.app.hxpad.core.Preset {
+        var q = preset
+        fun cell(path: Int, position: Int) = (if (path == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(position)
+        for (f in file.switches) if (f.primary) q.switches.firstOrNull { it.kind == 1 && it.switch == f.index - 1 && it.cell == cell(f.path, f.position) }?.let { q = q.withFirst(it) }
+        for (c in file.controllers) if (c.look?.primary == true) {
+            val m = moved(q, c, models) ?: continue
+            q.switches.firstOrNull { it.kind == 2 && it.switch == c.source - 3 && it.cell == m.cell && it.param == m.param && it.part == m.part }?.let { q = q.withFirst(it) }
+        }
+        return q
+    }
+
+    /**
+     * A preset the unit built from the file, with what its answers cannot be trusted for said by the file: which snapshots were
+     * visited and what each turns on (the unit may answer with the snapshot before the one just recalled, and marks the last one
+     * late), and the split and the merge of a preset with nothing in the second row, which it keeps from the preset before.
+     * Itself when all is as the file says. Seen on a unit, 2026-12-26: a setlist of 126 restored through the app.
+     */
+    fun settled(preset: br.app.hxpad.core.Preset, file: Preset, models: Models): br.app.hxpad.core.Preset {
+        var q = preset
+        for (b in file.blocks) {
+            val at = (if (b.path == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(b.position)
+            if (at != null && q.blocks.any { it.cell == at && it.on != b.on }) q = q.withOn(at, b.on)
+        }
+        file.snapshots.forEachIndexed { i, snap ->
+            if (i !in q.snapshots.indices || i == q.snapshot) return@forEachIndexed      // the one that plays is as its blocks are
+            q = q.withSnapshotValid(i, snap.valid)
+            if (snap.valid) for ((place, on) in snap.states) {
+                val at = (if (place.first == 0) br.app.hxpad.core.Preset.ROW_A else br.app.hxpad.core.Preset.ROW_B).getOrNull(place.second) ?: continue
+                if (q.blocks.any { it.cell == at } && q.snapshotStates(i).getOrNull(at) != on) q = q.withSnapshotState(i, at, on)
+            }
+        }
+        // what each of them keeps for a value and for a command
+        for (c in file.controllers) {
+            val s = moved(q, c, models) ?: continue
+            c.snapshots.forEachIndexed { i, step ->
+                val now = q.snapshotValue(i, s.index)
+                val v = now?.let { n -> step?.let { like(n.first, it.value) } }
+                if (v != null && now != v to step!!.lit) q = q.withSnapshotValue(i, s.index, v, step.lit)
+            }
+        }
+        for (c in file.commands) if (q.commands.getOrNull(c.slot)?.type == c.type) c.snapshots.forEachIndexed { i, v ->
+            val now = q.snapshotCommand(i, c.slot)
+            if (v != null && now != null && (now.take(v.size) != v || c.slot !in INSTANT && q.snapshotCommandLit(i, c.slot) != c.lit.getOrElse(i) { false }))
+                q = q.withSnapshotCommand(i, c.slot, v, if (c.slot in INSTANT) null else c.lit.getOrElse(i) { false })
+        }
+        if (q.blocks.none { it.row == 1 }) for ((at, r) in listOf(br.app.hxpad.core.Preset.SPLIT to file.split, br.app.hxpad.core.Preset.MERGE to file.join)) {
+            val id = models.find(r?.model ?: continue) ?: continue
+            val now = q.routing(at) ?: continue
+            val values = models.knobs(id).indices.map { k -> now.values.getOrNull(k).takeIf { now.model == id } ?: when (val d = models.default(id, k)) { is Boolean -> Mp.Bool(d); is Double -> Mp.F32(d.toFloat()); else -> null } }.toMutableList()
+            for ((name, v) in r.values) { val k = knob(models, id, name); if (k >= 0) values[k] = like(values.getOrNull(k), v) }
+            if (values.any { it == null } || (id == now.model && values == now.values)) continue
+            q = q.withRouting(at, id, values.map { it!! })
+        }
+        return firsts(q, file, models)
     }
 
     private fun slotName(slot: Int) = COMMAND_SLOTS.getOrNull(slot)?.removePrefix("command") ?: "$slot"

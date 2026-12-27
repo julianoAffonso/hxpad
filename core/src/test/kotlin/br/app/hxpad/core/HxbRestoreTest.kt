@@ -128,7 +128,10 @@ class HxbRestoreTest {
         override fun stored(slot: Int) = slots[slot]?.encode()
         override fun build(file: Hlx.Preset): List<Hlx.Left> { did += "build"; buffer = spoil(Hlx.dress(HlxFixtures.made(Hlx.plan(file, models)), file, models).first); return left }
         override fun built() = buffer
-        override fun save(slot: Int, name: String, document: ByteArray) { did += "save $slot"; slots[slot] = Preset.decode(document); names[slot] = name }
+        override fun save(slot: Int, name: String, document: ByteArray) { did += "save $slot"; if (keeps) slots[slot] = Preset.decode(document); names[slot] = name }
+        /** false: a save is answered and nothing is there */
+        var keeps = true
+        override fun arrived(slot: Int, document: ByteArray) = slots[slot]?.encode()?.contentEquals(document) == true
     }
     private fun names(vararg given: Pair<Int, String>) = MutableList(126) { i -> given.toMap()[i] ?: "New Preset" }
 
@@ -178,6 +181,83 @@ class HxbRestoreTest {
         val silent = stand()
         check(run(object : HxbRestore.Target by silent { override fun stored(slot: Int): ByteArray? = if (slot == 2) throw ProtocolException("no answer") else silent.stored(slot) }), 2, 0, listOf(4, 8), "no answer")
         assertEquals(emptyList<String>(), silent.did)
+    }
+
+    @Test fun `a save the unit answers and does not keep is told, not counted, and the next one is still tried`() {
+        val unit = Stand(mutableMapOf(5 to stored(preset("x", 0.4))), names(5 to "Velho")).also { it.keeps = false }
+        val backup = backup(entry(1, preset("Um", 0.25)), entry(2, preset("Dois", 0.5)), entry(5, preset("Novo", 0.4)))
+        val r = HxbRestore.run(backup, unit, unit.names.toList(), models) { _, _ -> }
+        assertEquals(listOf(1, 2), r.skipped.map { it.first.slot })
+        assertTrue(r.skipped[0].second, "did not keep" in r.skipped[0].second)
+        assertEquals("a name alone leaves the document it had", listOf(1, 0), listOf(r.written, r.same))
+        assertEquals(null, r.stopped)
+    }
+
+    @Test fun `what was read too soon is settled by what the file says`() {
+        val said = preset("Limpo", 0.25).replace("\"global\":", """"snapshot1": {"@name": "B", "@valid": true, "@ledcolor": 0, "@tempo": 92, "blocks": {"dsp0": {"block0": false}}},
+            "snapshot2": {"@name": "C", "@valid": true, "@ledcolor": 0, "@tempo": 92, "blocks": {"dsp0": {"block0": true}}}, "global":""")
+        val f = file(entry(0, said)); val at = Preset.ROW_A[f.blocks.single().position]
+        // the unit's answers: a snapshot with the state of the one before, the last one not marked, the block as another snapshot has it
+        val read = stored(said).withSnapshotValid(1, true).withSnapshotState(1, at, true).withSnapshotValid(2, false).withSnapshotState(2, at, false).withOn(at, false)
+        val q = Hlx.settled(read, f, models)
+        assertEquals(listOf(true, true, true), q.snapshots.take(3).map { it.valid })
+        assertEquals(listOf(false, true), listOf(1, 2).map { q.snapshotStates(it)[at] })
+        assertTrue(q.blocks.single().on)
+        assertTrue("settled twice is settled once", q === Hlx.settled(q, f, models))
+        assertTrue("one the unit has not marked is written again", "snapshot 3: never visited" in HxbRestore.differences(q.withSnapshotValid(2, false), f, models))
+    }
+
+    @Test fun `each snapshot's own value is the file's, not the one of the snapshot before`() {
+        fun shot(n: Int, v: Double) = """"snapshot$n": {"@name": "S$n", "@valid": true, "@ledcolor": 0, "@tempo": 92, "blocks": {"dsp0": {"block0": true}}, "controllers": {"dsp0": {"block0": {"Drive": {"@fs_enabled": false, "@value": $v}}}}}, """
+        val said = preset("Limpo", 0.25).replace("\"global\":", shot(1, 0.5) + shot(2, 0.9) + """"controller": {"dsp0": {"block0": {"Drive": {"@min": 0, "@max": 1, "@controller": 9}}}}, "global":""")
+        val f = file(entry(0, said)); val right = stored(said); val i = right.controllers.single { !it.bypass }.index
+        val late = right.withSnapshotValue(2, i, Mp.F32(0.5f))
+        assertTrue("what moves a value" in HxbRestore.differences(late, f, models))
+        assertEquals(listOf(0.5f, 0.9f), listOf(1, 2).map { (Hlx.settled(late, f, models).snapshotValue(it, i)!!.first as Mp.F32).value })
+    }
+
+    /**
+     * A setlist of HX Edit's format against the unit's own presets, and the presets the app built from it on a unit: the owner's, outside the
+     * repository. Runs when HLS_FILE, HLS_STORED and HLS_BUILT (folders of 000.hxp…) say where they are.
+     */
+    @Test fun `a real setlist built on a unit is the unit's own once settled`() {
+        val hls = System.getenv("HLS_FILE"); org.junit.Assume.assumeTrue("no setlist at HLS_FILE", hls != null)
+        val opened = Hls.open(java.io.File(hls!!).readText())!!
+        val said = ArrayList<String>(); var n = 0
+        for (e in opened.backup.presets) {
+            fun of(dir: String) = java.io.File(System.getenv(dir), "%03d.hxp".format(e.slot)).takeIf { it.exists() }?.let { Preset.decode(it.readBytes()) }
+            val own = of("HLS_STORED") ?: continue; val built = of("HLS_BUILT") ?: continue; val f = file(e); n++
+            HxbRestore.differences(own, f, models).let { if (it.isNotEmpty()) said += "%03d own: $it".format(e.slot) }
+            val q = Hlx.settled(built, f, models)
+            HxbRestore.differences(q, f, models).let { if (it.isNotEmpty()) said += "%03d settled: $it".format(e.slot) }
+            // one the owner never visited says nothing, and the unit marks the one it opens on
+            val visited = own.snapshots.indices.filter { own.snapshots[it].valid }
+            fun heard(p: Preset) = listOf(p.blocks.map { b -> listOf(b.cell, b.model, b.on, b.values.take(b.shown)) }, visited.map { p.snapshots[it].valid }, visited.map { s -> p.heardStates(s) to
+                p.controllers.filter { !it.bypass }.map { c -> listOf(c.cell, c.part, c.param, c.source, c.min, c.max, p.snapshotValue(s, c.index)?.first.takeIf { c.source !in 1..2 }) }.toSet() }, listOf(p.routing(Preset.SPLIT), p.routing(Preset.MERGE)),
+                p.switches.filter { it.place == 0 }.map { listOf(it.switch, it.kind, it.cell, it.param) }.toSet(), p.commands)
+            heard(own).zip(heard(q)).forEachIndexed { k, (a, b) -> if (a != b) said += "%03d heard $k: %s | %s".format(e.slot, a, b) }
+        }
+        System.getenv("HLS_OUT")?.let { java.io.File(it).writeText("$n presets\n" + said.joinToString("\n")) }
+        assertEquals("$n presets", emptyList<String>(), said)
+    }
+
+    @Test fun `of all a footswitch holds the file's first one names it, and another in its place is told`() {
+        fun said(blockFirst: Boolean) = preset("Limpo", 0.25).replace("\"global\":", """"footswitch": {"dsp0": {"block0": {"@fs_index": 1, "@fs_label": "Horizon", "@fs_momentary": false, "@fs_enabled": true, "@fs_primary": $blockFirst}}},
+            "controller": {"dsp0": {"block0": {"Drive": {"@min": 0.1, "@max": 0.9, "@controller": 3, "@fs_label": "Drive", "@fs_momentary": false, "@fs_enabled": false, "@fs_primary": ${!blockFirst}}}}}, "global":""")
+        fun first(p: Preset) = p.switches.single { it.switch == 0 && it.place == 0 }.kind
+        assertEquals("the block's on and off", 1, first(stored(said(true)))); assertEquals("the value it steps", 2, first(stored(said(false))))
+        for (p in listOf(stored(said(true)), stored(said(false)))) assertEquals(listOf(0, 1), p.switches.map { it.place }.sorted())
+        assertEquals(emptyList<String>(), HxbRestore.differences(stored(said(false)), file(entry(0, said(false))), models))
+        assertEquals(listOf("what names a footswitch"), HxbRestore.differences(stored(said(true)), file(entry(0, said(false))), models))
+    }
+
+    @Test fun `with nothing in the second row the merge is the file's, not the one of the preset before`() {
+        val said = preset("Limpo", 0.25)
+        val f = file(entry(0, said)).let { it.copy(join = Hlx.Routing("HD2_AppDSPFlowJoin", mapOf("A Level" to 0.0, "A Pan" to 0.5, "B Level" to 0.0, "B Pan" to 0.5, "B Polarity" to false, "Level" to 3.0), 8)) }
+        val before = stored(said).withRouting(Preset.MERGE, 151, listOf(Mp.F32(0f), Mp.F32(0.2f), Mp.F32(0f), Mp.F32(0.8f), Mp.Bool(false), Mp.F32(0f)))
+        val q = Hlx.settled(before, f, models)
+        assertEquals(listOf(Mp.F32(0f), Mp.F32(0.5f), Mp.F32(0f), Mp.F32(0.5f), Mp.Bool(false), Mp.F32(3f)), q.routing(Preset.MERGE)!!.values)
+        assertEquals("the blocks are not touched", before.blocks, q.blocks)
     }
 
     @Test fun `a detail with no place in the unit is left out, and said with its position`() {

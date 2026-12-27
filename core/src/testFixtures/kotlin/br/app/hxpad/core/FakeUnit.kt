@@ -356,6 +356,13 @@ class FakeUnit(slots: Int = 126) : Link {
     /** How many streams are open now. */
     val openStreams: Int @Synchronized get() = ports.size
 
+    /** as seen on a unit (2026-12-26): the first reading after a recall still has the blocks' on and off of the snapshot before, and not the mark that it was visited */
+    @Volatile var lateRecalls = false
+    private var late: Preset? = null
+
+    /** how many saves more are kept: one past them is answered as any other and is not there, as in a run from RAM whose room for writes is full */
+    @Volatile var savesKept = Int.MAX_VALUE
+
     /** as the unit does, a stream that says nothing for so long (4000 on the unit) is dropped, and what comes on it later has no answer; 0: never */
     @Volatile var dropsSilentMs = 0L
 
@@ -456,6 +463,7 @@ class FakeUnit(slots: Int = 126) : Link {
         0x15 -> {
             val blob = (params.map?.get(BLOB) as? Mp.Str)?.bytes ?: no()
             if (params.map?.get(BLOB).let { it is Mp.Str && it.format != 0xda && it.format != 0xdb }) no()
+            late = null
             val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
@@ -467,7 +475,7 @@ class FakeUnit(slots: Int = 126) : Link {
             modified = true
             Mp.Nil
         }
-        0x16 -> { if (moreSnapshots && liveBank != 0) { flips++; tell(); val heard = apart(); leaves(); val played = apart(); val first = emptyMap<Int, Boolean>() to emptyMap<Pair<Int, Int>, Mp>(); sayWay(heard, first); sayWay(first, played); readSince = true }; doc(buffer.encode()) }
+        0x16 -> late?.let { late = null; doc(it.encode()) } ?: run { if (moreSnapshots && liveBank != 0) { flips++; tell(); val heard = apart(); leaves(); val played = apart(); val first = emptyMap<Int, Boolean>() to emptyMap<Pair<Int, Int>, Mp>(); sayWay(heard, first); sayWay(first, played); readSince = true }; doc(buffer.encode()) }
         0x17 -> Mp.map(SETLIST to Mp.Int(0), PRESET to Mp.Int(current.toLong()), NAME to text(bufferName), 117L to Mp.Bool(modified),
             83L to Mp.Arr(listOf(Mp.Int((cost?.invoke(buffer) ?: dsp).toLong()))), 92L to Mp.Int(snapshot.toLong()))
         0x18 -> Mp.map(0x77L to (globals[int(params, 0x76)] ?: no()))
@@ -559,6 +567,8 @@ class FakeUnit(slots: Int = 126) : Link {
             val saved = (globals[TEMPO] as? Mp.F32)?.let { buffer.withTempo(it.value) } ?: buffer
             if (ignored) violations += "the preset the unit had kept in place of the one written was saved over slot $slot"
             if (dropped) violations += "a preset the unit had dropped was saved, empty, over slot $slot"
+            if (savesKept <= 0) { modified = false; return Mp.Nil }
+            savesKept--
             stored[slot] = (if (!moreSnapshots || !secondBank && !thirdBank) saved
                 else (if (liveBank != 0) saved.withSnapshotNow(snapshot) else saved).let { p -> val live = if (opensWhereSaved) liveBank else 0
                     p.withMoreBanks(if (secondBank) packed(saved, secondOn, secondValues, secondNames, secondColours, live) else null,
@@ -794,9 +804,11 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun recall(index: Int) {
         if (index !in buffer.snapshots.indices) no()
         keepStates()
+        val left = snapshot; val was = buffer.blocks.associate { it.cell to it.on }
         snapshot = index
         snap(index) { it.with(0, Mp.Bool(true)) }
         applyStates(index)
+        if (lateRecalls) late = was.entries.fold(if (left == index) buffer else buffer.withSnapshotValid(left, false)) { p, (cell, on) -> p.withOn(cell, on) }
     }
 
     // ---- the librarian service

@@ -1801,6 +1801,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             for ((where, on) in snap.states) { val at = placed[where] ?: continue; if (now[at] != on) s.setOn(at, on) }
         }
         if (file.snapshots.getOrNull(file.current)?.valid == true) s.recallSnapshot(file.current)
+        // the snapshots by what the file says, not by what was read between two of them; a preset to be saved is settled as it is
+        if (!bare) s.preset().let { now -> Hlx.settled(now, file, hlxModels).let { if (it !== now) s.write(it) } }
         return left
     }
 
@@ -1961,6 +1963,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     override fun build(file: Hlx.Preset): List<Hlx.Left> { s.makeWay(); return build(s, file, bare = true) }
                     override fun built() = s.preset()
                     override fun save(slot: Int, name: String, document: ByteArray) = s.restore(slot, name, document)
+                    override fun arrived(slot: Int, document: ByteArray) = Backup.arrived(s, slot, document)
                 }, s.presetNames(), hlxModels, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
                 fun where(i: HxbRestore.Item) = "%03d %s".format(i.slot, i.name)
                 val stop = r.stopped

@@ -1,5 +1,6 @@
 package br.app.hxpad
 
+import br.app.hxpad.core.HxbRestore
 import br.app.hxpad.core.LackingBlockException
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.NotAppliedException
@@ -145,8 +146,8 @@ object Backup {
      * replaced, one in a position the backup has nothing for stays); then each preset whose stored document or name differs is written into its slot
      * (loaded and saved there, as a paste goes: the unit ends on the last slot written), then each Global Setting that differs. What is already the same is left
      * alone, so a restore over an unchanged unit writes nothing. The settings in `keep` are never written.
-     * `fit` makes a preset one this unit takes, when a build with more knobs saved it ([Catalog.fit]). What the unit refuses is told and
-     * the rest goes on; the first silence, or a lost link, ends it there, and the report says what was not touched.
+     * `fit` makes a preset one this unit takes, when a build with more knobs saved it ([Catalog.fit]). What the unit refuses, or says
+     * it saved and does not hold when read back, is told and the rest goes on; the first silence, or a lost link, ends it there, and the report says what was not touched.
      */
     fun restore(s: Session, backup: Opened, names: List<String>, keep: Set<Int>, fit: (Preset) -> Preset = { it }, why: (Exception) -> String = { it.message ?: it.toString() }, progress: (done: Int, of: Int) -> Unit): Report {
         var written = 0; var same = 0; var set = 0; var setSame = 0
@@ -187,7 +188,8 @@ object Backup {
                 val now = s.stored(p.slot)
                 val name = p.name.ifEmpty { names.getOrNull(p.slot).orEmpty() }
                 when {
-                    now == null || !same(s, now, doc) -> { s.restore(p.slot, name, doc); written++
+                    now == null || !same(s, now, doc) -> { s.restore(p.slot, name, doc)
+                        if (arrived(s, p.slot, doc)) written++ else throw HxbRestore.notKept()
                         if (lacks(s, Preset.decode(doc))) refused += "$what: ${why(ProtocolException("no second bank", ProtocolException.Limit.NO_SECOND_BANK))}" }
                     name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }
                     else -> same++
@@ -233,10 +235,10 @@ object Backup {
         fun same(a: Preset.Block, b: Preset.Block) = a.row == b.row && a.column == b.column && a.model == b.model && a.secondModel == b.secondModel &&
             a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
         return got.blocks.size == want.blocks.size && got.blocks.zip(want.blocks).all { same(it.first, it.second) } &&
-            got.switches.map { it.copy(label = "") } == want.switches.map { it.copy(label = "") } &&
+            switches(got) == switches(want) &&
             (got.hasMoreSnapshots && want.hasMoreSnapshots).let { assigned(got, it) == assigned(want, it) } && got.commands == want.commands &&
             got.snapshots.map { it.name to it.colour } == want.snapshots.map { it.name to it.colour } &&
-            want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshotStates(it) == want.snapshotStates(it) } &&
+            want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshots.getOrNull(it)?.valid == true && got.heardStates(it) == want.heardStates(it) } &&
             got.inputSource == want.inputSource && got.tempo == want.tempo &&
             listOf(Preset.SPLIT, Preset.MERGE).all { got.routing(it) == want.routing(it) }
     }
@@ -245,6 +247,8 @@ object Backup {
      * their values by it, so where both presets have some ([byNumber]) the same value under another number is another's value.
      */
     private fun assigned(p: Preset, byNumber: Boolean) = p.controllers.map { if (byNumber) it else it.copy(index = 0) }.toSet()
+    /** What each footswitch holds; of the order only the first counts, which names and colours it. */
+    private fun switches(p: Preset) = p.switches.map { it.copy(label = "", place = minOf(it.place, 1)) }.toSet()
     private fun ends(p: Preset) = listOf(p.endValues(0), p.endValues(9), p.inputImpedance, p.inputPad)
     /** How the rows run and where the second one leaves the first and comes back, as a unit that knows of it holds them once loaded. */
     private fun routes(p: Preset, known: Boolean): List<Int> {

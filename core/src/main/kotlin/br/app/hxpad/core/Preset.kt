@@ -245,16 +245,20 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     }
 
     /** This preset with another kind of split, its values the ones given (the model's own defaults). */
-    fun withSplit(model: Int, values: List<Mp>): Preset {
+    fun withSplit(model: Int, values: List<Mp>): Preset = withRouting(SPLIT, model, values)
+
+    /** This preset with the split (cell 10) or the merge (19) of that model, with those values. A preset with nothing in the second row keeps them too. */
+    fun withRouting(at: Int, model: Int, values: List<Mp>): Preset {
+        val what = if (at == SPLIT) "split" else "merge"; val key = if (at == SPLIT) 15L else 17L
         val s0 = sections[0]!!.map!!
         val g = s0[22] as Mp.Arr
-        val e = g.items[SPLIT].map ?: throw ProtocolException("the preset has no split")
-        val body = e[20]?.map ?: throw ProtocolException("the preset has no split")
-        val part = body[15]?.map ?: throw ProtocolException("the preset has no split")
+        val e = g.items[at].map ?: throw ProtocolException("the preset has no $what")
+        val body = e[20]?.map ?: throw ProtocolException("the preset has no $what")
+        val part = body[key]?.map ?: throw ProtocolException("the preset has no $what")
         val n = Mp.Int(values.size.toLong())
         val params = (part[7]?.map ?: Mp.map()).with(2, n).with(3, n).with(4, Mp.Arr(values))
-        val cell = e.with(20, body.with(15, part.with(8, Mp.Int(model.toLong(), 0xcd)).with(7, params)))
-        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[SPLIT] = cell }))))
+        val cell = e.with(20, body.with(key, part.with(8, Mp.Int(model.toLong(), 0xcd)).with(7, params)))
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[at] = cell }))))
     }
 
     /** Where the first row's input comes from: a place in INPUTS. */
@@ -308,6 +312,16 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
                     look[9]?.map?.get(29)?.long?.toInt() ?: -1, look[9]?.map?.get(28)?.long?.toInt() ?: 0, (look[7] as? Mp.Bool)?.value ?: false, look[6]?.long?.toInt() ?: 0)
             }
         }
+
+    /** This preset with that thing a footswitch holds in the first place, which names and colours it; what was there takes the place it had. */
+    fun withFirst(s: Switch): Preset {
+        if (s.place == 0) return this
+        val s3 = sections[3]?.map ?: throw ProtocolException("the preset has no footswitch section")
+        val lists = s3[8] as? Mp.Arr ?: throw ProtocolException("the preset has no footswitch lists")
+        val out = lists.items.mapIndexed { fs, l -> if (fs != s.switch || l !is Mp.Arr) l else l.copy(items = l.items.map { n ->
+            when (n.map?.get(10)?.long) { s.place.toLong() -> n.map!!.with(10, Mp.Int(0)); 0L -> n.map!!.with(10, Mp.Int(s.place.toLong())); else -> n } }) }
+        return Preset(magic, sections.with(3, s3.with(8, lists.copy(items = out))))
+    }
 
     /** This preset with the footswitch's own name (empty: what it does names it) and colour (0: the category's) on all it holds. */
     fun withSwitchLook(switch: Int, label: String, colour: Int): Preset {
@@ -667,9 +681,22 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return snaps.items.indices.fold(out) { p, i -> p.withSnapshotColour(i, 0) }
     }
 
+    /** This preset with a snapshot marked as visited or not: the unit gives one that was never visited what plays when it is first chosen. */
+    fun withSnapshotValid(index: Int, valid: Boolean): Preset {
+        if (snapshots.getOrNull(index)?.valid == valid) return this
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
+        val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
+        val r = snaps.items.getOrNull(index)?.map ?: throw ProtocolException("no snapshot ${index + 1}")
+        return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also { it[index] = r.with(0, Mp.Bool(valid)) }))))
+    }
+
     /** Whether each grid cell's block is on in a snapshot (the record's key 3: one pair a cell, its second the state). */
     fun snapshotStates(index: Int): List<Boolean> =
         sections[10]?.map?.get(10)?.list?.getOrNull(index)?.map?.get(3)?.list.orEmpty().map { (it.list?.getOrNull(1) as? Mp.Bool)?.value ?: false }
+
+    /** That for the blocks there are, and the split and the merge where a second row runs: a cell with nothing in it is on or off to nobody, and the unit changes it as it likes. */
+    fun heardStates(index: Int): Map<Int, Boolean> = snapshotStates(index).let { s ->
+        (blocks.map { it.cell } + if (blocks.any { it.row == 1 }) listOf(SPLIT, MERGE) else emptyList()).associateWith { s.getOrElse(it) { false } } }
 
     /**
      * This preset with the block of a grid cell on or off in a snapshot: the second of the cell's pair in the record's key 3
