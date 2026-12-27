@@ -1,10 +1,10 @@
 HXpad for computers: the same screens as the Android app, with the HX Stomp on this computer's USB port.
 
-**Routing, on one screen.** Tap IN: one or two lines, what comes into each and where it goes out. Guitar and bass at once, each with its own chain; one guitar into two amps, one on each side; or one line out by the Send. Both lines share the unit's DSP.
+HXpad began on a tablet, made for playing live, and now opens on Mac, Windows and Linux too. With Remote control on, a tablet or phone edits the unit on this computer's cable. Two lines, like guitar and bass, are easier to set up: tap IN, and the app sets the split, the mixer and the pans.
 
 HXpad para computadores: as mesmas telas do app Android, com o HX Stomp no USB deste computador.
 
-**Roteamento numa tela só.** Toque em IN: uma ou duas linhas, o que entra em cada uma e por onde sai. Guitarra e baixo ao mesmo tempo, cada um com a sua cadeia; uma guitarra em dois amps, um de cada lado; ou uma linha saindo pelo Send. As duas linhas dividem o DSP do aparelho.
+O HXpad nasceu no tablet, para tocar ao vivo, e agora abre também no Mac, no Windows e no Linux. Com o Controle remoto ligado, um tablet ou celular edita o aparelho no cabo deste computador. Duas linhas, como guitarra e baixo, ficaram mais fáceis de montar: toque em IN, e o app acerta o split, o mixer e os pans.
 
 | Computer · Computador | File · Arquivo | With a real HX Stomp · Com um HX Stomp de verdade |
 |---|---|---|
