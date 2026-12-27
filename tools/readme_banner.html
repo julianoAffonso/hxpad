@@ -44,10 +44,8 @@ const [lang, kind] = location.hash.slice(1).split("-"), pt = lang === "pt";
 document.documentElement.className = kind === "social" ? "social" : "banner";
 h.innerHTML = pt ? "Seu HX Stomp.<em>Fora do chão.</em>" : "Your HX Stomp.<em>Off the floor.</em>";
 w.textContent = pt ? "Editor grátis para Android, Mac, Windows e Linux, pelo cabo USB." : "A free editor for Android, Mac, Windows and Linux, over a USB cable.";
-n.innerHTML = pt ? "<b>Novidade</b><span>Roteamento: duas linhas numa tela só.</span>" : "<b>New</b><span>Routing: two lines on one screen.</span>";
+n.innerHTML = pt ? "<b>Novidade</b><span>Agora também no computador.</span>" : "<b>New</b><span>Now on your computer too.</span>";
 const dir = pt ? "pt/" : "en/";
-// the computer shows the Routing screen once there is a picture of it; until then, the editor
-document.getElementById("pc").onerror = function () { this.onerror = null; this.src = dir + "pc_editor.jpg"; };
-document.getElementById("pc").src = dir + "pc_routing_two.jpg";
+document.getElementById("pc").src = dir + "pc_editor.jpg";
 tab.src = dir + "tablet_editor.jpg"; ph.src = dir + "phone_editor.jpg";
 </script></body></html>

@@ -31,22 +31,6 @@
 >
 > O HXpad nunca grava o bootloader, o que deve permitir instalar de novo segurando PAGE > ao ligar, mas não há garantia.
 
-## Roteamento: dois caminhos numa tela
-
-Toque em IN, ou em ⋮ → Roteamento. Um desenho mostra o caminho do som, e você escolhe quantas linhas são, o que entra e por
-onde cada uma sai. Não precisa acertar o split, o mixer e os pans um por um.
-
-<img src="docs/ajuda/img/tablet_routing_two.jpg" width="760" alt="A tela de Roteamento: guitarra na linha A e baixo na B, um em cada saída">
-
-- **Dois instrumentos ao mesmo tempo**, cada um com a sua cadeia: a guitarra em cima, e um baixo ou uma segunda guitarra
-  embaixo. Um entra em cada lado da entrada, ou o segundo ganha um Return só dele.
-- **Uma guitarra em dois amps**, um em cada saída: toque em **A no L, B no R**.
-- **Uma linha saindo pelo Send**, por exemplo para um segundo amp: toque em **B pelo Send**.
-
-Bom saber: as duas linhas dividem o DSP do aparelho. A linha de baixo não tem bloco de entrada próprio, por isso o Return dela
-é um bloco na cadeia. Testado num HX Stomp de verdade, com o firmware original da Line 6 e com o HXtra.
-Um preset roteado de outro jeito aparece como personalizado, com o motivo, e fica como está.
-
 ## Instalar
 
 Baixe o `hxpad.apk` da [última versão](https://github.com/julianoAffonso/hxpad/releases/latest) num celular ou tablet Android 9+
@@ -60,7 +44,7 @@ sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge).
 
 ## No computador
 
-As mesmas telas rodam no Mac, no Windows e no Linux. Não precisa de Java. Baixe o seu arquivo na
+**Novidade.** O HXpad nasceu no tablet, para tocar ao vivo. As mesmas telas agora rodam no Mac, no Windows e no Linux. Não precisa de Java. Baixe o seu arquivo na
 [página da versão de computador](https://github.com/julianoAffonso/hxpad/releases/tag/desktop).
 
 Onde cada um foi testado:
@@ -107,6 +91,20 @@ verdade, o TONE3000 com uma conta, experimentar um firmware sem instalar e o con
 <tr><td width="50%"><img src="docs/ajuda/img/pc_editor.jpg" alt="O HXpad no computador"><br><b>O HXpad no computador</b></td>
 <td width="50%"><img src="docs/ajuda/img/pc_remote.jpg" alt="A janela do controle remoto, com código e endereço inventados"><br><b>A janela do controle remoto, com código e endereço inventados</b></td></tr>
 </table>
+
+## Roteamento: duas linhas, mais fácil
+
+O HX Stomp já faz duas linhas ao mesmo tempo. O Roteamento só facilita: toque em IN, ou em ⋮ → Roteamento, escolha o que entra e
+por onde cada linha sai, e o app acerta o split, o mixer e os pans. Um desenho mostra o caminho do som.
+
+<img src="docs/ajuda/img/tablet_routing_two.jpg" width="760" alt="A tela de Roteamento: guitarra na linha A e baixo na B, um em cada saída">
+
+- **Dois instrumentos ao mesmo tempo**, cada um com a sua cadeia, um em cada lado da entrada ou o segundo num Return.
+- **Uma guitarra em dois amps**, um em cada saída: toque em **A no L, B no R**.
+- **Uma linha saindo pelo Send**, por exemplo para um segundo amp: toque em **B pelo Send**.
+
+As duas linhas dividem o DSP do aparelho. Testado num HX Stomp de verdade, com o firmware original da Line 6 e com o HXtra.
+Um preset roteado de outro jeito aparece como personalizado, com o motivo, e fica como está.
 
 ## O que faz
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Draws docs/readme/banner-en.png, banner-pt.png and social-en.png from tools/readme_banner.html, with agent-browser.
 #   tools/readme_banner.sh [english-pictures [portuguese-pictures]]     (default: docs/help/img and docs/ajuda/img)
-# Each folder gives pc_routing_two (or pc_editor), tablet_editor and phone_editor, as .jpg (the help's) or .png (as drawn).
+# Each folder gives pc_editor, tablet_editor and phone_editor, as .jpg (the help's) or .png (as drawn).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 en=$(cd "${1:-$root/docs/help/img}" && pwd)
@@ -12,7 +12,7 @@ cp "$root/tools/readme_banner.html" "$root/docs/logo.svg" "$work/"
 for lang in en pt; do
   mkdir "$work/$lang"
   eval "from=\$$lang"
-  for name in pc_routing_two pc_editor tablet_editor phone_editor; do
+  for name in pc_editor tablet_editor phone_editor; do
     # a .png goes in under the .jpg name the page asks for: the browser reads what is in the file, not its name
     for file in "$from/$name.jpg" "$from/$name.png"; do
       if [ -f "$file" ]; then cp "$file" "$work/$lang/$name.jpg"; break; fi

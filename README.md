@@ -31,21 +31,6 @@
 >
 > HXpad never writes the bootloader, which should let you install again by holding PAGE > at power-on, but there is no guarantee.
 
-## Routing: two paths on one screen
-
-Tap IN, or ⋮ → Routing. A drawing shows the path of the sound, and you choose how many lines there are, what comes in and where
-each one goes out. There is no need to set the split, the mixer and the pans one by one.
-
-<img src="docs/help/img/tablet_routing_two.jpg" width="760" alt="The Routing screen: a guitar on line A and a bass on line B, one in each output">
-
-- **Two instruments at once**, each with its own chain: a guitar on top, and a bass or a second guitar below. One goes in each
-  side of the input, or the second one gets a Return of its own.
-- **One guitar into two amps**, one on each output: tap **A left, B right**.
-- **One line out by the Send**, for example to a second amp: tap **B by the Send**.
-
-Good to know: both lines share the unit's DSP. The lower line has no input block of its own, so its Return is a block in the
-chain. Tried on a real HX Stomp, with Line 6's own firmware and with HXtra. A preset routed some other way is shown as custom, with the reason, and left as it is.
-
 ## Installing
 
 Download `hxpad.apk` from the [latest release](https://github.com/julianoAffonso/hxpad/releases/latest) on an Android 9+ phone or
@@ -60,7 +45,7 @@ systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge)
 
 ## On a computer
 
-The same screens run on a Mac, on Windows and on Linux. Java is not needed. Download your file from the
+**New.** HXpad began on a tablet, made for playing live. The same screens now run on a Mac, on Windows and on Linux. Java is not needed. Download your file from the
 [computer version's page](https://github.com/julianoAffonso/hxpad/releases/tag/desktop).
 
 Where each one was tried:
@@ -105,6 +90,20 @@ with an account, trying a firmware without installing it, and remote control fro
 <tr><td width="50%"><img src="docs/help/img/pc_editor.jpg" alt="HXpad on a computer"><br><b>HXpad on a computer</b></td>
 <td width="50%"><img src="docs/help/img/pc_remote.jpg" alt="The remote control window, with a made-up code and address"><br><b>The remote control window, with a made-up code and address</b></td></tr>
 </table>
+
+## Routing: two lines, made easier
+
+The HX Stomp already runs two lines at once. Routing only makes them easier to set up: tap IN, or ⋮ → Routing, pick what comes in
+and where each line goes out, and the app sets the split, the mixer and the pans. A drawing shows the path of the sound.
+
+<img src="docs/help/img/tablet_routing_two.jpg" width="760" alt="The Routing screen: a guitar on line A and a bass on line B, one in each output">
+
+- **Two instruments at once**, each with its own chain, one in each side of the input or the second on a Return.
+- **One guitar into two amps**, one on each output: tap **A left, B right**.
+- **One line out by the Send**, for example to a second amp: tap **B by the Send**.
+
+Both lines share the unit's DSP. Tried on a real HX Stomp, with Line 6's own firmware and with HXtra. A preset routed some other
+way is shown as custom, with the reason, and left as it is.
 
 ## What it does
 
