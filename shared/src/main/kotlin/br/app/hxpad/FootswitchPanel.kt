@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
 import br.app.hxpad.platform.LocalResources
 import br.app.hxpad.platform.Resources
@@ -73,27 +74,32 @@ internal val FS_TINT = Color(0xFFE53935)
 /** The preset that is on, as the bar above has it: what is this preset's own says whose it is, the window of the global settings too. */
 internal fun presetSaid(st: UiState): String = "%03d".format(st.preset) + st.names.getOrNull(st.preset)?.trim().orEmpty().let { if (it.isEmpty()) "" else " · $it" }
 
-private fun names(cells: List<Int>, blocks: List<BlockRef>) = cells.map { c -> blocks.firstOrNull { it.cell == c }?.name ?: "#$c" }.joinToString(", ")
+private fun names(cells: List<Int>, blocks: Refs) = cells.map { c -> blocks.firstOrNull { it.cell == c }?.name ?: "#$c" }.joinToString(", ")
+
+/** The names of values a footswitch or a pedal moves, or null for none. */
+internal fun moves(values: List<Moved>) = values.joinToString(", ") { it.name }.ifEmpty { null }
 
 /** What pressing footswitch [n] does in this preset, in a few letters: its command, the blocks it turns on and off, or its function on the unit. */
-internal fun pressShort(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: List<BlockRef>): String {
-    val parts = listOfNotNull(holds.command(n)?.let { Commands.short(res, labels, it) }, names(holds.cells(n), blocks).ifEmpty { null })
-    return parts.joinToString(" + ").ifEmpty { holds.function(n)?.takeIf { it != Holds.stomp(n) }?.let { labels(it) }.orEmpty() }
+internal fun pressShort(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: Refs): String {
+    holds.taken(n)?.let { return labels(it) }      // the preset's own does not act while a function of the unit has the footswitch
+    val parts = listOfNotNull(holds.command(n)?.let { Commands.short(res, labels, it) }, names(holds.cells(n), blocks).ifEmpty { null }, moves(blocks.by(n)))
+    // under the name the preset gives it, as the unit's own screen has it
+    return parts.joinToString(" + ").let { what -> holds.own(n).let { if (it.isEmpty() || what.isEmpty() || it.equals(what, true)) what else "$it: $what" } }.ifEmpty { holds.function(n)?.takeIf { it != Holds.stomp(n) }?.let { labels(it) }.orEmpty() }
 }
 
 /** What holding footswitch [n] does, in a few letters; null where the unit has no hold functions, or they are not read yet. */
-internal fun holdShort(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: List<BlockRef>): String? = when (val now = holds.now(n)) {
+internal fun holdShort(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: Refs): String? = when (val now = holds.now(n)) {
     Holds.Unknown -> null
     Holds.Idle -> ""
     is Holds.Function -> labels(now.text)
     is Holds.Through -> when {
         !now.stomp -> labels(now.function ?: "…")
-        else -> listOfNotNull(now.command?.let { Commands.short(res, labels, it) }, names(now.cells, blocks).ifEmpty { null }).joinToString(" + ")
+        else -> listOfNotNull(now.command?.let { Commands.short(res, labels, it) }, names(now.cells, blocks).ifEmpty { null }, moves(blocks.by(now.via))).joinToString(" + ")
     }
 }
 
 /** The same in a sentence that says for which presets it holds. */
-internal fun holdSentence(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: List<BlockRef>): String = when (val now = holds.now(n)) {
+internal fun holdSentence(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: Refs): String = when (val now = holds.now(n)) {
     Holds.Unknown -> "…"
     Holds.Idle -> res.getString(R.string.hold_now_nothing, "FS$n")
     is Holds.Function -> res.getString(R.string.hold_now_function, "FS$n", labels(now.text))
@@ -115,7 +121,7 @@ internal fun holdSentence(res: Resources, labels: Labels, holds: Holds, n: Int, 
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FootswitchPanel(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, blocks: List<BlockRef>, actions: FsActions, modifier: Modifier = Modifier, startHeld: Boolean = false,
+internal fun FootswitchPanel(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, blocks: Refs, actions: FsActions, modifier: Modifier = Modifier, startHeld: Boolean = false,
                              /** opened from the global settings: what is for every preset comes first */ global: Boolean = false) {
     val res = LocalResources.current
     val holds = remember(defs, st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(defs, st) }
@@ -167,20 +173,58 @@ private fun GlobalPick(d: Settings.Def, st: UiState, labels: Labels, enabled: Bo
 }
 
 @Composable
-private fun Press(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: List<BlockRef>, usbMidi: Boolean?, actions: FsActions, global: Boolean) {
-    val parts = listOf<@Composable () -> Unit>({ PressHere(n, st, labels, holds, blocks, usbMidi, actions) }, { PressEverywhere(n, st, defs, labels, actions) })
+private fun Press(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: Refs, usbMidi: Boolean?, actions: FsActions, global: Boolean) {
+    val parts = listOf<@Composable () -> Unit>({ PressHere(n, st, defs, labels, holds, blocks, usbMidi, actions) }, { PressEverywhere(n, st, defs, labels, actions) })
     for (part in if (global) parts.reversed() else parts) part()
 }
 
 /** What a press does in the preset that is on, by its name: it goes with the preset, so it is kept by saving it. */
 @Composable
-private fun PressHere(n: Int, st: UiState, labels: Labels, holds: Holds, blocks: List<BlockRef>, usbMidi: Boolean?, actions: FsActions) {
+private fun PressHere(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: Refs, usbMidi: Boolean?, actions: FsActions) {
     SettingsCard(stringResource(R.string.fs_in_preset, presetSaid(st)), FS_TINT) {
+        Taken(n, st, defs, labels, holds, actions.setSetting)
+        Given(holds.cells(n), blocks.by(n), blocks, holds.own(n), actions.show)
         val c = st.commands.getOrNull(n + 5)
         if (c == null) Text("…", Modifier.alpha(0.6f)) else CommandEditor(c, labels, usbMidi, Modifier.padding(top = 4.dp)) { type, values -> actions.setCommand(c.slot, type, values) }
-        val also = names(holds.cells(n), blocks)
-        if (also.isNotEmpty()) Text(stringResource(R.string.fs_p_blocks, also), Modifier.padding(top = 10.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)
         SaveNote()
+    }
+}
+
+/** Over what a preset gives footswitch [n]: that it waits while the unit's own function has it, and the way to give it back to the presets. */
+@Composable
+internal fun Taken(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, onSetting: (Int, Mp) -> Unit) {
+    val by = holds.taken(n) ?: return
+    val own = labels(Holds.stomp(n))
+    val d = defs.firstOrNull { it.id == Holds.functionId(n) } ?: return
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.tertiaryContainer).padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)) {
+        Text(stringResource(R.string.fs_taken, "FS$n", labels(by), own), color = MaterialTheme.colorScheme.onTertiaryContainer, style = MaterialTheme.typography.bodyMedium)
+        val value = d.options.firstOrNull { it.second == Holds.stomp(n) }?.first
+        val v = st.settings[d.id]
+        if (value != null && v != null && (!d.readonly || st.writesOwnSettings)) TextButton(onClick = { onSetting(d.id, typed(v, value)) }) {
+            Text(stringResource(R.string.fs_give, own), color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/**
+ * What the preset gives a footswitch or a pedal besides a command: the blocks it turns on and off, and the values it moves with
+ * their two ends. Each is a key to where it is changed, the block (or the mixer, the split) in the editor.
+ */
+@Composable
+internal fun Given(cells: List<Int>, values: List<Moved>, blocks: Refs, own: String, show: ((Int) -> Unit)?) {
+    if (cells.isEmpty() && values.isEmpty()) return
+    @Composable fun Line(cell: Int, title: String, under: String) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        .then(if (show != null) Modifier.clickable(role = Role.Button) { show(cell) } else Modifier).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            if (under.isNotEmpty()) Text(under, Modifier.alpha(0.75f), style = MaterialTheme.typography.bodySmall)
+        }
+        if (show != null) Text("›", Modifier.clearAndSetSemantics {}, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+    }
+    Column(Modifier.padding(top = 6.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Caps(if (own.isEmpty()) stringResource(R.string.fs_does) else stringResource(R.string.fs_does_as, own))
+        for (c in cells) Line(c, blocks.firstOrNull { it.cell == c }?.name ?: "#$c", stringResource(R.string.fs_does_block))
+        for (v in values) Line(v.cell, v.name + if (v.place.isEmpty()) "" else "  ·  ${v.place}", if (v.from.isEmpty()) stringResource(R.string.fs_does_flag) else stringResource(R.string.fs_does_value, v.from, v.to))
     }
 }
 
@@ -204,7 +248,7 @@ internal class Asked(val plan: Holds.Plan, val again: (Int) -> Holds.Plan?, val 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: List<BlockRef>, usbMidi: Boolean?, actions: FsActions) {
+private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, holds: Holds, blocks: Refs, usbMidi: Boolean?, actions: FsActions) {
     val res = LocalResources.current
     val fs = "FS$n"
     var asked by remember { mutableStateOf<Asked?>(null) }
@@ -304,7 +348,7 @@ private fun Hold(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, 
  * there is a footswitch to act as that reaches nobody, the offer to use that one instead.
  */
 @Composable
-internal fun HoldConfirm(a: Asked, labels: Labels, blocks: List<BlockRef>, onAsk: (Asked?) -> Unit, onApply: () -> Unit) =
+internal fun HoldConfirm(a: Asked, labels: Labels, blocks: Refs, onAsk: (Asked?) -> Unit, onApply: () -> Unit) =
     AppDialog(onDismissRequest = { onAsk(null) },
         title = { Text(stringResource(R.string.hold_confirm_title)) },
         text = {
@@ -387,7 +431,7 @@ internal fun HeldBehind(holds: Holds, labels: Labels, modifier: Modifier = Modif
 
 /** The panel in a window of its own, over the screen it was asked from: the whole screen on a phone, a sheet in the middle of a tablet. */
 @Composable
-internal fun FootswitchDialog(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, blocks: List<BlockRef>, actions: FsActions, startHeld: Boolean = false, global: Boolean = false, onDismiss: () -> Unit) {
+internal fun FootswitchDialog(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels, blocks: Refs, actions: FsActions, startHeld: Boolean = false, global: Boolean = false, onDismiss: () -> Unit) {
     val window = windowClass()
     val whole = window.compactWidth || window.compactHeight
     CoversScreen()

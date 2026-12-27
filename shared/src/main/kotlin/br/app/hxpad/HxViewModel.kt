@@ -1071,6 +1071,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private var shown: Preset? = null
     private fun played(s: Session, change: (Preset) -> Preset) { shown = shown?.let { p -> (if (s.banks != null) p.following(s.said()) else p).let { q -> runCatching { change(q) }.getOrDefault(q) } } }     // what the unit said before this is older than it
 
+    /** What is at a cell on the editor's panel, whatever was there: a block, or an end of the path. */
+    fun show(cell: Int) = _state.update { val end = listOf(IN, OUT, SPLIT, MERGE).firstOrNull { e -> endCell(e) == cell } ?: 0; it.copy(selected = if (end == 0) cell else 0, end = end, moving = 0) }
     fun select(cell: Int) = _state.update { it.copy(selected = if (it.selected == cell) 0 else cell, moving = 0, end = 0) }
 
     fun clearMessage() = _state.update { it.copy(message = "") }
@@ -1136,16 +1138,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** The knobs and the values of what is at a cell: a block, or the input, the output, the split or the mixer. */
-    fun valuesAt(st: UiState, cell: Int): Pair<List<Catalog.Knob>, List<Mp>>? {
-        fun of(model: Int, values: List<Mp>) = (catalog[model]?.knobs ?: emptyList()) to values
-        return when (cell) {
-            endCell(IN) -> of(INPUT_MODEL, st.input.take(3))
-            endCell(OUT) -> of(OUTPUT_MODEL, st.output.take(2))
-            Preset.SPLIT -> st.split?.let { of(it.model, it.values) }
-            Preset.MERGE -> st.merge?.let { of(it.model, it.values) }
-            else -> st.blocks.firstOrNull { it.cell == cell }?.let { catalog.knobs(it.model, it.kind, it.values) to it.values }
-        }
-    }
+    fun valuesAt(st: UiState, cell: Int) = valuesAt(st, catalog, cell)
 
     /** A preset from a file or a backup as this unit takes it; one with a block its firmware does not list is not written. */
     private fun taken(p: Preset): Preset { _state.value.runs.require(p); return catalog.fit(p) }

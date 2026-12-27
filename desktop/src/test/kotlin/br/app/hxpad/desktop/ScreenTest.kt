@@ -67,8 +67,8 @@ class ScreenTest {
         scene.close()
     }
 
-    /** the list of blocks over a whole screen and on a tablet lying down: columns side by side, and path B out by the Send */
-    @Test fun `the list of blocks fills the width, and path B goes to the Send`() {
+    /** the list of blocks as wide as it is given (SideListTest has it over the editor), and path B out by the Send */
+    @Test fun `the list of blocks at each size, and path B goes to the Send`() {
         for ((name, size) in listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 800))) {
             val scene = Drawn(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
                 br.app.hxpad.Browser(model.catalog, model.labels, 3000, 10000, model.catalog.id("HD2_CabMicIr_4x12CaliV30"), {}, {}) } } }

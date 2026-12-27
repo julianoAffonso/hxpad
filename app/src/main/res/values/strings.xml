@@ -564,8 +564,8 @@
     <string name="set_h_26">The TAP footswitch flashes at the tempo.</string>
     <string name="set_h_253">Which of the unit\'s screens show the meters.</string>
     <string name="set_h_202">Which outputs the EQ acts on.</string>
-    <string name="cmd_intro">The HX Stomp can send commands when the preset loads, when you press a footswitch or when you move an expression pedal. They control other gear over MIDI, the computer or the unit itself. Tap an item to set it up.</string>
-    <string name="cmd_empty">This preset has no commands yet. Tap a lightning slot, a footswitch or a pedal to create one.</string>
+    <string name="cmd_intro">What the footswitches, the pedals and the loading of preset %1$s do. Tap an item to see or change it, then save the preset.</string>
+    <string name="cmd_empty">This preset gives nothing to its footswitches and pedals yet, and sends nothing when it loads. Tap an item to start.</string>
     <string name="cmd_on_load">When the preset loads</string>
     <string name="cmd_out_by">Where commands go out</string>
     <string name="cmd_stored">What it sends now</string>
@@ -581,7 +581,7 @@
 
     <string name="cmd_view_unit">Unit</string>
     <string name="cmd_view_list">List</string>
-    <string name="cmd_none">no command</string>
+    <string name="cmd_none">nothing</string>
     <string name="cmd_jack">EXP 1/2 · FS 4/5 jack</string>
     <string name="cmd_jack_set">On this unit the jack\'s tip is set to %1$s and its ring to %2$s (Global Settings › Preferences).</string>
     <string name="cmd_face_left">Left side</string>
@@ -632,8 +632,14 @@
     <string name="fs_kept_at_once">The unit keeps it at once</string>
     <string name="fs_save_note">Save the preset to keep this part.</string>
     <string name="fs_in_preset">Only in preset %1$s</string>
-    <string name="fs_p_blocks">In this preset it also turns on and off: %1$s (set in the block\'s panel).</string>
+    <string name="fs_does">What it does</string>
+    <string name="fs_does_as">What it does, as “%1$s”</string>
+    <string name="fs_does_block">Turned on and off</string>
+    <string name="fs_does_flag">Switched on and off</string>
+    <string name="fs_does_value">From %1$s to %2$s</string>
     <string name="fs_p_function">In every preset</string>
+    <string name="fs_taken">%1$s is set to %2$s in every preset. A block or command given to it here works only with the function %3$s.</string>
+    <string name="fs_give">Use %1$s in every preset</string>
     <string name="fs_p_mode">What FS1 and FS2 do depends on the footswitch mode, chosen on the unit.</string>
     <string name="fs_choose">+ Choose</string>
     <string name="fs_page_hint">Tap a footswitch to choose its press and hold functions. The blocks and commands shown are those of preset %1$s.</string>

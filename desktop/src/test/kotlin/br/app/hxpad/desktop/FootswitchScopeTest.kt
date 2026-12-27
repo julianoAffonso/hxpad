@@ -5,6 +5,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
@@ -36,6 +37,8 @@ class FootswitchScopeTest {
 
     private fun until(done: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!done()) { assertTrue("${st.link} ${st.settings.size} ${st.message}", System.currentTimeMillis() < end); Thread.sleep(10) } }
 
+    private fun draw(times: Int) = repeat(times) { clock += 16_000_000L; scene?.render(clock) }
+    private fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
     private fun open(global: Boolean, held: Boolean) {
         if (st.link != Link.Connected) {
             model.connectDemo(); until { st.link == Link.Connected && !st.busy }
@@ -48,12 +51,11 @@ class FootswitchScopeTest {
             val now = read.copy(runs = Firmware(Firmware.Kind.HXTRA_UNTOLD, version = Firmware.KNOWN_VERSION, device = Firmware.KNOWN_DEVICE), writesOwnSettings = true,
                 settings = read.settings + defs.filter { it.id in 210..214 }.associate { d -> d.id to Mp.Int(d.options.first { it.second == "Off" }.first.toLong()) })
             FootswitchDialog(3, now, defs, model.labels, blockRefs(now, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), startHeld = held, global = global) {} } } }
-        repeat(30) { clock += 16_000_000L; scene?.render(clock) }
+        draw(30)
         System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); scene!!.render(clock).encodeToData()?.let { p -> java.io.File(d, "footswitch-${if (held) "hold" else "press"}-${if (global) "settings" else "preset"}.png").writeBytes(p.bytes) } }
     }
     /** each text and how far down it is */
     private fun seen(): List<Pair<String, Float>> {
-        fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
         return scene!!.looked { owners -> owners.flatMap { all(it.unmergedRootSemanticsNode) }.map { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.joinToString { it.text } to n.boundsInRoot.top } }
     }
     private fun down(text: String) = seen().firstOrNull { it.first.equals(text, ignoreCase = true) }?.second ?: throw AssertionError("no '$text' in ${seen().map { it.first }.filter { it.isNotEmpty() }}")
@@ -70,5 +72,15 @@ class FootswitchScopeTest {
         open(global = true, held = true)
         assertEquals("${seen()}", 2, seen().count { it.first.equals(here, ignoreCase = true) })
         assertTrue(down(app.getString(R.string.hold_scope_all)) < down(here))
+    }
+
+    @Test fun `a function of the unit takes the footswitch from the presets, which is said, and one tap gives it back`() {
+        open(global = false, held = false)
+        val said = app.getString(R.string.fs_taken, "FS3", model.labels("TAP/Tunr"), model.labels("Stomp 3"))
+        assertEquals("Tap/Tuner, as the demo has it", 0L, (st.settings[97] as Mp.Int).value); assertTrue(down(said) > down(here))
+        val at = scene!!.looked { owners -> owners.flatMap { o -> all(o.unmergedRootSemanticsNode) }.first { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == app.getString(R.string.fs_give, model.labels("Stomp 3")) } }.boundsInRoot.center }
+        for (what in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) { scene!!.sendPointerEvent(what, at); draw(2) }
+        until { (st.settings[97] as? Mp.Int)?.value == 1L && !st.busy }; draw(30)      // "Stomp 3" of settings.json
+        assertTrue(seen().none { it.first == said })
     }
 }

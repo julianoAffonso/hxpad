@@ -217,7 +217,7 @@ internal fun InsOutsPage(defs: List<Settings.Def>, look: SettingsLook, across: B
 }
 
 /** What the Footswitches page needs beyond its settings to open a footswitch whole: the preset's state and where a change goes. */
-internal class FsContext(val st: UiState, val raw: List<Settings.Def>, val labels: Labels, val blocks: List<BlockRef>, val actions: FsActions)
+internal class FsContext(val st: UiState, val raw: List<Settings.Def>, val labels: Labels, val blocks: Refs, val actions: FsActions)
 
 /**
  * The footswitches on a drawing of the unit: the three on its bar, the two of the EXP 1/2 · FS 4/5 jack at the tip and the ring

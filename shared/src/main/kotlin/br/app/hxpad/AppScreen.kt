@@ -113,25 +113,34 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         if (st.demo) DemoBar(model::leaveDemo)
         // the unit went to another preset under the list, or while the app was away: the cell it was opened for is another preset's now
         if (screen == Screen.Browser && browserOf != st.preset) androidx.compose.runtime.LaunchedEffect(Unit) { screen = Screen.Editor; model.editElsewhere() }
-        if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
+        if (screen == Screen.Commands || screen == Screen.Settings) BackHandler { screen = Screen.Editor }
         when (screen) {
-            Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
-                onCarry = model::carryPreset, onMove = model::movePreset, onErase = model::erasePreset)
-            // a negative cell asks for a cab for the block at that cell
-            Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == -browserCell }?.secondModel?.takeIf { it >= 0 }?.let(model.catalog::alone),
-                onPick = { screen = Screen.Editor; model.setCab(-browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
-                only = when (val c = model.catalog[st.blocks.firstOrNull { it.cell == -browserCell }?.model ?: -1]?.category) { "cab", "cab_ir_interp" -> setOf(c); else -> setOf("cab_ir_interp", "cab") },
-                favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
-            else Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == browserCell }?.model?.let(model.catalog::alone),
-                onPick = { screen = Screen.Editor; model.setModel(browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
-                favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
-            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), onClose = { screen = Screen.Editor },
+            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc) { model.show(it); screen = Screen.Editor }, onClose = { screen = Screen.Editor },
                 clip = CommandClip(model::copyCommand, model::pasteCommand, model::copyCommands, model::pasteCommands, model::clearCommands))
             Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor }, start = settingsPage)
-            else -> Editor(st, model, onRemote = onRemote, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
-                onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
-                onCommands = { model.loadSettings(); screen = Screen.Commands },
-                onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
+            // the two lists stand over the editor they are opened from
+            else -> SideList(if (screen == Screen.Presets) PRESETS_WIDE else MODELS_WIDE, onClose = { screen = Screen.Editor }, list = when (screen) {
+                Screen.Presets -> ({
+                    PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
+                        onCarry = model::carryPreset, onMove = model::movePreset, onErase = model::erasePreset)
+                })
+                // a negative cell asks for a cab for the block at that cell
+                Screen.Browser -> ({
+                    if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == -browserCell }?.secondModel?.takeIf { it >= 0 }?.let(model.catalog::alone),
+                        onPick = { screen = Screen.Editor; model.setCab(-browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
+                        only = when (val c = model.catalog[st.blocks.firstOrNull { it.cell == -browserCell }?.model ?: -1]?.category) { "cab", "cab_ir_interp" -> setOf(c); else -> setOf("cab_ir_interp", "cab") },
+                        favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
+                    else Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == browserCell }?.model?.let(model.catalog::alone),
+                        onPick = { screen = Screen.Editor; model.setModel(browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
+                        favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
+                })
+                else -> null
+            }) {
+                Editor(st, model, covered = screen == Screen.Presets, onRemote = onRemote, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
+                    onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
+                    onCommands = { model.loadSettings(); screen = Screen.Commands },
+                    onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
+            }
         }
     }
     // the editor says it itself, under its own bar

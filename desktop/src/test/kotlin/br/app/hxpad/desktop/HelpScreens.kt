@@ -236,9 +236,10 @@ class HelpScreens {
             scene.close()
         }
 
-        // the list of blocks over the window: columns side by side
+        // the list of blocks over the editor it is opened from
         val starred = model.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Deluxe Comp", "Plate", "Transistor Tape", "Chorus", "Glitz", "Hall", "Minotaur") }.map { it.second.symbol }.toSet()
-        window { Browser(model.catalog, model.labels, 6140, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}, favourites = starred) }.let { it.save("models"); it.close() }
+        window { androidx.compose.runtime.CompositionLocalProvider(br.app.hxpad.platform.LocalContext provides app) { br.app.hxpad.SideList(br.app.hxpad.MODELS_WIDE, {}, { Browser(model.catalog, model.labels, 6140, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}, favourites = starred) }) {
+            br.app.hxpad.Editor(editor, model, onPresets = {}, onBrowse = {}, onSettings = {}, onAbout = {}, onMeters = {}, onBackup = {}, onPickFile = {}, onTone = {}) } } }.let { it.save("models"); it.close() }
 
         // the remote control: on, with a code that is the same each run and nobody's, and an address of a home network's kind
         val code = PairingCode.random(object : java.security.SecureRandom() {

@@ -563,8 +563,8 @@
     <string name="set_h_26">O footswitch TAP pisca no ritmo do andamento.</string>
     <string name="set_h_253">Em quais telas do aparelho os medidores aparecem.</string>
     <string name="set_h_202">Em quais saídas o EQ atua.</string>
-    <string name="cmd_intro">O HX Stomp pode enviar comandos quando o preset carrega, quando você pisa em um footswitch ou move um pedal de expressão. Eles controlam outros equipamentos por MIDI, o computador ou o próprio aparelho. Toque em um item para configurar.</string>
-    <string name="cmd_empty">Este preset ainda não tem comandos. Toque em um raio, footswitch ou pedal para criar um.</string>
+    <string name="cmd_intro">O que os footswitches, os pedais e o carregamento do preset %1$s fazem. Toque em um item para ver ou mudar e depois salve o preset.</string>
+    <string name="cmd_empty">Neste preset, os footswitches e os pedais ainda não fazem nada, e nada é enviado ao carregar. Toque em um item para começar.</string>
     <string name="cmd_on_load">Ao carregar o preset</string>
     <string name="cmd_out_by">Saídas dos comandos</string>
     <string name="cmd_stored">Comando atual</string>
@@ -579,7 +579,7 @@
     <string name="cmd_view">Exibição</string>
     <string name="cmd_view_unit">Aparelho</string>
     <string name="cmd_view_list">Lista</string>
-    <string name="cmd_none">sem comando</string>
+    <string name="cmd_none">nada</string>
     <string name="cmd_jack">Conector EXP 1/2 · FS 4/5</string>
     <string name="cmd_jack_set">Neste aparelho, a ponta do conector está como %1$s e o anel como %2$s (Configurações globais › Preferências).</string>
     <string name="cmd_face_left">Lateral esquerda</string>
@@ -630,8 +630,14 @@
     <string name="fs_kept_at_once">Fica gravado no aparelho na hora</string>
     <string name="fs_save_note">Salve o preset para não perder esta parte.</string>
     <string name="fs_in_preset">Só no preset %1$s</string>
-    <string name="fs_p_blocks">Neste preset, também liga e desliga: %1$s (definido no painel do bloco).</string>
+    <string name="fs_does">O que ele faz</string>
+    <string name="fs_does_as">O que ele faz, com o nome “%1$s”</string>
+    <string name="fs_does_block">Liga e desliga</string>
+    <string name="fs_does_flag">Alterna entre ligado e desligado</string>
+    <string name="fs_does_value">De %1$s a %2$s</string>
     <string name="fs_p_function">Em todos os presets</string>
+    <string name="fs_taken">O %1$s está como %2$s em todos os presets. Um bloco ou comando dado a ele aqui só funciona com a função %3$s.</string>
+    <string name="fs_give">Usar %1$s em todos os presets</string>
     <string name="fs_p_mode">A função do FS1 e do FS2 depende do modo de footswitch, escolhido no aparelho.</string>
     <string name="fs_choose">+ Escolher</string>
     <string name="fs_page_hint">Toque em um footswitch para escolher as funções de pisar e de segurar. Os blocos e comandos mostrados são do preset %1$s.</string>

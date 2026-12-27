@@ -71,14 +71,15 @@ import br.app.hxpad.platform.LocalResources
 import br.app.hxpad.platform.stringResource
 
 /** What the screen's parts are drawn from: the preset's commands and the unit's settings, read once for all of them. */
-private class Scene(val st: UiState, val labels: Labels, val holds: Holds, val blocks: List<BlockRef>, val res: br.app.hxpad.platform.Resources, val selected: Int, val onPick: (slot: Int, held: Boolean) -> Unit) {
+private class Scene(val st: UiState, val labels: Labels, val holds: Holds, val blocks: Refs, val res: br.app.hxpad.platform.Resources, val selected: Int, val onPick: (slot: Int, held: Boolean) -> Unit) {
     fun command(slot: Int) = st.commands.getOrNull(slot)
     fun has(slot: Int) = (command(slot)?.type ?: 0) != 0
-    fun short(slot: Int) = command(slot)?.takeIf { it.type != 0 }?.let { Commands.short(res, labels, it) }.orEmpty()
+    /** the command of a place and, of a pedal, the values it moves */
+    fun short(slot: Int) = listOfNotNull(command(slot)?.takeIf { it.type != 0 }?.let { Commands.short(res, labels, it) }, if (slot in 11..12) moves(blocks.byPedal(slot - 10)) else null).joinToString(" + ")
     fun colour(slot: Int): Color? = command(slot)?.takeIf { it.type != 0 }?.let { Commands.colour(it.type) }
     /** whether the unit sends its MIDI over USB too; null while that setting is not read */
     val usbMidi = (st.settings[11] as? Mp.Bool)?.value
-    val empty = st.commands.none { it.type != 0 }
+    val empty = st.commands.none { it.type != 0 } && blocks.moved.none { it.source in 1..7 } && st.switches.isEmpty()
     /** the jacks commands of this preset go out by, each in the app's own colour */
     fun lit(tint: Color): Map<Jack, Color> = jackLights(st.commands, usbMidi, -1, tint)
 }
@@ -114,7 +115,7 @@ internal fun jackLights(commands: List<Preset.Command>, usbMidi: Boolean?, focus
  * drawing. What a slot is given goes to the unit as it did before ([FsActions.setCommand]).
  */
 @Composable
-internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>, blocks: List<BlockRef>, actions: FsActions, onClose: () -> Unit,
+internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>, blocks: Refs, actions: FsActions, onClose: () -> Unit,
                            start: Int = -1, startHeld: Boolean = false, startList: Boolean = false, clip: CommandClip = CommandClip()) {
     var selected by rememberSaveable { mutableStateOf(start) }
     var held by rememberSaveable { mutableStateOf(startHeld) }
@@ -123,6 +124,8 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
     // the drawing with its lines needs a tablet's width; a pane beside it, a tablet lying down
     val wide = window.width >= 760.dp && !window.compactHeight
     val beside = window.expandedWidth && !window.compactHeight
+    // all of it is the open preset's, by its name, and is kept by saving it
+    val intro = stringResource(R.string.cmd_intro, presetSaid(st))
     val holds = remember(defs, st.settings, st.controllers, st.switches, st.commands, st.writesOwnSettings) { Holds(defs, st) }
     val scene = Scene(st, labels, holds, blocks, LocalResources.current, selected) { slot, h -> if (st.commands.getOrNull(slot) != null) { selected = slot; held = h } }
 
@@ -136,6 +139,7 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
                 if (selected in 6..10) FootswitchPanel(selected - 5, st, defs, labels, blocks, actions, startHeld = held)
                 else st.commands.getOrNull(selected)?.let { c ->
                     SettingsCard(Commands.whenText(scene.res, c.slot).replaceFirstChar { it.uppercase() }, Commands.colour(c.type)) {
+                        if (selected in 11..12) Given(emptyList(), blocks.byPedal(selected - 10), blocks, "", actions.show)
                         CommandEditor(c, labels, scene.usbMidi, Modifier.padding(top = 4.dp)) { type, values -> actions.setCommand(c.slot, type, values) }
                     }
                 }
@@ -153,14 +157,14 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
         // what this screen is, in a sentence: beside its name where the line has the room, under it where it has not
         val keys = !window.compactWidth
         ScreenTitle("Command Center", onClose) {
-            if (beside) Text(stringResource(R.string.cmd_intro), Modifier.weight(2.6f).padding(horizontal = 16.dp).alpha(0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (beside) Text(intro, Modifier.weight(2.6f).padding(horizontal = 16.dp).alpha(0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (keys) ViewKeys(list) { list = it }
             AllClip(st, clip)
         }
         HorizontalDivider()
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!beside) Text(stringResource(R.string.cmd_intro), Modifier.widthIn(max = 900.dp).alpha(0.85f), style = if (wide) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall)
+                if (!beside) Text(intro, Modifier.widthIn(max = 900.dp).alpha(0.85f), style = if (wide) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall)
                 if (!keys) ViewKeys(list) { list = it }
                 if (scene.empty) Text(stringResource(R.string.cmd_empty), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 if (list) CommandList(scene) else if (wide) Stage(scene) else Stacked(scene)
@@ -303,8 +307,11 @@ private val PANELS = listOf(Jack.LEFT, Jack.REAR, Jack.RIGHT)
 @Composable
 private fun faces() = listOf(stringResource(R.string.cmd_face_left), stringResource(R.string.cmd_face_rear), stringResource(R.string.cmd_face_right))
 
-/** The light of each of the unit's three footswitches: its command's colour, or its block's, or none. */
-private fun rings(scene: Scene) = (1..3).map { n -> scene.colour(n + 5) ?: scene.holds.cells(n).firstOrNull()?.let { c -> scene.blocks.firstOrNull { it.cell == c } }?.let { colour(it.category) } }
+/** The light of each of the unit's three footswitches: its command's colour, the one the preset chose for it, its block's, that of a value it moves, or none. */
+private fun rings(scene: Scene) = (1..3).map { n -> scene.colour(n + 5)
+    ?: scene.st.switches.filter { it.switch == n - 1 && it.colour != 0 }.minByOrNull { it.place }?.let { LED.getOrNull(it.colour) }?.takeIf { it != Color.Transparent }
+    ?: scene.holds.cells(n).firstOrNull()?.let { c -> scene.blocks.firstOrNull { it.cell == c } }?.let { colour(it.category) }
+    ?: VALUE_LED.takeIf { scene.blocks.by(n).isNotEmpty() } }
 
 /**
  * The drawing, where the window is a tablet's: the jacks along the top, the unit under them with its footswitches named below
@@ -488,7 +495,8 @@ private fun CommandList(scene: Scene) {
         .background(if (scene.selected == slot) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
         .clickable(role = Role.Button) { scene.onPick(slot, held) }.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val tint = if (type != 0) Commands.colour(type) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-        Glyph(if (held && type == 0) "hold" else Commands.glyph(type), tint, Modifier.size(22.dp).clearAndSetSemantics {})
+        // a "+" only where there is nothing yet
+        Glyph(if (type != 0 || text.isEmpty()) Commands.glyph(type) else if (held) "hold" else if (slot in 6..10) "Footswitches" else "EXP Pedals", if (type == 0 && text.isNotEmpty()) MaterialTheme.colorScheme.primary else tint, Modifier.size(22.dp).clearAndSetSemantics {})
         Text(head, Modifier.padding(start = 10.dp, end = 8.dp).width(124.dp), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
 
         Text(text.ifEmpty { none }, Modifier.weight(1f).alpha(if (text.isEmpty()) 0.45f else 1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -496,7 +504,6 @@ private fun CommandList(scene: Scene) {
     }
     @Composable fun Slot(slot: Int, head: String) { val c = scene.command(slot); Line(slot, head, scene.short(slot), c?.type ?: 0, to = c?.let { targetText(Commands.target(it.type)) }.orEmpty()) }
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsCard(stringResource(R.string.commands_on_load), MaterialTheme.colorScheme.primary) { for (slot in 0..5) Slot(slot, "⚡ ${slot + 1}") }
         SettingsCard(stringResource(R.string.commands_switches), FS_TINT) {
             for (n in 1..5) {
                 val c = scene.command(n + 5)
@@ -505,6 +512,7 @@ private fun CommandList(scene: Scene) {
             }
         }
         SettingsCard(stringResource(R.string.commands_pedals), Color(0xFFAB47BC)) { for (slot in 11..12) Slot(slot, Commands.slotName(slot)) }
+        SettingsCard(stringResource(R.string.commands_on_load), MaterialTheme.colorScheme.primary) { for (slot in 0..5) Slot(slot, "⚡ ${slot + 1}") }
     }
 }
 

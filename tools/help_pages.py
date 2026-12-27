@@ -446,7 +446,7 @@ SECTIONS = [
             "- **Remove:** tap Remove and confirm.",
             "- **Clear everything:** menu ⋮ → **Clear all blocks…** takes them all out at once, after asking. [Undo](#undo) brings them back.",
             "The list shows how much DSP each model takes. Tap the star on the ones you use most and they'll be in Favourites, at the top.",
-        ], fig("models", "A lista de modelos, com os favoritos", "The model list, showing favourites"), pc("models", "No computador, a lista ocupa colunas lado a lado", "On a computer the list fills columns side by side"), fig("clear_blocks", "Antes de limpar todos os blocos", "Before clearing all blocks")),
+        ], fig("models", "A lista de modelos, com os favoritos", "The model list, showing favourites"), pc("models", "No computador, a lista abre ao lado do editor", "On a computer the list opens beside the editor"), fig("clear_blocks", "Antes de limpar todos os blocos", "Before clearing all blocks")),
         topic("undo", "Desfazer e refazer", "Undo and redo", [
             "As duas setas curvas na barra de cima desfazem e refazem uma mudança de cada vez, como um botão girado, um bloco posto ou tirado, uma atribuição ou um comando.",
             "- Dá para voltar até 50 passos no preset em uso. Girar um botão conta como um passo só.",
@@ -521,11 +521,13 @@ SECTIONS = [
     section("play", "Tocar: footswitches, pedais e snapshots", "Playing: footswitches, pedals and snapshots", [], [], subs=[
         topic("footswitch", "Ligar um bloco com o pé", "Turning a block on with your foot", [
             "Escolha o bloco e toque em **FS –**. Escolha de FS1 a FS5 e confirme com OK; o FS4 e o FS5 são externos. **Momentâneo** deixa o bloco ligado só enquanto você pisa.",
+            "O FS3, o FS4 e o FS5 só obedecem ao preset com a função **Stomp**. Com outra função, como Tap/Afinador, o que o preset dá a eles, bloco ou comando, fica parado. O app avisa e oferece **Usar Stomp**, que vale para todos os presets.",
             "Na mesma janela você define o nome do footswitch no aparelho e a cor do LED. Eles valem para tudo o que esse footswitch controla no preset. Em **Automática**, a cor é a da categoria do bloco.",
             "### Ao segurar um footswitch",
             "Só com HXtra. Na mesma janela, toque em **Ao segurar um footswitch** e escolha qual deles, segurado, liga e desliga o bloco. A seta **›** abre o footswitch inteiro, com o que ele faz **Ao pisar** e **Ao segurar**. Segurando, ele pode não fazer nada, usar uma função do aparelho, ligar e desligar um bloco ou enviar um comando. O que vale para todos os presets o app avisa e pergunta antes de mudar. O que vale só no preset aberto aparece com o nome dele: salve o preset para não perder.",
         ], [
             "Select the block and tap **FS –**. Pick FS1 to FS5 and tap OK; FS4 and FS5 are external. **Momentary** keeps the block on only while you hold the switch down.",
+            "FS3, FS4 and FS5 follow the preset only with the function **Stomp**. With another one, such as Tap/Tuner, what the preset gives them, a block or a command, does nothing. The app says so and offers **Use Stomp**, which holds for every preset.",
             "The same window sets the footswitch's name on the unit and the colour of its LED. They apply to everything that footswitch controls in the preset. With **Automatic**, the colour is the block's category's.",
             "### Holding a footswitch",
             "With HXtra only. In the same window, tap **When a footswitch is held** and pick the one that, held, turns the block on and off. The **›** arrow opens the whole footswitch, with what it does when **Pressed** and when **Held**. Held, it can do nothing, do a function of the unit, turn a block on and off or send a command. When a change applies to every preset, the app says so and asks first. What belongs only to the open preset carries its name: save the preset to keep it.",

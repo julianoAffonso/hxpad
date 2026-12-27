@@ -1,0 +1,77 @@
+package br.app.hxpad.desktop
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.Density
+import br.app.hxpad.App
+import br.app.hxpad.HxViewModel
+import br.app.hxpad.Link
+import br.app.hxpad.R
+import br.app.hxpad.platform.LocalContext
+import br.app.hxpad.platform.testApp
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The lists of presets and of models stand over the editor's left edge, no wider than they need; a touch beside them closes them and does nothing else. */
+class SideListTest {
+    private val app = testApp()
+    private val model = HxViewModel(app)
+    private val st get() = model.state.value
+    private var scene: Drawn? = null
+    private var clock = 0L
+
+    @After fun end() { scene?.close(); model.lend() }
+
+    private fun draw(times: Int = 30) = repeat(times) { clock += 16_000_000L; scene!!.render(clock) }
+    private fun until(done: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!done()) { assertTrue("${st.link} ${st.message} ${texts().take(40)}", System.currentTimeMillis() < end); draw(1); Thread.sleep(10) } }
+    private fun open(width: Int, height: Int) {
+        scene = Drawn(width, height, Density(1f)) { MaterialTheme(darkColorScheme()) { CompositionLocalProvider(LocalContext provides app) { Surface { App(model, {}, {}, {}, {}) } } } }
+        if (st.link != Link.Connected) model.connectDemo()
+        until { st.link == Link.Connected && !st.busy && st.names.isNotEmpty() }; draw()
+    }
+    private fun nodes(): List<Pair<String, SemanticsNode>> {
+        fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+        return scene!!.looked { owners -> owners.flatMap { all(it.unmergedRootSemanticsNode) }.map { n -> (n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.joinToString { it.text }
+            .ifEmpty { n.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.joinToString() }) to n } }
+    }
+    private fun texts() = if (scene == null) emptyList() else nodes().map { it.first }.filter { it.isNotEmpty() }
+    private fun tap(at: Offset) { for (what in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) { scene!!.sendPointerEvent(what, at); draw(2) }; draw() }
+    private fun tap(text: String) = tap(nodes().firstOrNull { it.first == text }?.second?.boundsInRoot?.center ?: throw AssertionError("no '$text' in ${texts()}"))
+    private fun shows(id: Int) = texts().any { it.contains(app.getString(id)) }
+    private fun save(name: String) = System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); scene!!.render(clock).encodeToData()?.let { java.io.File(d, "$name.png").writeBytes(it.bytes) } }
+
+    @Test fun `the presets are a narrow list over the editor`() {
+        open(1280, 800); val before = st.preset
+        tap(st.name); assertTrue("${texts()}", shows(R.string.presets)); save("side-presets")
+        val rows = nodes().filter { it.first in st.names }; assertTrue(rows.isNotEmpty())
+        assertTrue("within its own width", rows.all { it.second.boundsInRoot.right <= 340f })
+        // what is behind is not to be reached: a touch there closes the list, and that alone
+        tap(Offset(1000f, 400f)); assertFalse(shows(R.string.presets)); assertEquals(before, st.preset); assertTrue("the editor again", st.name in texts())
+        tap(st.name); tap(st.names[before + 1]); until { st.preset == before + 1 && !st.busy }; draw()
+        assertFalse("a preset picked closes it", shows(R.string.presets))
+    }
+    @Test fun `the models are shelves and one column, and back closes them`() {
+        open(1280, 800); val blocks = st.blocks
+        tap("Deluxe Comp"); tap(app.getString(R.string.model)); assertTrue("${texts()}", shows(R.string.pick_model)); save("side-models")
+        // each star is a model's line: one column of them, at the end of the list's own width
+        val stars = nodes().filter { it.first == "\u2606" }.map { it.second.boundsInRoot }
+        assertTrue("$stars", stars.size > 5 && stars.all { it.right <= 560f } && stars.map { it.left }.distinct().size == 1)
+        assertTrue(br.app.hxpad.platform.Back.go()); draw(); assertFalse(shows(R.string.pick_model)); assertEquals(blocks, st.blocks)
+    }
+    @Test fun `on a phone standing the list takes the width, with no strip of the editor beside it`() {
+        open(412, 860)
+        fun at(text: String) = nodes().first { it.first == text }.second.boundsInRoot
+        assertTrue("one bar under the other", at("SNAPSHOT 1").top >= at(st.name).bottom)
+        tap(st.name); save("side-presets-phone"); assertTrue("${texts()}", shows(R.string.presets))
+        tap(Offset(395f, 600f)); until { st.preset != 0 && !st.busy }; draw(); assertFalse("the last letters of a line are the line too", shows(R.string.presets))
+    }
+}

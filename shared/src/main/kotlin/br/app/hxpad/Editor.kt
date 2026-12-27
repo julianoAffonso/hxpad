@@ -94,7 +94,8 @@ import java.util.Locale
 
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: () -> Unit = {}, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
-           /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null) {
+           /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null,
+           /** the list of presets is over it, and says itself what is going on */ covered: Boolean = false) {
     val levels = model.meter.levels.collectAsStateWithLifecycle()         // not read here: see LevelStrip
     val window = windowClass()
     val narrow = window.compactWidth      // a phone standing: the chain rolls sideways
@@ -444,7 +445,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     }
-    if (st.backup == null) {
+    if (st.backup == null && !covered) {
         if (st.target >= 0) key("opening") { Working(Modifier.matchParentSize(), stringResource(R.string.preset_opening, "%03d".format(st.target), st.names.getOrNull(st.target).orEmpty())) }
         else if (st.busy) key("working") { Working(Modifier.matchParentSize()) }
     }
@@ -652,7 +653,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         SwitchDialog(st, model.settingDefs, model.labels, cell, st.blocks.firstOrNull { it.cell == cell }?.let { model.catalog.named(it.model)?.name }.orEmpty(), blockRefs(st, model.catalog), onSwitch = { i, momentary, look -> model.setBypassSwitch(cell, i, momentary, look) },
             onHeldAs = { model.setBypassCc(cell, it) }, onSetting = model::setSetting, onPanel = { fsPanel = it }, onValues = { choosing = true }, onDismiss = { switching = 0 })
     }
-    if (fsPanel > 0) FootswitchDialog(fsPanel, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), startHeld = true) { fsPanel = 0 }
+    if (fsPanel > 0) FootswitchDialog(fsPanel, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc) { fsPanel = 0; model.show(it) }, startHeld = true) { fsPanel = 0 }
     irNaming?.let { ir ->
         var name by remember(ir) { mutableStateOf(ir.name) }
         AppDialog(onDismissRequest = { irNaming = null },
@@ -1077,8 +1078,8 @@ internal fun SwitchLook(name: String, onName: (String) -> Unit, colour: Int, onC
     OutlinedTextField(name, { onName(it.take(16)) }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(title) }, singleLine = true, supportingText = { Text(stringResource(R.string.fs_label_how, own)) })
     Colours(colour, labels, auto, stringResource(R.string.led_how), onColour)
 }
-private val VALUE_LED = Color(0xFF26C6DA)
-private val LED = listOf(Color.Transparent, Color.White, Color(0xFFE53935), Color(0xFFEF6C00), Color(0xFFFFA726), Color(0xFFFDD835), Color(0xFF43A047),
+internal val VALUE_LED = Color(0xFF26C6DA)
+internal val LED = listOf(Color.Transparent, Color.White, Color(0xFFE53935), Color(0xFFEF6C00), Color(0xFFFFA726), Color(0xFFFDD835), Color(0xFF43A047),
     Color(0xFF26C6DA), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFFEC407A), Color.Transparent)
 
 /** A controller source as the screen names it. */
@@ -1113,7 +1114,6 @@ private fun ProgressDialog(st: UiState) {
 fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }, onExport: (Int) -> Unit = {}, onExportHlx: (Int) -> Unit = {},
                onCarry: (Int) -> Unit = {}, onMove: (to: Int, swap: Boolean) -> Unit = { _, _ -> }, onErase: (Int) -> Unit = {}) {
     var erasing by remember { mutableStateOf(-1) }
-    ProgressDialog(st)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
     var held by remember { mutableStateOf(-1) }           // the row whose small menu is open
     var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed

@@ -89,4 +89,11 @@ class HoldsTest {
         assertNull(h.perPreset(1, 6..10))
         assertTrue(!Holds(defs, state(writes = false)).writable)
     }
+
+    /** "a command is fired by a footswitch only when that footswitch's function is Stomp N" (HXtra's m4/command-center.md) */
+    @Test fun `a function of the unit takes FS3 to FS5 from the presets, and Stomp leaves them`() {
+        val h = Holds(defs, state("FS4" to "Bank Up", "FS6" to "Bank Up"))
+        assertEquals("Bank Up", h.taken(4)); for (k in listOf(1, 2, 3, 5, 6)) assertEquals(null, h.taken(k))
+        assertEquals("not read yet", null, Holds(defs, UiState()).taken(4))
+    }
 }

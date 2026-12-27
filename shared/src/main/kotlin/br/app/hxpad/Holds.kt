@@ -24,6 +24,12 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
     fun text(id: Int): String? = by[id]?.let { d -> number(st.settings[id])?.let { v -> d.options.firstOrNull { it.first == v }?.second } }
     fun hold(n: Int) = text(holdId(n))
     fun function(k: Int) = functionId(k)?.let(::text)
+    /**
+     * The function that takes footswitch [k], one of FS3..FS5, in every preset; null when it is left to each preset, or not known.
+     * The firmware fires a footswitch's blocks and its Command Center slot only with "Stomp k" (HXtra's docs/research/m4/command-center.md,
+     * read in HX Stomp 3.80's code): with any other, what a preset gives it is kept and does nothing.
+     */
+    fun taken(k: Int): String? = if (k in 3..5) function(k)?.takeIf { it != stomp(k) } else null
     /** the unit has hold functions at all, and takes a change of them from the app */
     val known get() = (1..5).any { hold(it) != null }
     val writable get() = known && st.writesOwnSettings
@@ -33,10 +39,12 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
     /** The cells of the blocks footswitch [k] turns on and off in this preset: by its CC for FS6..FS10, as a footswitch for FS1..FS5. */
     fun cells(k: Int): List<Int> = if (k >= 6) st.controllers.filter { it.bypass && it.source == 8 && it.number == cc(k) }.map { it.cell }
         else st.switches.filter { it.kind == 1 && it.switch == k - 1 }.map { it.cell }
-    /** The cells whose values footswitch [k], one of FS6..FS10, steps in this preset, by its CC. */
-    fun values(k: Int): List<Int> = if (k < 6) emptyList() else st.controllers.filter { !it.bypass && it.source == 8 && it.number == cc(k) }.map { it.cell }
+    /** The cells whose values footswitch [k] steps in this preset: FS1..FS5 as themselves, FS6..FS10 by their CC. */
+    fun values(k: Int): List<Int> = st.controllers.filter { !it.bypass && if (k >= 6) it.source == 8 && it.number == cc(k) else it.source == k + 2 }.map { it.cell }
     /** The footswitch (1..5) that, held, presses MIDI CC [number] in every preset that listens to it, or null. */
     fun heldBy(number: Int): Int? = (1..5).firstOrNull { n -> (now(n) as? Through)?.let { it.stomp && it.via >= 6 && cc(it.via) == number } == true }
+    /** the name this preset gives footswitch [k] on the unit's screen, or "" */
+    fun own(k: Int) = st.switches.filter { it.switch == k - 1 && it.custom.isNotBlank() }.minByOrNull { it.place }?.custom?.trim().orEmpty()
     fun command(k: Int): Preset.Command? = st.commands.getOrNull(k + 5)?.takeIf { k in 1..5 && it.type != 0 }
 
     sealed interface Now
@@ -132,7 +140,44 @@ internal class Holds(defs: List<Settings.Def>, private val st: UiState) {
 /** A block of the preset, for a list of them: where it is, its model's name and its category. */
 internal class BlockRef(val cell: Int, val name: String, val category: String)
 
-internal fun blockRefs(st: UiState, catalog: Catalog) = st.blocks.map { b -> catalog.named(b.model).let { BlockRef(b.cell, it?.name ?: "Block", it?.category.orEmpty()) } }
+/** A value of the preset a pedal, a footswitch or a MIDI CC moves: [source] as [Preset.Controller] has it, whose value it is ([cell], [place]), its [name], and its two ends as the screen writes them ("" for an on/off). */
+internal class Moved(val source: Int, val number: Int, val cell: Int, val place: String, val name: String, val from: String, val to: String)
+
+/** The preset's blocks, and with them the values something moves: what a list of what a footswitch or a pedal does is written from. */
+internal class Refs(private val blocks: List<BlockRef> = emptyList(), val moved: List<Moved> = emptyList()) : List<BlockRef> by blocks {
+    /** what footswitch [k] steps: FS1..FS5 as themselves, FS6..FS10 by their CC */
+    fun by(k: Int) = moved.filter { if (k >= 6) it.source == 8 && it.number == Holds.cc(k) else it.source == k + 2 }
+    /** what expression pedal [k] sweeps */
+    fun byPedal(k: Int) = moved.filter { it.source == k }
+}
+
+/** The knobs and the values of what is at a cell of [st]: a block, or the input, the output, the split or the mixer. */
+internal fun valuesAt(st: UiState, catalog: Catalog, cell: Int): Pair<List<Catalog.Knob>, List<Mp>>? {
+    fun of(model: Int, values: List<Mp>) = (catalog[model]?.knobs ?: emptyList()) to values
+    return when (cell) {
+        HxViewModel.endCell(HxViewModel.IN) -> of(INPUT_MODEL, st.input.take(3))
+        HxViewModel.endCell(HxViewModel.OUT) -> of(OUTPUT_MODEL, st.output.take(2))
+        Preset.SPLIT -> st.split?.let { of(it.model, it.values) }
+        Preset.MERGE -> st.merge?.let { of(it.model, it.values) }
+        else -> st.blocks.firstOrNull { it.cell == cell }?.let { catalog.knobs(it.model, it.kind, it.values) to it.values }
+    }
+}
+
+internal fun blockRefs(st: UiState, catalog: Catalog): Refs {
+    val blocks = st.blocks.map { b -> catalog.named(b.model).let { BlockRef(b.cell, it?.name ?: "Block", it?.category.orEmpty()) } }
+    return Refs(blocks, st.controllers.filter { !it.bypass && it.source in 1..8 }.map { c ->
+        val block = st.blocks.firstOrNull { it.cell == c.cell }
+        val knob = if (c.part == 1) block?.let { catalog[it.secondModel]?.knobs?.getOrNull(c.param) } else valuesAt(st, catalog, c.cell)?.first?.getOrNull(c.param)
+        val lo = knob?.min ?: 0f
+        val hi = knob?.max ?: 1f
+        fun said(end: Mp) = when (end) { is Mp.F32 -> reading(knob, end.value, lo, hi).toString(); is Mp.Int -> knob?.label(end.value) ?: end.value.toString(); else -> "" }
+        // a footswitch's own list names the value too, as the unit shows it: for one the catalog does not know
+        val unit = st.switches.firstOrNull { it.kind == 2 && it.switch == c.source - 3 && it.cell == c.cell && it.param == c.param && it.part == c.part }?.label.orEmpty()
+        Moved(c.source, c.number, c.cell, when (c.cell) { HxViewModel.endCell(HxViewModel.IN) -> "Input"; HxViewModel.endCell(HxViewModel.OUT) -> "Output"; Preset.SPLIT -> "Split"; Preset.MERGE -> "Mixer"; else -> blocks.firstOrNull { it.cell == c.cell }?.name.orEmpty() },
+            knob?.name ?: unit.ifEmpty { "#${c.param + 1}" }, said(c.min), said(c.max))
+    })
+}
 
 /** Where what a footswitch panel changes goes: each is one of the writes the app already made, as `HxViewModel` has them. */
-internal class FsActions(val setCommand: (slot: Int, type: Int, values: List<Int>) -> Unit, val setSetting: (id: Int, value: Mp) -> Unit, val setBypassCc: (cell: Int, cc: Int) -> Unit)
+internal class FsActions(val setCommand: (slot: Int, type: Int, values: List<Int>) -> Unit, val setSetting: (id: Int, value: Mp) -> Unit, val setBypassCc: (cell: Int, cc: Int) -> Unit,
+                         /** shows the block (or the split, the mixer…) at that cell in the editor, where what moves its values is chosen */ val show: ((cell: Int) -> Unit)? = null)

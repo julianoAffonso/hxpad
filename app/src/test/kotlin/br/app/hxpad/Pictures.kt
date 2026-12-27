@@ -385,7 +385,7 @@ class Pictures {
     /** Every place that fires a command is a named thing to act on, on the drawing and in the list alike. */
     @Test fun commandSourcesAreNamed() {
         compose.setContent { Themed { CommandsOf(withCommands()) } }
-        for (said in listOf("Instant 1: CC 64 = 127 · ch 1", "Instant 4: no command", "EXP 1: CC 11: 0–127 · ch Base")) compose.onNodeWithContentDescription(said).assertHasClickAction()
+        for (said in listOf("Instant 1: CC 64 = 127 · ch 1", "Instant 4: nothing", "EXP 1: CC 11: 0–127 · ch Base")) compose.onNodeWithContentDescription(said).assertHasClickAction()
         compose.onNode(hasContentDescription("FS1. Pressed: CC 20 = 127 · ch 1 + Scream 808. Held: Preset down", substring = true)).assertHasClickAction()
         compose.onNodeWithText("List").performClick()
         compose.waitForIdle()

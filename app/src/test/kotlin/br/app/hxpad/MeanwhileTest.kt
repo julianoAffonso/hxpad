@@ -185,7 +185,7 @@ class MeanwhileTest {
     @Test fun `a command not sent yet is not carried to another preset`() {
         vm.use(HXTRA)
         var shown by mutableStateOf(blank(1))
-        compose.setContent { MaterialTheme(darkColorScheme()) { CommandCenter(shown, vm.labels, vm.settingDefs, emptyList(), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), {}, start = 1) } }
+        compose.setContent { MaterialTheme(darkColorScheme()) { CommandCenter(shown, vm.labels, vm.settingDefs, Refs(), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), {}, start = 1) } }
         val kinds = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
         compose.onAllNodes(kinds and hasContentDescription(vm.labels(Commands.name(Commands.offered(1).first { it != 0 })))).onFirst().performClick()
         compose.onNodeWithText(text(R.string.cmd_apply)).assertExists()

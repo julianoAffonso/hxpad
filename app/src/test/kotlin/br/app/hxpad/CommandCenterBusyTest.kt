@@ -54,7 +54,7 @@ class CommandCenterBusyTest {
     }
 
     @Composable private fun Shown(start: Int = -1) = MaterialTheme(colorScheme = darkColorScheme()) {
-        Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { CommandCenter(busy(), model.labels, model.settingDefs, emptyList(), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), {}, start) } }
+        Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { CommandCenter(busy(), model.labels, model.settingDefs, Refs(), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), {}, start) } }
     }
 
     private fun shots(size: String) {
