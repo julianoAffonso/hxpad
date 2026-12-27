@@ -68,6 +68,8 @@ fun warn(what: String, e: Throwable? = null) { Log.w("hxpad", what, e) }
 
 /** Whether a QR code can be read here. */
 const val READS_QR = true
+/** Whether a page in the browser can hand the app a link (hxpad://): TONE3000's own page answers so. */
+const val TAKES_LINKS = true
 
 /** The right to reach the local network, where the system has the user give it. */
 class NetworkAccess internal constructor(val allowed: () -> Boolean, val ask: () -> Unit)

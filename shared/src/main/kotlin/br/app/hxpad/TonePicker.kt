@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import br.app.hxpad.core.Session
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.painterResource
+import br.app.hxpad.platform.TAKES_LINKS
 import br.app.hxpad.platform.stringResource
 import java.net.HttpURLConnection
 import java.net.URL
@@ -169,8 +170,9 @@ private fun ToneSide(st: UiState, model: HxViewModel, kind: String, online: Bool
 
 /** TONE3000's own page, over the app: it signs in, lets the user listen and choose, and hands the tone back ([Tone3000.selectUri]). */
 @Composable
-private fun SiteButton(st: UiState, onSite: () -> Unit) =
-    Button(enabled = st.importing.isEmpty(), onClick = onSite, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(stringResource(R.string.tone_site)) }
+private fun SiteButton(st: UiState, onSite: () -> Unit) {
+    if (TAKES_LINKS) Button(enabled = st.importing.isEmpty(), onClick = onSite, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(stringResource(R.string.tone_site)) }
+}
 
 /** The sign-in, step by step: the site asks for its own sign-in first, and only then for the code shown here. */
 @Composable

@@ -60,6 +60,14 @@ class ScreenTest {
         assertEquals(Link.Connected, model.state.value.link)
     }
 
+    @Test fun `over the whole screen the knobs have more room than the chain`() {
+        val scene = ImageComposeScene(1920, 1000, Density(1f)) { Content(app, model, remote, Words(), false, {}) }
+        model.connectDemo()
+        until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
+        model.select(model.state.value.blocks.first().cell); scene.settle("editor-whole-screen")
+        scene.close()
+    }
+
     /** made up from end to end: another folder, this computer's own address, a unit that is none */
     @Test fun `the remote control shows its code, and who has the unit`() {
         val folder = kotlin.io.path.createTempDirectory("remote").toFile()

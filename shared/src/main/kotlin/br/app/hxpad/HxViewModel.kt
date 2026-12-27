@@ -946,7 +946,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         // snapshot's own included, so after those the preset on the screen follows what it said and is not read again. What
         // may have changed more (a block put, moved or taken out, here or on the unit) is read, as the snapshot plays it.
         val banks = if (s.banks != null) s.snapBanks() else null
-        val said = if (s.banks != null) s.said() else emptyList()
+        var said = if (s.banks != null) s.said() else emptyList()
+        // a foot between two questions: the unit already answers with the other snapshot, and what it says of it is still on its way
+        if (light && banks?.other == true && banks.current != heardIn) for (n in 1..6) {
+            if (said.any { it.map?.get(0x69)?.long == 0x2eL }) break
+            if (s.notifications(150).isEmpty()) break
+            said = said + s.said()
+        }
         val held = shown
         val follows = light && held != null && banks?.other == true && number == _state.value.preset && _state.value.link == Link.Connected && !renumbered &&
             said.all { it.map?.get(0x69)?.long?.toInt() in FOLLOWED }

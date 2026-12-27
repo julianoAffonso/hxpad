@@ -188,6 +188,8 @@ object Files {
 
 /** Whether a QR code can be read here. */
 const val READS_QR = false
+/** Whether a page in the browser can hand the program a link (hxpad://): a Mac does, by the package's Info.plist. Elsewhere TONE3000 is signed in to with a code. */
+val TAKES_LINKS = "mac" in System.getProperty("os.name").lowercase()
 
 /** The right to reach the local network: a computer's program has it (macOS asks by itself, on the first try). */
 class NetworkAccess internal constructor(val allowed: () -> Boolean, val ask: () -> Unit)

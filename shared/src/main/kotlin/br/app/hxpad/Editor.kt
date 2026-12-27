@@ -794,17 +794,15 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     fun under(): Int = if (carry.cell == 0) 0 else bounds[carry.cell]?.center?.plus(carry.by)?.let { at -> bounds.entries.firstOrNull { it.key != carry.cell && it.value.contains(at) }?.key } ?: 0
     // the cell under the finger, not the finger: the chain is made again when it comes over another one, not at every step
     val over by remember(carry) { derivedStateOf { under() } }
-    // on a tablet lying down the blocks stand well apart; in less room the gaps are what the lines between the cells need
-    val gap = if (window.expandedWidth) 26.dp else 14.dp
     val inner = if (window.expandedWidth) 30.dp else 26.dp       // between the two rows: the split's and the merge's nodes sit there
     val node = if (window.expandedWidth) 30.dp else 26.dp
     val end = 40.dp
-    val padX = 8.dp
     val padY = 12.dp
     val foldHeight = 44.dp
     BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-        val width = maxWidth - padX * 2
-        val cellWidth = (width - end * 2 - gap * 9) / 8
+        val (cellWidth, gap) = chainCells(maxWidth - 16.dp, window)
+        val width = end * 2 + cellWidth * 8 + gap * 9
+        val padX = (maxWidth - width) / 2
         val lineHeight = maxOf(cellWidth / 1.15f, end)
         val rowsHeight = if (showB) lineHeight * 2 + inner else lineHeight
         // the middle of the first and of the second row, and the gap before a column (after the last: 8)
@@ -875,7 +873,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                         if (block == null && row == 1 && idleOutside(cell % 10)) { Spacer(Modifier.weight(1f)); continue }
                         Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
                             target = (st.movesBlock || carry.cell != 0) && block == null, aim = over == cell && block == null,
-                            full = full, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
+                            full = full, text = if (cellWidth > 130.dp) 13f else 11f, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
                                 .onGloballyPositioned { bounds[cell] = it.boundsInRoot() }
                                 .graphicsLayer { if (carried) lifted(carry.by) }
                                 .then(if (block == null) Modifier else Modifier.carries(cell, carry, ::under, onDrop)), onHold = { onHold(cell) }) { onCell(cell, block) }
@@ -897,6 +895,21 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
         }
     }
 }
+
+/**
+ * How wide the wide chain's cells are, and the gaps between them, in this much width. The cells grow with the window up to what a
+ * tablet lying down gives them; past that only as far as the two rows leave most of the window's height to the block's knobs (a
+ * computer's window over the whole screen), the gaps then open a little, and what is left stays at the sides.
+ */
+internal fun chainCells(room: Dp, window: WindowClass): Pair<Dp, Dp> {
+    // on a tablet lying down the blocks stand well apart; in less room the gaps are what the lines between the cells need
+    val gap = if (window.expandedWidth) 26.dp else 14.dp
+    val rows = room - 80.dp       // less the input and the output
+    val fill = (rows - gap * 9) / 8
+    val most = maxOf(CELL_FULL, (window.height * 0.3f - 54.dp) / 2 * 1.15f)
+    return if (fill <= most) fill to gap else most to minOf((rows - most * 8) / 9, 48.dp)
+}
+private val CELL_FULL = 120.dp
 
 /** A line through [points] with its corners rounded, each by [radius] or by what the shorter of its two sides allows. */
 internal fun route(points: List<Offset>, radius: Float) = Path().apply {
@@ -927,7 +940,7 @@ internal fun End(label: String, colour: Color, selected: Boolean, size: Dp = 40.
 }
 
 @Composable
-internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, onHold: () -> Unit = {}, onClick: () -> Unit) {
+internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, /** the name's size, in sp */ text: Float = 11f, onHold: () -> Unit = {}, onClick: () -> Unit) {
     val m = block?.let { catalog.named(it.model) }
     val shape = RoundedCornerShape(12.dp)
     if (block == null) {
@@ -956,7 +969,7 @@ internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, mov
         Box(Modifier.fillMaxWidth().height(7.dp).background(if (lit) tint else tint.copy(alpha = 0.18f)))
         Column(Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Glyph(m?.category ?: "", tint.copy(alpha = if (lit) 1f else 0.4f), Modifier.weight(1f).aspectRatio(1f))
-            WholeWords(m?.name ?: "#${block.model}", MaterialTheme.colorScheme.onSurface.copy(alpha = if (lit) 1f else 0.45f))
+            WholeWords(m?.name ?: "#${block.model}", MaterialTheme.colorScheme.onSurface.copy(alpha = if (lit) 1f else 0.45f), text)
         }
     }
 }
@@ -966,8 +979,8 @@ internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, mov
  * in two ("Transisto" over "r Tape"); at the smallest size it ends in "…".
  */
 @Composable
-private fun WholeWords(text: String, color: Color) {
-    var size by remember(text) { mutableStateOf(11f) }
+private fun WholeWords(text: String, color: Color, largest: Float) {
+    var size by remember(text, largest) { mutableStateOf(largest) }
     Text(text, fontSize = size.sp, lineHeight = (size + 1).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, color = color, fontWeight = FontWeight.SemiBold,
         onTextLayout = { r ->
             val cutWord = (0 until r.lineCount - 1).any { line -> r.getLineEnd(line).let { it in 1 until text.length && !text[it - 1].isWhitespace() && !text[it].isWhitespace() } }

@@ -769,23 +769,24 @@ class PresetSafetyTest {
     @Test fun `a footswitch pressed at any moment of the reading of a step leaves the step in its own snapshot`() {
         banked()
         vm.stepPauseMs = 200
-        for ((from, to) in listOf(4 to 5, 0 to 4, 4 to 0)) for (moment in 1..5) {
+        // a unit that answers at once, and one that takes its time: what it says of the snapshot then comes after its answers do
+        for ((from, to, slow) in listOf(Triple(4, 5, 0L), Triple(0, 4, 0L), Triple(4, 0, 0L), Triple(0, 4, 40L), Triple(4, 5, 40L))) for (moment in 1..5) {
             vm.selectPreset(8); done(); vm.selectPreset(7); done()
             if (from != 0) { vm.recallSnapshot(from); done() }
             Thread.sleep(300); done()
             val was = shown().values[0]
             vm.setValue(knob, 0, Mp.F32(0.77f)); done()
             val left = java.util.concurrent.atomic.AtomicInteger(moment)
-            unit.after = { service, _ -> if (service == FakeUnit.EDITOR && left.decrementAndGet() == 0) unit.chosen(to) }
+            unit.after = { service, _ -> if (service == FakeUnit.EDITOR && left.decrementAndGet() == 0) unit.chosen(to); if (slow > 0) Thread.sleep(slow) }
             Thread.sleep(400)
             unit.after = null
             if (left.get() > 0) unit.chosen(to)
             until("followed") { st.snapshot == to }
             done(); Thread.sleep(300); done()
-            assertTrue("$from to $to at $moment", st.canUndo)
+            assertTrue("$from to $to at $moment, $slow ms", st.canUndo)
             vm.undo(); rested()
-            assertEquals("$from to $to at $moment", from, st.snapshot); assertEquals("$from to $to at $moment", was, shown().values[0])
-            assertFalse("one step, $from to $to at $moment", st.canUndo)
+            assertEquals("$from to $to at $moment, $slow ms", from, st.snapshot); assertEquals("$from to $to at $moment, $slow ms", was, shown().values[0])
+            assertFalse("one step, $from to $to at $moment, $slow ms", st.canUndo)
         }
     }
 

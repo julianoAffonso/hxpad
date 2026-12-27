@@ -25,6 +25,7 @@ import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.ViewModelStore
 import br.app.hxpad.App
 import br.app.hxpad.AppDialog
+import br.app.hxpad.Bridges
 import br.app.hxpad.HxViewModel
 import br.app.hxpad.Link
 import br.app.hxpad.R
@@ -35,8 +36,10 @@ import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.Back
 import br.app.hxpad.platform.Files
 import br.app.hxpad.platform.LocalContext
+import br.app.hxpad.platform.Uri
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.onMain
+import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.stringResource
 
 /** HXpad on a computer: the app's own screens over the computer's USB. */
@@ -57,6 +60,8 @@ fun main() {
         remember { runCatching { java.awt.Desktop.getDesktop().setQuitHandler { _, answer -> onMain { quit(); if (refused) answer.cancelQuit() else asked = answer } } } }
         Window(onCloseRequest = quit, title = "HXpad", state = rememberWindowState(width = 1180.dp, height = 780.dp),
             onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) {
+            // back from TONE3000's page, or a bridge's own link: the window comes to the front with it
+            remember { onLinks { taken(it, model); window.isMinimized = false; window.toFront() } }
             Content(app, model, remote, words, remoteOpen, { remoteOpen = it }, if (refused) ({ refused = false }) else null)
         }
     }
@@ -64,6 +69,15 @@ fun main() {
     model.awaitEnd()
     asked?.performQuit()
     kotlin.system.exitProcess(0)
+}
+
+/** Links of the program's own kind (hxpad://), which a Mac hands to the one that runs. */
+private fun onLinks(take: (Uri) -> Unit) { runCatching { java.awt.Desktop.getDesktop().setOpenURIHandler { e -> onMain { take(Uri.parse("${e.uri}")) } } } }
+
+internal fun taken(link: Uri, model: HxViewModel) {
+    br.app.hxpad.platform.warn("a link came: ${link.scheme}://${link.host}")
+    if (link.scheme == "hxpad" && link.host == "tone3000") model.toneCallback(link)
+    else Bridges.fromLink(link)?.let { model.bridgeOffer.value = it }
 }
 
 internal fun remoteOf(app: Application, model: HxViewModel) = RemoteControl(app.kept("remote"),
@@ -84,7 +98,7 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
             Surface(Modifier.fillMaxSize()) {
                 if (remote.away.collectAsState().value) Away(remote, words)
                 else App(model, onBackup = { Files.save("hx-stomp-" + java.time.LocalDate.now() + ".zip")?.let(model::backup) },
-                    onPickFile = { model.importPicked(Files.openMany()) }, onTone = {}, onMeters = { model.meter.start() }, onRemote = { openRemote(true) })
+                    onPickFile = { model.importPicked(Files.openMany()) }, onTone = { kind -> runCatching { app.openPage("${model.tone3000.selectUri(if (kind == "nam") "nam" else "ir")}") } }, onMeters = { model.meter.start() }, onRemote = { openRemote(true) })
                 if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
                 if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },
                     confirmButton = { TextButton(onClick = onRefusedSeen) { Text(stringResource(R.string.close)) } })

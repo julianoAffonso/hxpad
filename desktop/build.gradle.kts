@@ -101,6 +101,9 @@ dependencies {
     testImplementation(libs.ui.test.desktop)
 }
 
+// who the app is to TONE3000, as the Android app takes it: never in the source
+val tone3000: String = Properties().apply { rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load) }.getProperty("tone3000.clientId")
+    ?: System.getenv("HXPAD_TONE3000_CLIENT_ID") ?: ""
 val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim()
 
 compose.desktop {
@@ -108,12 +111,15 @@ compose.desktop {
         mainClass = "br.app.hxpad.desktop.MainKt"
         // the Java that goes in the package, as the Bridge's: 21, which still comes with what jlink cuts it from
         javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.get().metadata.installationPath.asFile.path
-        jvmArgs("--enable-native-access=ALL-UNNAMED", "-Dhxpad.version=0.1.$commits")
+        jvmArgs("--enable-native-access=ALL-UNNAMED", "-Dhxpad.version=0.1.$commits", "-Dhxpad.tone3000=$tone3000")
         nativeDistributions {
             packageName = "HXpad"
             packageVersion = "1.0.$commits"      // macOS refuses a first number of 0
             modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
-            macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(rootProject.file("bridge/package/icons/hxpad-bridge.icns")) }
+            macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(rootProject.file("bridge/package/icons/hxpad-bridge.icns"))
+                // the links TONE3000's page and a bridge's QR code answer with
+                infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" }
+            }
         }
     }
 }

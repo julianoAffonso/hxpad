@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 
-object BuildConfig { const val TONE3000_CLIENT_ID = ""; val VERSION_NAME: String = System.getProperty("hxpad.version") ?: "0" }
+object BuildConfig { /** who the app is to TONE3000: given to the package as it is made, and in no source */ val TONE3000_CLIENT_ID: String = System.getProperty("hxpad.tone3000").orEmpty(); val VERSION_NAME: String = System.getProperty("hxpad.version") ?: "0" }
 
 /** The levels come from a customised firmware, over USB; the unit's sound is not listened to here. */
 internal fun mayListen(context: Context) = false
@@ -27,6 +27,7 @@ object AutoBlocker { fun available(c: Context) = false; fun open(c: Context) {} 
 
 /** A computer reads no QR code: the code is typed. */
 @Composable fun QrScan(onFound: (Bridges.Bridge) -> Unit, onClose: () -> Unit) {}
+/** A computer is taken to have the internet: what cannot be reached is said when it is asked for. */
 @Composable internal fun rememberOnline(): State<Boolean> = remember { mutableStateOf(true) }
 
 /** Learning a pedal by moving it: no MIDI is listened to here yet. */
