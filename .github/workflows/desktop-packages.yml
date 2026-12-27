@@ -123,7 +123,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       # the system's libusb, which the package does not carry (as the Bridge's), and a screen that is not there
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libegl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin
       - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:test
       - name: Package
         env:

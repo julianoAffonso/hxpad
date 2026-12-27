@@ -28,7 +28,7 @@ Maintainer: HXpad <noreply@hxpad.app.br>
 Section: sound
 Priority: optional
 Installed-Size: $(du -sk "$root/opt" | cut -f1)
-Depends: libusb-1.0-0, avahi-utils, xdg-utils, zlib1g, libasound2t64 | libasound2, libfontconfig1, libgl1, libx11-6, libxext6, libxi6, libxrender1, libxtst6
+Depends: libusb-1.0-0, avahi-utils, xdg-utils, zlib1g, libasound2t64 | libasound2, libfontconfig1, libgl1, libegl1, libx11-6, libxext6, libxi6, libxrender1, libxtst6
 Homepage: https://hxpad.app.br
 Description: Editor for the HX Stomp
  Edits an HX Stomp on this computer's USB port, or on another computer of the network.

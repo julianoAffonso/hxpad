@@ -69,6 +69,11 @@ needs() {
         echo
         say "libusb is missing. Install it, for example:  sudo apt install libusb-1.0-0" "Falta a libusb. Instale, por exemplo:  sudo apt install libusb-1.0-0"
     fi
+    # what draws the window asks for it on ARM only (a Raspberry Pi), and does not start without it
+    if [ "$(uname -m)" = aarch64 ] && ! { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q 'libEGL\.so\.1'; then
+        echo
+        say "libEGL is missing. Install it, for example:  sudo apt install libegl1" "Falta a libEGL. Instale, por exemplo:  sudo apt install libegl1"
+    fi
     if [ ! -f /etc/udev/rules.d/60-hxpad-bridge.rules ] && [ ! -f /usr/lib/udev/rules.d/60-hxpad-desktop.rules ]; then
         echo
         say "So that your user may open the HX Stomp, run once, then unplug it and plug it in again:" \
