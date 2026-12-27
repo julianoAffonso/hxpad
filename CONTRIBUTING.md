@@ -5,6 +5,8 @@
 Kotlin and Jetpack Compose, in three modules: `core` (the HX Stomp's USB protocol and the preset format, plain Kotlin),
 `app` (the Android app) and `desk` (a command line that runs `core` against a unit from a computer).
 `./gradlew :app:assembleDebug` builds and `./gradlew :core:test` runs the tests (Java 21; the code is Java 17 level).
+The screens and the session are in `shared/`, compiled by both the Android app (`app/`) and the computer's version (`desktop/`), and
+so are their tests: run `./gradlew :desktop:test` too. What each system does its own way is in a `platform` package of the same names.
 `./gradlew :app:testDebugUnitTest` draws every screen and its windows at the sizes of a phone and of a tablet, each
 standing and lying down, with no device and no unit, into `app/build/outputs/pictures`: look at them when you change a
 screen, and add yours there when you make one.

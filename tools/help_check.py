@@ -15,8 +15,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGES = ("docs/ajuda", "docs/help")
-APP = "app/src/main/"
-SCREEN = re.compile(r"^app/src/main/(kotlin|res)/")
+APP = ("app/src/main/", "shared/src/main/")
+SCREEN = re.compile(r"^(app/src/main/(kotlin|res)|shared/src/main/kotlin)/")
 NOTE = re.compile(r"^Release-Note:[ \t]*(.*)$", re.MULTILINE)
 
 

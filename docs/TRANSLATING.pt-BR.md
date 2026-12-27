@@ -33,7 +33,7 @@ completo: a seção `"en"` em inglês e a seção `"pt"` em português do Brasil
 
 Hoje o app só lê essas duas seções: `"pt"` quando o aparelho está em português, `"en"` em qualquer outro idioma. Então
 um idioma novo fica com todo o `strings.xml` traduzido, e esses nomes continuam em inglês até o app aprender a ler uma
-terceira seção. Isso pede uma mudança pequena em `app/src/main/kotlin/br/app/hxpad/Labels.kt`, não só um arquivo. Se
+terceira seção. Isso pede uma mudança pequena em `shared/src/main/kotlin/br/app/hxpad/Labels.kt`, não só um arquivo. Se
 você quer traduzi-los também, acrescente ao `labels.json` uma seção com o código do seu idioma (copie a `"pt"` e traduza
 só o lado direito) e avise no pull request; se você programa, faça a mudança no `Labels.kt` no mesmo pull request.
 

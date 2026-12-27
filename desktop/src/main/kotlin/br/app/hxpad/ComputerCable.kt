@@ -1,6 +1,6 @@
 package br.app.hxpad
 
-import android.content.Context
+import br.app.hxpad.platform.Context
 import br.app.hxpad.bridge.LibUsbLocator
 import br.app.hxpad.bridge.UsbLink
 import br.app.hxpad.core.Link
@@ -41,8 +41,11 @@ class ComputerCable(private val everyMs: Long = 1000) : Cable {
 
 /** For a run that must not look at the USB, whatever is plugged in (the pictures, the tests). */
 object NoCable : Cable {
+    @Volatile private var gone: () -> Unit = {}
     override fun find(): Cable.Plugged? = null
     override fun any(ids: List<RamRun.UsbId>) = false
-    override fun watch(arrived: (Boolean) -> Unit, gone: () -> Unit) {}
-    override fun close() {}
+    override fun watch(arrived: (Boolean) -> Unit, gone: () -> Unit) { this.gone = gone }
+    override fun close() { gone = {} }
+    /** a cable pulled, for the tests */
+    internal fun pull() = gone()
 }

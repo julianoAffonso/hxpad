@@ -65,6 +65,10 @@ android {
 
     buildFeatures { compose = true; buildConfig = true }
 
+    // the screens and the session, which the computer's version (:desktop) compiles too
+    sourceSets["main"].kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))
+    sourceSets["test"].kotlin.srcDir(rootProject.file("shared/src/test/kotlin"))
+
     // pictures of the screens with no device (Robolectric + Roborazzi, src/test/.../Pictures.kt):
     // ./gradlew :app:testDebugUnitTest writes them to app/build/outputs/pictures, or to the folder given as -PpicturesDir=<folder>
     testOptions {

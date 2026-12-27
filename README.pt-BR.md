@@ -115,6 +115,7 @@ vai pelo [SECURITY.pt-BR.md](SECURITY.pt-BR.md).
 - `core/`: o protocolo do aparelho e o formato de preset em Kotlin puro, sem Android. O transporte é uma interface (`Link`): o
   USB do Android, o libusb de um computador ou uma ponte sem fio servem igualmente.
 - `app/`: o app Android (Jetpack Compose, minSdk 28).
+- `shared/`: as telas e a sessão, um código só para o app Android (`app/`) e para a versão de computador (`desktop/`, ainda não lançada).
 - `desk/`: linha de comando que roda o `core` contra um aparelho ligado ao computador: `./gradlew :desk:run --args="status"`.
   O comando `bridge` serve esse aparelho ao app pela rede: [docs/BRIDGE.pt-BR.md](docs/BRIDGE.pt-BR.md).
 - `tools/catalog.py` e `tools/settings.py`: geram, de uma imagem de firmware, o catálogo de modelos e o de configurações

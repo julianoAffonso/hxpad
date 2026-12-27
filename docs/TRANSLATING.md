@@ -33,7 +33,7 @@ full text: the `"en"` section in English and the `"pt"` section in Brazilian Por
 
 Today the app reads only those two sections: `"pt"` when the device is in Portuguese, `"en"` for every other language.
 So a new language gets all of `strings.xml` translated, and these names stay in English until the app learns to read a
-third section. That takes a small change in `app/src/main/kotlin/br/app/hxpad/Labels.kt`, not just a file. If you want
+third section. That takes a small change in `shared/src/main/kotlin/br/app/hxpad/Labels.kt`, not just a file. If you want
 them translated too, add a section with your language's code to `labels.json` (copy `"pt"` and translate the right-hand
 side only) and say so in the pull request; if you code, make the change in `Labels.kt` in the same pull request.
 

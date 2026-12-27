@@ -454,6 +454,7 @@
     <string name="install_bridge_old">a ponte não instala firmware. Atualize o programa da ponte no computador</string>
     <string name="install_bridge_closed">a ponte foi fechada no computador antes de começar. Abra de novo e tente outra vez</string>
     <string name="install_bridge_lost">Perdemos contato com a ponte, mas a instalação continua no computador. Não desligue nada: veja o resultado na janela da ponte.</string>
+    <string name="remote_control">Controle remoto</string>
     <string name="net_connect">Conectar pela rede</string>
     <string name="net_how">Ligue o HX Stomp na porta USB de um computador com a ponte do HXpad aberta, no mesmo Wi-Fi deste tablet ou celular. A ponte mostra o endereço e o código.</string>
     <string name="qr_scan">Ler QR code</string>

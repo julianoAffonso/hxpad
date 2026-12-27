@@ -1,55 +1,85 @@
 package br.app.hxpad.desktop
 
-import android.app.Application
-import androidx.activity.compose.Back
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.ViewModelStore
 import br.app.hxpad.App
+import br.app.hxpad.AppDialog
 import br.app.hxpad.HxViewModel
+import br.app.hxpad.R
+import br.app.hxpad.UnitWork
+import br.app.hxpad.working
+import br.app.hxpad.platform.Application
+import br.app.hxpad.platform.Back
+import br.app.hxpad.platform.Files
+import br.app.hxpad.platform.LocalContext
+import br.app.hxpad.platform.kept
+import br.app.hxpad.platform.onMain
+import br.app.hxpad.platform.stringResource
 
 /** HXpad on a computer: the app's own screens over the computer's USB. */
 fun main() {
     val app = Application()
     val model = HxViewModel(app)
+    val remote = remoteOf(app, model)
+    val words = Words()
     val owned = ViewModelStore().apply { put("hx", model) }       // cleared as Android clears it: the session ends in order
     application(exitProcessOnExit = false) {
-        Window(onCloseRequest = ::exitApplication, title = "HXpad", state = rememberWindowState(width = 1180.dp, height = 780.dp),
-            onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) { Content(app, model) }
+        var remoteOpen by remember { mutableStateOf(false) }
+        var refused by remember { mutableStateOf(false) }
+        // over work on the unit nothing here ends: a backup, a restore or a firmware is not cut short by a window that closes
+        val quit = { if (UnitWork.running.value > 0 || !remote.end()) refused = true else exitApplication() }
+        remember { runCatching { java.awt.Desktop.getDesktop().setQuitHandler { _, answer -> answer.cancelQuit(); onMain(quit) } } }     // a Mac's Cmd-Q
+        Window(onCloseRequest = quit, title = "HXpad", state = rememberWindowState(width = 1180.dp, height = 780.dp),
+            onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) {
+            Content(app, model, remote, words, remoteOpen, { remoteOpen = it }, if (refused) ({ refused = false }) else null)
+        }
     }
     owned.clear()
     model.awaitEnd()
     kotlin.system.exitProcess(0)
 }
 
+internal fun remoteOf(app: Application, model: HxViewModel) = RemoteControl(app.kept("remote"),
+    busy = { UnitWork.running.value > 0 || model.state.value.working },
+    // out of a demonstration first: the session that begins when the unit comes back is the real one's
+    lend = { if (model.state.value.demo) model.leaveDemo(); model.lend() }, takeBack = model::takeBack)
+
 @Composable
-internal fun Content(app: Application, model: HxViewModel) {
+internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl, words: Words, remoteOpen: Boolean, openRemote: (Boolean) -> Unit, /** it was asked to close over work on the unit */ onRefusedSeen: (() -> Unit)? = null) {
     remember(model) {
-        val save = ActivityResultContracts.CreateDocument(""); val open = ActivityResultContracts.OpenDocument()
-        model.askSave = { name -> model.exportTo(save.ask(name)) }
-        model.askOpen = { model.importPreset(open.ask(emptyArray())) }
+        model.askSave = { name -> model.exportTo(Files.save(name)) }
+        model.askOpen = { model.importPreset(Files.open()) }
     }
     CompositionLocalProvider(LocalContext provides app) {
         MaterialTheme(colorScheme = darkColorScheme()) {
             Surface(Modifier.fillMaxSize()) {
-                App(model, onBackup = { ActivityResultContracts.CreateDocument("").ask("hx-stomp-" + java.time.LocalDate.now() + ".zip")?.let(model::backup) },
-                    onPickFile = { model.importPicked(ActivityResultContracts.OpenMultipleDocuments().ask(emptyArray())) }, onTone = {}, onMeters = { model.meter.start() })
+                if (remote.away.collectAsState().value) Away(remote, words)
+                else App(model, onBackup = { Files.save("hx-stomp-" + java.time.LocalDate.now() + ".zip")?.let(model::backup) },
+                    onPickFile = { model.importPicked(Files.openMany()) }, onTone = {}, onMeters = { model.meter.start() }, onRemote = { openRemote(true) })
+                if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
+                if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },
+                    confirmButton = { TextButton(onClick = onRefusedSeen) { Text(stringResource(R.string.close)) } })
             }
         }
     }

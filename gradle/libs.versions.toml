@@ -44,6 +44,7 @@ lifecycle-viewmodel-desktop = { module = "org.jetbrains.androidx.lifecycle:lifec
 lifecycle-runtime-desktop = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 ui-desktop = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeDesktop" }
 foundation-desktop = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeDesktop" }
+ui-test-desktop = { module = "org.jetbrains.compose.ui:ui-test-junit4", version.ref = "composeDesktop" }
 material3-desktop = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeDesktop" }
 
 [plugins]

@@ -69,16 +69,14 @@ val texts = tasks.register<Texts>("texts") {
 }
 
 sourceSets.main {
-    // the app's own files, but those that are Android's alone: each has its counterpart here (or, so far, a line in NotYet.kt)
-    kotlin.srcDir(rootProject.file("app/src/main/kotlin"))
-    val androids = listOf("AndroidCable", "AndroidFiles", "AndroidLink", "AutoBlocker", "BridgeFinder", "ErrorReports", "Install", "MainActivity", "Meter", "MidiLearn", "Online", "Previews",
-        "QrScan", "RamTrial", "UnitUsb", "UnitWork", "Update").map { "/app/src/main/kotlin/br/app/hxpad/$it.kt" }
-    kotlin.exclude { f -> androids.any { f.file.invariantSeparatorsPath.endsWith(it) } }
+    kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))      // the screens and the session, the Android app's too
     kotlin.srcDir(texts.flatMap { it.code })
     resources.srcDir(rootProject.file("app/src/main/assets"))
     resources.srcDir(rootProject.file("app/src/main/res/drawable-nodpi"))
     resources.srcDir(texts.flatMap { it.tables })
 }
+
+sourceSets.test { kotlin.srcDir(rootProject.file("shared/src/test/kotlin")) }     // the app's own tests of the session: what was once wrong stays right here too
 
 dependencies {
     implementation(project(":core"))
@@ -92,6 +90,7 @@ dependencies {
     implementation(libs.coroutines.swing)      // the window's own thread, as Dispatchers.Main
     implementation(libs.json)
     testImplementation(libs.junit)
+    testImplementation(libs.ui.test.desktop)
 }
 
 val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim()
@@ -112,8 +111,11 @@ compose.desktop {
 }
 
 tasks.test {
+    maxHeapSize = "2g"
+    setForkEvery(12)
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
     systemProperty("hxpad.nousb", "1")
-    systemProperty("hxpad.home", temporaryDir.resolve("home").path)
-    systemProperty("hxpad.language", "pt")
+    systemProperty("hxpad.home", temporaryDir.resolve("home").path)       // each test process then takes a folder of its own in it (testApp)
+    systemProperty("hxpad.language", "en")      // as the app's tests, which read the English words
     systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)
 }

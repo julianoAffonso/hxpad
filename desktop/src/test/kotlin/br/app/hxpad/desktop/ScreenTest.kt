@@ -1,6 +1,7 @@
 package br.app.hxpad.desktop
 
-import android.app.Application
+import br.app.hxpad.platform.kept
+import br.app.hxpad.platform.testApp
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -14,8 +15,10 @@ import java.io.File
 
 /** The app's screens on a computer, with the made-up unit: nothing here looks at the USB (hxpad.nousb) or at the user's own files (hxpad.home). */
 class ScreenTest {
-    private val app = Application()
+    private val app = testApp()
     private val model = HxViewModel(app)
+    private val remote = remoteOf(app, model)
+    private val open = androidx.compose.runtime.mutableStateOf(false)
 
     private fun until(what: String, done: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!done()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(20) } }
 
@@ -34,8 +37,9 @@ class ScreenTest {
 
     @Test fun `the editor opens on the unit, changes preset and turns a block off`() {
         until("no unit at first") { model.state.value.link == Link.NoUnit }
-        val scene = ImageComposeScene(1180 * 2, 780 * 2, Density(2f)) { Content(app, model) }
+        val scene = ImageComposeScene(1180 * 2, 780 * 2, Density(2f)) { Content(app, model, remote, Words(), open.value, { open.value = it }) }
         scene.settle("waiting")
+        open.value = true; scene.settle("remote-off"); open.value = false; scene.settle()
         model.connectDemo()
         until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
         scene.settle("editor")
@@ -54,5 +58,21 @@ class ScreenTest {
         scene.settle("another")
         scene.close()
         assertEquals(Link.Connected, model.state.value.link)
+    }
+
+    /** made up from end to end: another folder, this computer's own address, a unit that is none */
+    @Test fun `the remote control shows its code, and who has the unit`() {
+        val folder = kotlin.io.path.createTempDirectory("remote").toFile()
+        val served = RemoteControl(app.kept("pictures"), { false }, {}, {}, br.app.hxpad.bridge.BridgeOptions(port = 0, bind = "127.0.0.1", announce = false, config = folder, source = br.app.hxpad.bridge.UnitSource.FAKE, updates = false))
+        try {
+            val scene = ImageComposeScene(1180 * 2, 780 * 2, Density(2f)) { Content(app, model, served, Words(), open.value, { open.value = it }) }
+            served.set(true); until("it serves") { served.view.value.serving != null }
+            open.value = true; scene.settle("remote-on"); open.value = false
+            val s = served.view.value.serving!!
+            val tablet = br.app.hxpad.core.NetLink("127.0.0.1", s.port, br.app.hxpad.core.PairingCode.parse(s.code)!!, "Galaxy Tab")
+            until("told") { served.view.value.device != null }
+            scene.settle("remote-away")
+            tablet.close(); scene.close()
+        } finally { served.close(); folder.deleteRecursively() }
     }
 }

@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
         // an editor sits beside the unit while its owner plays: the screen stays on
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // no orientation is asked for: a phone and a tablet are held either way, and the screens lay themselves out by the window
-        ErrorReports.start(application)
+        ErrorWindow.start(application)
         kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
         model.askSave = { name -> saveHxp.launch(name) }
         model.askOpen = { openHxp.launch(arrayOf("*/*")) }
@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) { App(model, onBackup = { pickBackup.launch("hx-stomp-" + java.time.LocalDate.now() + ".zip") }, onPickFile = { pickFile.launch(arrayOf("*/*")) },
                     onTone = { kind -> runCatching { startActivity(Intent(Intent.ACTION_VIEW, model.tone3000.selectUri(if (kind == "nam") "nam" else "ir"))
                         // a tab over the app, in the browsers that have them (Custom Tabs): the tone picked closes it
-                        .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) } }) { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) } }
+                        .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) } },
+                    onMeters = { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) }) }
             }
         }
     }

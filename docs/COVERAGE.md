@@ -8,7 +8,7 @@ customised firmware's (HXtra's) features against what the app shows of them.
 
 ## How to read it
 
-**Logic tests** are the automated tests (`./gradlew :core:test :app:testDebugUnitTest`). Those named `SessionTest` and
+**Logic tests** are the automated tests (`./gradlew :core:test :app:testDebugUnitTest :desktop:test`). Those named `SessionTest` and
 `HxViewModelTest` run the real session and the real view model against a **fake unit**
 (`core/src/testFixtures/.../FakeUnit.kt`): a model of the unit written from the same reading the app was written from. A
 test that passes there says the app sends what it means to send, in the order it means to, and copes with the answers a
@@ -20,6 +20,9 @@ undone and redone; another model; a block added and taken out; a footswitch, a p
 taken away; each snapshot; a save loaded again; presets exchanged and copied; the DSP count, its limit and the refusal; the cable out
 and in. The tables name it only where nothing else covers a firmware. The fake does not recall the values that snapshots 1 to 3 move, only
 their on and off, so no test says that the screen follows those.
+
+The screens and the session are one code for Android and for the computer's version (`shared/`), and so are their tests
+(`shared/src/test`): each runs on both. What only one system has is tested in its own folder (`app/src/test`, `desktop/src/test`).
 
 The same fake unit is what **Try without an HX Stomp connected** on the app's first screen connects to (`Demo.kt`, `DemoTest`): a demonstration,
 with every model of the catalog and the Global Settings at the catalog's values. What works there says nothing about a unit either.
@@ -65,6 +68,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | A bridge's QR link opened over a session or the demonstration: told what it ends, and refused over long work | `connectOffered`, `BridgeOffer` | – | `HxViewModelTest` "a bridge's link accepted over a session…"; `DemoTest` "a bridge's link accepted in the demonstration…"; `QrReaderTest` | – | never | edits | Logic only |
 | The bridge's program: quits never over an install, its icon and menu, start with the computer, an install asked for as it stops is told that nothing began, what it starts ends with it, and on a Mac outlives a Ctrl-C that an install waits out | `bridge/gui`, `BridgeCommand`, `InstallJobs.hold` | – | `WorkingsTest`, `AutostartTest`, `BridgeListenerTest`, `RemoteInstallTest` "a bridge about to be stopped by hand…", "a start that comes as the bridge is being stopped…" | – | never (Cmd-Q and the Mac's log out: no test runs them) | storage | Logic only |
 | A newer bridge told of (only when the bridge itself changed), put in from its window or from the app, and an app and a bridge too far apart told as they connect | `Updates`, `BridgeApp.putNewer`, `RemoteUpdate`, `HxViewModel.updateBridge`, `tools/bridge_version.py` | – | `UpdatesTest`; `BridgeTest` (four); `UpdateTest` (nine: also a link lost halfway, a bridge that cannot, another bridge meanwhile); `SourcesTest`; `bridge_version_test.py` | `UpdateTest`, `PicturesTest` | never (no unit needed) | – | 26/12: a packaged bridge on a Mac replaced itself from its window and on an app's request, and kept the old one over a damaged download; 0.1.343 and this code spoke in both directions (simulated unit). Not on Linux with a screen, not from a tablet |
+| Computer's version, remote control: off until turned on, the Bridge's own code and pairing; a device has the unit from when it asks to when it leaves, work here is never cut short for one, "Use on this computer", another code | `desktop/RemoteControl.kt`, `bridge/gui/BridgeKeeper.kt` | (carries the link's transfers) | `RemoteControlTest` (8) | `ScreenTest` | – |
 | The bridge installed and updated from a terminal, and an update cut short | `docs/bridge.sh` | – | `bridge/package/test-install.sh` | – | – | – | Logic only |
 | Lend the USB to a firmware run from RAM and take it back | `HxViewModel.lend`/`takeBack` | – | used by every `HxViewModelTest` to end its session | – | never | edits | Logic only |
 | A bridge's QR link accepted while the Global Settings are being read, or after an install that stopped: it connects; and when it cannot yet, the reason shows | `connectOffered`, `loadSettings` | – | `MeanwhileTest` "a bridge's link is followed while the settings are read…" | – | never | edits | Logic only |

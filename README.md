@@ -116,6 +116,7 @@ through [SECURITY.md](SECURITY.md) instead.
 - `core/`: the unit's protocol and the preset format in plain Kotlin, no Android. The transport is an interface (`Link`), so
   Android's USB host, a computer's libusb or a wireless bridge serve alike.
 - `app/`: the Android app (Jetpack Compose, minSdk 28).
+- `shared/`: the screens and the session, one code for the Android app (`app/`) and for the computer's version (`desktop/`, not released yet).
 - `desk/`: a command line that runs `core` against a unit plugged into a computer: `./gradlew :desk:run --args="status"`.
   Its `bridge` command serves that unit to the app over the network: [docs/BRIDGE.md](docs/BRIDGE.md).
 - `tools/catalog.py` and `tools/settings.py`: make the model catalog and the Global Settings catalog the app ships
