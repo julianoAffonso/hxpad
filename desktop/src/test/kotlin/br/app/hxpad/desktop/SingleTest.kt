@@ -74,6 +74,38 @@ class SingleTest {
         assertTrue(single().claim(Single.SHOW, patience = 5000))
     }
 
+    // a folder with something in it, where the file goes, is refused by every system, as Windows refuses a file that is being read
+    private fun inTheWay() = File(folder.root, "single.at/x").apply { parentFile.mkdirs(); writeText("") }
+
+    @Test fun `a file that cannot be written for a moment is written after it`() {
+        val x = inTheWay()
+        kotlin.concurrent.thread { Thread.sleep(300); x.delete(); x.parentFile.delete() }
+        val first = single()
+        assertTrue(first.claim(Single.SHOW))
+        first.hear()
+        assertFalse(single().claim(Single.SHOW))
+        assertEquals("(show)", next())
+    }
+
+    @Test fun `and one that never can does not keep the program from starting`() {
+        inTheWay()
+        assertTrue(single().claim(Single.SHOW))
+        assertFalse(single().claim(Single.SHOW, patience = 200))
+        assertEquals("nothing is left behind", listOf("single.at", "single.lock"), folder.root.list()!!.sorted())
+    }
+
+    @Test fun `a later copy runs its hook before it hands over`() {
+        val first = single()
+        assertTrue(first.claim(Single.SHOW))
+        var ran = 0
+        assertFalse(Single(folder.root) { assertNull(heard.peek()); ran++ }.claim(Single.SHOW))
+        first.hear()
+        assertEquals("(show)", next())
+        assertEquals(1, ran)
+        assertFalse("a hook that fails stops nothing", Single(folder.root) { error("no") }.claim(Single.SHOW))
+        assertEquals("(show)", next())
+    }
+
     @Test fun `what a launch says`() {
         assertEquals("show", Single.message(arrayOf()))
         assertEquals("show", Single.message(arrayOf("--something", "show")))

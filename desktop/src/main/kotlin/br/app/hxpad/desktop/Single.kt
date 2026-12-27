@@ -21,7 +21,11 @@ import java.security.SecureRandom
  * where, and the secret that must come with a message, are in a file beside it. A later copy hands its message over and ends.
  * A message is "show" or a hxpad: link, and nothing else is taken.
  */
-class Single(private val folder: File) : Closeable {
+class Single(
+    private val folder: File,
+    /** run by a later copy before it hands its message over: where the system lets only the one in front give the screen away (Windows), it does so here */
+    private val beforeSend: () -> Unit = {},
+) : Closeable {
     private var lock: FileLock? = null
     private var server: ServerSocket? = null
     private var take: ((String?) -> Unit)? = null
@@ -71,18 +75,34 @@ class Single(private val folder: File) : Closeable {
         return got != null
     }
 
+    // the program starts whatever happens here: at worst a later copy does not reach it
     private fun listenOn() {
+        runCatching(::open).onFailure { System.err.println("hxpad: a later launch will not reach this one ($it)") }
+    }
+
+    private fun open() {
         at.delete()
         val socket = ServerSocket().apply { bind(InetSocketAddress(InetAddress.getLoopbackAddress(), 0)) }
         server = socket
         val secret = ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
         val next = Files.createTempFile(folder.toPath(), "single", ".new").toFile()      // made for the user's eyes alone
         next.writeText("${socket.localPort}\n$secret\n")
-        Files.move(next.toPath(), at.toPath(), StandardCopyOption.REPLACE_EXISTING)
         kotlin.concurrent.thread(name = "single", isDaemon = true) {
             while (!socket.isClosed) {
                 val from = try { socket.accept() } catch (e: IOException) { continue }
                 runCatching { from.use { answer(it, secret) } }
+            }
+        }
+        put(next)
+    }
+
+    /** [next] takes the place of [at]. Windows refuses while a later copy is reading it, which is over in a moment: tried for two seconds. */
+    private fun put(next: File) {
+        val end = System.nanoTime() + 2_000_000_000
+        while (true) {
+            try { Files.move(next.toPath(), at.toPath(), StandardCopyOption.REPLACE_EXISTING); return } catch (e: IOException) {
+                if (System.nanoTime() >= end) { next.delete(); throw e }
+                Thread.sleep(50)
             }
         }
     }
@@ -103,6 +123,7 @@ class Single(private val folder: File) : Closeable {
         val (port, secret) = at.readText().lines()
         Socket().use { to ->
             to.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port.toInt()), 1000)
+            runCatching(beforeSend)
             to.getOutputStream().write("$secret\n$message\n".toByteArray())
             read(to, 1)?.first() == "ok"
         }
