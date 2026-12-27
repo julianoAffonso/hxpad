@@ -7,6 +7,10 @@ phone or tablet on the same network, reaches the unit through it, and everything
 program for macOS, Linux (x64 and arm64) and Windows that needs no Java, with an icon in the bar and a window that shows the
 code, and it runs in a terminal too. It is also a command of the developer tool.
 
+**HXpad for computers has it built in.** If you run [HXpad on the computer](../README.md#on-a-computer) itself, turn on
+**Remote control** (⋮ menu): same function, same port and pairing code, and you don't need this program. HXpad has to stay
+open. The program on this page stays for a computer that only serves the unit.
+
 **Why it exists.** The bridge was made for developing HXpad: with it the app runs on a tablet or in the emulator while the
 unit stays plugged into the programmer's computer. Nothing stops you from using it day to day, and it can work that way
 (for instance a laptop or a spare computer next to the pedalboard); it is just not the main road, which is still the USB
@@ -177,6 +181,8 @@ With no screen (a server, SSH into a Mac, a Raspberry Pi with no desktop) it run
 asks for that.
 
 ## In the app
+
+On the computer version the same button connects to a bridge on another computer; it reads no QR code, so the code is typed.
 
 With nothing on the phone's or tablet's own USB port, the first screen has **Connect over the network**. A bridge on the
 same network shows up there by itself: tap it and type the pairing code, once. Or type the address the bridge shows. Or tap

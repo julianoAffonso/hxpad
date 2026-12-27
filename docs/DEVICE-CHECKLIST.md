@@ -58,7 +58,7 @@ All in V, without saving. Menu → Discard changes at the end.
 25. **[first time]** The star on a model of the list → the "★ Favourites" shelf at the top; close and open the app → still there.
 26. **[first time]** ⋯ → "Save as my default" on a model; add the same model elsewhere → it starts with those values; ⋯ → clear → it starts as the factory has it.
 27. Amp: "+ Cab" → the pair; switch between the halves; change the cab; "Cab…" → take it away.
-28. Two rows: S opens the split, change it to Crossover and A/B; the arrows move the split and the mix → the unit's screen draws the same; the sound on each side agrees.
+28. **[first time]** Two rows: S opens the split, change it to Crossover and A/B; the arrows move the split and the mix → the unit's screen draws the same; the sound on each side agrees. Then, with cables: IN → Routing → Two, "One in each line", an instrument in Input L and another in R, "A left, B right", one cable in each Main output → each output carries only its own instrument.
 29. The IN panel: "From:" Return L/R and USB 5/6 → the sound goes and comes as the source says; gate, threshold and decay change the sound. The OUT panel: level and pan.
 30. Top bar: drag VOLUME → the level changes; hold → what the physical knob controls, "Nothing" included.
 31. Playing: the IN and OUT bars move; "measured" beside the DSP changes when a heavy block is switched on.
@@ -118,4 +118,4 @@ All in V, without saving. Menu → Discard changes at the end.
 
 ## Count
 
-66 items; 15 write the storage; 36 have never run on a unit. Without the last two: about 2 h 20 min.
+66 items; 15 write the storage; 37 have never run on a unit. Without the last two: about 2 h 20 min.

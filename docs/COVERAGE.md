@@ -1,10 +1,14 @@
 # Coverage: what HXpad does, and how each thing is known to work
 
-As of 2026-12-23, on `dev` plus the branch `coverage`; the rows added on 2026-12-24 (branch `hxedit-gaps`) have never run on a
-unit. This is the list to read before trusting HXpad as the only editor
-of an HX Stomp: every capability of the app, the code that does it, what it sends the unit, what checks it, and whether it
-has ever run against a real unit. Three tables: the app's capabilities, HX Edit's capabilities against the app's, and a
-customised firmware's (HXtra's) features against what the app shows of them.
+Brought up to 2026-12-27. Older rows say when they last ran on a unit; a row that says *never* has not. This is the list to
+read before trusting HXpad as the only editor of an HX Stomp: every capability of the app, the code that does it, what it sends
+the unit, what checks it, and whether it has ever run against a real unit. Three tables: the app's capabilities, HX Edit's
+capabilities against the app's, and a customised firmware's (HXtra's) features against what the app shows of them.
+
+**The computer's version** has the same screens and session. With a real unit it has run on a Mac with Apple silicon only:
+editing, saving, routing, a firmware install, remote control with a tablet and a connection through the Bridge program. Windows
+and Linux packages are built and tested without a unit, never with one; the Intel Mac package is built and not tried. None is
+signed. The rows below that name no computer were seen on the Android app or from `desk`.
 
 ## How to read it
 
@@ -62,13 +66,13 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | A refusal (status, error) told once, session goes on | `Channel.request`, `HxViewModel.start` | any | `SessionTest` "a refusal carries…", "a session goes on after a refusal"; `HxViewModelTest` "a refusal is told once…" | – | app 22/12 (refusals seen) | cosmetic | Covered |
 | Cable pulled / put back; a link that cannot be opened | `HxViewModel` receiver, `start` | – | `HxViewModelTest` "a link that cannot be opened is said…" and five on the end of a session and the next one's beginning; the detach and the permission's answer by Robolectric's broadcasts | – | app 21/12 | edits | Logic only |
 | A change made on the unit reaches the screen | notify stream, `refresh` | 0x17, 0x16 | `HxViewModelTest` "a change made on the unit itself reaches the screen"; `SessionTest` "a knob turned on the unit…" | – | app 21/12 | cosmetic | Covered |
-| Bridge: pairing code, TLS, one client, refusals | `core/Bridge*.kt`, `NetLink`, `desk/Bridge.kt` | (carries the link's transfers) | `BridgeTest` (24) | `BridgePictures` | walk 23/12 (loopback only: 33 of 33 steps; no Wi-Fi, no tablet) | storage | Covered (loopback; over Wi-Fi: never) |
-| Bridge: a whole session through it | the same, under `Session` | all | `SessionTest` "a session through the bridge…"; `HxViewModelTest` "the session goes through a bridge…" | – | walk 23/12 (loopback only: 33 of 33 steps; no Wi-Fi, no tablet) | edits | Covered (loopback; over Wi-Fi: never) |
-| Bridge in the app: find by mDNS, type an address, forget, disconnect | `Bridges`, `BridgeFinder`, `NetConnect` | – | NONE (60 % of `Bridges.kt` run by the pictures) | `BridgePictures` | never (no tablet has met a bridge) | cosmetic | Pictures only |
+| Bridge: pairing code, TLS, one client, refusals | `core/Bridge*.kt`, `NetLink`, `desk/Bridge.kt` | (carries the link's transfers) | `BridgeTest` (24) | `BridgePictures` | walk 23/12 (loopback: 33 of 33 steps); a tablet over Wi-Fi, 24/12 | storage | Covered |
+| Bridge: a whole session through it | the same, under `Session` | all | `SessionTest` "a session through the bridge…"; `HxViewModelTest` "the session goes through a bridge…" | – | walk 23/12 (loopback: 33 of 33 steps); a tablet over Wi-Fi, 24/12 | edits | Covered |
+| Bridge in the app: find by mDNS, type an address, forget, disconnect | `Bridges`, `BridgeFinder`, `NetConnect` | – | NONE (60 % of `Bridges.kt` run by the pictures) | `BridgePictures` | a tablet paired by reading the QR code, 24/12; the rest not recorded | cosmetic | Pictures only |
 | A bridge's QR link opened over a session or the demonstration: told what it ends, and refused over long work | `connectOffered`, `BridgeOffer` | – | `HxViewModelTest` "a bridge's link accepted over a session…"; `DemoTest` "a bridge's link accepted in the demonstration…"; `QrReaderTest` | – | never | edits | Logic only |
 | The bridge's program: quits never over an install, its icon and menu, start with the computer, an install asked for as it stops is told that nothing began, what it starts ends with it, and on a Mac outlives a Ctrl-C that an install waits out | `bridge/gui`, `BridgeCommand`, `InstallJobs.hold` | – | `WorkingsTest`, `AutostartTest`, `BridgeListenerTest`, `RemoteInstallTest` "a bridge about to be stopped by hand…", "a start that comes as the bridge is being stopped…" | – | never (Cmd-Q and the Mac's log out: no test runs them) | storage | Logic only |
-| A newer bridge told of (only when the bridge itself changed), put in from its window or from the app, and an app and a bridge too far apart told as they connect | `Updates`, `BridgeApp.putNewer`, `RemoteUpdate`, `HxViewModel.updateBridge`, `tools/bridge_version.py` | – | `UpdatesTest`; `BridgeTest` (four); `UpdateTest` (nine: also a link lost halfway, a bridge that cannot, another bridge meanwhile); `SourcesTest`; `bridge_version_test.py` | `UpdateTest`, `PicturesTest` | never (no unit needed) | – | 26/12: a packaged bridge on a Mac replaced itself from its window and on an app's request, and kept the old one over a damaged download; 0.1.343 and this code spoke in both directions (simulated unit). Not on Linux with a screen, not from a tablet |
-| Computer's version, remote control: off until turned on, the Bridge's own code and pairing; a device has the unit from when it asks to when it leaves, work here is never cut short for one, "Take back the HX Stomp", another code | `desktop/RemoteControl.kt`, `bridge/gui/BridgeKeeper.kt` | (carries the link's transfers) | `RemoteControlTest` (9) | `ScreenTest` | – |
+| A newer bridge told of (only when the bridge itself changed), put in from its window or from the app, and an app and a bridge too far apart told as they connect | `Updates`, `BridgeApp.putNewer`, `RemoteUpdate`, `HxViewModel.updateBridge`, `tools/bridge_version.py` | – | `UpdatesTest`; `BridgeTest` (four); `UpdateTest` (nine: also a link lost halfway, a bridge that cannot, another bridge meanwhile); `SourcesTest`; `bridge_version_test.py` | `UpdateTest`, `PicturesTest` | never (no unit needed) | – | Logic only. 26/12: a packaged bridge on a Mac replaced itself from its window and on an app's request, and kept the old one over a damaged download; 0.1.343 and this code spoke in both directions (simulated unit). Not on Linux with a screen, not from a tablet |
+| Computer's version, remote control: off until turned on, the Bridge's own code and pairing; a device has the unit from when it asks to when it leaves, work here is never cut short for one, "Take back the HX Stomp", another code | `desktop/RemoteControl.kt`, `bridge/gui/BridgeKeeper.kt` | (carries the link's transfers) | `RemoteControlTest` (9) | `ScreenTest` | Mac (Apple silicon) with an Android tablet | edits | Covered |
 | Computer's version, remote control on: closing leaves it by the clock (menu bar, tray) with its own icon and menu; off, or with no tray, closing quits; the launcher's drawing as its icons | `desktop/Stay.kt`, `BarIcon.kt`, `Logo.kt` | – | `StayTest` (6) | `ScreenTest` | – | none | Logic only |
 | The bridge installed and updated from a terminal, and an update cut short | `docs/bridge.sh` | – | `bridge/package/test-install.sh` | – | – | – | Logic only |
 | Lend the USB to a firmware run from RAM and take it back | `HxViewModel.lend`/`takeBack` | – | used by every `HxViewModelTest` to end its session | – | never | edits | Logic only |
@@ -108,11 +112,11 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | More Blocks: 8 or 16, "+" offered or not | `maxBlocks` from setting 245 | 0x18 | `SessionTest` "a ninth block is refused by a unit that takes eight"; `HxViewModelTest` "a customised unit tells…" | editor sixteen | app 21/12 (off: no "+" at 8); on, a ninth block: never (More Blocks was off) | cosmetic | Logic only |
 | Input: source (Main, Return, USB 5/6) | `setInputSource`, `Preset.withInputSource` | 0x15 | `PresetTest` | IN panel | app 22/12 with other numbers; the numbers of now: walk 23/12; never by ear | sound | Covered |
 | Input gate, threshold, decay; output pan and level | `setEndValue` | 0x1e (cells 0, 9) | `PresetTest` (end values); the live write: NONE in the app's tests | IN/OUT panels | app 21/12 (the same value rewritten only); walk 23/12 | sound | Covered |
-| The computer's window comes back with its size, on its screen | `Place` | – | `PlaceTest` | – | – | – | Automatic |
-| Path B out by the Send jacks, its own output (entry 19: key 16 select 6, key 18 off) | `setOwnSend`, `Preset.withOwnSend` | 0x15 | `OwnSendTest`, `HlxTest` | – | tried 27/12/2026 on HXtra 3.80 by the app: there and back, undo, redo, the split moved, blocks put in and out; what is heard was not measured | value | Automatic; its Level and Pan are kept at 0 dB and the middle |
-| Routing: where each path comes in from and goes out to (the Routing window, from the menu and the input, output, split and mixer panels): input source, output A's pan, the split Y's balances, the mixer's pans, path B by the Send with its side, a Return block added first on B; anything else is shown as custom and left as it is. The same choice as one tap each in the mixer's panel (and the split's, in a wide window); a side of the Main for each path ends the chain in L and R; a Return is not offered over the DSP limit, by the catalog's cost. The window starts by how many lines there are; two lines asked for over an empty path B are kept in the app, unwritten, and go with its first block (a unit taking a split over an empty second row is not known) | `Preset.routes`, `Preset.withRoutes`, `RoutingDialog` | 0x15; 0x28 and 0x15 for the Return | `RoutingTest`, `RoutingViewTest` (the three kinds of firmware), `HlxTest` | – | tried 27/12/2026 on HXtra 3.80 by the app: every way out of B, two instruments, undo, redo, a Return added, a second one on its jack refused and said; the sides measured with sound sent in by USB 5/6 and heard on the USB outputs (the other side silent), not with cables | sound | Automatic |
+| The computer's window comes back with its size, on its screen | `Place` | – | `PlaceTest` | – | – | – | Logic only |
+| Path B out by the Send jacks, its own output (entry 19: key 16 select 6, key 18 off) | `setOwnSend`, `Preset.withOwnSend` | 0x15 | `OwnSendTest`, `HlxTest` | – | tried 27/12/2026 on HXtra 3.80 by the app: there and back, undo, redo, the split moved, blocks put in and out; what is heard was not measured | value | Covered; its Level and Pan are kept at 0 dB and the middle |
+| Routing: where each path comes in from and goes out to (the Routing window, from the menu and the input, output, split and mixer panels): input source, output A's pan, the split Y's balances, the mixer's pans, path B by the Send with its side, a Return block added first on B; anything else is shown as custom and left as it is. The same choice as one tap each in the mixer's panel (and the split's, in a wide window); a side of the Main for each path ends the chain in L and R; a Return is not offered over the DSP limit, by the catalog's cost. The window starts by how many lines there are; two lines asked for over an empty path B are kept in the app, unwritten, and go with its first block (a unit taking a split over an empty second row is not known) | `Preset.routes`, `Preset.withRoutes`, `RoutingDialog` | 0x15; 0x28 and 0x15 for the Return | `RoutingTest`, `RoutingViewTest` (the three kinds of firmware), `HlxTest` | – | tried 27/12/2026 on HXtra 3.80 by the app: every way out of B, two instruments, undo, redo, a Return added, a second one on its jack refused and said; the sides measured with sound sent in by USB 5/6 and heard on the USB outputs (the other side silent), not with cables | sound | Covered |
 | Path B's own input (entry 10, key 14) | – | – | – | – | a unit empties its edit buffer for it (27/12/2026, Return, with the split at its place and at 0) | – | **Not offered**: a Return block first on path B does it |
-| A pair of cabs is made of the models with Pan and Delay (`WithPan`), one cab of the plain one | `setCab`, `Catalog.paired` | 0x28, 0x1e | `CabTest` | – | the pairs in a unit's own presets, read 27/12/2026; the change too, 27/12/2026 | value | Automatic |
+| A pair of cabs is made of the models with Pan and Delay (`WithPan`), one cab of the plain one | `setCab`, `Catalog.paired` | 0x28, 0x1e | `CabTest` | – | the pairs in a unit's own presets, read 27/12/2026; the change too, 27/12/2026 | value | Covered |
 | Undo and redo one edit at a time: at most 50 steps of the preset in use; a change made on the unit is a step of its own, told when undone; a recalled snapshot is no step; another preset starts over; a step goes back to the snapshot it was made in when that is in the other bank (4 to 6 or 1 to 3), one made just before a footswitch goes there too; only the step on which a file came says its snapshots 4 to 9, so a name given to one since stays; the same preset loaded again starts over when it has such snapshots; nothing is written if the unit has gone to another preset; a step the unit does not take is said, and the next Undo goes to the one before it; where More Blocks takes no whole preset, a block moved, its values and its on and off go back by the commands for one block (`Session.stepped`) | `History`, `undo`, `redo` | 0x16 (read after a change), 0x15 | `HistoryTest` (6); `HxViewModelTest` (5 on undo); `PresetSafetyTest` (5: between the banks, the preset loaded again, a preset the unit went to, over an import); `RowsTest` "in series on a build that takes no whole preset…" (3); `SessionTest` (2: "a block moved in series goes back…", "there values and what is on…") | editor bar | app 27/12, the app's own code on a unit, the same HXtra without PR 505, rows in series: a block moved down, undone, redone, undone, and a value undone, each read back, nine snapshots with their own values after it. The unit takes the split along with a block that goes down and leaves it there: the app puts it back (0x2e, 0x2f) | edits | Covered |
 | Clear all blocks, asked first; one undo brings them back; over two blocks in a column or rows in series by the way round (`Session.around`) | `clearBlocks` | 0x15 (0x2b) | `HxViewModelTest` "clearing all blocks is one write…"; `RowsTest` "all blocks are cleared over a pair…" | `HxEditPictures` menu, clear-blocks | app 26/12 (tablet, through the bridge): two blocks in a column cleared, and brought back by one undo; desk `waycheck` on a unit, 26/12, slot 125: over a pair and over rows in series, every block out, an ordinary preset, the upper one out, and the old preset put back each time | edits | Covered |
 | Snapshot Bypass: a block the snapshots leave on or off | `Preset.snapshotFollows`, `setSnapshotFollows` | 0x15 (section 10, key 13: the firmware's own writer and reader of a preset) | `HxViewModelTest` "a block is taken out of the snapshots' on and off…"; `HlxTest` | `HxEditPictures` snapshot-bypass | never | sound | Logic only |
@@ -263,7 +267,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Try a firmware from RAM (never writes the unit's storage) | `RamImage`, `RamRun`, `RamTrial`, `desk ramrun` | DFU and the loader's own | `RamImageTest` (10), `RamRunTest` (15), `RamRunRealFilesTest` (byte for byte against the reference tool, files outside the repository) | `RamTrialPictures` | never | edits | Logic only |
 | Long work (install, run from RAM, backup, restore, move, IR) goes on with the app's screen gone | `UnitWork`, `WorkService`, `GiveUp` | – | `WorkServiceTest` (2); `HxViewModelTest` "a backup asks Android to keep the app alive…", "no session is opened while a firmware goes in…" | – | never | storage | Logic only |
 | Install a firmware (`.hxf`). The bootloader (image 1) cannot be sent. By Android's own USB port it works from a copy of the file that only the app has, checked and then written, and deleted at the end | `Installer`, `FirmwareCopy`, `InstallScreen`, `desk install` | DFU; the updater's 1, 3, 4 to read; 6, 7, 9, 10 to write | `InstallerTest` (38, on a simulated updater held to replies recorded from the real one's code in an emulator), `FirmwareCopyTest` (5) | `RamTrialPictures` install, `InstallCopyTest` (4) | `desk install probe` 23/12: the unit's updater answered all fifteen images, nothing written. writing: a whole install ran on a unit through the bridge, and from a computer, 23/12; by Android's own USB port: never | storage | Covered (Android's own USB: never) |
-| The app's own update from GitHub releases | `Update.kt`, `Versions` | – | `VersionsTest` (5); `UpdateTest` (when it is offered, the download's progress); the install: NONE | update dialog | never (no version published) | cosmetic | Logic only |
+| The app's own update from GitHub releases | `Update.kt`, `Versions` | – | `VersionsTest` (5); `UpdateTest` (when it is offered, the download's progress); the install: NONE | update dialog | not recorded | cosmetic | Logic only |
 | Error reports to the maker | `ErrorReports` | – | `ErrorReportsTest` (10) | – | never | cosmetic | Logic only |
 | English and Brazilian Portuguese | `values`, `values-pt-rBR`, `labels.json` | – | `tools/translations_check.py` | pt pictures | app 21/12 | cosmetic | Covered |
 | Phone standing and lying, tablet standing and lying; every dialog at one width | `Layout.kt`, every screen | – | `Pictures` (every screen at four sizes); `DialogPictures` (every window with a field, at a phone's sizes) | all | tablet lying: app 21/12; the others: a phone's size simulated on the tablet only | cosmetic | Pictures only (tablet lying: Covered) |
@@ -272,18 +276,15 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 
 | Status | Capabilities |
 |---|---|
-| Covered | 64 |
-| Logic only | 36 |
-| Not implemented | 1 |
+| Covered | 85 |
+| Logic only | 51 |
 | Pictures only | 4 |
-| **Not implemented** | 1 |
 | Untested | 2 |
-| Not offered: an HX Stomp has no choice there | 1 |
-| Shown as the stored number | 1 |
-| An HX Stomp has three (four with a customised firmware that says so); the app shows what the preset holds | 1 |
-| **Not implemented** (a hold function can be the unit's own tuner) | 1 |
-| Not done: nothing known empties a slot safely | 1 |
-| **All** | 113 |
+| Partly | 1 |
+| Left out | 1 |
+| Not offered | 1 |
+| Not done | 1 |
+| **All** | 146 |
 
 The walk of 23/12 (`tools/unit-check.sh`, build v4): 75 of 77 steps by the cable, 33 of 33 through a bridge on the same
 computer. The two that failed are the split's kind and the split's and the merge's positions, which More Blocks refused
@@ -343,12 +344,12 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Amp+Cab, dual cab, Link Dual Cabs | Yes | Link Dual Cabs is a Global Setting |
 | Split kinds, Mixer, moving the split and the merge | Yes | |
 | Input and output blocks: source, gate, level, pan | Yes | |
-| Favorites (a block with its settings, kept on the unit), their import and export | Differently | favourite *models* and the copied block, kept on the Android device; nothing of HX Edit's favourites on the unit is read or written |
-| User Default / Factory Default of a model (kept on the unit) | Differently | the user's starting values, kept on the Android device and applied by the app; the unit's own user defaults are not read or written |
+| Favorites (a block with its settings, kept on the unit), their import and export | Differently | favourite *models* and the copied block, kept on the phone, tablet or computer; nothing of HX Edit's favourites on the unit is read or written |
+| User Default / Factory Default of a model (kept on the unit) | Differently | the user's starting values, kept on the phone, tablet or computer and applied by the app; the unit's own user defaults are not read or written |
 | Bypass Assign to a footswitch; footswitch label and colour | Yes | |
 | MIDI Bypass (a block's on/off by CC) | Yes | through the hold choice; any CC number by the block's own window is not offered |
 | Controller Assign (EXP, footswitch, snapshot, MIDI CC), min and max | Yes | |
-| MIDI Learn | Differently | learned from a pedal connected to the Android device by USB or Bluetooth, or typed; not yet tried with a controller; see below |
+| MIDI Learn | Differently | learned from a pedal connected to the phone, tablet or computer, or typed; not yet tried with a controller; see below |
 | Clear Assignment / Clear All Assignments | Differently | one at a time ("Nothing") |
 | Snapshots: select, rename, colour, copy, paste | Yes | |
 | Snapshot Bypass (which blocks follow the snapshots) | Yes | a processing block's, in its "⋯" menu; not the split's or the merge's on the screen (files keep them) |
@@ -363,7 +364,7 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 | Save, Save As to a position | Yes | |
 | Import / Export a preset (`.hlx`) | Yes | HX Edit 3.82 imported an exported one (24/12); also the unit's own `.hxp` |
 | Import / Export a setlist (`.hls`), a bundle (`.hlb`) | Differently | both are opened and exported, a bundle with the unit's one setlist; no file has crossed to or from a real HX Edit |
-| Save To Library / Open From Disk | Differently | Android's file picker |
+| Save To Library / Open From Disk | Differently | the system's file picker |
 | IR list: import, rename, clear | Yes | `.wav` and `.nam`; also TONE3000 |
 | IR list: export, copy and paste, drag to reorder, multi-import | Differently | export, multi-import, and copy or move to a slot by its number (no dragging) |
 | Create Backup (`.hxb`: presets, IRs, favourites, defaults, Global Settings) | Differently | presets, IRs and Global Settings in a zip; no favourites or user defaults of the unit |
@@ -380,10 +381,10 @@ What HX Edit 3.82 lets a user do with an HX Stomp, read from its menus and texts
 
 1. HX Edit's favourites and user defaults that live on the unit are invisible to HXpad (and HXpad's to the unit).
 2. No setlist file has crossed between HXpad and a real HX Edit; an IR is moved by its slot number, and presets do not follow it.
-3. MIDI Learn listens on the Android device, not on the unit. HX Edit's asks for it by writing Global Setting 1003; the unit's own 3.80.0 refuses any setting number
+3. MIDI Learn listens on the device that runs HXpad, not on the unit. HX Edit's asks for it by writing Global Setting 1003; the unit's own 3.80.0 refuses any setting number
    from 382 up (its write parser at 0x28e17c98, check at 0x28e20274), and no other command for it is known, so nothing is sent. A unit asked to read setting 1003 (0x18, 2026-12-24) refused it with the same error (-3) as a
    setting it does not have. The unit's own screen has a Learn. The app's
-   (`MidiLearn.kt`) reads the CC from a MIDI pedal connected to the Android device; `MidiLearnTest` checks the reading, and no
+   (`MidiLearn.kt`) reads the CC from a MIDI pedal connected to that device; `MidiLearnTest` checks the reading, and no
    real controller has been tried.
 4. A firmware installed over Android's own USB port has not been tried on a unit; through the bridge it has.
 5. On HXtra with More Blocks, a preset with two blocks in one column and one of them on the second row (always so above

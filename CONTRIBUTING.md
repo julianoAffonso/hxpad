@@ -2,15 +2,17 @@
 
 **English** · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
 
-Kotlin and Jetpack Compose, in three modules: `core` (the HX Stomp's USB protocol and the preset format, plain Kotlin),
-`app` (the Android app) and `desk` (a command line that runs `core` against a unit from a computer).
-`./gradlew :app:assembleDebug` builds and `./gradlew :core:test` runs the tests (Java 21; the code is Java 17 level).
-The screens and the session are in `shared/`, compiled by both the Android app (`app/`) and the computer's version (`desktop/`), and
-so are their tests: run `./gradlew :desktop:test` too. What each system does its own way is in a `platform` package of the same names.
+Kotlin and Compose. `core` is the HX Stomp's USB protocol and the preset format (plain Kotlin), `shared` the screens and the
+session, `app` the Android app, `desktop` the computer version, `bridge` the HXpad Bridge program and `desk` a command line that
+runs `core` against a unit from a computer. `shared` is compiled by both `app` and `desktop`, and so are its tests; what each
+system does its own way is in a `platform` package of the same names.
+`./gradlew :app:assembleDebug` builds and `./gradlew :core:test :bridge:test :desktop:test` runs those tests (Java 21; the code is
+Java 17 level).
 `./gradlew :app:testDebugUnitTest` draws every screen and its windows at the sizes of a phone and of a tablet, each
 standing and lying down, with no device and no unit, into `app/build/outputs/pictures`: look at them when you change a
 screen, and add yours there when you make one.
-Releases are published by GitHub Actions. Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md). Found a
+Releases are published by GitHub Actions: the app (**Release**), the bridge (**Bridge packages**) and the
+computer version (**Desktop packages**). Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md). Found a
 security problem? See the [security policy](SECURITY.md). Want to translate the app? See
 [Translating HXpad](docs/TRANSLATING.md).
 
@@ -36,7 +38,7 @@ Day-to-day work is on `dev`. Pull requests go to `main`. They pass these checks:
 
 Each commit that changes something people notice ends with `Release-Note: English sentence · Frase em português`,
 short and in the musician's words; one nobody notices ends with `Release-Note: none`. A change to the app is anything
-under `app/` or `core/`. When a later commit changes again something an earlier one already described in the same pull
+under `app/`, `core/` or `shared/`. When a later commit changes again something an earlier one already described in the same pull
 request, it carries `Release-Note-Replaces: <commit>`, and only its own sentence goes into the version. The Check lists
 every sentence of the pull request, to read them against what it finally does.
 

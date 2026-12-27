@@ -11,7 +11,7 @@ port, do what the computer bridge does, so that the app on a second device reach
   same interface the computer's `UsbLink` implements.
 - `BridgeServer`, `BridgeTls`, `PairingCode` (core) are plain JVM code (sockets, `javax.net.ssl`, `javax.crypto`); the
   server takes any `Link`. Nothing in them is desktop-only, and the client side of the same code already runs on Android.
-- `Bridges.kt` (app) already discovers bridges with `NsdManager`; announcing one is the same API's `registerService`.
+- `BridgeFinder.kt` (app) already discovers bridges with `NsdManager`; announcing one is the same API's `registerService`.
 
 So the bridge on a phone is `BridgeServer(code, open = { AndroidLink(manager, device) })` plus the parts around it below.
 
