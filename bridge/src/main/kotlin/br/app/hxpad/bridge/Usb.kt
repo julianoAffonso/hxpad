@@ -141,7 +141,7 @@ object UsbProblem {
  * The HX Stomp's vendor interface from a computer: interface 0, bulk OUT 0x01 and bulk IN 0x81, 512-byte packets.
  * [usb] and [os] are the tests' way in; nothing else passes them.
  */
-class UsbLink(product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.load(), os: Os = Os.current()) : Link {
+class UsbLink(private val product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.load(), os: Os = Os.current()) : Link {
     private val dev: Pointer
     override val mtu = 512
 
@@ -167,16 +167,31 @@ class UsbLink(product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.lo
     override fun write(data: ByteArray) {
         val n = IntByReference()
         val r = usb.libusb_bulk_transfer(dev, 0x01, data, data.size, n, 5000)
-        if (r != 0 || n.value != data.size) throw ProtocolException("bulk OUT failed ($r, ${n.value} of ${data.size})")
+        if (r != 0 || n.value != data.size) throw lost(r, "bulk OUT failed ($r, ${n.value} of ${data.size})")
     }
 
     override fun read(timeoutMs: Int): ByteArray {
         val buf = ByteArray(mtu)
         val n = IntByReference()
         val r = usb.libusb_bulk_transfer(dev, 0x81.toByte(), buf, buf.size, n, timeoutMs)
-        if (r != 0 && r != -7) throw ProtocolException("bulk IN failed ($r)")        // -7: timeout
+        if (r != 0 && r != -7) throw lost(r, "bulk IN failed ($r)")        // -7: timeout
         return buf.copyOf(n.value)
     }
+
+    /**
+     * A transfer that failed: with the unit off the bus it is gone (the cable, its power), and the list may show that a moment after
+     * the failure, which a Mac tells as an error of input or output (28/12/2026); with it still there it did not answer.
+     */
+    private fun lost(code: Int, what: String): ProtocolException {
+        val end = System.currentTimeMillis() + if (looked) 0 else LOOK_MS
+        looked = true
+        while (code != NO_DEVICE && present(product, usb)) {
+            if (System.currentTimeMillis() >= end) return ProtocolException(what, ProtocolException.Limit.SILENT)
+            Thread.sleep(50)
+        }
+        return ProtocolException(what, ProtocolException.Limit.GONE)
+    }
+    private var looked = false
 
     override fun close() {
         usb.libusb_release_interface(dev, 0)
@@ -187,6 +202,8 @@ class UsbLink(product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.lo
     companion object {
         const val VENDOR = 0x0E41
         const val PRODUCT = 0x4246
+        private const val NO_DEVICE = -4
+        private const val LOOK_MS = 1500L
 
         /** The unit's device, found and opened. Told apart: not there at all, and there but not openable. */
         private fun openDevice(usb: LibUsb, product: Int, os: Os): Pointer {

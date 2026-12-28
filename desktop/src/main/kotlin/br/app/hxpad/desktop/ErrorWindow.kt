@@ -6,7 +6,6 @@ import br.app.hxpad.platform.deviceName
 import br.app.hxpad.platform.kept
 import java.awt.Component
 import java.awt.Container
-import java.awt.EventQueue
 import java.io.File
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
@@ -31,8 +30,9 @@ internal object ErrorWindow {
         ErrorReports.setUp(File(app.noBackupFilesDir, DIR), relay, version, { true }) { true }      // offline, the send fails and the report waits
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            // an error of the window's thread or of the first one ends the program's screen; of another, the program goes on
-            runCatching { if (thread.name == "main" || EventQueue.isDispatchThread()) ErrorReports.record(error, crash = true) else ErrorReports.background(error) }
+            // an error of the first thread ends the program. The window's thread goes on to its next event, as Java has it, and so does
+            // any other: what does end the window, an error of its drawing, comes by Compose's own way (Main.kt, `reporting`)
+            runCatching { if (thread.name == "main") ErrorReports.record(error, crash = true) else ErrorReports.background(error) }
             if (before != null) before.uncaughtException(thread, error) else { System.err.print("Exception in thread \"${thread.name}\" "); error.printStackTrace() }
         }
         kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
