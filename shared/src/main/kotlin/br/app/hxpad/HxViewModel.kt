@@ -793,6 +793,51 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         return true
     }
 
+    /**
+     * For the assistant: [work] on the session's thread, after what was asked before, and its result here. A [writes] one is
+     * long work (the unit is kept, the app is not ended under it). Throws what [work] threw, or [NoSession] when there is no
+     * session, it ended first, or it did not get to it in [ms]: then it does not run later either.
+     */
+    internal fun <T> onSession(writes: Boolean, ms: Long, work: (Session) -> T): T {
+        val run = live ?: throw NoSession()
+        val done = java.util.concurrent.CountDownLatch(1)
+        val begun = java.util.concurrent.atomic.AtomicBoolean(false)      // by the job, or by giving up: whoever is first
+        var out: Result<T>? = null
+        if (writes) run.long.incrementAndGet()
+        run.jobs += { s ->
+            var ran = false
+            try {
+                if (begun.compareAndSet(false, true)) {
+                    ran = true
+                    flush(s)
+                    // a read makes no undo step of its own; what a write changes in the preset is one, as for any job
+                    if (!writes) run.settled = true
+                    if (writes) UnitWork.begin(getApplication())
+                    try { out = Result.success(work(s)) } finally { if (writes) UnitWork.end() }
+                }
+            } catch (e: Exception) {
+                out = Result.failure(e)
+                // a unit that stopped answering ends the session, as for any work; a refusal is only the asker's matter
+                if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) { if (writes) run.cut = e; throw e }
+                if (e is RefusedException && ran) runCatching { refresh(s) }
+            } finally {
+                if (writes) run.long.decrementAndGet()
+                done.countDown()
+            }
+        }
+        val until = System.currentTimeMillis() + ms
+        while (!done.await(50, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            val gone = live !== run
+            if ((gone || System.currentTimeMillis() > until) && begun.compareAndSet(false, true)) throw NoSession()
+            // begun and the session over: it ends by itself, with its own failure
+            if (System.currentTimeMillis() > until + ms) throw NoSession()
+        }
+        return (out ?: throw NoSession()).getOrThrow()
+    }
+
+    /** No session with the unit to do it on, or none left. */
+    internal class NoSession : Exception("The session with the unit ended.")
+
     /** What is said on the screen, taken off it so that what the next thing asked says can be told apart; [giveBack] puts it back. */
     internal fun takeSaid(): Pair<String, String> {
         var was = "" to ""
@@ -1461,6 +1506,39 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
+    /**
+     * A block's value kept apart for each snapshot (the unit's snapshot controller, source 9), with the given values for the
+     * given snapshots (counted from 0), written whole: one step of undo. The others keep what they had.
+     */
+    fun setSnapshotValues(cell: Int, index: Int, values: Map<Int, Mp>, min: Mp, max: Mp) {
+        val (knobs, now) = valuesAt(_state.value, cell) ?: return
+        val current = now.getOrNull(index) ?: return
+        val label = knobs.getOrNull(index)?.name ?: "Value"
+        rewrite { p ->
+            val had = p.controllers.firstOrNull { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }
+            var q = if (had?.source == Preset.SNAPSHOT_SOURCE) p else p.withController(cell, index, Preset.SNAPSHOT_SOURCE, min, max, current, label)
+            val number = q.controllers.first { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }.index
+            for ((n, v) in values) q = q.withSnapshotValue(n, number, v)
+            val block = q.blocks.first { it.cell == cell }
+            values[_state.value.snapshot]?.let { v -> q = q.withValue(block.row, block.column, index, v) }
+            q
+        }
+    }
+
+    /** The IR list as the unit just gave it, on the screens too. */
+    internal fun irsSeen(list: List<Session.Ir>) = _state.update { it.copy(irs = list) }
+
+    /** The open preset saved to [slot] on the session's thread, the way [save] does it. */
+    internal fun saveHere(s: Session, from: Int, slot: Int, name: String): Boolean {
+        val done = saveFrom(s, from, slot, name)
+        if (done) { val names = s.presetNames(); _state.update { it.copy(names = names) } }
+        refresh(s, renumbered = done)
+        return done
+    }
+
+    /** A block's IR value pointed at a slot counted from 0, on the session's thread. */
+    internal fun pickHere(s: Session, cell: Int, index: Int, slot: Int) = pick(s, cell, index, slot)
+
     fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollowing(cell, follows) }
 
     fun setSnapshotColour(index: Int, colour: Int) {

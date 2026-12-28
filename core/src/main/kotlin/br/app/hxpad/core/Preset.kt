@@ -891,6 +891,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
          * The inputs an HX Stomp offers, by the number the preset keeps: its screen routine at 0x28dd2f38 shows 4 as Return L/R,
          * 6 as USB 5/6 and 0 or 1 as Main L/R (stock 3.80). The numbers between are other Helix models' inputs.
          */
+        /** The controller source that is "whatever each snapshot keeps". */
+        const val SNAPSHOT_SOURCE = 9
         val INPUTS = mapOf(1 to "Main L/R", 4 to "Return L/R", 6 to "USB 5/6")
         /** a footswitch's and a snapshot's colours, as HX Edit lists them; the number stored is the place here */
         val COLOURS = listOf("Auto", "White", "Red", "Dark Orange", "Light Orange", "Yellow", "Green", "Turquoise", "Blue", "Violet", "Pink", "Off")
