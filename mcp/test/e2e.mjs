@@ -1,6 +1,7 @@
 // End to end: the server as npm ships it (dist/index.js, over stdio) against a running HXpad in its demonstration.
 // Run by the app's own test (desktop's AssistantEndToEndTest.kt), which plays the person: it allows the program in, allows
-// the first save and denies the second. By hand, with HXpad open in the demonstration: node test/e2e.mjs, and answer.
+// the first save, denies the second, and allows the import and the last save of the scenario at the end, against a TONE3000
+// of its own (HXPAD_E2E_TONES says it is there). By hand, with HXpad open in the demonstration: node test/e2e.mjs, and answer.
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -68,6 +69,59 @@ assert.ok(denied.error);
 assert.match(denied.body, /did not allow/);
 const wrong = await call("set_block_on", { preset: 0, block: "A1", on: true });
 assert.match(wrong.body, /open preset is now 001/);
+
+// "I want the guitar tone of the Eruption solo": what an assistant would do with it, in the order the guide says.
+if (process.env.HXPAD_E2E_TONES) {
+  const guide = (await mcp.readResource({ uri: "hxpad://guide" })).contents[0].text;
+  assert.match(guide, /-18 dB/);
+  const limits = (await ok("hxpad_status")).limits;
+  assert.deepEqual([limits.dsp_percent, limits.max_blocks, limits.max_amps, limits.nam_blocks_per_preset], [90, 8, 2, 0]);
+  const find = async (query, category, name) => {
+    const found = (await ok("search_models", { query, category })).models;
+    const m = found.find((x) => x.name === name);
+    assert.ok(m, `${query}: ${found.map((x) => x.name)}`);
+    return m;
+  };
+  const amp = await find("marshall super lead", "amp", "Brit Plexi Brt");
+  const phaser = await find("phase 90", "modulation", "Script Mod Phase");
+  const echo = await find("echoplex", "delay", "Transistor Tape");
+  const ir = (await ok("search_models", { category: "ir" })).models.find((m) => m.name === "IR" && m.channels === "mono");
+  assert.equal(echo.gear, "Maestro Echoplex EP-3");
+
+  const none = await ok("search_tones", { kind: "ir", text: "eruption" });
+  assert.equal(none.found, 0);
+  assert.match(none.hint, /not by song/);
+  const tones = await ok("search_tones", { kind: "ir", text: "Greenback" });
+  const tone = await ok("get_tone", { id: tones.tones[0].id });
+  assert.equal(tone.license, "t3k");
+
+  const open = (await ok("get_preset")).preset.number;
+  for (const b of (await ok("get_preset")).path_a) await ok("remove_block", { preset: open, block: b.block });
+  await ok("add_block", { preset: open, block: "A1", model_id: phaser.model_id });
+  await ok("add_block", { preset: open, block: "A2", model_id: amp.model_id });
+  await ok("add_block", { preset: open, block: "A3", model_id: ir.model_id });
+  await ok("add_block", { preset: open, block: "A4", model_id: echo.model_id });
+  assert.equal((await ok("get_preset")).path_a[2].values.find((v) => v.name === "Level").value, -18);
+
+  const imported = await ok("import_tone", { preset: open, block: "A3", tone: tone.id, model: tone.models[0].id });
+  assert.equal(imported.state, "done");
+  assert.equal(imported.block_plays_it, true);
+  assert.equal((await ok("list_irs")).used.find((u) => u.slot === imported.slot).name, imported.name);
+  assert.equal((await ok("get_preset")).path_a[2].values.find((v) => v.name === "IR Select").ir, imported.name);
+
+  const drive = (await ok("get_preset")).path_a[1].values.find((v) => v.name === "Drive");
+  await ok("set_snapshot_values", { preset: open, block: "A2", knob: "Drive", values: { 1: drive.min, 2: drive.max } });
+  await ok("rename_snapshot", { preset: open, snapshot: 1, name: "Rhythm" });
+  await ok("rename_snapshot", { preset: open, snapshot: 2, name: "Solo" });
+
+  const empty = await ok("find_empty_slots", { limit: 3 });
+  assert.ok(empty.empty_preset_slots.length > 0);
+  const saved = await ok("save_preset", { preset: open, name: "Eruption" });
+  assert.equal(saved.saved, true);
+  assert.equal(saved.preset, empty.empty_preset_slots[0].number, "an empty slot, not the one that holds another preset");
+  assert.equal((await ok("list_presets")).presets[1].name, "From e2e");
+  assert.equal((await ok("list_presets")).presets[saved.preset].name, "Eruption");
+}
 
 await mcp.close();
 console.log("e2e ok");

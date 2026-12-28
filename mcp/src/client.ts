@@ -73,6 +73,8 @@ interface Found {
 
 export class HxpadClient {
   url?: string;
+  /** the API of the app that was found; 1 before it could choose where a preset is saved */
+  api = 1;
 
   constructor(private saved: Saved = {}, private readonly fixed?: string) {}
 
@@ -119,14 +121,19 @@ export class HxpadClient {
       }
       if (r.status === 429) throw new HxpadError("HXpad is getting too many requests: wait a moment and try again.", 429);
       if (r.json?.app !== "HXpad") continue;
+      const api = typeof r.json.api === "number" ? r.json.api : 1;
       const proof = typeof r.json.proof === "string" ? r.json.proof : "";
       const wanted = this.saved.key ? proofFor(this.saved.key, nonce, new URL(url).port) : "";
       const known = !!wanted && proof.length === wanted.length && timingSafeEqual(Buffer.from(proof), Buffer.from(wanted));
       if (known) {
+        this.api = api;
         this.url = url;
         return { url, known };
       }
-      other ??= { url, known };
+      if (!other) {
+        other = { url, known };
+        this.api = api;
+      }
     }
     if (!other) throw new HxpadError(NOT_FOUND);
     // another assistant's program may have been let in meanwhile, with the same file: its key is this computer's too
@@ -146,6 +153,10 @@ export class HxpadClient {
     await this.awaitApproval();
     const found = await this.find();
     if (!found.known) throw new HxpadError("This computer isn't allowed in HXpad yet (or was removed there): use the hxpad_connect tool first.", 401);
+    // an app before API 2 ignores the slot and would save over the preset's own: it is not asked at all
+    if (name === "save_preset" && args.slot !== undefined && this.api < 2) {
+      throw new HxpadError("This HXpad is older than hxpad-mcp and cannot choose where to save. Ask the person to update HXpad, or call save_preset without slot.");
+    }
     const r = await this.request(found.url, `/api/tool/${name}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.saved.client}.${this.saved.key}` },
