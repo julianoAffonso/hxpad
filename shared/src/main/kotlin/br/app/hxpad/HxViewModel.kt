@@ -331,6 +331,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         /** when the edit buffer is to be read for a step (0: nothing to read), and whether something asked for here came before it */
         var due = 0L
         var asked = false
+        /** the knob whose value the job just done sent, if it was one, and the one before it: a value more of the same is the same turn */
+        var turning: Pair<Int, Int>? = null
+        var turned: Pair<Int, Int>? = null
         /** what ended a [long] job before its time: with the session ended by it, the user is to know */
         var cut: Exception? = null
         /** the job just done left the history as the edit buffer is: nothing of it is a step, and no reading is due */
@@ -367,7 +370,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (sendPauseMs > 0) Thread.sleep(sendPauseMs)
         val run = live ?: return
         run.latest[key] = value
-        run.jobs += { s -> run.latest.remove(key)?.let { how(s, it) } }
+        run.jobs += { s -> run.latest.remove(key)?.let {
+            // another knob, taken before the last one's rest was read: the last one's turn is a step of its own first
+            if (run.due != 0L && run.turned != null && run.turned != key && key.first >= 0 && !changing) step(run, s)
+            how(s, it)
+            run.turning = key
+        } }
     }
 
     /** What the unit took and then did not show done is told on the screen; the session goes on. A lost link shows at what follows. */
@@ -632,8 +640,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 }
                 // a write that could not keep a snapshot's own values: said beside what the job itself had to say
                 if (job != null && s.laterLost()) laterLost()
-                if (job != null) { calm.asked(); if (run.settled) run.settled = false else { run.asked = true; read(run) } }
-                else if (run.due != 0L && System.currentTimeMillis() >= run.due) step(run, s)      // what was being turned has come to rest
+                if (job != null) { calm.asked(); if (run.settled) run.settled = false else { run.asked = true; if (run.turning != null && run.turning == run.turned) run.due = 0L; read(run) }; run.turned = run.turning; run.turning = null }
+                else if (run.due != 0L && System.currentTimeMillis() >= run.due) { if (Grip.on) { run.due = 0L; read(run) } else step(run, s) }      // what was being turned has come to rest
                 else if (news(s, run)) { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
                 else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns

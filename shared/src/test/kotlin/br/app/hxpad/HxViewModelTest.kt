@@ -114,6 +114,36 @@ class HxViewModelTest {
         assertEquals("nothing is saved", 0, count(0x47))
     }
 
+    /** Values as a hand gives them, one every [gap] ms, from 0.02 up. */
+    private fun drag(cell: Int, index: Int = 0, times: Int = 10, gap: Long = 120) { for (i in 1..times) { vm.setValue(cell, index, Mp.F32(i / 50f)); Thread.sleep(gap) } }
+
+    @Test fun `a knob turned for long is one step, to its last value, and what was turned right after is another`() {
+        loaded(); vm.stepPauseMs = 300
+        val cell = knobCell(); val was = first(cell); val calls = count(0x16)
+        drag(cell)      // four times as long as the pause a step waits for
+        until("a step") { st.canUndo }; Thread.sleep(500)
+        assertTrue("read once it came to rest, not all along: ${count(0x16) - calls}", count(0x16) - calls <= 4)
+        vm.undo(); until("the whole turn back") { first(cell) == was }
+        until("and it was one step") { !st.canUndo && st.canRedo }
+        vm.redo(); until("and forward, to where it was let go") { first(cell) == 0.2f }
+        // two knobs, the second taken before the first came to rest
+        val (there, other) = sample.blocks.filter { it.cell != cell }.firstNotNullOf { b -> b.values.indexOfFirst { it is Mp.F32 }.takeIf { it >= 0 }?.let { b.cell to it } }
+        fun second() = (unit.buffer.blocks.first { it.cell == there }.values[other] as Mp.F32).value
+        val stood = second()
+        drag(cell, times = 3, gap = 60); drag(there, other, times = 3, gap = 60)
+        until("the second sent") { second() == 0.06f }; Thread.sleep(700)
+        vm.undo(); until("the second back") { second() == stood }; assertEquals("the first stays", 0.06f, first(cell))
+        vm.undo(); until("then the first") { first(cell) == 0.2f }
+    }
+
+    @Test fun `a knob held still is the same step still`() {
+        loaded(); vm.stepPauseMs = 100
+        val cell = knobCell(); val was = first(cell)
+        Grip.hold(); try { drag(cell, times = 3); Thread.sleep(600); assertFalse("not let go yet", st.canUndo); vm.setValue(cell, 0, Mp.F32(0.9f)); Thread.sleep(300) } finally { Grip.letGo() }
+        until("a step") { st.canUndo }
+        vm.undo(); until("the whole of it back, in one step") { first(cell) == was && !st.canUndo && st.canRedo }
+    }
+
     @Test fun `a block removed comes back with undo`() {
         loaded()
         vm.remove(sample.blocks.first().cell)

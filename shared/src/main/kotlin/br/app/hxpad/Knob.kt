@@ -177,7 +177,8 @@ fun Knob(
                     var sent = now
                     var last: Offset = from
                     var lastAt = down.uptimeMillis
-                    while (true) {
+                    Grip.hold()
+                    try { while (true) {
                         val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (!c.pressed) break
                         val by = c.position - last
@@ -204,7 +205,7 @@ fun Knob(
                             if (clicks) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             change(v)
                         }
-                    }
+                    } } finally { Grip.letGo() }
                 }
             }
             .drawBehind {
