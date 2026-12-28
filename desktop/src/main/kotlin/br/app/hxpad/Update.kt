@@ -44,6 +44,15 @@ class AppUpdater(
     /** a copy put somewhere this user cannot write or one the system's packages own, is the person's to replace */
     override val page get() = PAGE.takeIf { root == null && folder == null }
     override fun published(maxAgeMs: Long): PublishedVersion? = if (packaged || versionUrl != "$RELEASE/desktop-version.json") super.published(maxAgeMs) else null
+
+    /**
+     * Each system's package is published when it is ready, and its own file tells of it (tools/desktop_publish.py). The one for
+     * all, which older programs read, waits for the last of them; it serves while this system has none of its own.
+     */
+    override fun read(): PublishedVersion {
+        val system = "${when (os) { Os.MAC -> "mac"; Os.WINDOWS -> "windows"; else -> "linux" }}-$arch"
+        return try { PublishedVersion.parse(text(versionUrl.removeSuffix(".json") + "-$system.json")) } catch (_: ClientError) { super.read() }
+    }
     override fun publishedBridge(): String? = if (packaged || bridgeUrl != br.app.hxpad.core.BridgeVersion.URL) super.publishedBridge() else null
 
     /** Downloads and checks the published package; gives the new program, ready to take this one's place. Never on the main thread. */

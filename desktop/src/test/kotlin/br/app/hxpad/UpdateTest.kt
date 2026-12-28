@@ -68,6 +68,17 @@ class UpdateTest {
         assertFalse("nothing is left beside it", stage.exists())
     }
 
+    @Test fun `each system is offered its own version, and the one of all where it has none`() {
+        fun tells(name: String, code: Int) { served[name] = """{"versionCode": $code, "versionName": "0.1.$code", "notes": []}""".toByteArray() }
+        tells("desktop-version.json", 401)
+        assertEquals("a system with no file of its own yet", 401L, updater().published()!!.versionCode)
+        tells("desktop-version-linux-x64.json", 402); tells("desktop-version-mac-x64.json", 403)
+        assertEquals(402L, updater().published()!!.versionCode)
+        assertEquals("another's is not looked at", 403L, updater(os = Os.MAC).published()!!.versionCode)
+        served["desktop-version-linux-x64.json"] = "not a version".toByteArray()
+        assertNull("a file that does not read is no word of a version", updater().published())
+    }
+
     @Test fun `where the new one cannot take the place, the old one goes back and is opened`() {
         publish("0.1.401"); val u = updater(); u.download {}
         val done = ProcessBuilder("true").start().also { it.waitFor() }

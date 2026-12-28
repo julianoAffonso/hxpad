@@ -28,8 +28,11 @@ abstract class Published(private val context: Context, internal var versionUrl: 
     /** What's published, or null with no internet / no answer. Reuses a read up to maxAgeMs old (0 = read now). Never on the main thread. */
     open fun published(maxAgeMs: Long = 10 * 60 * 1000L): PublishedVersion? {
         last.get()?.let { (at, p) -> if (now() - at < maxAgeMs) return p }
-        return runCatching { PublishedVersion.parse(text(versionUrl)) }.onFailure { warn("couldn't read the published version", it) }.getOrNull()?.also { last.set(now() to it) }
+        return runCatching { read() }.onFailure { warn("couldn't read the published version", it) }.getOrNull()?.also { last.set(now() to it) }
     }
+
+    /** What this copy is offered, read now. */
+    protected open fun read(): PublishedVersion = PublishedVersion.parse(text(versionUrl))
 
     /** The Bridge's published version, or null when it cannot be known now. Never on the main thread. */
     open fun publishedBridge(): String? = runCatching { PublishedVersion.parse(text(bridgeUrl)).versionName }.onFailure { warn("couldn't read the bridge's published version", it) }.getOrNull()
@@ -80,7 +83,7 @@ abstract class Published(private val context: Context, internal var versionUrl: 
         }
     }
 
-    private class ClientError(code: Int) : IOException("HTTP $code")
+    protected class ClientError(code: Int) : IOException("HTTP $code")
 
     private fun <T> getOnce(url: String, read: (InputStream, Long) -> T): T {
         val c = URL(url).openConnection() as HttpURLConnection
