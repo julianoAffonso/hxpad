@@ -88,7 +88,7 @@ class Profile(
 
         /** The mean square in dB of pieces of [size] samples every [hop], channels averaged. */
         fun pieces(audio: Audio, size: Int, hop: Int): DoubleArray {
-            val n = maxOf(0, (audio.frames - size) / hop + 1)
+            val n = if (audio.frames < size) 0 else (audio.frames - size) / hop + 1
             return DoubleArray(n) { p ->
                 var sum = 0.0
                 for (c in audio.channels) for (i in p * hop until p * hop + size) sum += c[i].toDouble() * c[i]

@@ -25,18 +25,22 @@ object Wav {
         val b = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
         fun tag(at: Int) = if (at + 4 <= file.size) String(file, at, 4, Charsets.ISO_8859_1) else ""
         if (tag(0) != "RIFF" || tag(8) != "WAVE") throw Refused("not a .wav file")
-        var at = 12
+        var at = 12L        // a size the file gives may be anything: counted so that it cannot wrap round
         var format = 0; var channels = 0; var rate = 0; var bits = 0
         var data: IntRange? = null
         while (at + 8 <= file.size) {
-            val size = b.getInt(at + 4)
-            when (tag(at)) {
-                "fmt " -> { format = b.getShort(at + 8).toInt() and 0xffff; channels = b.getShort(at + 10).toInt(); rate = b.getInt(at + 12); bits = b.getShort(at + 22).toInt()
-                    if (format == 0xfffe && size >= 26) format = b.getShort(at + 32).toInt() and 0xffff }     // WAVE_FORMAT_EXTENSIBLE: the real one
-                "data" -> data = (at + 8) until minOf(file.size, at + 8 + size.coerceAtLeast(0))
+            val o = at.toInt()
+            val size = b.getInt(o + 4)
+            when (tag(o)) {
+                "fmt " -> {
+                    if (o + 24 > file.size) throw Refused("the .wav is cut short")
+                    format = b.getShort(o + 8).toInt() and 0xffff; channels = b.getShort(o + 10).toInt(); rate = b.getInt(o + 12); bits = b.getShort(o + 22).toInt()
+                    if (format == 0xfffe && size >= 26 && o + 34 <= file.size) format = b.getShort(o + 32).toInt() and 0xffff      // WAVE_FORMAT_EXTENSIBLE: the real one
+                }
+                "data" -> data = (o + 8) until minOf(file.size.toLong(), at + 8 + size.coerceAtLeast(0)).toInt()
             }
-            at += 8 + size + (size and 1)
             if (size < 0) break
+            at += 8L + size + (size and 1)
         }
         val d = data ?: throw Refused("the .wav has no audio")
         if (channels < 1 || rate < 8000) throw Refused("the .wav's format is not understood")
