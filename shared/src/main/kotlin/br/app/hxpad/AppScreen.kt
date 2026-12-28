@@ -34,7 +34,8 @@ private enum class Screen { Editor, Presets, Browser, Settings, About, Commands,
 
 @Composable
 internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit,
-                 /** opens the remote control, on a computer; null on Android */ onRemote: (() -> Unit)? = null) {
+                 /** opens the remote control */ onRemote: (() -> Unit)? = null, /** it is served now: this device goes to nobody else's */ serving: Boolean = false,
+                 /** on a computer: opens the AI assistant's window */ onAssistant: (() -> Unit)? = null) {
     val st by model.state.collectAsStateWithLifecycle()
     val favourites by model.blockPrefs.favourites.collectAsStateWithLifecycle()
     // kept when Android makes the activity again (the language changed, or the app was let go in the background)
@@ -42,6 +43,9 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     var browserCell by rememberSaveable { mutableIntStateOf(0) }
     var browserOf by rememberSaveable { mutableIntStateOf(-1) }       // the preset the list of models was opened on
     var settingsPage by rememberSaveable { mutableStateOf("") }      // the page the settings open at
+    var footswitchAt by rememberSaveable { mutableStateOf(0) }      // the footswitch the settings' page opens with
+    var footswitchHeld by rememberSaveable { mutableStateOf(false) }      // that one, or the preset's, at its hold
+    var commandsAt by rememberSaveable { mutableStateOf(-1) }      // the slot the footswitches of the preset open at
     val context = br.app.hxpad.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
     val unitWork by UnitWork.running.collectAsStateWithLifecycle()
@@ -94,44 +98,55 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         dismissButton = { androidx.compose.material3.TextButton(onClick = { trialAsked = false }) { androidx.compose.material3.Text(stringResource(R.string.cancel)) } })
     var net by remember { mutableStateOf(false) }             // "Connect over the network" is open
     val offer by model.bridgeOffer.collectAsStateWithLifecycle()
+    val offerServing = stringResource(R.string.net_serving)
     val offerWaits = stringResource(R.string.net_offer_work)
     offer?.let { b -> BridgeOffer(b, ends = when {
         st.working || st.busy || unitWork > 0 -> OfferEnds.Work
         st.link != Link.Connected -> OfferEnds.Nothing
         st.demo -> OfferEnds.Demo
         else -> OfferEnds.Session
-    }, onAccept = { if (!model.connectOffered(b)) model.tell(offerWaits) }, onClose = { model.bridgeOffer.value = null }) }
-    if (net && st.link != Link.Connected && st.link != Link.Connecting) NetConnect(model, onClose = { net = false })
+    }, onAccept = { if (!model.connectOffered(b)) model.tell(if (serving) offerServing else offerWaits) }, onClose = { model.bridgeOffer.value = null }) }
+    if (net && !serving && st.link != Link.Connected && st.link != Link.Connecting) NetConnect(model, onClose = { net = false })
     val demoFirst = stringResource(R.string.demo_leave_first)
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         // shown whatever the link is: during the run the unit is other USB devices, and it may start from update mode
         if (screen == Screen.Install) { InstallScreen(bridge = remember { model.installBridge() }, lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }, onInstalled = model::learnQuietly); return@Column }
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { if (st.demo) model.tell(demoFirst) else trialAsked = true }, onInstall = { if (st.demo) model.tell(demoFirst) else screen = Screen.Install }, onClose = { screen = Screen.Editor },
-            bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }, onRemote = onRemote); return@Column }
-        if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onRemote = onRemote, onAbout = { screen = Screen.About }, installing = installing, onDemo = model::connectDemo); return@Column }
+            bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }, onRemote = onRemote, onAssistant = onAssistant); return@Column }
+        if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onRemote = onRemote, onAbout = { screen = Screen.About }, installing = installing, onDemo = model::connectDemo, serving = serving, onStop = model::leaveBridge, network = model.bridge != null); return@Column }
         if (st.demo) DemoBar(model::leaveDemo)
         // the unit went to another preset under the list, or while the app was away: the cell it was opened for is another preset's now
         if (screen == Screen.Browser && browserOf != st.preset) androidx.compose.runtime.LaunchedEffect(Unit) { screen = Screen.Editor; model.editElsewhere() }
-        if (screen != Screen.Editor) BackHandler { screen = Screen.Editor }
+        if (screen == Screen.Commands || screen == Screen.Settings) BackHandler { screen = Screen.Editor }
         when (screen) {
-            Screen.Presets -> PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
-                onCarry = model::carryPreset, onMove = model::movePreset, onErase = model::erasePreset)
-            // a negative cell asks for a cab for the block at that cell
-            Screen.Browser -> if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == -browserCell }?.secondModel?.takeIf { it >= 0 }?.let(model.catalog::alone),
-                onPick = { screen = Screen.Editor; model.setCab(-browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
-                only = when (val c = model.catalog[st.blocks.firstOrNull { it.cell == -browserCell }?.model ?: -1]?.category) { "cab", "cab_ir_interp" -> setOf(c); else -> setOf("cab_ir_interp", "cab") },
-                favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
-            else Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == browserCell }?.model?.let(model.catalog::alone),
-                onPick = { screen = Screen.Editor; model.setModel(browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
-                favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
-            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), onClose = { screen = Screen.Editor },
+            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, { model.show(it); screen = Screen.Editor }, { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; screen = Screen.Settings }), onClose = { screen = Screen.Editor }, start = commandsAt, startHeld = footswitchHeld,
                 clip = CommandClip(model::copyCommand, model::pasteCommand, model::copyCommands, model::pasteCommands, model::clearCommands))
-            Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor }, start = settingsPage)
-            else -> Editor(st, model, onRemote = onRemote, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
-                onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
-                onCommands = { model.loadSettings(); screen = Screen.Commands },
-                onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
+            Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor }, start = settingsPage, onPreset = { n, held -> commandsAt = n + 5; footswitchHeld = held; screen = Screen.Commands },
+                footswitch = footswitchAt to footswitchHeld, onStarted = { footswitchAt = 0 })
+            // the two lists stand over the editor they are opened from
+            else -> SideList(if (screen == Screen.Presets) PRESETS_WIDE else MODELS_WIDE, onClose = { screen = Screen.Editor }, list = when (screen) {
+                Screen.Presets -> ({
+                    PresetList(st, onPick = { screen = Screen.Editor; model.changePreset(it) }, onClose = { screen = Screen.Editor }, onCopy = model::copyPreset, onPaste = model::pastePreset, onRename = model::renamePresetAt, onExport = { model.exportPreset(it) }, onExportHlx = { model.exportPreset(it, true) },
+                        onCarry = model::carryPreset, onMove = model::movePreset, onErase = model::erasePreset)
+                })
+                // a negative cell asks for a cab for the block at that cell
+                Screen.Browser -> ({
+                    if (browserCell < 0) Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == -browserCell }?.secondModel?.takeIf { it >= 0 }?.let(model.catalog::alone),
+                        onPick = { screen = Screen.Editor; model.setCab(-browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
+                        only = when (val c = model.catalog[st.blocks.firstOrNull { it.cell == -browserCell }?.model ?: -1]?.category) { "cab", "cab_ir_interp" -> setOf(c); else -> setOf("cab_ir_interp", "cab") },
+                        favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
+                    else Browser(model.catalog, model.labels, st.dsp, st.runs.dspLimit, current = st.blocks.firstOrNull { it.cell == browserCell }?.model?.let(model.catalog::alone),
+                        onPick = { screen = Screen.Editor; model.setModel(browserCell, it, browserOf) }, onClose = { screen = Screen.Editor },
+                        favourites = favourites, onFavourite = model.blockPrefs::setFavourite)
+                })
+                else -> null
+            }) {
+                Editor(st, model, covered = screen == Screen.Presets, behind = screen == Screen.Presets || screen == Screen.Browser, onRemote = onRemote, onAssistant = onAssistant, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
+                    onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
+                    onCommands = { commandsAt = -1; footswitchHeld = false; model.loadSettings(); screen = Screen.Commands },
+                    onHolds = { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
+            }
         }
     }
     // the editor says it itself, under its own bar
@@ -142,19 +157,23 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
 
 @Composable
 internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: () -> Unit, onRemote: (() -> Unit)? = null, /** a firmware is on its way in, begun by a screen that is gone */ installing: Boolean = false,
-                     /** "Try without a unit"; null: not offered */ onDemo: (() -> Unit)? = null) {
+                     /** "Try without a unit"; null: not offered */ onDemo: (() -> Unit)? = null, serving: Boolean = false, /** ends the wait for another device's unit */ onStop: () -> Unit = {}, /** it is another device's unit that is being reached */ network: Boolean = false) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (installing) stringResource(R.string.firmware_running) else when (st.link) {
             Link.NoUnit -> st.error.ifEmpty { stringResource(R.string.no_unit) }      // a bridge's session that ended says why
             Link.NeedsPermission -> stringResource(R.string.needs_permission)
-            Link.Connecting -> stringResource(R.string.connecting)
+            Link.Connecting -> st.error.ifEmpty { stringResource(R.string.connecting) }      // a unit that is waited for
             else -> st.error
         }, style = MaterialTheme.typography.titleMedium)
+        if (st.link == Link.Connecting && (st.error.isNotEmpty() || network) && !installing) {
+            Spacer(Modifier.height(16.dp))
+            androidx.compose.material3.OutlinedButton(onClick = onStop) { Text(stringResource(R.string.net_leave)) }
+        }
         if (st.link != Link.Connecting && !installing) {
             Spacer(Modifier.height(16.dp))
             Button(onClick = retry) { Text(stringResource(R.string.retry)) }
             Spacer(Modifier.height(8.dp))
-            androidx.compose.material3.OutlinedButton(onClick = onNet) { Text(stringResource(R.string.net_connect)) }
+            if (serving) Text(stringResource(R.string.net_serving), textAlign = androidx.compose.ui.text.style.TextAlign.Center) else androidx.compose.material3.OutlinedButton(onClick = onNet) { Text(stringResource(R.string.net_connect)) }
             if (onRemote != null) {
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.material3.OutlinedButton(onClick = onRemote) { Text(stringResource(R.string.remote_control)) }

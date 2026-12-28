@@ -3,6 +3,7 @@ package br.app.hxpad.desktop
 import br.app.hxpad.ErrorReports
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.deviceName
+import br.app.hxpad.platform.kept
 import java.awt.Component
 import java.awt.Container
 import java.awt.EventQueue
@@ -21,6 +22,7 @@ import org.jetbrains.skiko.SkiaLayer
  */
 internal object ErrorWindow {
     fun start(app: Application, relay: String = System.getProperty("hxpad.errorRelay").orEmpty(), version: String = br.app.hxpad.BuildConfig.VERSION_NAME) {
+        ErrorReports.choice(app.kept(ErrorReports.KEPT))
         if (relay.isEmpty()) return
         ErrorReports.device = system()
         ErrorReports.capture = ::capture

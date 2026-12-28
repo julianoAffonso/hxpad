@@ -1,5 +1,6 @@
 package br.app.hxpad.desktop
 
+import br.app.hxpad.Words
 import br.app.hxpad.bridge.Os
 import br.app.hxpad.bridge.gui.Mark
 import br.app.hxpad.bridge.gui.ViewState

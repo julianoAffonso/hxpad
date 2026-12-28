@@ -12,6 +12,35 @@ import br.app.hxpad.core.RamRun
 
 internal fun cableOf(app: Context): Cable = AndroidCable(app)
 
+/**
+ * Android's window for the unit's USB, asked for by the screen and by the remote control alike: one of them is enough. A unit
+ * plugged in again has another name, and is asked for anew. The window of a locked device stays until it is unlocked: a second
+ * one would only lie on top of it, so there is none until it was answered.
+ */
+internal object UsbQuestion {
+    private const val OPEN_MS = 600_000L        // an answer that never came: Android's own window went without a word
+    private var device = ""
+    private var at = 0L
+
+    /** True for the one who is to ask for [name] now. */
+    @Synchronized fun begins(name: String, now: Long = System.nanoTime() / 1_000_000): Boolean {
+        if (name == device && now - at < OPEN_MS) return false
+        device = name; at = now
+        return true
+    }
+    @Synchronized fun answered() { device = "" }
+
+    private var heard = false
+    /** The answer is heard for as long as the app lives: with the remote control on there may be no screen to hear it. */
+    @Synchronized fun hear(app: Context) {
+        if (heard) return
+        heard = true
+        val r = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = answered() }
+        val to = app.applicationContext; val filter = IntentFilter(HxViewModel.PERMISSION)
+        if (Build.VERSION.SDK_INT >= 33) to.registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("UnspecifiedRegisterReceiverFlag") to.registerReceiver(r, filter)
+    }
+}
+
 /** The unit on the phone's or tablet's USB, through Android's USB host. */
 class AndroidCable(private val app: Context) : Cable {
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -22,6 +51,8 @@ class AndroidCable(private val app: Context) : Cable {
             override val allowed get() = usb.hasPermission(device)
             override fun open(): Link = AndroidLink(usb, device)
             override fun ask() {
+                UsbQuestion.hear(app)
+                if (!UsbQuestion.begins(device.deviceName)) return
                 val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
                 val intent = Intent(HxViewModel.PERMISSION).setPackage(app.packageName)
                 usb.requestPermission(device, PendingIntent.getBroadcast(app, 0, intent, flags))

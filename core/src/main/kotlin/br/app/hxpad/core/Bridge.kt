@@ -194,3 +194,25 @@ class BridgeException(val reason: Reason, message: String) : IOException(message
         LOST,
     }
 }
+
+/**
+ * Why a computer that answered could not give the unit. It says so in one English sentence ([BridgeWire.NO_UNIT]), for its own log
+ * too; the versions already out say the same ones. Each is known here by its words, for the person to read it in their language.
+ */
+enum class NoUnit(private vararg val words: String) {
+    /** not on its USB port, or off */
+    ABSENT("no HX Stomp on USB", "left the USB port"),
+    /** HXpad there is in the middle of something with it */
+    AT_WORK("at work on the unit"),
+    /** Windows has no driver for it */
+    DRIVER("Windows has no driver"),
+    /** Linux does not let this user open it */
+    ACCESS("this user may not open"),
+    /** a phone, where Android asks its user first */
+    ALLOW("Android is asking"),
+    /** another program there holds it (HX Edit, Line 6 Updater) */
+    TAKEN("another program", "interface 0 is taken"),
+    OTHER;
+
+    companion object { fun of(said: String): NoUnit = entries.firstOrNull { n -> n.words.any { it in said } } ?: OTHER }
+}

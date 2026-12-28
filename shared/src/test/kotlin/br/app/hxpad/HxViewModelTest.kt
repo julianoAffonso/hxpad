@@ -114,6 +114,105 @@ class HxViewModelTest {
         assertEquals("nothing is saved", 0, count(0x47))
     }
 
+    /** Values as a hand gives them, one every [gap] ms, from 0.02 up. */
+    private fun drag(cell: Int, index: Int = 0, times: Int = 10, gap: Long = 120) { for (i in 1..times) { vm.setValue(cell, index, Mp.F32(i / 50f)); Thread.sleep(gap) } }
+
+    @Test fun `a knob turned for long is one step, to its last value, and what was turned right after is another`() {
+        loaded(); vm.stepPauseMs = 300
+        val cell = knobCell(); val was = first(cell); val calls = count(0x16)
+        drag(cell)      // four times as long as the pause a step waits for
+        until("a step") { st.canUndo }; Thread.sleep(500)
+        assertTrue("read once it came to rest, not all along: ${count(0x16) - calls}", count(0x16) - calls <= 4)
+        vm.undo(); until("the whole turn back") { first(cell) == was }
+        until("and it was one step") { !st.canUndo && st.canRedo }
+        vm.redo(); until("and forward, to where it was let go") { first(cell) == 0.2f }
+        // two knobs, the second taken before the first came to rest
+        val (there, other) = sample.blocks.filter { it.cell != cell }.firstNotNullOf { b -> b.values.indexOfFirst { it is Mp.F32 }.takeIf { it >= 0 }?.let { b.cell to it } }
+        fun second() = (unit.buffer.blocks.first { it.cell == there }.values[other] as Mp.F32).value
+        val stood = second()
+        drag(cell, times = 3, gap = 60); drag(there, other, times = 3, gap = 60)
+        until("the second sent") { second() == 0.06f }; Thread.sleep(700)
+        vm.undo(); until("the second back") { second() == stood }; assertEquals("the first stays", 0.06f, first(cell))
+        vm.undo(); until("then the first") { first(cell) == 0.2f }
+    }
+
+    private fun other(cell: Int) = sample.blocks.filter { it.cell != cell }.firstNotNullOf { b -> b.values.indexOfFirst { it is Mp.F32 }.takeIf { it >= 0 }?.let { b.cell to it } }
+    private fun value(at: Pair<Int, Int>) = (unit.buffer.blocks.first { it.cell == at.first }.values[at.second] as Mp.F32).value
+
+    /** On a unit the session listens 150 ms between two values, and a finger gives a dozen meanwhile: most of them find theirs gone already. */
+    @Test fun `two knobs in a row are two steps also when the values come faster than they are sent`() {
+        vm.newSession = { Session(it, 3000) }; loaded(); vm.stepPauseMs = 700
+        val cell = knobCell(); val was = first(cell); val there = other(cell); val stood = value(there)
+        drag(cell, times = 25, gap = 12); drag(there.first, there.second, times = 25, gap = 12)
+        until("the second sent") { value(there) == 0.5f }; Thread.sleep(1500)
+        vm.undo(); until("the second back") { value(there) == stood }; assertEquals("the first stays", 0.5f, first(cell))
+        vm.undo(); until("then the first") { first(cell) == was }
+    }
+
+    @Test fun `two knobs turned at once are one step`() {
+        loaded(); vm.stepPauseMs = 200
+        val cell = knobCell(); val was = first(cell); val there = other(cell); val stood = value(there); val reads = count(0x16)
+        Grip.hold(); Grip.hold()
+        try { for (i in 1..20) { vm.setValue(cell, 0, Mp.F32(i / 50f)); Thread.sleep(25); vm.setValue(there.first, there.second, Mp.F32(i / 50f)); Thread.sleep(25) } } finally { Grip.letGo(); Grip.letGo() }
+        until("a step") { st.canUndo }; Thread.sleep(400)
+        assertTrue("not read at every value: ${count(0x16) - reads}", count(0x16) - reads <= 4)
+        vm.undo(); until("both back") { first(cell) == was && value(there) == stood && !st.canUndo }
+    }
+
+    /** Found on a real HX Stomp: it was still taking the values when the hands had let go, and each knob became a step of its own. */
+    @Test fun `two knobs turned at once are one step also when the unit takes the last values after`() {
+        loaded(); vm.stepPauseMs = 200
+        val cell = knobCell(); val was = first(cell); val there = other(cell); val stood = value(there)
+        val slow = java.util.concurrent.CountDownLatch(1); vm.afterAsked(false) { slow.await() }
+        Grip.hold(); Grip.hold()
+        try { for (i in 1..5) { vm.setValue(cell, 0, Mp.F32(i / 50f)); vm.setValue(there.first, there.second, Mp.F32(i / 50f)) } } finally { Grip.letGo(); Grip.letGo() }
+        slow.countDown()
+        until("a step") { st.canUndo }; Thread.sleep(400)
+        vm.undo(); until("both back") { first(cell) == was && value(there) == stood && !st.canUndo }
+    }
+
+    /** A foot goes to another preset while a hand turns a knob: what the hand still gives was for the block that was there. */
+    @Test fun `a preset changed on the unit under a knob being turned keeps its own values`() = keepsItsOwn()
+    @Test fun `also with a session as slow to listen as a unit's`() { vm.newSession = { Session(it, 3000) }; keepsItsOwn() }
+    private fun keepsItsOwn() {
+        loaded(); val cell = knobCell(); val untouched = first(cell)
+        for (i in 1..30) {
+            if (i == 10) { unit.current = 8; unit.buffer = sample; unit.bufferName = "Next"; unit.tell() }
+            vm.setValue(cell, 0, Mp.F32(i / 50f), of = 7); Thread.sleep(20)
+        }
+        until("the screen follows") { st.preset == 8 }; done()
+        assertEquals(untouched, first(cell)); assertEquals(untouched, (st.blocks.first { it.cell == cell }.values[0] as Mp.F32).value)
+    }
+
+    @Test fun `a value taken just as the unit goes to another preset is not that one's`() {
+        loaded(); val cell = knobCell(); val untouched = first(cell)
+        vm.sendPauseMs = 1500       // the moment between the look at the preset on the screen and the sending, held open
+        val hand = Thread { vm.setValue(cell, 0, Mp.F32(0.22f), of = 7) }.apply { start() }
+        Thread.sleep(200)
+        unit.current = 8; unit.buffer = sample; unit.bufferName = "Next"; unit.tell()
+        until("the screen follows") { st.preset == 8 }; assertTrue("too slow a machine to tell", hand.isAlive)
+        hand.join(); vm.sendPauseMs = 0; Thread.sleep(300); done()
+        assertEquals(untouched, first(cell))
+        until("the screen as the unit is") { (st.blocks.first { it.cell == cell }.values[0] as Mp.F32).value == untouched }
+        turn(cell, 0.33f); until("the next one's own value goes") { first(cell) == 0.33f }
+    }
+
+    @Test fun `a knob turned for long on the unit itself is one step`() {
+        loaded(); vm.stepPauseMs = 1000       // well over the pause between two values, on a slow machine too
+        val cell = knobCell(); val was = first(cell)
+        for (i in 1..12) { unit.buffer = unit.buffer.let { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, 0, Mp.F32(i / 50f)) } }; unit.tell(); Thread.sleep(80) }
+        until("a step") { st.canUndo }; Thread.sleep(500)
+        vm.undo(); until("the whole turn back") { first(cell) == was && !st.canUndo }
+    }
+
+    @Test fun `a knob held still is the same step still`() {
+        loaded(); vm.stepPauseMs = 100
+        val cell = knobCell(); val was = first(cell)
+        Grip.hold(); try { drag(cell, times = 3); Thread.sleep(600); assertFalse("not let go yet", st.canUndo); vm.setValue(cell, 0, Mp.F32(0.9f)); Thread.sleep(300) } finally { Grip.letGo() }
+        until("a step") { st.canUndo }
+        vm.undo(); until("the whole of it back, in one step") { first(cell) == was && !st.canUndo && st.canRedo }
+    }
+
     @Test fun `a block removed comes back with undo`() {
         loaded()
         vm.remove(sample.blocks.first().cell)
@@ -408,7 +507,7 @@ class HxViewModelTest {
         assertEquals(listOf("", "Solo", ""), st.secondBank); assertFalse(st.otherBank)
         vm.recallSnapshot(4); done()
         assertEquals(4, st.snapshot); assertTrue(st.otherBank); assertEquals(1, unit.liveBank)
-        assertEquals("a snapshot with nothing of its own plays as the first bank's", sample.blocks, st.blocks)
+        assertEquals("snapshot 5 with nothing of its own plays as the first bank's 2", unit.buffer.blocks, st.blocks); assertEquals(1, unit.buffer.snapshot)
         unit.calls.clear()
         val cell = knobCell(); val was = first(cell)
         fun shown() = st.blocks.first { it.cell == cell }
@@ -489,7 +588,9 @@ class HxViewModelTest {
         assertNull(st.bankColours); assertNull(st.snapshotColour(4)); assertEquals(sample.snapshots[0].colour, st.snapshotColour(0))
         unit.calls.clear()
         vm.setSnapshotColour(4, 3); done()
-        assertEquals(0, count(0x65)); assertEquals(0, st.snapshot); assertEquals(0, unit.liveBank)
+        Thread.sleep(300)
+        // the same command with nothing in it only reads the snapshots, as after any change; with a snapshot in it, it sets or plays one
+        assertEquals("something asked of a snapshot", 0, unit.calls.count { it.service == FakeUnit.EDITOR && it.command == 0x65 && it.params.map != null }); assertEquals(0, st.snapshot); assertEquals(0, unit.liveBank)
     }
 
     @Test fun `connecting while the second bank plays reads the preset once`() {
@@ -498,7 +599,9 @@ class HxViewModelTest {
         unit.secondOn[1 to cell] = !on
         loaded()
         assertEquals(4, st.snapshot); assertTrue(st.otherBank)
-        assertEquals("the blocks as snapshot 5 plays them", sample.blocks.map { if (it.cell == cell) it.copy(on = !on) else it }, st.blocks)
+        // the rest as snapshot 2 has it, the one of its place in the first bank
+        val second = unit.buffer.blocks; assertEquals(1, unit.buffer.snapshot)
+        assertEquals("the blocks as snapshot 5 plays them", second.map { if (it.cell == cell) it.copy(on = !on) else it }, st.blocks)
         val heard = unit.flips
         assertTrue("the firmware's version and the screen's first preset cost a read each, no more: $heard", heard in 1..2)
         Thread.sleep(1500)
@@ -759,8 +862,9 @@ class HxViewModelTest {
         vm.setSnapshotColour(0, 3); until("edited") { st.modified }
         vm.changePreset(30); until("asked") { st.pendingPreset == 30 }
         unitGoesTo(20)
-        until("said") { st.pendingPreset < 0 && st.notice == text(R.string.preset_changed) }
-        assertEquals(20, st.preset); assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
+        // the notice comes a moment before the preset that is there now
+        until("said") { st.pendingPreset < 0 && st.notice == text(R.string.preset_changed) && st.preset == 20 }
+        assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
     }
 
     @Test fun `edits are not saved over the preset the unit went to, and the change does not go on`() {

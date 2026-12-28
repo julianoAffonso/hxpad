@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import br.app.hxpad.RemoteControl
+import br.app.hxpad.Words
 import br.app.hxpad.bridge.Os
 import br.app.hxpad.bridge.gui.Mark
 import br.app.hxpad.bridge.gui.tryIcon

@@ -15,6 +15,9 @@ on:
 
 permissions:
   contents: write   # create the tag and the release
+  id-token: write            # GitHub's attestation: who signs it is this workflow
+  attestations: write        # and where it is kept
+  artifact-metadata: write
 
 # two presses of the button wait in line: never two versions at once
 concurrency:
@@ -79,7 +82,8 @@ jobs:
           TOOLS=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           # signed with HXpad's key? (another key = devices refuse the update)
           CERT=$(printf '%s' "$EXPECTED" | tr -d ': \n' | tr 'A-F' 'a-f')
-          if ! "$TOOLS/apksigner" verify --print-certs "$APK" | grep -q "SHA-256 digest: $CERT"; then
+          certs=$("$TOOLS/apksigner" verify --print-certs "$APK")
+          if ! grep -q "SHA-256 digest: $CERT" <<<"$certs"; then
             echo "::error::The APK is not signed with the certificate in the repository variable HXPAD_CERT_SHA256: devices would refuse it as an update. Check the HXPAD_KEYSTORE_BASE64 and HXPAD_KEY_ALIAS secrets, or the variable."
             exit 1
           fi
@@ -99,6 +103,14 @@ jobs:
         with:
           name: hxpad-dry-run
           path: out/
+      # GitHub's own proof that these files were made here, from this commit: gh attestation verify hxpad.apk -R julianoAffonso/hxpad
+      # Without it nothing is published
+      - if: inputs.publish
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            out/hxpad.apk
+            out/hxpad-version.json
       - name: Publish
         if: inputs.publish
         env:

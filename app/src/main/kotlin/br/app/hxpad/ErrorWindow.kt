@@ -5,6 +5,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import br.app.hxpad.platform.kept
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
@@ -22,6 +23,7 @@ object ErrorWindow {
         val relay = runCatching {
             app.packageManager.getApplicationInfo(app.packageName, android.content.pm.PackageManager.GET_META_DATA).metaData?.getString(META).orEmpty()
         }.getOrDefault("")
+        ErrorReports.choice(app.kept(ErrorReports.KEPT))
         if (relay.isEmpty()) return
         ErrorReports.device = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
         ErrorReports.capture = ::capture

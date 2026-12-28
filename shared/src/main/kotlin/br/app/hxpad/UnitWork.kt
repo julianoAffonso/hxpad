@@ -20,6 +20,9 @@ object UnitWork {
     /** a firmware is on its way into the unit, or running from its RAM: nothing else in the app may open the unit's USB */
     val firmware: StateFlow<Int> = installs.asStateFlow()
 
+    /** the unit is with another device, through the remote control: a screen made meanwhile does not open it either */
+    internal val away = MutableStateFlow(false)
+
     /** With a [context] the system is asked to keep the app alive; without that the work goes on all the same, as long as the system lets it. */
     fun begin(context: Context? = null, firmware: Boolean = false) {
         count.update { it + 1 }

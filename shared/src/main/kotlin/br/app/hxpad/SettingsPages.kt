@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -217,7 +218,8 @@ internal fun InsOutsPage(defs: List<Settings.Def>, look: SettingsLook, across: B
 }
 
 /** What the Footswitches page needs beyond its settings to open a footswitch whole: the preset's state and where a change goes. */
-internal class FsContext(val st: UiState, val raw: List<Settings.Def>, val labels: Labels, val blocks: List<BlockRef>, val actions: FsActions)
+internal class FsContext(val st: UiState, val raw: List<Settings.Def>, val labels: Labels, val blocks: Refs, val actions: FsActions,
+                         /** the footswitch the page comes with open (0 none), and whether at its hold; [onStarted] once it has, so that it is once */ val start: Pair<Int, Boolean> = 0 to false, val onStarted: () -> Unit = {})
 
 /**
  * The footswitches on a drawing of the unit: the three on its bar, the two of the EXP 1/2 · FS 4/5 jack at the tip and the ring
@@ -233,7 +235,8 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
     val byMode = stringResource(R.string.fs_by_mode)
     val res = LocalResources.current
     val holds = remember(context.raw, context.st.settings, context.st.controllers, context.st.switches, context.st.commands, context.st.writesOwnSettings) { Holds(context.raw, context.st) }
-    var open by remember(context.st.preset) { mutableStateOf(0 to false) }      // the footswitch that is open, and whether at its hold: its press and hold are this preset's
+    LaunchedEffect(Unit) { context.onStarted() }
+    var open by remember(context.st.preset) { mutableStateOf(context.start) }      // the footswitch that is open, and whether at its hold: its press and hold are this preset's
 
     @Composable
     fun Function(n: Int, label: String, id: Int?) = Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -259,12 +262,12 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         val label = stringResource(R.string.fs_hold)
         Caps(label, Modifier.padding(bottom = 3.dp))
         val name = stringResource(R.string.fs_function, "FS$n", label)
-        val text = holdShort(res, context.labels, holds, n, context.blocks)?.ifEmpty { "—" } ?: "…"
+        val text = everywhere(res, context.labels, holds, context.st, context.raw, n, held = true) ?: "…"
         val shape = RoundedCornerShape(12.dp)
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).border(1.dp, look.tint.copy(alpha = 0.6f), shape).clickable(role = Role.Button) { open = n to true }
             .semantics(mergeDescendants = true) { contentDescription = name; stateDescription = text }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).clearAndSetSemantics {}, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-            Text("›", Modifier.alpha(0.7f).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
+            Text("›", Modifier.padding(start = 6.dp).alpha(0.7f).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
         }
     }
 
@@ -278,7 +281,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         if (caption != null) Caps(caption, Modifier.padding(bottom = 4.dp))
         val cap = MaterialTheme.colorScheme.surfaceContainerHighest
         val ink = MaterialTheme.colorScheme.onSurface
-        val said = if (extra) "FS$n" else stringResource(R.string.fs_said, "FS$n", pressShort(res, context.labels, holds, n, context.blocks).ifEmpty { "—" }, holdShort(res, context.labels, holds, n, context.blocks)?.ifEmpty { "—" } ?: "…")
+        val said = if (extra) "FS$n" else stringResource(R.string.fs_said, "FS$n", everywhere(res, context.labels, holds, context.st, context.raw, n, held = false) ?: "…", everywhere(res, context.labels, holds, context.st, context.raw, n, held = true)?.ifEmpty { "—" } ?: "…")
         Column((if (extra) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { open = n to false }).widthIn(min = 56.dp).heightIn(min = 44.dp)
             .semantics(mergeDescendants = true) { contentDescription = said }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (drawn) Box(Modifier.size(if (extra) 44.dp else 54.dp).drawBehind {
@@ -314,7 +317,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
                 Box(Modifier.offset(w * at.x - reach / 2, w * at.y - reach / 2).size(reach).clip(CircleShape).clickable { open = (i + 1) to false }.clearAndSetSemantics {})
             }
         }
-        Text(stringResource(R.string.fs_page_hint), Modifier.padding(top = 8.dp).alpha(0.7f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.fs_page_hint, presetSaid(context.st)), Modifier.padding(top = 8.dp).alpha(0.7f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) { for ((n, p, h) in unit) Switch(n, p, h, Modifier.weight(1f), drawn = false) }
     }
 
@@ -345,7 +348,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         if (defs.any { it.readonly && it.id in used }) Text(stringResource(R.string.on_unit_only_note), Modifier.alpha(0.6f), style = MaterialTheme.typography.bodySmall)
         Box(Modifier.widthIn(max = 680.dp)) { Rest(defs, used, look, stringResource(R.string.fs_general)) }
     }
-    if (open.first > 0) FootswitchDialog(open.first, context.st, context.raw, context.labels, context.blocks, context.actions, startHeld = open.second) { open = 0 to false }
+    if (open.first > 0) FootswitchDialog(open.first, context.st, context.raw, context.labels, context.blocks, context.actions, startHeld = open.second, global = true) { open = 0 to false }
 }
 
 private const val EQ_LOW = 20f

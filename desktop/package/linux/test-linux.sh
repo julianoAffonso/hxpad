@@ -32,6 +32,19 @@ tried() {
     kill -0 "$running" || fail "the program did not stay open"
     kill "$running"; wait "$running" 2>/dev/null || true; running=
 }
+# the program ($1) where there is no screen: it says so and names the option, and with it serves (a simulated unit, in this test's own
+# folder) until a Ctrl-C, that the program sees as a signal and ends in order
+screenless() {
+    options="-Dhxpad.home=$work/terminal -Dhxpad.nousb=1"
+    status=0
+    env -u DISPLAY -u WAYLAND_DISPLAY JAVA_TOOL_OPTIONS="$options" timeout 60 "$1" > "$work/log" 2>&1 || status=$?
+    [ "$status" = 1 ] && grep -q -e --remote-control "$work/log" || fail "with no display it ended with $status and did not name the option"
+    status=0
+    env -u DISPLAY -u WAYLAND_DISPLAY JAVA_TOOL_OPTIONS="$options" timeout --preserve-status -k 20 -s INT 25 "$1" --remote-control --fake \
+        --bind 127.0.0.1 --hide-code --no-announce --no-update-check > "$work/log" 2>&1 || status=$?
+    grep -q '^ *Address .*127\.0\.0\.1' "$work/log" || fail "the remote control in the terminal did not serve"
+    [ "$status" = 130 ] && grep -q ' stopped$' "$work/log" || fail "a Ctrl-C ended the remote control in the terminal with $status"
+}
 handler() { XDG_CURRENT_DESKTOP=X-Generic xdg-mime query default x-scheme-handler/hxpad; }
 
 # the .tar.gz, installed for one user and taken away
@@ -42,6 +55,7 @@ entry="$home/.local/share/applications/hxpad.desktop"
 desktop-file-validate "$entry" || fail "the menu entry"
 [ "$(export HOME="$home"; unset XDG_DATA_HOME; handler)" = hxpad.desktop ] || fail "the link handler of the .tar.gz"
 tried "$folder/hxpad/bin/HXpad" "$entry"
+screenless "$folder/hxpad/bin/HXpad"
 (export HOME="$home"; unset XDG_DATA_HOME; sh "$folder/install.sh" --uninstall)
 [ ! -e "$entry" ] || fail "the menu entry was left"
 
@@ -53,10 +67,11 @@ desktop-file-validate /usr/share/applications/hxpad.desktop || fail "the .deb's 
 hxpad --check-libusb || fail "no libusb"
 [ "$(export HOME="$home"; unset XDG_DATA_HOME; handler)" = hxpad.desktop ] || fail "the link handler of the .deb"
 tried /usr/bin/hxpad /usr/share/applications/hxpad.desktop
+screenless /usr/bin/hxpad
 sudo apt-get remove -y hxpad
 for left in /opt/hxpad /usr/bin/hxpad /usr/share/applications/hxpad.desktop /usr/share/icons/hicolor/512x512/apps/hxpad.png /usr/lib/udev/rules.d/60-hxpad-desktop.rules; do
     [ ! -e "$left" ] && [ ! -L "$left" ] || fail "left after removal: $left"
 done
 [ -f /etc/udev/rules.d/60-hxpad-bridge.rules ] && [ -x /opt/hxpad-bridge/bin/hxpad-bridge ] || fail "the Bridge lost something"
 sudo apt-get remove -y hxpad-bridge
-echo "both Linux packages of $version on $arch installed, opened, took a link and were removed"
+echo "both Linux packages of $version on $arch installed, opened, took a link, served with no screen and were removed"

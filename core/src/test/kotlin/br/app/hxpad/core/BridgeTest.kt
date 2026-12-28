@@ -146,6 +146,17 @@ class BridgeTest {
         assertTrue(link.read(1).isEmpty())
     }
 
+    @Test fun aUnitReachedOverTheNetworkIsNotGivenOn() {
+        val unit = FakeLink()
+        val (_, first) = bridge({ unit })
+        val (_, second) = bridge({ client(first) })
+        val e = refusal { client(second) }
+        assertEquals(BridgeException.Reason.NO_UNIT, e.reason); assertEquals(NoUnit.ABSENT, NoUnit.of(e.message!!))
+        // and the one in the middle has let the first go
+        val until = System.currentTimeMillis() + 5000
+        while (true) try { client(first).close(); break } catch (b: BridgeException) { if (System.currentTimeMillis() > until) throw b; Thread.sleep(50) }
+    }
+
     @Test fun aReadWithNothingToReadIsEmptyWhenItsTimeIsUp() {
         val unit = FakeLink()
         val (_, port) = bridge({ unit })

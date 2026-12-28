@@ -19,6 +19,7 @@ object Why {
         is LackingBlockException -> context.getString(R.string.why_lacking_block, e.blocks.joinToString())
         is br.app.hxpad.core.Nam.NotLite -> context.getString(R.string.why_not_lite)
         is RefusedException -> if (e.noDsp) context.getString(R.string.why_no_dsp) else context.getString(R.string.why_refused, "0x%02x".format(e.command), (e.error ?: e.status ?: 0).toString())
+        is br.app.hxpad.core.BlockedException -> context.getString(blockedText(e.why))
         is ProtocolException -> when (e.limit) {
             ProtocolException.Limit.GONE -> context.getString(R.string.why_gone)
             ProtocolException.Limit.SILENT -> context.getString(R.string.why_silent)

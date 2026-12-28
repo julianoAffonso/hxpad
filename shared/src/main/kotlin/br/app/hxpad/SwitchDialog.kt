@@ -48,7 +48,7 @@ import br.app.hxpad.platform.stringResource
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SwitchDialog(st: UiState, defs: List<Settings.Def>, labels: Labels, cell: Int, name: String, blocks: List<BlockRef>, onSwitch: (Int, Boolean, Pair<String, Int>) -> Unit, onHeldAs: (Int) -> Unit,
+internal fun SwitchDialog(st: UiState, defs: List<Settings.Def>, labels: Labels, cell: Int, name: String, blocks: Refs, onSwitch: (Int, Boolean, Pair<String, Int>) -> Unit, onHeldAs: (Int) -> Unit,
                           onSetting: (Int, Mp) -> Unit, onPanel: (Int) -> Unit, onValues: () -> Unit, onDismiss: () -> Unit) {
     val now = st.switches.firstOrNull { it.kind == 1 && it.cell == cell }
     val res = LocalResources.current
@@ -68,6 +68,7 @@ internal fun SwitchDialog(st: UiState, defs: List<Settings.Def>, labels: Labels,
                     for (i in -1..4) FilterChip(selected = chosen == i, onClick = { chosen = i }, label = { Text(if (i < 0) stringResource(R.string.control_none) else "FS${i + 1}") })
                 }
                 if (chosen >= 0) {
+                    Taken(chosen + 1, st, defs, labels, holds, onSetting)
                     val others = st.switches.filter { it.switch == chosen && !(it.kind == 1 && it.cell == cell) }.joinToString(", ") { it.custom.ifEmpty { it.label } }
                     val under = listOfNotNull(if (chosen >= 3) stringResource(R.string.fs_external_how) else null, others.ifEmpty { null }?.let { stringResource(R.string.fs_also, it) })
                     if (under.isNotEmpty()) Text(under.joinToString("\n"), Modifier.padding(top = 8.dp).alpha(0.8f), style = MaterialTheme.typography.bodySmall)

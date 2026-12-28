@@ -1,5 +1,8 @@
 package br.app.hxpad.desktop
 
+import br.app.hxpad.Away
+import br.app.hxpad.RemoteControl
+import br.app.hxpad.Words
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.testApp
 import androidx.compose.ui.geometry.Offset
@@ -67,8 +70,8 @@ class ScreenTest {
         scene.close()
     }
 
-    /** the list of blocks over a whole screen and on a tablet lying down: columns side by side, and path B out by the Send */
-    @Test fun `the list of blocks fills the width, and path B goes to the Send`() {
+    /** the list of blocks as wide as it is given (SideListTest has it over the editor), and path B out by the Send */
+    @Test fun `the list of blocks at each size, and path B goes to the Send`() {
         for ((name, size) in listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 800))) {
             val scene = Drawn(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
                 br.app.hxpad.Browser(model.catalog, model.labels, 3000, 10000, model.catalog.id("HD2_CabMicIr_4x12CaliV30"), {}, {}) } } }
@@ -88,43 +91,53 @@ class ScreenTest {
     @Test fun `one line says how many places it has only where there are two sizes`() {
         model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
         model.readRoutes(); until("read") { model.state.value.route != null }
-        fun said(state: br.app.hxpad.UiState): Set<String> {
-            val scene = Drawn(1280, 760, Density(1f)) { androidx.compose.material3.MaterialTheme { br.app.hxpad.RoutingDialog(state, {}, {}, {}, model.catalog) } }
+        fun said(on: br.app.hxpad.UiState): Set<String> {
+            // the sizes are one line's: nothing on the second
+            val state = on.copy(blocks = on.blocks.filter { it.row == 0 })
+            val scene = Drawn(1280, 760, Density(1f)) { androidx.compose.material3.MaterialTheme { br.app.hxpad.RoutingDialog(state, {}, {}, model.catalog) } }
             scene.settle()
             fun all(n: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
             return scene.looked { owners -> owners.flatMap { all(it.rootSemanticsNode) }.flatMap { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.map { it.text } }.toSet() }
                 .also { scene.close() }
         }
         fun text(id: Int) = app.getString(id)
-        val sizes = setOf(text(br.app.hxpad.R.string.lines_one_8), text(br.app.hxpad.R.string.lines_long)); val one = text(br.app.hxpad.R.string.lines_one)
+        val sizes = setOf(text(br.app.hxpad.R.string.lines_one_8), text(br.app.hxpad.R.string.lines_long)); val one = text(br.app.hxpad.R.string.shape_one)
         val stock = said(model.state.value.copy(runs = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.STOCK)))
         assertTrue("$stock", one in stock && stock.none { it in sizes })
         val more = said(model.state.value.copy(runs = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA, setOf(br.app.hxpad.core.Firmware.MORE_BLOCKS))))
-        assertTrue("$more", one !in more && more.containsAll(sizes))
+        assertTrue("$more", one in more && more.containsAll(sizes))
     }
 
     /** where both paths come in and go out: a custom preset left as it is, then one said in the window's words */
     @Test fun `the routing window says where each path comes from and goes to`() {
         model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
-        val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860))
-        fun pictures(what: String) { for ((name, size) in sizes) {
+        val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860), "lying" to (800 to 360))
+        fun said(scene: Drawn): String { fun all(n: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+            return scene.looked { owners -> owners.flatMap { all(it.rootSemanticsNode) }.flatMap { n -> n.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.map { it.text } }.joinToString("|") } }
+        fun pictures(what: String, look: (String) -> Unit = {}) { for ((name, size) in sizes) {
             val scene = Drawn(size.first, size.second, Density(1f)) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.darkColorScheme()) { androidx.compose.material3.Surface {
-                br.app.hxpad.RoutingDialog(model.state.value, {}, {}, {}, model.catalog) } } }
-            scene.settle("$what-$name"); scene.close()
+                br.app.hxpad.RoutingDialog(model.state.value, {}, {}, model.catalog) } } }
+            scene.settle("$what-$name"); look(said(scene)); scene.close()
         } }
-        model.readRoutes(); until("read") { model.state.value.route != null }
-        pictures("routing-custom")
-        model.setSplitModel(257); until("a Y") { model.state.value.split?.model == 257 }
-        for (i in listOf(1, 3)) model.setEndValue(br.app.hxpad.HxViewModel.MERGE, i, br.app.hxpad.core.Mp.F32(0.5f))
-        model.readRoutes(); until("said") { model.state.value.route?.routes != null }
-        pictures("routing")
-        fun pick(to: br.app.hxpad.core.ToB) { val r = model.state.value.route!!.routes!!.goingTo(to); model.setRoutes(r); until("$to") { model.state.value.route?.routes == r && !model.state.value.busy } }
-        pick(br.app.hxpad.core.ToB.MAIN_RIGHT); pictures("routing-apart")
-        pick(br.app.hxpad.core.ToB.SEND_LEFT); pictures("routing-send")      // a side of the Send: the options are open from the start
-        for (cell in model.state.value.blocks.filter { it.row == 1 }.map { it.cell }) { model.remove(cell); until("gone") { model.state.value.let { st -> !st.busy && st.blocks.none { it.cell == cell } } } }
-        model.readRoutes(); until("one line") { model.state.value.route?.routes?.let { it.toB == null } == true }
-        pictures("routing-one-line")
-        model.setLines(br.app.hxpad.Lines.TWO); pictures("routing-waiting")
+        val route = { model.state.value.route }
+        fun pick(to: br.app.hxpad.core.Wiring) { model.setWiring(to); until("$to") { route()?.wiring == to && !model.state.value.busy } }
+        model.readRoutes(); until("read") { route()?.wiring != null }
+        // the sample: one side of the Main, a crossover, a line on each side of the Main
+        assertEquals(br.app.hxpad.core.Parting.CROSSOVER, route()!!.wiring!!.split)
+        pictures("routing-crossover") { assertTrue(it, "Main R" in it && "120 Hz" in it) }
+        model.setSplitModel(257); until("a Y") { model.state.value.split?.model == 257 && route()?.wiring?.split == br.app.hxpad.core.Parting.SIDES }
+        pictures("routing-one-in")
+        for (cell in listOf(1, 2, 7, 8)) { model.remove(cell); until("gone") { model.state.value.let { st -> !st.busy && st.blocks.none { it.cell == cell } } } }
+        model.setShape(br.app.hxpad.core.Shape.APART); until("apart") { route()?.wiring?.shape == br.app.hxpad.core.Shape.APART && !model.state.value.busy }
+        pick(route()!!.wiring!!.returnFor(br.app.hxpad.core.Side.LEFT).out(true, br.app.hxpad.core.LineOut(br.app.hxpad.core.JackOut.SEND)))
+        pictures("routing-apart")
+        pick(route()!!.wiring!!.shaped(br.app.hxpad.core.Shape.JOINED)!!); pictures("routing-joined")
+        val names = model.state.value.blocks.map { model.catalog.named(it.model)!!.name }
+        for (cell in model.state.value.blocks.map { it.cell }) { model.remove(cell); until("gone") { model.state.value.let { st -> !st.busy && st.blocks.none { it.cell == cell } } } }
+        model.readRoutes(); until("one line") { route()?.wiring?.let { it.b == null } == true }
+        // an empty line is its two ends and the wire: no block's name on it
+        pictures("routing-empty") { t -> assertTrue(t, names.none { it in t }) }
+        model.setShape(br.app.hxpad.core.Shape.TWO_OUT); pictures("routing-waiting") { t -> assertTrue(t, names.none { it in t }) }
     }
 
     /** the choice in the mixer's panel, and each path's own end in the chain */
@@ -132,7 +145,7 @@ class ScreenTest {
         model.connectDemo(); until("connected") { model.state.value.link == Link.Connected && !model.state.value.busy }
         model.setSplitModel(257); until("a Y") { model.state.value.split?.model == 257 }
         for (i in listOf(1, 3)) model.setEndValue(br.app.hxpad.HxViewModel.MERGE, i, br.app.hxpad.core.Mp.F32(0.5f))
-        model.readRoutes(); until("said") { model.state.value.route?.routes?.toB == br.app.hxpad.core.ToB.MIXER }
+        model.setWiring(model.state.value.route!!.wiring!!.going(br.app.hxpad.core.ToB.MIXER)!!); until("said") { model.state.value.route?.wiring?.shape.let { it == br.app.hxpad.core.Shape.JOINED } }
         val sizes = listOf("computer" to (1920 to 1000), "tablet" to (1280 to 760), "phone" to (412 to 860))
         fun pictures(what: String) { model.selectEnd(br.app.hxpad.HxViewModel.MERGE); until("the mixer") { model.state.value.end == br.app.hxpad.HxViewModel.MERGE }
             for ((name, size) in sizes) {
@@ -141,8 +154,8 @@ class ScreenTest {
             }
             model.selectEnd(br.app.hxpad.HxViewModel.MERGE) }
         pictures("paths-together")
-        model.setRoutes(model.state.value.route!!.routes!!.goingTo(br.app.hxpad.core.ToB.MAIN_RIGHT))
-        until("apart") { model.state.value.route?.routes?.toB == br.app.hxpad.core.ToB.MAIN_RIGHT && !model.state.value.busy }
+        model.setWiring(model.state.value.route!!.wiring!!.going(br.app.hxpad.core.ToB.MAIN_RIGHT)!!)
+        until("apart") { model.state.value.route?.wiring?.shape == br.app.hxpad.core.Shape.TWO_OUT && !model.state.value.busy }
         pictures("paths-apart")
     }
 

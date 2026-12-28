@@ -1,3 +1,7 @@
+# THE LAST VERSION: the Bridge ended as a program of its own. HXpad for computers has it inside, as Remote control
+# (desktop-packages.yml), and the code stays in bridge/ for that. This workflow is kept to publish the last version, which says so and
+# reaches the installed ones by their own update; after that there is nothing more to publish from here.
+#
 # The Bridge as a program for people: a package per system, each built on that system (jpackage cannot build for another).
 # By hand only (Actions → Bridge packages → Run workflow). With "publish" unchecked the packages are only kept as artifacts of
 # the run, to be tried. Checked, on main, they also go to the release "bridge": one release whose files keep their names and are
@@ -70,6 +74,10 @@ jobs:
       - run: bridge/package/archive.sh mac ${{ matrix.arch }}
       - name: It updates itself when an app asks
         run: bridge/package/test-update.sh mac ${{ matrix.arch }}
+      - name: The published version updates itself to this one
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/published.tar.gz" "https://github.com/${{ github.repository }}/releases/download/bridge/hxpad-bridge-mac-${{ matrix.arch }}.tar.gz"
+          bridge/package/test-update.sh mac ${{ matrix.arch }} "$RUNNER_TEMP/published.tar.gz"
       # the package starts and finds its libusb, and runs against the simulated unit (no unit is plugged in on a runner)
       - name: Try the package
         run: |
@@ -97,7 +105,7 @@ jobs:
       matrix:
         include:
           - { arch: x64, runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }      # also what a Raspberry Pi with a 64-bit system runs
+          - { arch: arm64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -134,6 +142,10 @@ jobs:
       - run: bridge/package/test-install.sh
       - name: It updates itself when an app asks
         run: xvfb-run -a bridge/package/test-update.sh linux ${{ matrix.arch }}
+      - name: The published version updates itself to this one
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/published.tar.gz" "https://github.com/${{ github.repository }}/releases/download/bridge/hxpad-bridge-linux-${{ matrix.arch }}.tar.gz"
+          xvfb-run -a bridge/package/test-update.sh linux ${{ matrix.arch }} "$RUNNER_TEMP/published.tar.gz"
       - run: mkdir -p upload && cp bridge/build/jpackage/dist/* upload/
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:jpackageBridge -Phxpad.type=deb && cp bridge/build/jpackage/out/*.deb upload/
       - name: Install the .deb and try it
@@ -214,6 +226,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write   # the release "bridge" and its tag
+      id-token: write            # GitHub's attestation: who signs it is this workflow
+      attestations: write        # and where it is kept
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -222,12 +237,8 @@ jobs:
         with:
           path: packages
           merge-multiple: true
-      - name: Release "bridge"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+      - name: The files, by their names
         run: |
-          version=0.1.$(git rev-list --count HEAD)
           mkdir out
           # the names the site links to: no version in them
           cp packages/hxpad-bridge-*-mac-arm64.zip out/hxpad-bridge-mac-arm64.zip
@@ -241,6 +252,18 @@ jobs:
           cp packages/*_amd64.deb out/hxpad-bridge-linux-x64.deb
           cp packages/*_arm64.deb out/hxpad-bridge-linux-arm64.deb
           (cd out && sha256sum hxpad-bridge-* > SHA256SUMS.txt)
+      # GitHub's own proof that these files were made here, from this commit (gh attestation verify). Without it nothing is published
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            out/hxpad-bridge-*
+            out/SHA256SUMS.txt
+      - name: Release "bridge"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          version=0.1.$(git rev-list --count HEAD)
           sed -e "s/@VERSION@/$version/g" -e "s/@COMMIT@/$GITHUB_SHA/g" bridge/package/release.md > notes.md
           if gh release view bridge > /dev/null 2>&1; then
             gh api -X PATCH "repos/$REPO/git/refs/tags/bridge" -f sha="$GITHUB_SHA" -F force=true > /dev/null
@@ -253,7 +276,7 @@ jobs:
           # was when nothing the Bridge is made of changed: nobody is asked to update for nothing
           # only a file that is not there is a first time; a download that fails stops this
           assets=$(gh release view bridge --json assets --jq '.assets[].name')
-          if printf '%s\n' "$assets" | grep -qx bridge-version.json; then gh release download bridge --pattern bridge-version.json --output previous.json
+          if grep -qx bridge-version.json <<<"$assets"; then gh release download bridge --pattern bridge-version.json --output previous.json
           else echo '{}' > previous.json; fi
           python3 -I tools/bridge_version.py next --previous previous.json --version "$version" > bridge-version.json
           cat bridge-version.json

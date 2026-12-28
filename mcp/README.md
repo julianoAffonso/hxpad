@@ -1,0 +1,129 @@
+# HXpad MCP
+
+**English** · [Português (Brasil)](README.pt-BR.md)
+
+[![npm](https://img.shields.io/npm/v/hxpad-mcp)](https://www.npmjs.com/package/hxpad-mcp)
+
+Lets AI assistants read and edit the open preset of your HX Stomp through [HXpad](https://github.com/julianoAffonso/hxpad):
+"what does this preset do?", "put a plate reverb after the amp", "less drive on snapshot 2", "what is on each footswitch?".
+It's a [Model Context Protocol](https://modelcontextprotocol.io) server that talks to the HXpad app running on the same
+computer. Changes show on HXpad's screen at once, you hear them, and they are in the app's own Undo.
+
+Works with Claude Code, Claude Desktop and any assistant that runs local MCP servers (Cursor, VS Code with Copilot,
+Windsurf, Gemini CLI, OpenAI Codex CLI…).
+
+HXpad is an independent project, not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group.
+Line 6 and HX Stomp are their trademarks, named here only to say what HXpad works with.
+
+## What it needs
+
+- **HXpad for computers** (Mac, Windows or Linux), a version that has **⋮ → AI assistant**, open. The Android app does not
+  have it yet.
+- [Node.js](https://nodejs.org) 20 or newer.
+- An HX Stomp on that computer, or none: HXpad's demonstration ("Try without an HX Stomp connected") answers too, and says
+  it is one.
+
+## What it can do
+
+| Area | Tools |
+|---|---|
+| Connection | `hxpad_connect` (asks HXpad to let the assistant in), `hxpad_status` |
+| Reading | `list_presets`, `get_preset` (blocks of both paths, values as the unit writes them with their ranges, split and mixer, snapshots, footswitches, pedals, MIDI CC, DSP), `search_models`, `get_model` |
+| Editing the open preset | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `choose_snapshot`, `undo`, `redo` |
+| Presets | `open_preset`, `save_preset` |
+
+Also **resources** (`hxpad://preset`, `hxpad://presets`) and a **prompt** (`build_tone`).
+
+## What it cannot do
+
+The limits are in the app, not only in this package.
+
+- Edits go to the open preset only, and each one can be undone.
+- Opening another preset with unsaved edits: HXpad asks **you** what to do with them. No answer, nothing changes.
+- **Saving always asks you** on HXpad's screen, with the preset's number and name.
+- No firmware, no Global Settings, no backup or restore, no erasing or reordering presets (only the open one gets a new
+  name, when you allow the save), no importing or deleting IRs, and the remote control's pairing code is never given out.
+- On a firmware HXpad does not know, nothing is edited.
+- The assistant **cannot hear** your unit. It can't check that a sound matches a song or a reference: your ears do that.
+
+## Install
+
+The server is on npm as [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp). You don't run it by hand: your assistant
+starts it with the settings below (`npx` downloads it the first time). Run by hand, it just waits: Ctrl+C closes it.
+
+**Claude Code**
+
+```sh
+claude mcp add hxpad -- npx -y hxpad-mcp
+```
+
+**Claude Desktop** — Settings → Developer → Edit config (`claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "hxpad": { "command": "npx", "args": ["-y", "hxpad-mcp"] } } }
+```
+
+**Cursor** (`~/.cursor/mcp.json`) and **Windsurf** (`~/.codeium/windsurf/mcp_config.json`): the same `mcpServers` block.
+
+**VS Code** (`.vscode/mcp.json` in a project, or the user `mcp.json`):
+
+```json
+{ "servers": { "hxpad": { "type": "stdio", "command": "npx", "args": ["-y", "hxpad-mcp"] } } }
+```
+
+**Gemini CLI** (`~/.gemini/settings.json`): the same `mcpServers` block as Claude Desktop.
+
+**OpenAI Codex CLI** (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.hxpad]
+command = "npx"
+args = ["-y", "hxpad-mcp"]
+```
+
+ChatGPT's own app only connects to remote servers (over the internet), so it can't reach HXpad.
+
+## First use
+
+1. In HXpad on the computer: **⋮ → AI assistant → Allow an AI assistant**.
+2. Ask your assistant to connect to HXpad. HXpad shows a request with a code.
+3. If the code matches the one the assistant gave you, tap **Allow**. The key is saved on this computer
+   (`~/.config/hxpad-mcp/config.json`, readable only by you); next time it connects without asking.
+
+HXpad's switch stays as you left it. **Remove all**, in the same window, takes every assistant's access away.
+
+### Settings
+
+| Variable | What for |
+|---|---|
+| `HXPAD_URL` | HXpad's address, skipping the search. Only `http://127.0.0.1:port` is accepted. |
+| `HXPAD_CONFIG` | Another place for the saved key. |
+
+## If it doesn't connect
+
+- **"HXpad wasn't found"**: open HXpad and turn on **⋮ → AI assistant**. It listens on 127.0.0.1, ports 47831 to 47833.
+- **The assistant runs in a container, a virtual machine, WSL or over SSH**: it has its own 127.0.0.1 and cannot reach
+  HXpad. Run it on the same computer.
+- **"Already asking something"**: answer what is on HXpad's screen. After a Deny it takes no new request for a minute.
+
+## Privacy
+
+The connection stays inside your computer. The assistant sees what its tools return (preset names, blocks and values) and
+sends that to its AI provider like the rest of your conversation.
+
+## Development
+
+```sh
+git clone https://github.com/julianoAffonso/hxpad.git
+cd hxpad/mcp
+npm ci
+npm test   # builds and runs the tests against a fake app
+cd .. && ./gradlew :desktop:test --tests '*AssistantEndToEndTest'   # the built package against HXpad's demonstration
+```
+
+The tools are in `src/server.ts`, the calls in `src/client.ts`. The app's side, where the limits live, is in
+`shared/src/main/kotlin/br/app/hxpad/Assistant.kt` and `AssistantTools.kt`.
+
+## Licence
+
+[GPL-3.0-or-later](https://github.com/julianoAffonso/hxpad/blob/main/LICENSE), as HXpad.

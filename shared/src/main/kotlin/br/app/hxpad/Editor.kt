@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -93,8 +94,11 @@ import br.app.hxpad.platform.stringResource
 import java.util.Locale
 
 @Composable
-fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: () -> Unit = {}, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
-           /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null) {
+fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: (Int, Boolean) -> Unit = { _, _ -> }, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
+           /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null,
+           /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null,
+           /** the list of presets is over it, and says itself what is going on */ covered: Boolean = false,
+           /** a list stands over it: back closes that, and not what is behind */ behind: Boolean = false) {
     val levels = model.meter.levels.collectAsStateWithLifecycle()         // not read here: see LevelStrip
     val window = windowClass()
     val narrow = window.compactWidth      // a phone standing: the chain rolls sideways
@@ -106,7 +110,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the values alone on the screen. Never while a block is being moved: the chain is where it goes
     val alone = editing && st.moving == 0 && (short || (narrow && focus))
     val back = { if (!short) focus = false else if (st.end != 0) model.selectEnd(st.end) else model.select(st.selected) }
-    if (alone) BackHandler(onBack = back)
+    if (alone && !behind) BackHandler(onBack = back)
     // the preset the window to save, or the one to rename, was opened on; -1 while closed
     var saving by remember { mutableStateOf(-1) }
     var menu by remember { mutableStateOf(false) }
@@ -172,11 +176,15 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val defaults by model.blockPrefs.defaults.collectAsStateWithLifecycle()
     var pasteAt by remember(st.preset) { mutableStateOf(0) }
     val clipName = clip?.let { model.catalog[it.model]?.name ?: "#${it.model}" }
-    // the values are locked until asked for: a finger that scrolls them must not turn them
-    var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
     // the snapshots' line, shown or put away by the camera in the top bar: kept as last chosen
     val screenPrefs = br.app.hxpad.platform.LocalContext.current.let { c -> remember { c.kept("screen") } }
+    // the values are locked until asked for, where a finger that scrolls them must not turn them; a mouse has its wheel, so on a
+    // computer they are open, or as last left (issue 31)
+    var locked by rememberSaveable { mutableStateOf(br.app.hxpad.platform.FINGER_SCROLLS || screenPrefs.getBoolean("locked", false)) }
+    val lockedText = stringResource(R.string.values_locked)
+    val lock = { on: Boolean -> locked = on; if (!br.app.hxpad.platform.FINGER_SCROLLS) screenPrefs.edit().putBoolean("locked", on).apply() }
+    val sayLocked = remember(lockedText) { { model.tell(lockedText) } }
     var snapsShown by remember { mutableStateOf(screenPrefs.getBoolean("snapshots", true)) }
     val snapsText = stringResource(if (snapsShown) R.string.snapshots_hide else R.string.snapshots_show)
     val cameraInBar = window.width >= TOP_TOOLS_UP
@@ -241,21 +249,29 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (st.snapshots.isNotEmpty() && !cameraInBar) DropdownMenuItem(text = { Text(snapsText) }, onClick = { menu = false; snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.tempo_menu)) }, onClick = { menu = false; timing = true })
-            DropdownMenuItem(text = { Text(routingText) }, onClick = { menu = false; openRouting() })
-            DropdownMenuItem(text = { Text("Command Center") }, onClick = { menu = false; onCommands() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = st.preset })
-            DropdownMenuItem(text = { Text(stringResource(R.string.clear_blocks)) }, enabled = st.blocks.isNotEmpty(), onClick = { menu = false; clearing = true })
-            DropdownMenuItem(text = { Text(stringResource(R.string.discard_menu)) }, enabled = st.modified, onClick = { menu = false; undoing = true })
-            DropdownMenuItem(text = { Text(stringResource(R.string.setlist_export)) }, onClick = { menu = false; model.exportSetlist() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.bundle_export)) }, onClick = { menu = false; model.exportSetlist(bundle = true) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.learn_menu)) }, onClick = { menu = false; teaching = true })
-            if (onRemote != null) DropdownMenuItem(text = { Text(stringResource(R.string.remote_control)) }, onClick = { menu = false; onRemote() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
+            @Composable
+            fun Item(text: String, enabled: Boolean = true, under: String = "", onClick: () -> Unit) = DropdownMenuItem(enabled = enabled, onClick = { menu = false; onClick() },
+                text = { if (under.isEmpty()) Text(text) else Column { Text(text); Text(under, Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall) } })
+            // what the HX Stomp itself has, from the preset that is open to the whole unit, and then what is only this app's
+            MenuGroup(stringResource(R.string.menu_preset), first = true)
+            Item(routingText) { openRouting() }
+            Item(stringResource(R.string.cmd_menu), under = "Command Center") { onCommands() }
+            Item(stringResource(R.string.tempo_menu)) { timing = true }
+            Item(stringResource(R.string.save_as)) { saving = st.preset }
+            Item(stringResource(R.string.discard_menu), enabled = st.modified) { undoing = true }
+            Item(stringResource(R.string.clear_blocks), enabled = st.blocks.isNotEmpty()) { clearing = true }
+            MenuGroup("HX Stomp")
+            Item(stringResource(R.string.settings)) { onSettings() }
+            Item(stringResource(R.string.preset_import)) { model.askOpen() }
+            Item(stringResource(R.string.setlist_export)) { model.exportSetlist() }
+            Item(stringResource(R.string.bundle_export)) { model.exportSetlist(bundle = true) }
+            Item(stringResource(R.string.backup)) { onBackup() }
+            MenuGroup("HXpad")
+            if (st.snapshots.isNotEmpty() && !cameraInBar) Item(snapsText) { snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() }
+            if (onRemote != null) Item(stringResource(R.string.remote_control)) { onRemote() }
+            if (onAssistant != null) Item(stringResource(R.string.assistant)) { onAssistant() }
+            Item(stringResource(R.string.learn_menu)) { teaching = true }
+            Item(stringResource(R.string.about)) { onAbout() }
         }
     }
     // in the middle of the width while they fit it, rolling from the left when they do not
@@ -352,40 +368,40 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         when {
             st.moving != 0 -> Hint(if (st.movesBlock) stringResource(R.string.move_hint) else stringResource(R.string.move_end_hint, if (st.moving == Preset.SPLIT) "Split" else "Mixer"))
             st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.IN)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead,
+                { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.IN)), onControl = { controlling = it }, locked = locked, onLock = lock, onLocked = sayLocked, lead = lead,
                 actions = endActions(HxViewModel.IN, stringResource(R.string.input), PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }))
             st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.OUT)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output),
+                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.OUT)), onControl = { controlling = it }, locked = locked, onLock = lock, onLocked = sayLocked, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output),
                 if (st.rowChoices.isEmpty()) null else PanelAction(stringResource(R.string.rows_now, stringResource(rowsName(st.rows)).replaceFirstChar { it.lowercase() }), keep = 3) { rowsPick = true }))
             st.end == HxViewModel.SPLIT && st.split != null -> {
                 val m = model.catalog[st.split.model]
                 Column(Modifier.fillMaxSize()) {
                 // where there is room for it over the split's own values; the mixer's panel always has it
-                if (!window.compactWidth && !window.compactHeight) PathsOut(st, model::setRoutes)
+                if (!window.compactWidth && !window.compactHeight) PathsOut(st, model::setWiring)
                 Box(Modifier.weight(1f)) {
                 // the last value is the split's own off switch, which the unit's screen does not show either
                 Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
-                    { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.SPLIT)), onControl = { controlling = it }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
+                    { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.SPLIT)), onControl = { controlling = it }, key = 1000 + st.split.model, locked = locked, onLock = lock, onLocked = sayLocked, lead = lead,
                     actions = endActions(HxViewModel.SPLIT, "Split", PanelAction(modeText, keep = 3) { splitPick = true }))
                 } }
             }
             st.end == HxViewModel.MERGE && st.merge != null && st.ownSend ->
                 Column(Modifier.fillMaxSize().rolling().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.b_send_how), textAlign = TextAlign.Center)
-                    PathsOut(st, model::setRoutes)
+                    PathsOut(st, model::setWiring)
                     // a routing of its own has no choice to tap there: the two places of B are still chosen from a list
-                    if (st.route?.routes == null) OutlinedButton(onClick = { sendPick = true }) { Text(stringResource(R.string.b_out, stringResource(R.string.b_send))) }
+                    if (st.route?.wiring == null) OutlinedButton(onClick = { sendPick = true }) { Text(stringResource(R.string.b_out, stringResource(R.string.b_send))) }
                     androidx.compose.material3.TextButton(onClick = openRouting) { Text(routingText) }
                 }
             st.end == HxViewModel.MERGE && st.merge != null -> {
                 val m = model.catalog[st.merge.model]
                 Column(Modifier.fillMaxSize()) {
-                PathsOut(st, model::setRoutes)
+                PathsOut(st, model::setWiring)
                 Box(Modifier.weight(1f)) {
                 Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
+                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = lock, onLocked = sayLocked, lead = lead,
                     // a routing of its own keeps the choice of where B goes, and the line as it was: Routing is then in the other panels and the top menu
-                    actions = if (st.rows != Preset.PARALLEL || st.route?.routes != null) endActions(HxViewModel.MERGE, "Mixer")
+                    actions = if (st.rows != Preset.PARALLEL || st.route?.wiring != null) endActions(HxViewModel.MERGE, "Mixer")
                         else endActions(HxViewModel.MERGE, "Mixer", PanelAction(stringResource(R.string.b_out, "Mixer"), keep = 3) { sendPick = true }).filter { it.text != routingText })
                 } }
             }
@@ -434,7 +450,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Knobs(half?.name ?: "#${block.model}", block.on, sent, model.catalog.knobs(shownModel, block.kind, sent, second),
                     onOn = { model.setOn(st.selected, it) },
                     onValue = { i, v -> if (second) model.setSecondValue(st.selected, i, v, st.preset) else model.setValue(st.selected, i, v, st.preset) },
-                    key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
+                    key = st.selected * 2 + part, locked = locked, onLock = lock, onLocked = sayLocked,
                     slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
                     onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); pickingTones = false; picking = Triple(st.selected, i, kind) },
                     controls = if (part == 1) emptyMap() else tags(st.selected),
@@ -444,7 +460,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     }
-    if (st.backup == null) {
+    if (st.backup == null && !covered) {
         if (st.target >= 0) key("opening") { Working(Modifier.matchParentSize(), stringResource(R.string.preset_opening, "%03d".format(st.target), st.names.getOrNull(st.target).orEmpty())) }
         else if (st.busy) key("working") { Working(Modifier.matchParentSize()) }
     }
@@ -516,7 +532,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { sendPick = false }) { Text(stringResource(R.string.cancel)) } })
-    if (routing) RoutingDialog(st, onPick = model::setRoutes, onReturn = model::addReturn, onDismiss = { routing = false }, catalog = model.catalog, onLines = model::setLines, onWish = model::wishFrom)
+    if (routing) RoutingDialog(st, onPick = model::setWiring, onDismiss = { routing = false }, catalog = model.catalog, onShape = model::setShape, onLines = model::setLines)
     if (rowsPick) RowsDialog(st, onPick = { rowsPick = false; model.setRows(it) }) { rowsPick = false }
     if (splitPick) AppDialog(onDismissRequest = { splitPick = false }, title = { Text("Split  ·  $modeText") },
         text = {
@@ -652,7 +668,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         SwitchDialog(st, model.settingDefs, model.labels, cell, st.blocks.firstOrNull { it.cell == cell }?.let { model.catalog.named(it.model)?.name }.orEmpty(), blockRefs(st, model.catalog), onSwitch = { i, momentary, look -> model.setBypassSwitch(cell, i, momentary, look) },
             onHeldAs = { model.setBypassCc(cell, it) }, onSetting = model::setSetting, onPanel = { fsPanel = it }, onValues = { choosing = true }, onDismiss = { switching = 0 })
     }
-    if (fsPanel > 0) FootswitchDialog(fsPanel, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc), startHeld = true) { fsPanel = 0 }
+    if (fsPanel > 0) FootswitchDialog(fsPanel, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, { fsPanel = 0; model.show(it) }, { n, held -> fsPanel = 0; onHolds(n, held) }), startHeld = true) { fsPanel = 0 }
     irNaming?.let { ir ->
         var name by remember(ir) { mutableStateOf(ir.name) }
         AppDialog(onDismissRequest = { irNaming = null },
@@ -1077,8 +1093,8 @@ internal fun SwitchLook(name: String, onName: (String) -> Unit, colour: Int, onC
     OutlinedTextField(name, { onName(it.take(16)) }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(title) }, singleLine = true, supportingText = { Text(stringResource(R.string.fs_label_how, own)) })
     Colours(colour, labels, auto, stringResource(R.string.led_how), onColour)
 }
-private val VALUE_LED = Color(0xFF26C6DA)
-private val LED = listOf(Color.Transparent, Color.White, Color(0xFFE53935), Color(0xFFEF6C00), Color(0xFFFFA726), Color(0xFFFDD835), Color(0xFF43A047),
+internal val VALUE_LED = Color(0xFF26C6DA)
+internal val LED = listOf(Color.Transparent, Color.White, Color(0xFFE53935), Color(0xFFEF6C00), Color(0xFFFFA726), Color(0xFFFDD835), Color(0xFF43A047),
     Color(0xFF26C6DA), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFFEC407A), Color.Transparent)
 
 /** A controller source as the screen names it. */
@@ -1113,7 +1129,6 @@ private fun ProgressDialog(st: UiState) {
 fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: (Int) -> Unit = {}, onPaste: (Int) -> Unit = {}, onRename: (Int, String) -> Unit = { _, _ -> }, onExport: (Int) -> Unit = {}, onExportHlx: (Int) -> Unit = {},
                onCarry: (Int) -> Unit = {}, onMove: (to: Int, swap: Boolean) -> Unit = { _, _ -> }, onErase: (Int) -> Unit = {}) {
     var erasing by remember { mutableStateOf(-1) }
-    ProgressDialog(st)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (st.preset - 3).coerceAtLeast(0))
     var held by remember { mutableStateOf(-1) }           // the row whose small menu is open
     var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed
@@ -1206,3 +1221,10 @@ internal fun snapshotLabel(name: String, index: Int, six: Boolean): String =
     }
 
 private val UNNAMED_SNAPSHOT = Regex("(?i)snapshot ?[1-9]")
+
+/** A group's name in the ⋮ menu, with a line between it and the group before. */
+@Composable
+private fun MenuGroup(name: String, first: Boolean = false) {
+    if (!first) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    Text(name, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+}

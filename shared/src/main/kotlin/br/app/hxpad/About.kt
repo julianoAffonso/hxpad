@@ -10,16 +10,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import br.app.hxpad.platform.LocalContext
+import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.stringResource
 
@@ -31,7 +37,8 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
           runs: br.app.hxpad.core.Firmware? = null, onUpdate: () -> Unit = {}, onTrial: () -> Unit = {}, onInstall: () -> Unit = {}, onClose: () -> Unit,
           /** the address of the bridge the session goes through; null with the cable */
           bridge: String? = null, onLeaveBridge: () -> Unit = {},
-          /** opens the remote control, on a computer */ onRemote: (() -> Unit)? = null) {
+          /** opens the remote control, on a computer */ onRemote: (() -> Unit)? = null,
+          /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
@@ -47,6 +54,7 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
                 androidx.compose.material3.OutlinedButton(onClick = onUpdate, enabled = !checking) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check)) }
             }
             if (onRemote != null) androidx.compose.material3.OutlinedButton(onClick = onRemote) { Text(stringResource(R.string.remote_control)) }
+            if (onAssistant != null) androidx.compose.material3.OutlinedButton(onClick = onAssistant) { Text(stringResource(R.string.assistant)) }
             if (runs != null || firmware != null || bridge != null) Part(stringResource(R.string.about_unit)) {
                 if (runs != null) Text(when {
                     !runs.known -> stringResource(R.string.about_unit_unknown, runs.versionText.ifEmpty { "?" }, runs.device.ifEmpty { "?" })
@@ -72,7 +80,19 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
                 Button(onClick = { runCatching { context.openPage(DONATE) } }) { Text(stringResource(R.string.donate)) }
                 androidx.compose.material3.TextButton(onClick = { runCatching { context.openPage("https://stagebook.app.br") } }) { Text(stringResource(R.string.about_stagebook)) }
             }
-            Part(stringResource(R.string.about_privacy_title)) { SaidBody(Said.of(stringResource(R.string.about_privacy))) }
+            Part(stringResource(R.string.about_privacy_title)) {
+                SaidBody(Said.of(stringResource(R.string.about_privacy)))
+                HorizontalDivider()
+                val on by ErrorReports.on.collectAsState()
+                Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { ErrorReports.turn(it, context.kept(ErrorReports.KEPT)) },
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.reports_on), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.reports_what), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = on, onCheckedChange = null)
+                }
+            }
             Text(stringResource(R.string.about_disclaimer), Modifier.widthIn(max = 720.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             // for who builds a firmware of their own: asked about before it opens

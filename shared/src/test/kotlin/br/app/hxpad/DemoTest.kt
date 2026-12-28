@@ -53,6 +53,14 @@ class DemoTest {
         assertFalse(st.demo)
     }
 
+    @Test fun `every cab and looper of the demonstration has its knobs' names`() {
+        val unit = Demo.unit(vm.catalog, vm.settingDefs)
+        val cabs = vm.catalog.blocks.filter { it.second.category in setOf("cab", "cab_ir_interp", "looper") }
+        assertTrue(cabs.isNotEmpty())
+        val nameless = cabs.filter { (id, _) -> vm.catalog.knobs(id, 0, unit.models.getValue(id)).isEmpty() }
+        assertEquals(emptyList<String>(), nameless.map { it.second.name })
+    }
+
     @Test fun `a demonstration begun again starts from the sample as it was`() {
         vm.connectDemo()
         until("connected") { st.link == Link.Connected && st.blocks.isNotEmpty() }

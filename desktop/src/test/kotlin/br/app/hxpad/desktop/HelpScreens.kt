@@ -12,8 +12,14 @@ import br.app.hxpad.Browser
 import br.app.hxpad.HxViewModel
 import br.app.hxpad.Link
 import br.app.hxpad.NetConnect
+import br.app.hxpad.RemoteControl
 import br.app.hxpad.UiState
 import br.app.hxpad.Waiting
+import br.app.hxpad.Words
+import br.app.hxpad.core.Shape
+import br.app.hxpad.core.Side
+import br.app.hxpad.core.ToB
+import br.app.hxpad.core.Wiring
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.Preset
 import br.app.hxpad.bridge.BridgeOptions
@@ -25,9 +31,6 @@ import br.app.hxpad.bridge.gui.Mark
 import br.app.hxpad.bridge.gui.ViewState
 import br.app.hxpad.core.BridgeWire
 import br.app.hxpad.core.FakeUnit
-import br.app.hxpad.core.FromB
-import br.app.hxpad.core.Routes
-import br.app.hxpad.core.ToB
 import br.app.hxpad.RoutingDialog
 import br.app.hxpad.R
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -127,17 +130,17 @@ class HelpScreens {
      * put in one by one, the paths chosen as the window chooses them, so that what is drawn is what a unit would be told.
      * Cells 1 to 8 are path A, 11 to 18 path B; [split] is the cell the split stands before.
      */
-    private class Scene(val preset: String, val split: Int, val blocks: Map<Int, String>, val said: (Routes) -> Routes)
+    private class Scene(val preset: String, val split: Int, val blocks: Map<Int, String>, val said: (Wiring) -> Wiring)
     private val scenes = mapOf(
         "empty" to Scene("New Preset", 0, emptyMap()) { it },
         "one_line" to Scene("Rock Lead", 0, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate")) { it },
         "two" to Scene("Guitar + Bass", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate",
-            11 to "Deluxe Comp", 12 to "Ampeg SVT Nrm", 13 to "8x10 SVT AV")) { it.copy(fromB = FromB.RIGHT_SIDE).goingTo(ToB.MAIN_RIGHT) },
+            11 to "Deluxe Comp", 12 to "Ampeg SVT Nrm", 13 to "8x10 SVT AV")) { it.shaped(Shape.APART)!! },
         "amps" to Scene("Two Amps", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 4 to "Plate",
-            11 to "Essex A30", 12 to "2x12 Blue Bell", 13 to "Transistor Tape")) { it.goingTo(ToB.MAIN_RIGHT) },
-        // path B's first cell is free here: room for a Return block of its own
-        "joined" to Scene("Two Amps", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 12 to "Essex A30", 13 to "2x12 Blue Bell")) { it },
-        "send" to Scene("Amp + Pedals", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 11 to "Transistor Tape", 12 to "Plate")) { it.goingTo(ToB.SEND_BOTH) },
+            11 to "Essex A30", 12 to "2x12 Blue Bell", 13 to "Transistor Tape")) { it.shaped(Shape.TWO_OUT)!! },
+        // path B's first cell is free here, and has the Return block of its own
+        "joined" to Scene("Two Amps", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 12 to "Essex A30", 13 to "2x12 Blue Bell")) { it.returnFor(Side.LEFT) },
+        "send" to Scene("Amp + Pedals", 1, mapOf(1 to "Scream 808", 2 to "US Deluxe Nrm", 3 to "1x12 US Deluxe", 11 to "Transistor Tape", 12 to "Plate")) { it.going(ToB.SEND_BOTH)!! },
     )
 
     private fun routed(name: String, m: HxViewModel): UiState {
@@ -172,10 +175,10 @@ class HelpScreens {
             until("the split") { m.state.value.let { !it.busy && it.splitAt == scene.split } }
         }
         m.readRoutes()
-        until("read") { m.state.value.route?.routes != null }
-        val to = scene.said(m.state.value.route!!.routes!!)
-        m.setRoutes(to)
-        until("routed") { m.state.value.let { !it.busy && it.route?.routes == to } }
+        until("read") { m.state.value.route?.wiring != null }
+        val to = scene.said(m.state.value.route!!.wiring!!)
+        m.setWiring(to)
+        until("routed") { m.state.value.let { !it.busy && it.route?.wiring == to } }
         // past the first cell of path A, so that a block's knobs are under the window
         if (2 in scene.blocks) m.select(2)
         until("selected") { !m.state.value.busy }
@@ -190,7 +193,7 @@ class HelpScreens {
             val m = HxViewModel(app)
             val state = routed(name, m)
             (HxViewModel::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(m) as MutableStateFlow<UiState>).value = state
-            window { Content(app, m, remote, words, false, {}); RoutingDialog(state, {}, {}, {}, m.catalog) }.let {
+            window { Content(app, m, remote, words, false, {}); RoutingDialog(state, {}, {}, m.catalog) }.let {
                 it.save("routing_$name"); it.close()
             }
             m.takeBack()
@@ -235,9 +238,10 @@ class HelpScreens {
             scene.close()
         }
 
-        // the list of blocks over the window: columns side by side
+        // the list of blocks over the editor it is opened from
         val starred = model.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Deluxe Comp", "Plate", "Transistor Tape", "Chorus", "Glitz", "Hall", "Minotaur") }.map { it.second.symbol }.toSet()
-        window { Browser(model.catalog, model.labels, 6140, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}, favourites = starred) }.let { it.save("models"); it.close() }
+        window { androidx.compose.runtime.CompositionLocalProvider(br.app.hxpad.platform.LocalContext provides app) { br.app.hxpad.SideList(br.app.hxpad.MODELS_WIDE, {}, { Browser(model.catalog, model.labels, 6140, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}, favourites = starred) }) {
+            br.app.hxpad.Editor(editor, model, onPresets = {}, onBrowse = {}, onSettings = {}, onAbout = {}, onMeters = {}, onBackup = {}, onPickFile = {}, onTone = {}) } } }.let { it.save("models"); it.close() }
 
         // the remote control: on, with a code that is the same each run and nobody's, and an address of a home network's kind
         val code = PairingCode.random(object : java.security.SecureRandom() {
@@ -266,7 +270,7 @@ class HelpScreens {
         BridgeFinder::class.java.getDeclaredField("os").apply { isAccessible = true }.set(model.bridgeFinder, Os.LINUX)
         window { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onRemote = {}, onDemo = {}); NetConnect(model) {} }.let { scene ->
             scene.settle()
-            model.bridgeFinder.found.value = listOf(BridgeFinder.Found("HXpad bridge (studio)", "192.168.0.10", BridgeWire.PORT, "made-up"))
+            model.bridgeFinder.found.value = listOf(BridgeFinder.Found("HXpad (studio)", "192.168.0.10", BridgeWire.PORT, "made-up"))
             scene.save("network")
             scene.close()
         }

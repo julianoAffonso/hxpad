@@ -1,0 +1,61 @@
+# Publishing the MCP server on npm is a button: Actions → MCP publish → Run workflow, on main only (pressed on another
+# branch, nothing runs). With "publish" unchecked it's a dry run (tests and shows what would be published); checked, it
+# publishes the version in mcp/package.json and tags it mcp-v<version>. No push and no merge starts it. No npm token is
+# stored: npm trusts this workflow through Trusted Publishing (set once on npmjs.com, in the package's settings, after the
+# first version was published by hand), and the package gets a provenance badge linking it to the commit.
+name: MCP publish
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish on npm (unchecked = dry run)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the mcp-v<version> tag
+      id-token: write   # Trusted Publishing (npm checks this workflow's identity)
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
+        with:
+          node-version: 24   # npm 11, which Trusted Publishing needs
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - name: Version
+        id: version
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "tag=mcp-v$v" >> "$GITHUB_OUTPUT"
+          if npm view "hxpad-mcp@$v" version > /dev/null 2>&1; then
+            msg="hxpad-mcp $v is already on npm: raise the version in mcp/package.json first."
+            # A dry run still tests and packs; only publishing stops here
+            if [ "$PUBLISH" = "true" ]; then echo "::error::$msg"; exit 1; else echo "::warning::$msg"; fi
+          fi
+      - if: ${{ !inputs.publish }}
+        run: npm test && npm pack --dry-run   # npm 11's publish --dry-run refuses a version already on npm
+      - if: ${{ inputs.publish }}
+        run: npm publish --access public
+      - if: ${{ inputs.publish }}
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "$TAG"

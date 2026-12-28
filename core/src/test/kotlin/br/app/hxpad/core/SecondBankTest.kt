@@ -249,6 +249,18 @@ class SecondBankTest {
         }
     }
 
+    @Test fun `a block put is on in the snapshots after the third where the one that was there was off`() {
+        val s = open()
+        for (until in listOf(6, 9)) for (from in listOf(0, 4)) {
+            three(s, until); s.selectSnapshot(4); s.setOn(1, false); s.selectSnapshot(from)
+            fun on(cell: Int) = (0 until until).map { n -> s.selectSnapshot(n); s.preset(asPlayed = true).blocks.first { it.cell == cell }.on }.also { s.selectSnapshot(from) }
+            s.move(1, 3); unit.models[500] = listOf(Mp.F32(0.5f)); s.setModel(1, 500)
+            assertFalse("the cell's own is still there", on(1)[4])
+            s.onInLater(setOf(1)); assertEquals("the one that played", from, s.snapBanks()?.current)
+            assertEquals(List(until) { true }, on(1)); assertEquals("the others as they were", (0 until until).map { it != 4 }, on(3)); assertFalse(s.laterLost())
+        }
+    }
+
     @Test fun `an answer lost while the values are put back is said`() {
         three(open()); unit.again()
         var silent = false; var late = false

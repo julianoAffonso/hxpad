@@ -11,6 +11,7 @@ on:
     paths:
       - desktop/**
       - bridge/src/main/**
+      - bridge/src/common/**
       - bridge/package/**
       - gradle/libs.versions.toml
       - settings.gradle.kts
@@ -92,6 +93,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/try" && tar -xzf desktop/build/dist/hxpad-desktop-mac-${{ matrix.arch }}.tar.gz -C "$RUNNER_TEMP/try"
           contents="$RUNNER_TEMP/try/hxpad-desktop-mac-${{ matrix.arch }}/HXpad.app/Contents"
           [ "$("$contents/MacOS/HXpad" --version)" = "0.1.$(git rev-list --count HEAD)" ]
+          python3 -I desktop/package/mac_identity.py --check "$contents/.."
           loaded=$("$contents/MacOS/HXpad" --check-libusb)
           echo "$loaded"
           grep -qF 'HXpad.app/Contents/app/resources/libusb-1.0.dylib' <<<"$loaded"
@@ -219,6 +221,9 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write   # the release "desktop" and its tag
+      id-token: write            # GitHub's attestation: who signs it is this workflow
+      attestations: write        # and where it is kept
+      artifact-metadata: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -227,10 +232,7 @@ jobs:
         with:
           path: packages
           merge-multiple: true
-      - name: Release "desktop"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+      - name: The files, by their names
         run: |
           python3 -I tools/desktop_release_test.py
           mkdir out
@@ -239,6 +241,17 @@ jobs:
             cp "packages/hxpad-desktop-$f" out/
           done
           (cd out && sha256sum hxpad-desktop-* > SHA256SUMS.txt)
+      # GitHub's own proof that these files were made here, from this commit (gh attestation verify). Without it nothing is published
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            out/hxpad-desktop-*
+            out/SHA256SUMS.txt
+      - name: Release "desktop"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
           # only a release or a file that is not there is a first time; a download that fails stops this
           releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
           exists=

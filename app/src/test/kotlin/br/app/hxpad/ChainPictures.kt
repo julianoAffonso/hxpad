@@ -64,7 +64,7 @@ class ChainPictures {
             switches = listOf(Preset.Switch(0, 0, 1, 1, "Scream 808", "", false), Preset.Switch(1, 1, 1, 3, "Cali 400 Ch1", "", false), Preset.Switch(1, 1, 1, 4, "Chorus", "", false)))
     }
 
-    @Composable private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    @Composable private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
     private fun shoot(name: String, st: UiState) {
         compose.setContent { Themed { EditorOf(st) } }
         compose.onRoot().captureRoboImage("$dir/$name.png")

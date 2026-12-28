@@ -13,7 +13,7 @@ more pedalboards. No coding needed for most of it: it's one text file.
    `→ ` before what to do. You can leave `app_name` out: the app's name is the same everywhere.
 3. Open a pull request. The Android app follows the device's language, so the translation shows as soon as it's in a version.
 
-The computer version and the Bridge are only in English and Portuguese today. Another language needs code there too.
+The computer version is only in English and Portuguese today. Another language needs code there too.
 
 The file has to be complete to go in: the Check refuses a translation with a text missing, with a text the base
 doesn't have, or with a `%1$s` lost (`python3 -I tools/translations_check.py` says which). Half done is still welcome:

@@ -4,6 +4,7 @@ package br.app.hxpad
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
@@ -15,6 +16,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHasClickAction
@@ -109,7 +111,7 @@ class Pictures {
     }
 
     @Composable
-    private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
     private fun editor(name: String, st: UiState) = screen(name) { EditorOf(st) }
 
     private val chain = listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus", "Transistor Tape", "Plate")
@@ -145,7 +147,7 @@ class Pictures {
         val m = told.catalog[383]!!
         val st = preset(listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Plate"))
         val block = Preset.Block(0, 4, 383, -1, 24, true, valuesOf(m), 5)
-        screen(name) { Editor(st.copy(runs = runs, blocks = st.blocks + block, selected = 5), told, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        screen(name) { Editor(st.copy(runs = runs, blocks = st.blocks + block, selected = 5), told, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) }
         compose.onNodeWithContentDescription("Voice").assertIsDisplayed()
         compose.onNodeWithContentDescription("On").assertDoesNotExist()
     }
@@ -330,12 +332,16 @@ class Pictures {
     @Config(qualifiers = "pt-rBR-$TABLET") @Test fun commandsTabletPt() = commandCenter("tablet-pt")
     @Config(qualifiers = "pt-rBR-$PHONE") @Test fun commandsPhonePt() = commandCenter("phone-standing-pt")
 
+    /** FS1 at its hold as the global settings open it. */
+    @Composable
+    private fun HoldOf(st: UiState, actions: FsActions = nowhere) = FootswitchDialog(1, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), actions, startHeld = true, global = true) {}
+
     /**
      * A hold given a function none of the footswitches behind a hold has yet, where the one this footswitch acts as is shared:
      * the app asks first, says who else the change reaches, and offers a footswitch that reaches nobody.
      */
     private fun holdAsks(name: String, choice: String, function: String, other: String) {
-        compose.setContent { Themed { CommandsOf(shared(), start = 6, held = true) } }
+        compose.setContent { Themed { HoldOf(shared()) } }
         compose.onNodeWithText(choice).performScrollTo().performClick()
         compose.onNodeWithText(function).performScrollTo().performClick()
         compose.waitForIdle()
@@ -352,7 +358,7 @@ class Pictures {
         val settings = mutableListOf<Pair<Int, Mp>>()
         val others = mutableListOf<String>()
         val actions = FsActions({ slot, _, _ -> others += "command $slot" }, { id, v -> settings += id to v }, { cell, cc -> others += "cc $cell $cc" })
-        compose.setContent { Themed { CommandsOf(withCommands(), start = 6, held = true, actions = actions) } }
+        compose.setContent { Themed { HoldOf(withCommands(), actions) } }
         // FS1's hold is Preset down; Snapshot up is another function the hold setting has itself: one setting
         compose.onNodeWithText("Snapshot up").performScrollTo().performClick()
         compose.waitForIdle()
@@ -385,7 +391,7 @@ class Pictures {
     /** Every place that fires a command is a named thing to act on, on the drawing and in the list alike. */
     @Test fun commandSourcesAreNamed() {
         compose.setContent { Themed { CommandsOf(withCommands()) } }
-        for (said in listOf("Instant 1: CC 64 = 127 · ch 1", "Instant 4: no command", "EXP 1: CC 11: 0–127 · ch Base")) compose.onNodeWithContentDescription(said).assertHasClickAction()
+        for (said in listOf("Instant 1: CC 64 = 127 · ch 1", "Instant 4: nothing", "EXP 1: CC 11: 0–127 · ch Base")) compose.onNodeWithContentDescription(said).assertHasClickAction()
         compose.onNode(hasContentDescription("FS1. Pressed: CC 20 = 127 · ch 1 + Scream 808. Held: Preset down", substring = true)).assertHasClickAction()
         compose.onNodeWithText("List").performClick()
         compose.waitForIdle()
@@ -444,6 +450,23 @@ class Pictures {
         voice.performSemanticsAction(SemanticsActions.SetProgress) { it(3.4f) }
         compose.waitForIdle()
         assertEquals(Mp.Int(3), values[10])
+    }
+
+    /** A locked value touched says so and stays; a finger that scrolls the list, or a name's own tap, does not hear it (issue 31). */
+    @Test fun aLockedKnobSaysSo() = lockedSays(scrolls = false)
+    @Test fun aLockedKnobSaysSoInAListThatScrolls() = lockedSays(scrolls = true)
+    private fun lockedSays(scrolls: Boolean) {
+        var said = 0; var turned = 0; var named = 0
+        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(if (scrolls) Modifier.requiredSize(360.dp, 200.dp) else Modifier) { Knobs("Cali 400 Ch1", true, PREVIEW_VALUES, PREVIEW_KNOBS, {}, { _, _ -> turned++ }, locked = true, onLocked = { said++ }, onControl = { named++ }, tint = colour("amp")) }
+        } } }
+        val drive = compose.onNodeWithContentDescription("Drive")
+        fun drag(x: Float, y: Float) { drive.performTouchInput { down(center); repeat(6) { moveBy(androidx.compose.ui.geometry.Offset(x, y), 16) }; up() }; compose.waitForIdle() }
+        drag(12f, 0f); assertEquals("dragged sideways", 1, said)
+        drive.performTouchInput { down(center); up() }; compose.waitForIdle(); assertEquals("tapped", 2, said)
+        compose.onNodeWithText("Drive").performTouchInput { down(center); up() }; compose.waitForIdle(); assertEquals("the name's own tap", 2 to 1, said to named)
+        drag(0f, -12f); assertEquals("dragged up", if (scrolls) 2 else 3, said)
+        assertEquals(0, turned)
     }
 }
 

@@ -64,6 +64,7 @@ for pair in "Darwin arm64 mac-arm64" "Darwin x86_64 mac-x64" "Linux x86_64 linux
     check says "HXpad Bridge 0.1.1 $3"
     check test -x "$home/.local/bin/hxpad-bridge"
     check test "$("$home/.local/bin/hxpad-bridge" --terminal)" = "HXpad Bridge 0.1.1 $3 --terminal"
+    check says "https://hxpad.app.br/download/"           # what took its place
     check run "$1" "$2"                                  # again, over itself
     if [ "$1" = Linux ]; then
         check test -f "$home/.local/share/applications/hxpad-bridge.desktop"
@@ -190,6 +191,7 @@ check run Linux x86_64
 check says "quit it and open it again"
 (LANG_TRIED=pt_BR.UTF-8; run Darwin arm64; run Darwin arm64) || fail "an update in Portuguese"
 check says "feche e abra de novo"
+check says "virou o Controle remoto"
 
 # other systems are turned away, in the system's language
 new_home

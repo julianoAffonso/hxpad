@@ -205,12 +205,14 @@ class FakeUnit(slots: Int = 126) : Link {
         if (n / 3 == 1) secondBank = true                 // asked for 4..6 of a preset without them, the unit makes them
         if (n / 3 == 2) thirdBank = true
         if (liveBank != 0) leaves()
-        val was = apart()
-        if (liveBank == 0) { firstSnapshot = snapshot; if (n > 2) keepStates() } else if (n < 3) snapshot = firstSnapshot      // the first bank's record is that of the one it was left in
+        val was = apart(); val left = liveBank; val old = buffer
+        // the edit buffer is the first bank's: with a later one asked for, that bank's snapshot of the same place is recalled in it, 5 as 2 (measured on a unit from every one of 4 to 9, 27/12/2026)
+        if (left != 0) snapshot = firstSnapshot
+        recall(n % 3); firstSnapshot = snapshot
+        buffer = buffer.withSnapshotNow(snapshot)      // and the document says so itself
         liveBank = n / 3
-        if (liveBank == 0) recall(n % 3) else snapshot = n % 3
         readSince = false
-        sayWay(was)
+        if (left != 0 || liveBank != 0) sayWay(was, old = old)
     }
     /** A snapshot chosen on the unit itself, by a footswitch or MIDI: the editor is told as the firmware tells it. */
     @Synchronized fun chosen(n: Int) { choose(n); tell(Mp.map(0x69L to Mp.Int(0x2e), 0x6aL to Mp.map(0x5cL to Mp.Int((n / 3).toLong())))) }
@@ -223,15 +225,15 @@ class FakeUnit(slots: Int = 126) : Link {
         if (liveBank == 0) emptyMap<Int, Boolean>() to emptyMap()
         else secondOn.filterKeys { it.first == beyond }.mapKeys { it.key.second } to secondValues.filterKeys { it.first == beyond }.mapKeys { it.key.second to it.key.third }
     /** The unit goes from playing `was` to what plays now, and says what differs; [there]: and back again. */
-    private fun sayWay(was: Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>>, now: Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>> = apart()) {
-        for (cell in was.first.keys + now.first.keys) {
+    private fun sayWay(was: Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>>, now: Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>> = apart(), old: Preset = buffer) {
+        for (cell in was.first.keys + now.first.keys + buffer.blocks.map { it.cell }) {
             val b = buffer.blocks.firstOrNull { it.cell == cell } ?: continue
-            val before = was.first[cell] ?: b.on; val after = now.first[cell] ?: b.on
+            val before = was.first[cell] ?: old.blocks.firstOrNull { it.cell == cell }?.on ?: b.on; val after = now.first[cell] ?: b.on
             if (before != after) saidOn(cell, after)
         }
-        for (key in was.second.keys + now.second.keys) {
+        for (key in was.second.keys + now.second.keys + moved(buffer).map { it.cell to it.param }) {
             val held = held(buffer, key.first, key.second) ?: continue
-            val before = was.second[key] ?: held; val after = now.second[key] ?: held
+            val before = was.second[key] ?: held(old, key.first, key.second) ?: held; val after = now.second[key] ?: held
             if (before != after) saidValue(key.first, key.second, after)
         }
     }
@@ -290,6 +292,50 @@ class FakeUnit(slots: Int = 126) : Link {
     }
     /** the Send and Return jacks of each model ([br.app.hxpad.core.jacks]); a second block on one of them is refused, -306 (27/12/2026) */
     val jacks = HashMap<Int, Set<String>>()
+    /** a unit keeps no other output for path A than the Main: a select of 6, the Send, came back 1 (HXtra 3.80, 27/12/2026) */
+    private fun Preset.mainOut(): Preset = if (outputSelect == 1) this else {
+        val s0 = sections[0]!!.map!!; val g = s0[22] as Mp.Arr; val e = g.items[9].map!!
+        Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.toMutableList().also { it[9] = e.with(20, e[20]!!.map!!.with(6, Mp.Int(1))) }))))
+    }
+
+    /**
+     * Where a sound sent into one side of the input, or both, comes out of the edit buffer: "Main L", "Main R", "Send L" and
+     * "Send R", as measured on a unit's own USB outputs (27/12/2026, HXtra 3.80; docs/COVERAGE.md, Routing). It knows the
+     * sides alone, no level: a Pan at an end, a mono block, the Sends of the first two jacks, the split Y, the mixer's
+     * pans, path B's own output and the output's pan. Any other block is a stereo one that lets both sides through, but for
+     * a Return, where nobody plays.
+     */
+    fun heard(left: Boolean, right: Boolean, /** the models that take a side across */ mono: Set<Int> = setOf(GAIN_MONO)): Set<String> {
+        val out = HashSet<String>()
+        fun Pair<Boolean, Boolean>.by(pan: Mp?) = (pan as Mp.F32).value.let { v -> (first && v < 1f) to (second && v > 0f) }
+        fun Pair<Boolean, Boolean>.to(where: String) { if (first) out += "$where L"; if (second) out += "$where R" }
+        fun through(from: Pair<Boolean, Boolean>, blocks: List<Preset.Block>) = blocks.filter { it.on }.sortedBy { it.cell }.fold(from) { x, b -> when (b.model) {
+            PAN -> x.by(b.values[0])
+            in mono -> (x.first || x.second).let { it to it }
+            SEND_1, SEND_2, SEND_12 -> {
+                val any = x.first || x.second
+                if (if (b.model == SEND_12) x.first else any && b.model == SEND_1) out += "Send L"
+                if (if (b.model == SEND_12) x.second else any && b.model == SEND_2) out += "Send R"
+                if (b.values[1] == Mp.F32(-120f)) false to false else x
+            }
+            in RETURNS -> false to false
+            else -> x
+        } }
+        val p = buffer
+        val (a, b) = p.blocks.partition { it.row == 0 }
+        if (b.isEmpty()) { through(left to right, a).by(p.endValues(9)[0]).to("Main"); return out }
+        // an A/B, a crossover or a dynamic split gives each path a part of both sides
+        val split = p.routing(Preset.SPLIT)!!.let { if (it.model == 257) it.values else listOf(Mp.F32(0.5f), Mp.F32(0.5f)) }; val mixer = p.routing(Preset.MERGE)!!.values
+        val at = p.routingPosition(Preset.SPLIT); val merge = p.routingPosition(Preset.MERGE)
+        val both = through(left to right, a.filter { it.cell < at })
+        val upper = through(both.by(split[0]), a.filter { it.cell >= at && (p.ownSend || it.cell < merge) })
+        val lower = through(both.by(split[1]), b)
+        if (p.ownSend) { upper.by(p.endValues(9)[0]).to("Main"); lower.by(p.sendValues[0]).to("Send"); return out }
+        val x = upper.by(mixer[1]); val y = lower.by(mixer[3])
+        through((x.first || y.first) to (x.second || y.second), a.filter { it.cell >= merge }).by(p.endValues(9)[0]).to("Main")
+        return out
+    }
+
     /** the split given an input of its own (key 14 of its cell): a unit empties its edit buffer for it (27/12/2026) */
     private fun ownInput(sent: Preset) = (sent.grid[Preset.SPLIT].map?.get(20)?.map?.get(14)?.map?.get(5)?.long ?: 0L) != 0L
     /**
@@ -479,7 +525,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             val was = buffer
-            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().loaded().placed(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().mainOut().loaded().placed(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
@@ -892,6 +938,12 @@ class FakeUnit(slots: Int = 126) : Link {
 
     companion object {
         const val PAN = 263
+        /** the catalogs' numbers (both, the same) of the other blocks [heard] knows */
+        const val GAIN_MONO = 260
+        const val SEND_1 = 250
+        const val SEND_2 = 251
+        const val SEND_12 = 254
+        val RETURNS = 232..237
         const val EDITOR = 6
         const val LIBRARIAN = 2
         const val NOTIFY = 4

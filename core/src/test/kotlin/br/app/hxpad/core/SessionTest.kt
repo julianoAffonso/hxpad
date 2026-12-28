@@ -53,6 +53,15 @@ class SessionTest {
         assertNull(s.stored(8))
     }
 
+    @Test fun `what the unit said is noticed before anything is asked of it`() {
+        open().let { s ->
+            s.current(); assertFalse("nothing said yet", s.noticed())
+            unit.tell()         // in the cable, with no answer to come along with
+            assertTrue(s.noticed()); assertTrue("and not taken away by the look", s.noticed())
+            s.notifications(50); assertFalse("read", s.noticed())
+        }
+    }
+
     @Test fun `a refusal carries the command, the status and the error the unit gave`() {
         unit.refuse[FakeUnit.EDITOR to 0x14] = 2L to -22L
         val e = thrown<RefusedException> { open().select(3) }
@@ -833,6 +842,19 @@ class SessionTest {
             assertEquals(20, unit.saves.size); unit.saves.clear()
             for (n in 10 until 30) assertNotNull(Preset.decode(unit.stored[n]!!).secondBank)
             s.close(); unit.again()
+        }
+    }
+
+    /** hxpad issue 7, 27/12/2026 (kazt81): asked to save after a snapshot alone, with an empty preset too. Tempo Select: settings.json, 14, "Global" is 2. */
+    @Test fun `a snapshot recalled is no edit, with one tempo for every preset too, and an edit beside it is`() {
+        for (sent in listOf(FakeUnit.sample(), FakeUnit.empty())) for (select in 0..2) {
+            unit.globals[14] = Mp.Int(select.toLong()); unit.globals[16] = Mp.F32(120f); unit.buffer = sent; val s = open(); s.save(7, "R"); s.select(7)
+            for (n in listOf(1, 0)) { s.recallSnapshot(n); assertEquals("$select", null, s.overSlot()) }
+            unit.globals[16] = Mp.F32(97f)      // what runs is not what the preset has
+            assertEquals("$select", if (select == 2) null else "the tempo that runs", s.overSlot())
+            if (sent.blocks.isEmpty()) continue
+            val b = s.preset().blocks.first { it.values.firstOrNull() is Mp.F32 }
+            s.setValue(b.cell, 0, Mp.F32(0.123f)); assertFalse(s.onlyRecalled())
         }
     }
 }

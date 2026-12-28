@@ -70,7 +70,7 @@ class DialogPictures {
     }
 
     @Composable private fun Themed(content: @Composable () -> Unit) = MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { content() } } }
-    @Composable private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    @Composable private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
 
     private val field = hasSetTextAction() and hasAnyAncestor(isDialog())
 
@@ -224,8 +224,11 @@ class DialogPictures {
      */
     private fun command() {
         val st = preset().let { it.copy(commands = it.commands.map { c -> if (c.slot == 7) c.copy(type = 2, values = listOf(16, 80, 0, 127, 1)) else c }) }
-        compose.setContent { Themed { SettingsScreen(st, model, {}, "Footswitches") } }
-        compose.onNode(androidx.compose.ui.test.hasContentDescription("FS2. Pressed", substring = true)).performScrollTo().performClick()
+        // a command is the preset's: the global settings' window of the same footswitch offers none
+        val global = androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent { Themed { FootswitchDialog(2, st, model.settingDefs, model.labels, blockRefs(st, model.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), global = global.value) {} } }
+        compose.onNodeWithContentDescription("CC Toggle").assertDoesNotExist()
+        global.value = false
         compose.waitForIdle()
         compose.onNodeWithContentDescription("CC Toggle").assertExists()
         shoot("command", fields = 0)
@@ -254,6 +257,11 @@ class DialogPictures {
     @Test fun restoreStoppedStanding() = restoreStopped("")
     @Config(qualifiers = LYING) @Test fun restoreStoppedLying() = restoreStopped("")
     @Config(qualifiers = "pt-rBR-$STANDING") @Test fun restoreStoppedPortuguese() = restoreStopped("-pt")
+
+    private fun microphone(lang: String) { compose.setContent { Themed { FirstMicrophone {} } }; shoot("microphone$lang", fields = 0) }
+    @Test fun microphoneStanding() = microphone("")
+    @Config(qualifiers = LYING) @Test fun microphoneLying() = microphone("")
+    @Config(qualifiers = "pt-rBR-$STANDING") @Test fun microphonePortuguese() = microphone("-pt")
 
     /** No window of the app is made with the platform's default width: each goes through [AppDialog], which gives it its own. */
     @Test fun everyWindowIsTheAppsOwn() {

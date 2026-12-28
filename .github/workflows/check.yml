@@ -38,7 +38,7 @@ jobs:
           if [ -n "$BASE" ]; then
             # kept whole and then looked at: with `| grep -q`, pipefail could take a long list for an empty one and skip the tests
             files=$(git diff --name-only "$BASE...$HEAD")
-            [ -n "$(grep -vE '^(\.claude/|docs/|\.github/workflows/(privacy|release))|\.md$' <<< "$files" || true)" ] || app=false
+            [ -n "$(grep -vE '^(\.claude/|docs/|mcp/|\.github/workflows/(privacy|release|mcp-))|\.md$' <<< "$files" || true)" ] || app=false
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
 

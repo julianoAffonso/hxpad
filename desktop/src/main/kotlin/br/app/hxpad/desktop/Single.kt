@@ -23,11 +23,16 @@ import java.security.SecureRandom
  */
 class Single(
     private val folder: File,
+    /** what a later copy hears: [WINDOW], or [TERMINAL] from one that has no window to show */
+    private val answer: String = WINDOW,
     /** run by a later copy before it hands its message over: where the system lets only the one in front give the screen away (Windows), it does so here */
     private val beforeSend: () -> Unit = {},
 ) : Closeable {
     private var lock: FileLock? = null
     private var server: ServerSocket? = null
+    /** what the program that runs said to [claim]'s message */
+    var toldBy: String? = null
+        private set
     private var take: ((String?) -> Unit)? = null
     private val waiting = ArrayList<String>()      // messages that came before anyone listened
     private val at = File(folder, "single.at")
@@ -52,6 +57,9 @@ class Single(
         }
     }
 
+    /** [claim] without a message, for a program with no window: false at once when another one runs. */
+    fun alone(): Boolean { folder.mkdirs(); return locked().also { if (it) listenOn() } }
+
     /** What arrives, on a thread of this class's: null to show the window, or a hxpad: link. What came before is given at once. */
     @Synchronized fun listen(take: (link: String?) -> Unit) {
         this.take = take
@@ -65,7 +73,7 @@ class Single(
         server = null
     }
 
-    /** as the end of the process, for a test */
+    /** as the end of the process: for a program that has let the unit go */
     internal fun release() { close(); lock?.let { runCatching { it.channel().close() } }; lock = null }
 
     private fun locked(): Boolean {
@@ -110,7 +118,7 @@ class Single(
     private fun answer(from: Socket, secret: String) {
         val lines = read(from, 2) ?: return
         if (!MessageDigest.isEqual(lines[0].toByteArray(), secret.toByteArray()) || !accepted(lines[1])) return
-        from.getOutputStream().write("ok\n".toByteArray())
+        from.getOutputStream().write("$answer\n".toByteArray())
         got(lines[1])
     }
 
@@ -125,7 +133,8 @@ class Single(
             to.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port.toInt()), 1000)
             runCatching(beforeSend)
             to.getOutputStream().write("$secret\n$message\n".toByteArray())
-            read(to, 1)?.first() == "ok"
+            toldBy = read(to, 1)?.first()
+            toldBy == WINDOW || toldBy == TERMINAL
         }
     }.getOrDefault(false)
 
@@ -146,6 +155,8 @@ class Single(
 
     companion object {
         const val SHOW = "show"
+        const val WINDOW = "ok"
+        const val TERMINAL = "terminal"
         private const val MOST = 8192
 
         /** What a launch with these arguments tells the program that runs: the hxpad: link among them, else to show itself. */

@@ -115,7 +115,7 @@ class InstallJobs(
         closing = true
         stop = true
         awaited = null
-        if (state.phase.busy) log("a firmware is being installed: the bridge stops when that is over. Do not turn anything off")
+        if (state.phase.busy) log("a firmware is being installed: this stops when that is over. Do not turn anything off")
         while (state.phase.busy) lock.wait(1000)
         refuse()
         drop()

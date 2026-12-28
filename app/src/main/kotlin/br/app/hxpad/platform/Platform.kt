@@ -25,6 +25,7 @@ typealias Configuration = android.content.res.Configuration
 typealias Context = android.content.Context
 typealias Resources = android.content.res.Resources
 typealias Uri = android.net.Uri
+typealias Store = SharedPreferences
 
 val LocalConfiguration get() = androidx.compose.ui.platform.LocalConfiguration
 val LocalContext get() = androidx.compose.ui.platform.LocalContext
@@ -66,6 +67,8 @@ fun warn(what: String, e: Throwable? = null) { Log.w("hxpad", what, e) }
     return { launcher.launch(arrayOf("*/*")) }
 }
 
+/** Whether the screens are scrolled by a finger that drags them; a mouse has its wheel. */
+const val FINGER_SCROLLS = true
 /** Whether a QR code can be read here. */
 const val READS_QR = true
 /** Whether a page in the browser can hand the app a link (hxpad://): TONE3000's own page answers so. */
