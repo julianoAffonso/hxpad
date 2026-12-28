@@ -880,7 +880,7 @@
     <string name="assistant_failed">This could not start: another program is using its ports. Close it and turn this off and on again.</string>
     <string name="assistant_programs">Allowed: %1$s</string>
     <string name="assistant_forget">Remove all</string>
-    <string name="assistant_how">The assistant cannot hear the sound. It cannot touch firmware, Global Settings or backups, and it asks you before saving. How to set it up: Help, AI assistant.</string>
+    <string name="assistant_how">The assistant cannot hear the sound. It cannot touch firmware, Global Settings or backups, and it asks you, and where, before anything is stored in the unit. How to set it up: Help, AI assistant.</string>
     <string name="assistant_pair_title">Let this program in?</string>
     <string name="assistant_pair">\"%1$s\" asks to read and edit the preset on your HX Stomp.</string>
     <string name="assistant_pair_check">Allow only if you asked for this and the assistant shows the same code.</string>
@@ -890,4 +890,24 @@
     <string name="assistant_save">%1$s asks to save preset %2$s, %3$s.</string>
     <string name="assistant_save_name">It will be saved with the name: %1$s</string>
     <string name="assistant_save_check">What is stored there now is replaced. Undo cannot bring it back.</string>
+    <string name="assistant_name">Name</string>
+    <string name="assistant_empty">empty</string>
+    <string name="assistant_no_blocks">no blocks</string>
+    <string name="assistant_replaces">What it replaces: %1$s (%2$s). Undo cannot bring it back.</string>
+    <string name="assistant_slot_empty">That slot is empty.</string>
+    <string name="assistant_asks_again">If that slot holds something, you are asked again before it is replaced.</string>
+    <string name="assistant_import_title">Bring it into the unit?</string>
+    <string name="assistant_import_ir">%1$s asks to bring this IR from TONE3000 into the unit.</string>
+    <string name="assistant_import_capture">%1$s asks to bring this NAM capture from TONE3000 into the unit. It takes a User IR slot.</string>
+    <string name="assistant_import_from">By %1$s · gear: %2$s · licence: %3$s</string>
+    <string name="assistant_import_go">Import</string>
+    <string name="assistant_replace_title">Replace what is there?</string>
+    <string name="assistant_replace">%1$s asks to put \"%4$s\" where %2$s now holds \"%3$s\". It will be lost.</string>
+    <string name="assistant_replace_ir_used">Other presets may use this IR: they would then play the new one.</string>
+    <string name="assistant_replace_copy">A copy of the old one is kept first, in: %1$s</string>
+    <string name="assistant_replace_go">Replace %1$s</string>
+    <string name="assistant_keep">Keep it</string>
+    <string name="assistant_signin_title">Sign in to TONE3000?</string>
+    <string name="assistant_signin">%1$s wants to look for tones on TONE3000. The sign-in is yours: the assistant never sees it.</string>
+    <string name="assistant_not_now">Not now</string>
 </resources>

@@ -879,7 +879,7 @@
     <string name="assistant_failed">Não foi possível ligar: outro programa está usando as portas. Feche-o e desligue e ligue aqui de novo.</string>
     <string name="assistant_programs">Permitidos: %1$s</string>
     <string name="assistant_forget">Remover todos</string>
-    <string name="assistant_how">O assistente não ouve o som. Ele não mexe no firmware, nas configurações globais nem em backups, e pergunta antes de salvar. Como configurar: Ajuda, Assistente de IA.</string>
+    <string name="assistant_how">O assistente não ouve o som. Ele não mexe no firmware, nas configurações globais nem em backups, e pergunta, inclusive onde, antes de guardar qualquer coisa no aparelho. Como configurar: Ajuda, Assistente de IA.</string>
     <string name="assistant_pair_title">Deixar este programa entrar?</string>
     <string name="assistant_pair">\"%1$s\" quer ler e editar o preset do seu HX Stomp.</string>
     <string name="assistant_pair_check">Permita só se você pediu isso e o assistente mostrar o mesmo código.</string>
@@ -889,4 +889,24 @@
     <string name="assistant_save">%1$s quer salvar o preset %2$s, %3$s.</string>
     <string name="assistant_save_name">Ele será salvo com o nome: %1$s</string>
     <string name="assistant_save_check">O que está guardado ali agora é substituído. Desfazer não traz de volta.</string>
+    <string name="assistant_name">Nome</string>
+    <string name="assistant_empty">vazio</string>
+    <string name="assistant_no_blocks">sem blocos</string>
+    <string name="assistant_replaces">O que será substituído: %1$s (%2$s). Desfazer não traz de volta.</string>
+    <string name="assistant_slot_empty">Essa posição está vazia.</string>
+    <string name="assistant_asks_again">Se a posição tiver algo, você será consultado de novo antes de substituir.</string>
+    <string name="assistant_import_title">Trazer para o aparelho?</string>
+    <string name="assistant_import_ir">%1$s pede para trazer este IR do TONE3000 para o aparelho.</string>
+    <string name="assistant_import_capture">%1$s pede para trazer esta captura NAM do TONE3000 para o aparelho. Ela ocupa uma posição de IR do usuário.</string>
+    <string name="assistant_import_from">De %1$s · equipamento: %2$s · licença: %3$s</string>
+    <string name="assistant_import_go">Importar</string>
+    <string name="assistant_replace_title">Substituir o que está lá?</string>
+    <string name="assistant_replace">%1$s pede para pôr \"%4$s\" onde %2$s tem hoje \"%3$s\". O que está lá será perdido.</string>
+    <string name="assistant_replace_ir_used">Outros presets podem usar este IR: eles passariam a tocar o novo.</string>
+    <string name="assistant_replace_copy">Antes, uma cópia do antigo é guardada em: %1$s</string>
+    <string name="assistant_replace_go">Substituir %1$s</string>
+    <string name="assistant_keep">Manter</string>
+    <string name="assistant_signin_title">Entrar no TONE3000?</string>
+    <string name="assistant_signin">%1$s quer procurar timbres no TONE3000. O login é seu: o assistente nunca o vê.</string>
+    <string name="assistant_not_now">Agora não</string>
 </resources>

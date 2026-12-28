@@ -27,8 +27,61 @@ import org.json.JSONObject
 internal sealed class Ask {
     /** a program on this computer wants to come in; [code] is the one it showed to whoever asked it to connect */
     class Pair(val name: String, val code: String) : Ask()
-    /** to save the open preset into its own slot, under [name] ([was]: the name it has there now) */
-    class Save(val by: String, val number: Int, val was: String, val name: String) : Ask()
+    /** A place on the unit the person can choose: [slot] counted from 0; [empty]: seen to hold nothing. */
+    class Choice(val slot: Int, val name: String, val empty: Boolean)
+    /**
+     * To save the open preset ([number], named [was]). Where and under what name are the person's to change before they
+     * answer: [slot] and [name] hold the choice. [ownHolds]: the blocks stored in the open preset's own slot, null when they
+     * were not read.
+     */
+    class Save(val by: String, val number: Int, val was: String, name: String, val choices: List<Choice>, slot: Int,
+               val ownHolds: List<String>?, val note: String = "") : Ask() {
+        @Volatile var name = name
+        @Volatile var slot = slot
+    }
+    /** To bring a tone from TONE3000 into a User IR slot; [slot] and [name] as in [Save]. */
+    class Import(val by: String, val title: String, val maker: String, val gear: String, val license: String, val model: String,
+                 val capture: Boolean, val choices: List<Choice>, slot: Int, name: String, val note: String = "") : Ask() {
+        @Volatile var name = name
+        @Volatile var slot = slot
+    }
+    /**
+     * The second yes, asked only for a slot that holds something, naming what will be lost. [ir]: a User IR slot, else a
+     * preset's; [holds]: the blocks of that preset; [copy]: the file the old one is kept in first.
+     */
+    class Replace(val by: String, val ir: Boolean, val slot: Int, val there: String, val holds: List<String>, val newName: String, val copy: String) : Ask()
+    /** TONE3000 was asked for and nobody is signed in: the app offers it, and the assistant has no part in it. */
+    class SignIn(val by: String) : Ask()
+}
+
+/** What takes longer than one call of an assistant: asked of the person, then done. It is read with job_status. */
+internal class Job(val id: String, /** "save" or "import" */ val action: String, val key: String) {
+    @Volatile var state = WAITING
+    /** what was done, once [state] is [DONE] */
+    @Volatile var result: org.json.JSONObject? = null
+    @Volatile var error = ""
+    @Volatile var cancelled = false
+        private set
+    /** the unit is being written: it is not given up half way */
+    @Volatile var writing = false
+        private set
+    @Volatile var asks: Ask? = null
+    var endedAt = 0L
+    val done = CountDownLatch(1)
+    val active get() = done.count > 0
+
+    /** The write begins, unless it was called off first. */
+    @Synchronized fun write() { if (cancelled) throw Refused("Cancelled: nothing was written."); writing = true; state = WRITING }
+    @Synchronized fun cancel(): Boolean { if (writing || !active) return false; cancelled = true; return true }
+
+    companion object {
+        const val WAITING = "waiting_for_person"
+        const val DOWNLOADING = "downloading"
+        const val WRITING = "writing"
+        const val DONE = "done"
+        const val NOT_DONE = "not_done"
+        const val CANCELLED = "cancelled"
+    }
 }
 
 internal data class AssistantState(
@@ -107,12 +160,61 @@ internal class Assistant(
         _state.update { it.copy(asks = null) }
     }
 
+    /** Puts [ask] on the screen without waiting for the answer, when nothing else is being asked. */
+    @Synchronized fun offer(ask: Ask) {
+        if (!_state.value.on || _state.value.asks != null) return
+        _state.update { it.copy(asks = ask) }
+        attention()
+    }
+
+    /** Takes a question back: nothing answered is nothing allowed. */
+    @Synchronized fun withdraw(ask: Ask?) {
+        if (ask == null) return
+        question?.takeIf { it.ask === ask }?.let { it.answered.countDown(); question = null }
+        _state.update { if (it.asks === ask) it.copy(asks = null) else it }
+    }
+
+    /** the one long thing under way, or the last one */
+    private var job: Job? = null        // under this object's lock
+
+    val running: Job? @Synchronized get() = job?.takeIf { it.active }
+    @Synchronized fun job(id: String): Job? = job?.takeIf { id.isEmpty() || it.id == id }
+    /** The one already doing what [key] says, so asking again does not do it twice: under way, or an import done a while ago. */
+    @Synchronized fun same(key: String): Job? = job?.takeIf { it.key == key && (it.active || it.action == "import" && it.state == Job.DONE && System.currentTimeMillis() - it.endedAt < REPEAT_MS) }
+
+    @Synchronized fun begin(action: String, key: String, work: (Job) -> org.json.JSONObject): Job {
+        same(key)?.let { return it }
+        if (running != null) throw Refused("HXpad is still ${if (running?.action == "save") "saving" else "importing"}: see job_status, or job_cancel.")
+        if (!_state.value.on) throw Refused("The person turned the AI assistant off.")
+        val made = Job(hex(4), action, key)
+        job = made
+        thread(name = "hx-assistant-job") {
+            try {
+                made.result = work(made)
+                made.state = Job.DONE
+            } catch (e: Refused) {
+                made.error = e.message.orEmpty()
+                made.state = if (made.cancelled) Job.CANCELLED else Job.NOT_DONE
+            } catch (e: Exception) {
+                ErrorReports.background(e)
+                made.error = "HXpad failed while doing this." + if (made.writing) " Something may have been written: check the app's screen." else " Nothing was written."
+                made.state = Job.NOT_DONE
+            } finally {
+                made.asks = null
+                made.endedAt = System.currentTimeMillis()
+                made.done.countDown()
+            }
+        }
+        return made
+    }
+
     /** Puts [ask] on the screen and waits for the person; false: they said no, or said nothing in [ms]. */
     fun ask(ask: Ask, ms: Long): Boolean {
         val q = Question(ask)
         synchronized(this) {
             if (!_state.value.on) return false
-            if (_state.value.asks != null) throw Refused("The person is already being asked something on the app's screen. Wait for them to answer it.")
+            // an offer to sign in waits for nobody: a question that does takes its place
+            if (_state.value.asks != null && _state.value.asks !is Ask.SignIn) throw Refused("The person is already being asked something on the app's screen. Wait for them to answer it.")
             question = q
             _state.update { it.copy(asks = ask) }
         }
@@ -146,6 +248,7 @@ internal class Assistant(
         server = null
         workers?.shutdown(); workers = null
         pairing = null
+        job?.cancel()
         question?.let { question = null; it.answered.countDown() }
         _state.update { it.copy(on = false, port = null, failed = false, asks = null) }
     }
@@ -313,7 +416,8 @@ internal class Assistant(
         const val HOST = "127.0.0.1"
         /** the first of these that is free; hxpad-mcp looks in the same three */
         val PORTS = listOf(47831, 47832, 47833)
-        const val API = 1
+        /** 2: a save chooses its slot, and tones can be brought from TONE3000 */
+        const val API = 2
         private const val ON = "on"
         private const val PROGRAMS = "programs"
         private const val PROGRAMS_MAX = 10
@@ -321,6 +425,8 @@ internal class Assistant(
         private const val HEAD_MAX = 8 * 1024
         private const val BODY_MAX = 32 * 1024
         private const val READ_MS = 5000
+        /** how long the same import asked again is answered with the one done, not done twice */
+        private const val REPEAT_MS = 2 * 60_000L
         private const val BURST = 40
         private const val PER_SECOND = 10
 
