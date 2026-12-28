@@ -495,6 +495,7 @@
     <string name="net_offer_work">The app is working on the HX Stomp. Wait for it to finish, then you can connect through the computer.</string>
     <string name="net_no_permission">HXpad has no access to the local network. Allow it in the app\'s permissions.</string>
     <string name="net_err_unreachable">Nothing answered at %1$s. Check that HXpad is open there with Remote control on, and that both are on the same Wi-Fi.</string>
+    <string name="net_err_mac">If they are, this Mac may be keeping HXpad off the local network: turn HXpad on in System Settings, Privacy &amp; Security, Local Network, then open HXpad again.</string>
     <string name="net_err_not_bridge">HXpad\'s remote control is not at %1$s.</string>
     <string name="net_err_bridge_old">The program on the computer is too old for this app. Update HXpad there (or HXpad Bridge, if that is what you use), then connect again.</string>
     <string name="net_err_app_old">This app is too old for the program on the computer. Update HXpad here, then connect again.</string>

@@ -28,4 +28,26 @@ class BridgeSaidTest {
         // an old program on the computer is the one case that names it, for who still has it
         for (reason in BridgeException.Reason.entries - BridgeException.Reason.BRIDGE_OLD) assertFalse("$reason", Regex("\\bbridge\\b", RegexOption.IGNORE_CASE).containsMatchIn(said(reason, "the bridge said something")))
     }
+
+    private val tablet = Bridges.Bridge("Tablet", "192.168.0.9", 4246, br.app.hxpad.core.PairingCode.random().text)
+    private val gone = { BridgeException(BridgeException.Reason.UNREACHABLE, "no bridge answered at 192.168.0.9:4246 (No route to host)") }
+    private fun opened(): BridgeException = org.junit.Assert.assertThrows(BridgeException::class.java) { bridges.open(tablet, "here") }
+
+    @Test fun `on a Mac the first connection waits for the person's answer to the system`() {
+        var tries = 0
+        bridges.mac = true
+        // refused at once while the question is on the screen, then through
+        bridges.link = { _, _, _, _ -> if (++tries < 3) throw gone() else throw BridgeException(BridgeException.Reason.BUSY, "in use") }
+        assertEquals(BridgeException.Reason.BUSY, opened().reason); assertEquals(3, tries)
+        // never allowed: it ends, and says where it is allowed
+        tries = 0; bridges.askedMs = 900; bridges.link = { _, _, _, _ -> tries++; throw gone() }
+        val e = opened(); assertEquals(3, tries)
+        org.junit.Assert.assertTrue(bridges.said(e, tablet), "Local Network" in bridges.said(e, tablet)!!)
+        // nobody at the address: the system looked for it, and there is nothing to wait for
+        tries = 0; bridges.askedMs = 30_000; bridges.link = { _, _, _, _ -> tries++; Thread.sleep(300); throw gone() }
+        opened(); assertEquals(1, tries)
+        // and no other system is told of a Mac's settings
+        tries = 0; bridges.mac = false; bridges.link = { _, _, _, _ -> tries++; throw gone() }
+        val other = opened(); assertEquals(1, tries); assertFalse(bridges.said(other, tablet)!!, "Local Network" in bridges.said(other, tablet)!!)
+    }
 }

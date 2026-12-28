@@ -50,16 +50,42 @@ class Bridges(private val context: Context) {
     fun open(b: Bridge, device: String): NetLink {
         val code = PairingCode.parse(b.code) ?: throw BridgeException(BridgeException.Reason.CODE, context.getString(R.string.net_err_code))
         try {
-            return NetLink(b.host, b.port, code, device).also { remember(b) }
+            return reached { link(b.host, b.port, code, device) }.also { remember(b) }
         } catch (e: BridgeException) {
             if (e.reason == BridgeException.Reason.BUSY || e.reason == BridgeException.Reason.NO_UNIT) remember(b)
             throw e
         }
     }
 
+    /** a Mac, where the person allows a program on the local network; a test says otherwise */
+    internal var mac = "mac" in System.getProperty("os.name").orEmpty().lowercase()
+    internal var link: (String, Int, PairingCode, String) -> NetLink = { host, port, code, device -> NetLink(host, port, code, device) }
+    /** how long the Mac's question is waited for */
+    internal var askedMs = 30_000L
+
+    private fun barred(e: BridgeException) = mac && e.reason == BridgeException.Reason.UNREACHABLE && "no route to host" in e.message.orEmpty().lowercase()
+
+    /**
+     * The first connection to the local network is what makes a Mac ask the person, and it is refused at once, with the question
+     * still on the screen: it is tried again until they allow it. An address where nobody is takes longer to fail, and is told.
+     */
+    private fun reached(open: () -> NetLink): NetLink {
+        val end = System.nanoTime() + askedMs * 1_000_000
+        while (true) {
+            val began = System.nanoTime()
+            try { return open() } catch (e: BridgeException) {
+                val now = System.nanoTime()
+                if (!barred(e) || now - began > 200_000_000 || now > end) throw e
+            }
+            Thread.sleep(500)
+        }
+    }
+
     /** Why a link through a bridge ended, in the app's language; null for an error that is not a bridge's. */
     fun said(e: Exception, b: Bridge?): String? = if (e !is BridgeException) null else when (e.reason) {
-        BridgeException.Reason.UNREACHABLE -> context.getString(R.string.net_err_unreachable, b?.address.orEmpty())
+        BridgeException.Reason.UNREACHABLE -> context.getString(R.string.net_err_unreachable, b?.address.orEmpty()) +
+            // what a Mac says of an address on its own network that it does not let this program reach
+            if (barred(e)) " " + context.getString(R.string.net_err_mac) else ""
         BridgeException.Reason.NOT_A_BRIDGE -> context.getString(R.string.net_err_not_bridge, b?.address.orEmpty())
         BridgeException.Reason.BRIDGE_OLD -> context.getString(R.string.net_err_bridge_old)
         BridgeException.Reason.APP_OLD -> context.getString(R.string.net_err_app_old)

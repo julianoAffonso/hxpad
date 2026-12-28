@@ -133,12 +133,22 @@ compose.desktop {
             modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
             macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(layout.projectDirectory.file("package/icons/hxpad.icns"))
                 // the links TONE3000's page and a bridge's QR code answer with
-                infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" }
+                infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" +
+                    "<key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array><key>NSBonjourServices</key><array><string>_hxpad._tcp</string></array>" +
+                    "<key>NSLocalNetworkUsageDescription</key><string>To edit an HX Stomp that is on another device of your network. Para editar um HX Stomp que está em outro aparelho da sua rede.</string>" }
             }
             linux { iconFile.set(layout.projectDirectory.file("package/icons/hxpad.png")) }
             windows { iconFile.set(layout.projectDirectory.file("package/icons/hxpad.ico")) }
         }
     }
+}
+
+// on a Mac, the program's own UUID: without it macOS takes HXpad for HXpad Bridge and keeps it off the local network (mac_identity.py)
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    val step = layout.projectDirectory.file("package/mac_identity.py").asFile; val made = layout.buildDirectory.dir("compose/binaries/main/app/HXpad.app").get().asFile
+    val mac = "mac" in System.getProperty("os.name").lowercase()
+    inputs.file(step)
+    doLast { if (mac) { val p = ProcessBuilder("python3", "-I", step.path, made.path).inheritIO().start(); check(p.waitFor() == 0) { "mac_identity.py failed" } } }
 }
 
 // the packages' icons, made again from the launcher's drawing after it changes (they are kept in the repository)

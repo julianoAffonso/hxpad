@@ -93,6 +93,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/try" && tar -xzf desktop/build/dist/hxpad-desktop-mac-${{ matrix.arch }}.tar.gz -C "$RUNNER_TEMP/try"
           contents="$RUNNER_TEMP/try/hxpad-desktop-mac-${{ matrix.arch }}/HXpad.app/Contents"
           [ "$("$contents/MacOS/HXpad" --version)" = "0.1.$(git rev-list --count HEAD)" ]
+          python3 -I desktop/package/mac_identity.py --check "$contents/.."
           loaded=$("$contents/MacOS/HXpad" --check-libusb)
           echo "$loaded"
           grep -qF 'HXpad.app/Contents/app/resources/libusb-1.0.dylib' <<<"$loaded"
