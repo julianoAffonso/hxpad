@@ -36,6 +36,12 @@ Day-to-day work is on `dev`. Pull requests go to `main`. They pass these checks:
 - **Privacy:** no session links, credentials or personal data (`tools/privacy-check.sh`). To run it on your own commits
   before they leave your machine, once per clone: `git config core.hooksPath .githooks`.
 
+One request, one thing: what does not touch the app does not wait for it. A change to the documents, the site or the assistant's
+server (`mcp/`) gets a branch of its own from `main` and a request of its own. Those build no app (the server's own tests try it
+against the program), the site is published when its request is merged, and the server by **Actions → MCP publish**. Two things
+stay with the app's request: the help of something new in the app, because the help goes online at the merge, and a change of the
+server that needs the app changed too. After such a merge, bring `main` into `dev`.
+
 Each commit that changes something people notice ends with `Release-Note: English sentence · Frase em português`,
 short and in the musician's words; one nobody notices ends with `Release-Note: none`. A change to the app is anything
 under `app/`, `core/` or `shared/`. When a later commit changes again something an earlier one already described in the same pull
