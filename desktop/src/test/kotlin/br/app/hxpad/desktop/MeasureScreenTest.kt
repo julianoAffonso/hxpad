@@ -54,6 +54,7 @@ class MeasureScreenTest {
 
     @Test fun `asked, a file chosen, started and stopped, all on the screen`() {
         var played = 0
+        model.measure.notHere = { null }      // the window is the same on Windows, where measuring is not offered
         // plays for a while, so the Stop button can be tapped
         model.measure.device = { object : Reamp { override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
             played++
