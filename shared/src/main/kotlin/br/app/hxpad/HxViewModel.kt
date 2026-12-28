@@ -98,6 +98,8 @@ data class UiState(
     val pendingPreset: Int = -1,
     /** the preset on its way, from the tap until the unit has it; -1 none. Meanwhile nothing on the screen may be edited: it is still the last one */
     val target: Int = -1,
+    /** counts the presets the screen has been on: an edit asked for on one is not made to the next. Here, so that it changes with the screen and never a moment before or after */
+    val visits: Int = 0,
     /** a command is with the unit, or waits for its turn; a knob being turned is none: it answers on the screen at once */
     val busy: Boolean = false,
     /** the User IR slots in use (a NAM A2 Lite capture is one too) */
@@ -461,7 +463,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             takeBack()
             throw RamRunException(getApplication<Application>().getString(R.string.unit_busy))
         }
-        _state.update { UiState(link = Link.NoUnit).reading(it) }
+        _state.update { UiState(link = Link.NoUnit, visits = it.visits).reading(it) }
     }
 
     fun takeBack() {
@@ -933,7 +935,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** The screen with no session: nothing of the unit's, only how what was under way ended, for the user to read. */
-    private fun ended(to: Link) = _state.value.let { UiState(link = to, notice = it.notice, backupResult = it.backupResult).reading(it) }
+    private fun ended(to: Link) = _state.value.let { UiState(link = to, visits = it.visits, notice = it.notice, backupResult = it.backupResult).reading(it) }
     /** With what [was] said of the user's firmware file, which is this device's and not the session's. */
     private fun UiState.reading(was: UiState) = copy(learned = was.learned, learning = was.learning, learnError = was.learnError)
 
@@ -1098,8 +1100,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** An edit from a screen that was drawn for the preset [of]: with another there now, or on its way, it is nobody's. */
     private fun elsewhere(of: Int) = changing || of != _state.value.preset
 
-    /** counts the presets the screen has been on: an edit asked for on one is not made to the next */
-    @Volatile private var visits = 0
+    private val visits get() = _state.value.visits
 
     /**
      * Whether the unit is still on the preset the user saw ([on]: [visits] then). It may have left it by a footswitch a moment ago,
@@ -1173,6 +1174,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 b.copy(values = onItsWay(c, b.values), second = onItsWay(SECOND + c, b.second), on = (waiting?.get(ON + c to 0) as? Mp.Bool)?.value ?: b.on) } }
             st.copy(
                 preset = number,
+                visits = if (another) st.visits + 1 else st.visits,
                 moving = if (another) 0 else st.moving,
                 wish = if (another) null else st.wish,
                 pickAgain = if (another) null else st.pickAgain,
@@ -1206,9 +1208,6 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 canRedo = history?.canRedo == true,
             )
         }
-        // counted once the screen is there, never before: a value given in between was looked up on the preset that is gone, and
-        // with the new count it went to a block of this one
-        if (another) visits++
     }
 
     /**
