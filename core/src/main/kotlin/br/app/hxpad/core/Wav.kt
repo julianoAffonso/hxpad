@@ -18,7 +18,10 @@ object Wav {
         .put("RIFF".toByteArray()).putInt(36 + samples.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(3).putShort(1).putInt(RATE).putInt(RATE * 4).putShort(4).putShort(32)
         .put("data".toByteArray()).putInt(samples.size).put(samples).array()
 
-    fun ir(file: ByteArray): ByteArray {
+    /** What a .wav says of itself: the audio's place in [file] and how to read one sample of it. Shared with [Audio.wav]. */
+    internal class Opened(val channels: Int, val rate: Int, val width: Int, val data: IntRange, val read: (Int) -> Float)
+
+    internal fun open(file: ByteArray): Opened {
         val b = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
         fun tag(at: Int) = if (at + 4 <= file.size) String(file, at, 4, Charsets.ISO_8859_1) else ""
         if (tag(0) != "RIFF" || tag(8) != "WAVE") throw Refused("not a .wav file")
@@ -45,6 +48,12 @@ object Wav {
             format == 1 && bits == 32 -> { o -> b.getInt(o) / 2147483648f }
             else -> throw Refused("a .wav of $bits bits (format $format): 16, 24 or 32-bit PCM or 32-bit float is read")
         }
+        return Opened(channels, rate, width, d, read)
+    }
+
+    fun ir(file: ByteArray): ByteArray {
+        val w = open(file)
+        val channels = w.channels; val rate = w.rate; val width = w.width; val d = w.data; val read = w.read
         val frame = width * channels
         // enough of the file for 2,048 samples at 48 kHz, and a little more to tell whether it went on
         val frames = minOf(((d.last + 1 - d.first) / frame).toLong(), (SAMPLES + 2L) * rate / RATE + 4).toInt()

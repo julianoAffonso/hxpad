@@ -1,0 +1,102 @@
+package br.app.hxpad.core
+
+import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * A recording of one's own tone beside a reference: the parts of the difference, and one [score] of them, 0 for none, in rough
+ * dB. The two need not be the same playing, and then nothing is compared moment by moment: only what is spread over the whole.
+ */
+class Comparison(
+    val score: Double,
+    /** root mean square of the third-octave differences once the levels are matched */
+    val spectrumDb: Double,
+    /** the same for how the short-time levels are spread, at three window lengths */
+    val spreadDb: Double,
+    /** per band of [Profile.CENTRES], reference less own; NaN where neither has anything to speak of */
+    val bands: DoubleArray,
+    val crestDb: Double,
+    val dynamicsDb: Double,
+) {
+    companion object {
+        /** bands this far under the strongest are not compared: they are noise, or nothing */
+        private const val FLOOR_DB = 45.0
+
+        fun of(reference: Profile, own: Profile): Comparison {
+            val top = maxOf(reference.thirds.max(), own.thirds.max())
+            val raw = DoubleArray(reference.thirds.size) {
+                if (maxOf(reference.thirds[it], own.thirds[it]) < top - FLOOR_DB) Double.NaN
+                // one that has nothing there differs by no more than the floor allows
+                else maxOf(reference.thirds[it], top - FLOOR_DB) - maxOf(own.thirds[it], top - FLOOR_DB)
+            }
+            val there = raw.filter { !it.isNaN() }
+            val mean = there.average()      // loudness is matched already; what is left of the level is not the tone's shape
+            val bands = DoubleArray(raw.size) { raw[it] - mean }
+            val spectrum = sqrt(there.sumOf { (it - mean) * (it - mean) } / there.size)
+            val spreads = mutableListOf<Double>()
+            for ((r, o) in reference.spreads.zip(own.spreads)) {
+                val d = r.indices.flatMap { b -> r[b].indices.filter { maxOf(r[b][it], o[b][it]) > top - FLOOR_DB - 10 }.map { maxOf(r[b][it], top - FLOOR_DB - 10) - maxOf(o[b][it], top - FLOOR_DB - 10) } }
+                if (d.isNotEmpty()) { val m = d.average(); spreads += d.sumOf { abs(it - m) } / d.size }
+            }
+            val spread = if (spreads.isEmpty()) 0.0 else spreads.average()
+            val crest = reference.crestDb - own.crestDb
+            val dynamics = reference.dynamicsDb - own.dynamicsDb
+            var score = spectrum + 0.5 * spread + 0.15 * abs(crest) + 0.15 * abs(dynamics)
+            val a = reference.echo; val b = own.echo
+            score += when {
+                a != null && b != null -> 2 * minOf(1.0, abs(log2(a.seconds / b.seconds)) * 4) + 3 * abs(a.gain - b.gain)
+                a != null -> 2 + 3 * a.gain
+                b != null -> 2 + 3 * b.gain
+                else -> 0.0
+            }
+            val ra = reference.decaySeconds; val rb = own.decaySeconds
+            if (ra != null && rb != null) score += 0.5 * minOf(2.0, abs(log2(ra / rb)))
+            if (reference.widthDb != null && own.widthDb != null) score += 0.03 * abs(maxOf(reference.widthDb, -30.0) - maxOf(own.widthDb, -30.0))
+            return Comparison(score, spectrum, spread, bands, crest, dynamics)
+        }
+
+        private class Region(val name: String, val from: Double, val to: Double)
+        private val REGIONS = listOf(Region("the lows (60-200 Hz)", 55.0, 220.0), Region("the low mids (250-500 Hz)", 220.0, 560.0),
+            Region("the mids (630 Hz-1.6 kHz)", 560.0, 1800.0), Region("the upper mids (2-4 kHz)", 1800.0, 4500.0), Region("the highs (5-10 kHz)", 4500.0, 11000.0))
+
+        private fun tenth(x: Double) = (x * 10).roundToInt() / 10.0
+
+        /** What differs, in words with numbers, the largest first: what an assistant that cannot hear is given. */
+        fun words(reference: Profile, own: Profile, c: Comparison = of(reference, own)): List<String> {
+            val out = mutableListOf<Pair<Double, String>>()
+            for (r in REGIONS) {
+                val inside = Profile.CENTRES.indices.filter { Profile.CENTRES[it] >= r.from && Profile.CENTRES[it] < r.to && !c.bands[it].isNaN() }
+                if (inside.isEmpty()) continue
+                val d = inside.sumOf { c.bands[it] } / inside.size
+                if (abs(d) >= 1.5) out += abs(d) to "The recording has ${tenth(abs(d))} dB ${if (d > 0) "more" else "less"} than your tone in ${r.name}."
+            }
+            if (abs(c.crestDb) >= 2) out += abs(c.crestDb) / 2 to if (c.crestDb > 0) "Your tone is more compressed or distorted: its peaks stand ${tenth(c.crestDb)} dB less above the average than the recording's."
+                else "Your tone is more open: its peaks stand ${tenth(-c.crestDb)} dB more above the average than the recording's (more gain or compression would close that)."
+            val a = reference.echo; val b = own.echo
+            if (a != null) out += 3.0 to "The recording seems to have an echo of about ${(a.seconds * 1000).roundToInt()} ms, ${tenth(-a.db)} dB under the note" +
+                (if (b == null) "; none was found in your tone." else "; yours: ${(b.seconds * 1000).roundToInt()} ms, ${tenth(-b.db)} dB under.")
+            else if (b != null) out += 2.0 to "Your tone has an echo of about ${(b.seconds * 1000).roundToInt()} ms; none was found in the recording (which does not prove there is none)."
+            val ra = reference.decaySeconds; val rb = own.decaySeconds
+            if (ra != null && rb != null && abs(log2(ra / rb)) > 0.5) out += abs(log2(ra / rb)) to "Tails die in about ${tenth(ra)} s in the recording and ${tenth(rb)} s in yours (reverb or sustain; playing changes this too)."
+            val wa = reference.widthDb; val wb = own.widthDb
+            if (wa != null && wb != null && abs(maxOf(wa, -30.0) - maxOf(wb, -30.0)) > 6) out += 0.5 to if (wa > wb) "The recording is wider in stereo than your tone." else "Your tone is wider in stereo than the recording."
+            return out.sortedByDescending { it.first }.map { it.second }
+        }
+
+        /** Why not to lean on the numbers, and the word for how much to: never more than "medium", for the playing differs. */
+        fun confidence(reference: Profile): Pair<String, List<String>> {
+            val why = mutableListOf("The recording is other playing on another guitar: notes and pickups change these numbers as much as settings do.")
+            var doubts = 0
+            fun doubt(s: String) { why += s; doubts++ }
+            if (reference.seconds < 4) doubt("The recording is short (${tenth(reference.seconds)} s).")
+            val low = reference.thirds.take(2).max(); val mid = reference.thirds.drop(9).take(8).max()
+            if (low > mid - 6) doubt("It has a lot of very low sound, as a full mix with bass and drums has: the guitar alone is what compares well.")
+            if (reference.widthDb != null && reference.widthDb > -10) doubt("It is widely spread in stereo, as a mix or a room is.")
+            if (reference.peakDb > -0.1) doubt("It touches full scale: it may be clipped or heavily mastered.")
+            if (reference.crestDb < 8) doubt("It is heavily compressed (mastering may have done this, not the guitar's sound).")
+            return (if (doubts == 0) "medium" else "low") to why
+        }
+    }
+}
