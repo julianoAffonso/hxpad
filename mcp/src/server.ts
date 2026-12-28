@@ -216,8 +216,9 @@ export function buildServer(client: HxpadClient): McpServer {
     "save_preset",
     "Save the preset",
     "Stores the open preset in a preset slot. HXpad asks the person on its screen every time, where it goes included: an empty " +
-      "slot, or the preset's own when it is still that preset. A slot that holds something is shown with its blocks and asked " +
-      "about a second time, and the old one is kept in a file. Call it only when the person asked to save. If it returns " +
+      "slot, or the preset's own when it is still that preset. Any other slot that holds something is shown with its blocks and " +
+      "asked about a second time, and the old one is kept in a file. If the preset is left or the unit goes away meanwhile, " +
+      "nothing is written. Call it only when the person asked to save. If it returns " +
       "state waiting_for_person, call job_status.",
     {
       preset: PRESET,
@@ -305,7 +306,9 @@ export function buildServer(client: HxpadClient): McpServer {
     "Bring a tone into the unit",
     "Downloads one model, checks that the block can play it, then asks the person on HXpad's screen into which User IR slot " +
       "it goes (a free one is suggested; one in use is asked about a second time and kept in a file first), stores it and " +
-      "points the block at it. The block must already be an IR block or NAM A2 Lite. If it returns a job, call job_status.",
+      "points the block at it. The block must already be an IR block or NAM A2 Lite. If it returns a job, call job_status. " +
+      "block_plays_it tells whether the block points at it: if the preset changed meanwhile, the IR is stored and the block is " +
+      "left alone. repeated means it had been done before and nothing was done now.",
     {
       preset: PRESET,
       block: POSITION,
