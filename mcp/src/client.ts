@@ -66,7 +66,7 @@ export function proofFor(key: string, nonce: string, port: string): string {
 }
 
 /** What HXpad has only from API 3 on. */
-const NEEDS_API_3 = new Set(["get_footswitch_holds", "set_footswitch_hold"]);
+const NEEDS_API_3 = new Set(["get_footswitch_holds", "set_footswitch_hold", "list_local_tones", "import_file"]);
 
 interface Found {
   url: string;

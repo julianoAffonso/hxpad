@@ -30,7 +30,7 @@ class AssistantSettingsTest {
     private var askMs = 20_000L
     private val assistant: Assistant by lazy {
         lateinit var made: Assistant
-        made = Assistant(app.kept("assistant"), { by -> AssistantTools(vm, { made }, by, 5000, askMs = askMs) }, listOf(0))
+        made = Assistant(app.kept("assistant"), { by, id -> AssistantTools(vm, { made }, by, 5000, askMs = askMs, who = id) }, listOf(0))
         made.set(true)
         made
     }

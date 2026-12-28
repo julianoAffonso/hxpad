@@ -351,9 +351,42 @@ export function buildServer(client: HxpadClient): McpServer {
     { ...DESTRUCTIVE, openWorldHint: true },
   );
 
-  tool("job_status", "Status of what the person is asked", "What became of a save, an import or a change of a hold that was still under way; it waits a while for it.", { job: z.string().max(16).optional() }, READ);
+  // ---------- IRs and captures of this computer ----------
 
-  tool("job_cancel", "Cancel what the person is asked", "Takes back a save, an import or a change of a hold that has not started writing.", { job: z.string().max(16).optional() }, EDIT);
+  tool(
+    "list_local_tones",
+    "IRs and captures in a folder of this computer",
+    "The .wav (IR) and .nam (capture) files in a folder the person named, and in the folders inside it. HXpad asks the person on its " +
+      "screen the first time for each folder. Never guess a folder: ask them. Names and sizes only; at most 100 at a time. " +
+      "If it returns state waiting_for_person, call job_status.",
+    {
+      folder: z.string().min(1).max(4096).describe("The whole path the person gave, e.g. ~/Music/IRs or C:\\\\IRs."),
+      text: z.string().max(100).optional().describe("Only files whose path has all these words."),
+      kind: z.enum(["ir", "nam"]).optional(),
+    },
+    READ,
+  );
+
+  tool(
+    "import_file",
+    "Bring a file of this computer into the unit",
+    "Like import_tone, from a .wav or .nam file of this computer. Without path, HXpad opens its file window and the person picks: " +
+      "where the file is is not told to you. Use that unless they gave a path or a folder. It checks that the block can play it, asks the person on HXpad's screen " +
+      "into which User IR slot it goes, stores it and points the block at it. The block must already be an IR block (for a .wav) or " +
+      "NAM A2 Lite (for a .nam). The file itself is not changed. If it returns a job, call job_status.",
+    {
+      preset: PRESET,
+      block: POSITION,
+      path: z.string().min(1).max(4096).optional().describe("The file's whole path, only if the person gave one: the folder list_local_tones told, a / and the file. Its folder must have been allowed by list_local_tones first."),
+      slot: z.number().int().min(1).max(128).optional().describe("Only the IR slot the person said. Without it, a free one is suggested."),
+      name: z.string().min(1).max(200).optional().describe("Only the name the person said, exactly. Without it, the file's own. 31 plain characters."),
+    },
+    DESTRUCTIVE,
+  );
+
+  tool("job_status", "Status of what the person is asked", "What became of a save, an import, a folder asked for or a change of a hold that was still under way; it waits a while for it.", { job: z.string().max(16).optional() }, READ);
+
+  tool("job_cancel", "Cancel what the person is asked", "Takes back a save, an import, a folder asked for or a change of a hold that has not started writing.", { job: z.string().max(16).optional() }, EDIT);
 
   registerMeasure(tool, PRESET);
 

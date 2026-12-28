@@ -36,11 +36,14 @@ internal class AssistantTools(
     private val unitMs: Long = 20_000,
     /** how long a question that a call does not wait out stays on the screen ([Job]) */
     private val askMs: Long = 180_000,
+    /** the program itself, for two may give the same name */
+    private val who: String = by,
 ) {
     private val st get() = model.state.value
-    private val store = AssistantStore(model, assistant, by, personMs, askMs, unitMs)
+    private val store = AssistantStore(model, assistant, by, who, personMs, askMs, unitMs)
     private val settings = AssistantSettings(model, store, assistant, by)
     private val tones = AssistantTones(model, assistant, by)
+    private val files = AssistantFiles(model, store, assistant, by, askMs)
 
     fun call(tool: String, a: JSONObject): JSONObject {
         // what follows a job is asked while it waits for the person, not after
@@ -74,6 +77,8 @@ internal class AssistantTools(
                 "search_tones" -> { ready(); tones.search(a) }
                 "get_tone" -> { ready(); tones.tone(a) }
                 "import_tone" -> importTone(a)
+                "list_local_tones" -> files.list(a)
+                "import_file" -> importFile(a)
                 "get_footswitch_holds" -> { ready(); settle(); settings.footswitchHolds() }
                 "set_footswitch_hold" -> ofTheUnit(tool, a, settings::setHold)
                 "measure_start", "measure_status", "measure_stop" -> measureTool(model, assistant(), by, tool, a)
@@ -412,6 +417,18 @@ internal class AssistantTools(
         val number = openAs(a, s)
         tones.signedIn()
         return store.importTone(a, number, cellOf(a.getString("block")), model.tone3000)
+    }
+
+    private fun importFile(given: JSONObject): JSONObject {
+        // the same file changed since is another import, not one done already
+        val file = if (given.has("path")) files.local(given.getString("path")) else null
+        val a = JSONObject(given.toString()).put("stamp", file?.stamp ?: "picked")
+        store.already("import", a)?.let { return it }
+        openAs(a, ready(edit = true))
+        settle()
+        val s = st
+        val number = openAs(a, s)
+        return store.importFile(a, number, cellOf(a.getString("block")), file)
     }
 
     // ---- the routing and the snapshots

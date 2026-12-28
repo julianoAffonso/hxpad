@@ -128,7 +128,7 @@ class IrPlacesTest {
     @Test fun `an assistant is told it is the IRs`() {
         onAnEmptyPreset(); ampWith(NEWER)
         lateinit var made: Assistant
-        made = Assistant(app.kept("assistant"), { by -> AssistantTools(vm, { made }, by, 5000) }, listOf(0))
+        made = Assistant(app.kept("assistant"), { by, _ -> AssistantTools(vm, { made }, by, 5000) }, listOf(0))
         try {
             AssistantTools(vm, { made }, "test", 5000).call("add_block", JSONObject().put("preset", 1).put("block", "A2").put("model_id", IR_2048))
             fail("not refused")

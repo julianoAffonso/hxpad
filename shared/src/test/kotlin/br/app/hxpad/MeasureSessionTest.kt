@@ -33,7 +33,7 @@ class MeasureSessionTest {
     private val unit: FakeUnit by lazy { Demo.unit(vm.catalog, vm.settingDefs) }
     private val tools by lazy { AssistantTools(vm, { door }, "Claude") }
 
-    private val door by lazy { Assistant(app.kept("assistant"), { error("no door here") }, listOf(0)) }
+    private val door by lazy { Assistant(app.kept("assistant"), { _, _ -> error("no door here") }, listOf(0)) }
 
     /** the block and the knob searched */
     private var cell = 0

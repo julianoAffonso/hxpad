@@ -26,6 +26,8 @@ internal class AssistantStore(
     private val model: HxViewModel,
     private val assistant: () -> Assistant,
     private val by: String,
+    /** the program that asks, by its own id: what one started or was allowed is not another's */
+    val who: String,
     /** how long a call waits before it says "still waiting", under the minute an assistant gives one */
     private val callMs: Long,
     /** how long a question stays on the screen */
@@ -144,7 +146,7 @@ internal class AssistantStore(
         val own = (seen.own as? Held.Holds)?.preset
         val ask = Ask.Save(by, number, openName, name, choices, slot, own?.let(::blocks), own?.let(::commands) ?: 0, !ownsIt, cut)
 
-        return await(assistant().begin("save", key) { job -> doSave(job, at, ask, name, seen.own) })
+        return await(assistant().begin(who, "save", key) { job -> doSave(job, at, ask, name, seen.own) })
     }
 
     /**
@@ -204,14 +206,45 @@ internal class AssistantStore(
 
     // ---- a tone into a User IR slot
 
+    /** What is brought in: as it is told to the person, and [read] into what it holds. */
+    private class Source(val title: String, val maker: String, val gear: String, val license: String, val model: String, val name: String, val file: String, val read: () -> ByteArray)
+
     fun importTone(a: JSONObject, number: Int, cell: Int, tone3000: Tone3000): JSONObject {
+        val toneId = id(a, "tone"); val modelId = id(a, "model")
+        return bring(a, number, cell) { capture, _ ->
+            val tone = fromTone3000 { tone3000.tone(toneId) }
+            val picked = tone.models.firstOrNull { it.id == modelId } ?: throw Refused("That tone has no model $modelId. Call get_tone.")
+            val format = if (capture) "nam" else "ir"
+            if (tone.format.isNotEmpty() && tone.format != format) throw Refused("That tone is ${if (capture) "an IR, and the block plays a capture" else "a capture, and the block plays an IR"}.")
+            if (capture && picked.size.isNotEmpty() && picked.size != "lite") throw Refused("That capture is of the size \"${told(picked.size, 20)}\": the unit plays only NAM A2 Lite.")
+            val whole = listOf(tone.title, picked.name.takeIf { it != tone.title }.orEmpty()).joinToString(" ").trim()
+            Source(told(tone.title, 80), told(tone.creator, 40), told(tone.gear, 20), told(tone.license, 40), told(picked.name, 60), whole, "") { fromTone3000 { tone3000.download(picked) } }
+        }
+    }
+
+    /** The same from a file of this computer; null: one the person picks in the app's file window, which is not told. */
+    fun importFile(a: JSONObject, number: Int, cell: Int, given: AssistantFiles.Local?): JSONObject = bring(a, number, cell, late = given == null) { capture, job ->
+        val file = given ?: Ask.Pick(by, capture).let { ask ->
+            val yes = put(job!!, ask, at())
+            AssistantFiles.picked(app, ask.file?.takeIf { yes } ?: throw Refused("Not imported: the person picked no file on the app's screen. Nothing was written. Do not ask again unless the person wants you to."))
+        }
+        if (file.capture != capture) throw Refused(if (capture) "That file is an IR, and the block plays a capture." else "That file is a capture, and the block plays an IR.")
+        Source(told(file.name, 80), "", "", "", "", file.name, file.shown) {
+            file.bytes().also { b ->
+                val long = if (capture) 0.0 else try { Wav.seconds(b) } catch (e: Wav.Refused) { throw Refused("This file cannot be made into an IR: ${e.message}. Nothing was written.") }
+                if (long > IR_SECONDS) throw Refused("This .wav is ${long.toInt()} seconds long: a recording, not an IR. Nothing was written.")
+            }
+        }
+    }
+
+    /** [late]: what is brought in is found once the job is under way, for the person takes their time over it; asked again after it ended, it may be another. */
+    private fun bring(a: JSONObject, number: Int, cell: Int, late: Boolean = false, find: (capture: Boolean, job: Job?) -> Source): JSONObject {
         val b = st.blocks.firstOrNull { it.cell == cell } ?: throw Refused("There is no block at ${place(cell)}. Add an IR block (for an IR) or NAM A2 Lite (for a capture) first.")
         val m = model.catalog[b.model]
         val capture = m?.symbol?.contains("NAM") == true
         if (!capture && m?.category != "ir") throw Refused("${place(cell)} holds ${m?.name ?: "another model"}: a tone goes into an IR block (category ir) or a NAM A2 Lite block.")
         val index = model.catalog.knobs(b.model, b.kind, b.values).indexOfFirst { it.display == "dynamicList" }
         if (index < 0) throw Refused("This block has no IR slot to point.")
-        val toneId = id(a, "tone"); val modelId = id(a, "model")
         val givenSlot = if (a.has("slot")) whole(a, "slot").also { if (it !in 1..HxViewModel.IR_SLOTS) throw Refused("The User IR slots are numbered 1 to ${HxViewModel.IR_SLOTS}.") } - 1 else null
         val asked = if (a.has("name")) a.getString("name") else null
         val givenName = asked?.let { plain(it, HxViewModel.IR_NAME_MAX) }
@@ -221,31 +254,27 @@ internal class AssistantStore(
 
         val at = at()
         val list = onUnit(false, unitMs, at) { s -> at.edited = edited(s); irList(s) }
-        val tone = fromTone3000 { tone3000.tone(toneId) }
-        val picked = tone.models.firstOrNull { it.id == modelId } ?: throw Refused("That tone has no model $modelId. Call get_tone.")
-        val format = if (capture) "nam" else "ir"
-        if (tone.format.isNotEmpty() && tone.format != format) throw Refused("That tone is ${if (capture) "an IR, and the block plays a capture" else "a capture, and the block plays an IR"}.")
-        if (capture && picked.size.isNotEmpty() && picked.size != "lite") throw Refused("That capture is of the size \"${told(picked.size, 20)}\": the unit plays only NAM A2 Lite.")
+        val early = if (late) null else find(capture, null)
 
         val named = if (givenName != null && givenSlot == null) list.filter { it.name.trim().equals(givenName, ignoreCase = true) } else emptyList()
         if (named.size > 1) throw Refused("Several IRs are called \"$givenName\", in slots ${named.joinToString { "${it.slot + 1}" }}. Ask the person which, and pass it as slot.")
         val slot = givenSlot ?: named.firstOrNull()?.slot ?: (0 until HxViewModel.IR_SLOTS).firstOrNull { n -> list.none { it.slot == n } }
             ?: throw Refused("All ${HxViewModel.IR_SLOTS} User IR slots are taken. Ask the person which to replace, and pass it as slot.")
-        val whole = listOf(tone.title, picked.name.takeIf { it != tone.title }.orEmpty()).joinToString(" ").trim()
-        val name = givenName ?: plain(whole, HxViewModel.IR_NAME_MAX).ifEmpty { "TONE3000" }
-        val cut = if (asked != null && name != asked.trim()) told(asked, 80) else ""
         val choices = (0 until HxViewModel.IR_SLOTS).map { n -> list.firstOrNull { it.slot == n }.let { Ask.Choice(n, it?.name.orEmpty(), it == null) } }
 
-        return await(assistant().begin("import", key, again = { importedBefore(it, at, number, cell, index) }) { job ->
+        return await(assistant().begin(who, "import", key, again = if (late) null else { was -> importedBefore(was, at, number, cell, index) }) { job ->
+            val source = early ?: find(capture, job)
+            val name = givenName ?: plain(source.name, HxViewModel.IR_NAME_MAX).ifEmpty { UNNAMED }
+            val cut = if (asked != null && name != asked.trim()) told(asked, 80) else ""
             // fetched and turned into what the block plays before anything is asked: one the unit cannot play asks nothing
             job.state = Job.DOWNLOADING
-            val bytes = fromTone3000 { tone3000.download(picked) }
+            val bytes = source.read()
             val samples = try { if (capture) Nam.ir(Nam.read(String(bytes))) else Wav.ir(bytes) }
                 catch (e: Nam.Refused) { throw Refused("The unit cannot play this capture: ${e.message}. Nothing was written.") }
                 catch (e: Wav.Refused) { throw Refused("This file cannot be made into an IR: ${e.message}. Nothing was written.") }
                 catch (e: RuntimeException) { throw Refused("This file could not be read. Nothing was written.") }
             if (job.cancelled) throw Refused("Cancelled: nothing was written.")
-            val ask = Ask.Import(by, told(tone.title, 80), told(tone.creator, 40), told(tone.gear, 20), told(tone.license, 40), told(picked.name, 60), capture, choices, slot, name, cut)
+            val ask = Ask.Import(by, source.title, source.maker, source.gear, source.license, source.model, capture, choices, slot, name, cut, source.file)
             if (!put(job, ask, at)) throw Refused("Not imported: the person did not allow it on the app's screen. Nothing was written. Do not ask again unless the person wants you to.")
             store(job, at, ask, name, samples, number, cell, b.model, index)
         })
@@ -270,7 +299,7 @@ internal class AssistantStore(
     private fun store(job: Job, at: At, ask: Ask.Import, suggested: String, samples: ByteArray, number: Int, cell: Int, blockModel: Int, index: Int): JSONObject {
         val to = ask.slot
         if (to !in 0 until HxViewModel.IR_SLOTS) throw Refused("Not imported: there is no such slot.")
-        val name = plain(ask.name, HxViewModel.IR_NAME_MAX).ifEmpty { "TONE3000" }
+        val name = plain(ask.name, HxViewModel.IR_NAME_MAX).ifEmpty { UNNAMED }
         repeat(TRIES) {
             val there = onUnit(false, unitMs, at) { s -> irList(s).firstOrNull { it.slot == to } }
             if (there != null && !put(job, Ask.Replace(by, true, to, there.name, emptyList(), name, folder().absolutePath), at))
@@ -326,7 +355,7 @@ internal class AssistantStore(
     // ---- asking, waiting, keeping
 
     /** The same call as one under way, or an import just done: its answer, so nothing is asked or written twice. */
-    fun already(action: String, a: JSONObject): JSONObject? = assistant().same(key(action, a))?.let { if (it.active) await(it) else it.again?.invoke(it)?.put("state", Job.DONE) }
+    fun already(action: String, a: JSONObject): JSONObject? = assistant().same(who, key(action, a))?.let { if (it.active) await(it) else it.again?.invoke(it)?.put("state", Job.DONE) }
 
     /** What is told of a name the unit could not take as it was: the one asked for, or what the person typed in its place. */
     private fun nameNote(stored: String, suggested: String, asked: String, typed: String, max: Int): String? =
@@ -362,7 +391,7 @@ internal class AssistantStore(
             else "Under way: call job_status. Do not start it again.")
 
     fun status(a: JSONObject): JSONObject {
-        val job = assistant().job(a.optString("job")) ?: throw Refused("There is no such job.")
+        val job = assistant().job(who, a.optString("job")) ?: throw Refused("There is no such job.")
         job.done.await(callMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         return when (job.state) {
             Job.DONE -> JSONObject(job.result.toString()).put("job", job.id).put("action", job.action).put("state", job.state)
@@ -372,7 +401,7 @@ internal class AssistantStore(
     }
 
     fun cancel(a: JSONObject): JSONObject {
-        val job = assistant().job(a.optString("job")) ?: throw Refused("There is no such job.")
+        val job = assistant().job(who, a.optString("job")) ?: throw Refused("There is no such job.")
         if (!job.cancel()) return JSONObject().put("job", job.id).put("state", job.state)
             .put("cancelled", false).put("note", if (job.active) "The unit is being written already: it is not stopped half way. Call job_status." else "It had ended already.")
         assistant().withdraw(job.asks)
@@ -423,6 +452,10 @@ internal class AssistantStore(
         private const val IMPORT_WAIT_MS = 15_000L
         private const val SAVE_WAIT_MS = 35_000L
         const val PRESET_NAME = 16
+        /** an IR whose own name has nothing the unit can write */
+        private const val UNNAMED = "IR"
+        /** the longest reverbs are of some seconds; what goes on for longer is music */
+        private const val IR_SECONDS = 20
         private const val CAPTURES = "captures"
         /** of what the unit says of the edit buffer: whether it has edits not saved */
         private const val EDITED = 117L

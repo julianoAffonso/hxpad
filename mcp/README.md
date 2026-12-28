@@ -19,7 +19,7 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 ## What it needs
 
 - [**HXpad for computers**](https://hxpad.app.br/download/) (Mac, Windows or Linux), a version that has **⋮ → AI assistant**,
-  open. The tools for holds need the newest one: an older HXpad is told to be updated. The Android app does not have it yet. [The help has the same steps](https://hxpad.app.br/help/#computer-assistant).
+  open. The tools for holds, and for your own files need the newest one: an older HXpad is told to be updated. The Android app does not have it yet. [The help has the same steps](https://hxpad.app.br/help/#computer-assistant).
 - [Node.js](https://nodejs.org) 20 or newer.
 - An HX Stomp on that computer, or none: HXpad's demonstration ("Try without an HX Stomp connected") answers too, and says
   it is one.
@@ -33,6 +33,7 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 | Editing the open preset | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `set_routing`, `set_snapshot_values`, `rename_snapshot`, `choose_snapshot`, `undo`, `redo` |
 | Presets and slots | `open_preset`, `save_preset`, `find_empty_slots`, `list_irs` |
 | Holding a footswitch | `get_footswitch_holds`, `set_footswitch_hold` (what holding FS1 to FS5 does, in every preset) |
+| IRs and captures of your computer | `list_local_tones` (a folder you name), `import_file` (one of them, or one you pick in a file window) |
 | TONE3000 | `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
 | Measuring (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: HXpad plays a test signal through the unit over USB and compares it with a recording **you** choose on its screen |
 
@@ -59,6 +60,10 @@ The limits are in the app, not only in this package.
   is and what it becomes, and what else it reaches. No answer, or Deny, and nothing is written. If it changed while you were
   being asked, it is refused. It is read back from the unit afterwards. Undo does not bring it back. It needs a customised
   firmware (HXtra) that has hold functions. **No other Global Setting can be read or changed.**
+- **Files of your computer:** the assistant sees a folder only after you allow it on HXpad's screen, until HXpad closes, and then only
+  the names and sizes of its `.wav` and `.nam` files. The folder and those names go to the AI service you use. If you would
+  rather it knew nothing, ask it to let you pick: HXpad opens the file window, and the assistant is not told where the file
+  is, only the name you store it under (the file's own, unless you change it). Nothing on your computer is changed.
 - No firmware, no backup or restore, no deleting or reordering presets or IRs, and the remote control's
   pairing code is never given out.
 - On a firmware HXpad does not know, nothing is edited.

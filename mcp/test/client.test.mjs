@@ -114,7 +114,7 @@ test("an app without the newest tools is told to be updated, and asked nothing",
     await save({});
     const c = new HxpadClient({}, app.url);
     await c.connect("test");
-    for (const name of ["get_footswitch_holds", "set_footswitch_hold"]) await assert.rejects(c.tool(name), /update HXpad/, name);
+    for (const name of ["get_footswitch_holds", "set_footswitch_hold", "list_local_tones", "import_file"]) await assert.rejects(c.tool(name), /update HXpad/, name);
     assert.ok(app.seen.every((r) => !r.path.startsWith("/api/tool/")), "it went out");
     assert.equal((await c.tool("get_preset")).tool, "get_preset");
   } finally { app.server.close(); }

@@ -29,7 +29,7 @@ import org.junit.Test
 class AssistantSettingsAskTest {
     private val app = testApp()
     private val model = HxViewModel(app).quick()
-    private val assistant = Assistant(app.kept("assistant-settings-ask"), { throw AssertionError() }, listOf(0)).also { it.set(true) }
+    private val assistant = Assistant(app.kept("assistant-settings-ask"), { _, _ -> throw AssertionError() }, listOf(0)).also { it.set(true) }
     private var scene: Drawn? = null
     private var clock = 0L
 
@@ -57,5 +57,12 @@ class AssistantSettingsAskTest {
             app.getString(R.string.hold_shared, "FS2", "FS6"), app.getString(R.string.assistant_settings_others, "FS6"), app.getString(R.string.assistant_deny), app.getString(R.string.hold_apply)))
             assertTrue("$line in $t", line in t)
         assertTrue("$t", t.any { l("FS6 Function") in it && l("Bank Up") in it })
+    }
+
+    @Test fun `a folder is told whole, and a file is picked by the person's own press`() {
+        val t = shown(Ask.Folder("Claude", "/Users/me/IRs"))
+        for (line in listOf(app.getString(R.string.assistant_folder, "Claude"), "/Users/me/IRs", app.getString(R.string.assistant_let_in))) assertTrue("$line in $t", line in t)
+        val p = shown(Ask.Pick("Claude", false))
+        for (line in listOf(app.getString(R.string.assistant_pick_ir, "Claude"), app.getString(R.string.assistant_pick_go), app.getString(R.string.assistant_deny))) assertTrue("$line in $p", line in p)
     }
 }

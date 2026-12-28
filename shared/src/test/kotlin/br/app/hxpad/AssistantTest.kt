@@ -30,7 +30,7 @@ class AssistantTest {
     private var quietMs = 0L
     private val assistant: Assistant by lazy {
         lateinit var made: Assistant
-        made = Assistant(app.kept("assistant"), { by -> AssistantTools(vm, { made }, by, personMs, askMs = askMs) }, listOf(0), pairMs, quietMs)
+        made = Assistant(app.kept("assistant"), { by, id -> AssistantTools(vm, { made }, by, personMs, askMs = askMs, who = id) }, listOf(0), pairMs, quietMs)
         made.set(true)
         made
     }
@@ -115,7 +115,7 @@ class AssistantTest {
     // ---- the door
 
     @Test fun `it is off until turned on, listens on this computer alone, and closes when turned off`() {
-        val off = Assistant(app.kept("assistant"), { error("nobody") }, listOf(0))
+        val off = Assistant(app.kept("assistant"), { _, _ -> error("nobody") }, listOf(0))
         assertFalse(off.state.value.on)
         assertTrue(off.state.value.port == null)
         val at = port

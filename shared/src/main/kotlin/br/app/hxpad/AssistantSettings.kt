@@ -124,7 +124,7 @@ internal class AssistantSettings(private val model: HxViewModel, private val sto
 
     private fun change(action: String, a: JSONObject, at: AssistantStore.At, ask: Ask.Settings, writes: List<Write>, watched: List<Int>, still: () -> Boolean, done: (Map<Int, Mp>) -> JSONObject): JSONObject {
         val shown = watched.associateWith { st.settings[it] ?: writes.firstOrNull { w -> w.def.id == it }?.before }
-        return store.await(assistant().begin(action, store.key(action, a)) { job ->
+        return store.await(assistant().begin(store.who, action, store.key(action, a)) { job ->
             if (!store.put(job, ask, at)) throw Refused("Not changed: the person did not allow it on the app's screen, or did not answer. Nothing was written. Do not ask again unless the person wants you to.")
             store.onUnit(false, at) { s: Session ->
                 store.mayWrite(s, at)

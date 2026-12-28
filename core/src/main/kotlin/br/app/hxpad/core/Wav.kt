@@ -55,6 +55,9 @@ object Wav {
         return Opened(channels, rate, width, d, read)
     }
 
+    /** How long a .wav plays. */
+    fun seconds(file: ByteArray): Double = open(file).let { w -> (w.data.last + 1 - w.data.first) / (w.width.toDouble() * w.channels) / w.rate }
+
     fun ir(file: ByteArray): ByteArray {
         val w = open(file)
         val channels = w.channels; val rate = w.rate; val width = w.width; val d = w.data; val read = w.read

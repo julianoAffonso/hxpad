@@ -905,6 +905,16 @@
     <string name="assistant_import_capture">%1$s asks to bring this NAM capture from TONE3000 into the unit. It takes a User IR slot.</string>
     <string name="assistant_import_from">By %1$s · gear: %2$s · licence: %3$s</string>
     <string name="assistant_import_go">Import</string>
+    <string name="assistant_import_ir_file">%1$s asks to bring this IR from your computer into the unit.</string>
+    <string name="assistant_import_capture_file">%1$s asks to bring this NAM capture from your computer into the unit. It takes a User IR slot.</string>
+    <string name="assistant_pick_title">Pick a file?</string>
+    <string name="assistant_pick_ir">%1$s asks for an IR (.wav) from your computer to bring into the unit.</string>
+    <string name="assistant_pick_capture">%1$s asks for a NAM capture (.nam) from your computer to bring into the unit.</string>
+    <string name="assistant_pick_note">It is not told where the file is. The IR takes the file\'s name in the unit, which it sees, unless you change it. You are asked where it goes before anything is stored.</string>
+    <string name="assistant_pick_go">Choose file</string>
+    <string name="assistant_folder_title">Let it look in this folder?</string>
+    <string name="assistant_folder">%1$s asks to see which IRs (.wav) and NAM captures (.nam) are in this folder and in the ones inside it:</string>
+    <string name="assistant_folder_note">It is told their names and sizes, which go to the AI service you use, until you close HXpad. The files are not changed, and each import asks you.</string>
     <string name="assistant_replace_title">Replace what is there?</string>
     <string name="assistant_replace">%1$s asks to put \"%4$s\" where %2$s now holds \"%3$s\". It will be lost.</string>
     <string name="assistant_replace_ir_used">Other presets may use this IR: they would then play the new one.</string>

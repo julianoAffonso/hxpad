@@ -300,13 +300,14 @@ an assistant would, with the person's answers given by the trial; no assistant h
 | Save with the slot chosen on the screen (empty suggested); an occupied slot shown, asked a second time, read again before the write and copied first; names shortened and said; nothing written once the session ended or the preset was left, and the question taken back | `AssistantStore.save`, `Ask.Save`, `Ask.Replace` | 0x04 then 0x47 | `AssistantToneTest`, `AssistantEndToEndTest` | none | 28/12: into an empty slot; over a preset by a second yes, and a no that left it as it was | storage | Covered |
 | TONE3000 search and tone read with the app's sign-in; a model downloaded, converted, then asked where; stored in an IR slot and the block pointed at it; started and polled, cancellable, never twice; the block of a preset gone to meanwhile is not touched | `AssistantTones`, `AssistantStore.importTone` | 0x09, 0x0b, 0x0f (IR transfers), 0x23 | `AssistantToneTest`, `AssistantEndToEndTest` (a TONE3000 of the test's own) | none | 28/12: a cabinet of TONE3000 itself, into a free slot, and its block pointed at it; a NAM capture by the tests | storage | Partly |
 | What holding FS1 to FS5 does, read from the unit and changed: a function it offers, nothing, or left to each preset; the question tells before and after, who else is reached and that it is for all presets; read again before the write, read back after, the first of two put back when the second is refused | `AssistantSettings`, `Holds`, `Ask.Settings` | 0x18, 0x19 (210 to 214, 218 to 222) | `AssistantSettingsTest`, `AssistantSettingsAskTest` | none | through the tools, 28/12 on HXtra 1.3: FS2 from preset down to the tuner and back, read back each time, every global setting as before; not held by a foot | storage | Covered |
+| An IR or capture of this computer brought in: from a folder the person named and allowed on the screen (names and sizes of .wav and .nam only, links not followed, not the whole disk or home), or picked in the file window, of which the assistant is told only the name it is stored under; the slot asked as for TONE3000's | `AssistantFiles`, `AssistantStore.importFile`, `Ask.Folder`, `Ask.Pick` | 0x09, 0x0b, 0x0f (IR transfers), 0x23 | `AssistantToneTest`, `AssistantSettingsAskTest`, `AssistantEndToEndTest` | none | an IR from an allowed folder into a free slot and played by the block, through the tools, 28/12 on HXtra 1.3, then erased; the file window and a capture never on a unit | storage | Covered |
 | Measuring, on a computer only: a recording's spectrum, dynamics, stereo, echo and tail; the open preset played a dry signal by USB and set beside it; up to 16 tries on a few tone knobs, one undo step for all, everything put back when stopped. Numbers, never "it matches" | `Measure`, `Profile`, `Comparison`, `Tune`, `JavaSoundReamp` | 0x15, 0x17 | `MeasureTest`, `MeasureSessionTest`, `ReampTest`, `MeasureScreenTest` | none | 28/12, on a Mac: closer by the numbers, one undo, Stop puts back; the knobs found are not always the ones recorded | edits | Partly |
 
 ### Totals
 
 | Status | Capabilities |
 |---|---|
-| Covered | 92 |
+| Covered | 93 |
 | Logic only | 58 |
 | Pictures only | 4 |
 | Untested | 2 |
@@ -314,7 +315,7 @@ an assistant would, with the person's answers given by the trial; no assistant h
 | Left out | 1 |
 | Not offered | 1 |
 | Not done | 1 |
-| **All** | 166 |
+| **All** | 167 |
 
 The walk of 23/12 (`tools/unit-check.sh`, build v4): 75 of 77 steps by the cable, 33 of 33 through a bridge on the same
 computer. The two that failed are the split's kind and the split's and the merge's positions, which More Blocks refused

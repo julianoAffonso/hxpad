@@ -25,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -86,7 +87,7 @@ class AssistantToneTest {
     private var askMs = 20_000L
     private val assistant: Assistant by lazy {
         lateinit var made: Assistant
-        made = Assistant(app.kept("assistant"), { by -> AssistantTools(vm, { made }, by, callMs, askMs = askMs) }, listOf(0))
+        made = Assistant(app.kept("assistant"), { by, id -> AssistantTools(vm, { made }, by, callMs, askMs = askMs, who = id) }, listOf(0))
         made.set(true)
         made
     }
@@ -358,6 +359,107 @@ class AssistantToneTest {
         val both = ok("get_tone", "id" to "400")
         assertTrue(both.getString("needs").startsWith("no cab")); assertTrue("both" in both.getString("check"))
         assertTrue("id" in refused("get_tone", "id" to "../oauth"))
+    }
+
+    private val home = java.nio.file.Files.createTempDirectory("hxpad-irs").toFile().canonicalFile
+    @After fun tidy() { home.deleteRecursively() }
+    private fun file(name: String, bytes: ByteArray = br.app.hxpad.core.Wav.file(ir(0.5f))) = File(home, name).also { it.parentFile.mkdirs(); it.writeBytes(bytes) }
+    private fun allow() { val yes = person<Ask.Folder>(); ok("list_local_tones", "folder" to home.path); yes() }
+    private fun names(o: JSONObject) = o.getJSONArray("files").let { l -> (0 until l.length()).map { l.getJSONObject(it).getString("file") } }
+
+    @Test fun `a folder of the computer is looked into once the person allows it, and only IRs and captures are told`() {
+        file("Greenback/V30 57.wav"); file("Greenback/Plexi.nam", "{}".toByteArray()); file("notes.txt"); file(".hidden/secret.wav"); file("bad\u202Ename.wav")
+        val outside = java.nio.file.Files.createTempDirectory("hxpad-out").toFile().canonicalFile
+        try {
+            File(outside, "elsewhere.wav").writeBytes(ByteArray(9))
+            java.nio.file.Files.createSymbolicLink(File(home, "link").toPath(), outside.toPath())
+            val no = person<Ask.Folder>(false)
+            assertTrue("did not allow" in refused("list_local_tones", "folder" to home.path))
+            assertEquals(home.path, no().folder)
+            val yes = person<Ask.Folder>()
+            val o = ok("list_local_tones", "folder" to home.path)
+            yes()
+            assertEquals(listOf("Greenback/Plexi.nam", "Greenback/V30 57.wav"), names(o))
+            assertTrue(o.has("left_out")); assertFalse("$o", "notes" in o.toString() || "secret" in o.toString() || "elsewhere" in o.toString())
+            // allowed: not asked again, nor for a folder inside
+            assertEquals(listOf("V30 57.wav"), names(ok("list_local_tones", "folder" to "${home.path}/Greenback", "kind" to "ir")))
+            assertEquals(listOf("Greenback/V30 57.wav"), names(ok("list_local_tones", "folder" to home.path, "text" to "v30 green")))
+            // another folder is another question, also when reached through this one
+            val other = person<Ask.Folder>(false)
+            refused("list_local_tones", "folder" to "${home.path}/link")
+            assertEquals(outside.path, other().folder)
+            // turned off and on: allowed no more
+            assistant.set(false); assistant.set(true)
+            val again = person<Ask.Folder>(false)
+            refused("list_local_tones", "folder" to home.path); again()
+        } finally { outside.deleteRecursively() }
+    }
+
+    @Test fun `what one program was allowed or asked for is not another's, whatever name it gives`() {
+        file("a.wav")
+        fun other(tool: String, vararg args: Pair<String, Any>) = try { AssistantTools(vm, { assistant }, "test", 300, askMs = askMs, who = "another").call(tool, json(*args)).toString() } catch (e: Refused) { "refused: ${e.message}" }
+        callMs = 300
+        val job = ok("list_local_tones", "folder" to home.path)
+        assertEquals(Job.WAITING, job.getString("state"))
+        assertTrue(other("list_local_tones", "folder" to home.path).startsWith("refused"))
+        for (id in listOf("", job.getString("job"))) for (t in listOf("job_status", "job_cancel")) assertEquals("refused: There is no such job.", other(t, "job" to id))
+        person<Ask.Folder>()()
+        until("listed") { ok("job_status").getString("state") == Job.DONE }
+        assertEquals(1, ok("job_status").getInt("found"))
+        assertEquals("refused: There is no such job.", other("job_status"))
+        assertFalse("allowed to the first alone", "a.wav" in other("list_local_tones", "folder" to home.path))
+    }
+
+    @Test fun `a path that is no folder to look into asks nothing`() {
+        for (bad in listOf("", "irs", "//server/share", "\\\\server\\share", "/", "~", home.path + "/none", file("a.wav").path)) { refused("list_local_tones", "folder" to bad); assertNull(bad, assistant.state.value.asks) }
+    }
+
+    @Test fun `an IR of the computer goes to the slot the person agreed to, with its path in the question`() {
+        connect(); irBlock()
+        val path = file("Greenback/V30  57.wav").path
+        // before the folder is allowed, a file there and one that is not are answered alike
+        val before = refused("import_file", "preset" to 1, "block" to "A1", "path" to path)
+        assertEquals(before, refused("import_file", "preset" to 1, "block" to "A1", "path" to "${home.path}/none.wav"))
+        assertTrue(before, "not allowed" in before); assertNull(assistant.state.value.asks)
+        assertEquals(refused("import_file", "preset" to 1, "block" to "A1", "path" to "${home.path}/none.txt"), refused("import_file", "preset" to 1, "block" to "A1", "path" to file("notes.txt").path))
+        allow()
+        val no = person<Ask.Import>(false)
+        refused("import_file", "preset" to 1, "block" to "A1", "path" to path); no()
+        assertTrue(unit.irs.isEmpty())
+        val yes = person<Ask.Import>()
+        val out = ok("import_file", "preset" to 1, "block" to "A1", "path" to path)
+        val ask = yes()
+        assertEquals(path, ask.file); assertEquals("V30 57", ask.name)
+        assertEquals("V30 57", unit.irs[0]!!.first); assertArrayEquals(ir(0.5f), unit.irs[0]!!.second)
+        assertTrue(out.getBoolean("block_plays_it"))
+        assertTrue("the same again is not done twice", ok("import_file", "preset" to 1, "block" to "A1", "path" to path).getBoolean("repeated"))
+        assertEquals("the person's files are as they were", 2, home.walk().count { it.isFile })
+    }
+
+    @Test fun `with no path the person picks the file, and the assistant is never told which`() {
+        connect(); irBlock()
+        val no = person<Ask.Pick>(false)
+        assertTrue("picked no file" in refused("import_file", "preset" to 1, "block" to "A1")); no()
+        val picked = file("Private folder/V30 57.wav")
+        val yes = thread { person<Ask.Pick> { assertFalse(it.capture); it.file = br.app.hxpad.platform.Uri.fromFile(picked) }(); person<Ask.Import> { it.name = "Mine" }() }
+        val out = ok("import_file", "preset" to 1, "block" to "A1")
+        yes.join()
+        assertEquals("Mine", unit.irs[0]!!.first); assertTrue(out.getBoolean("block_plays_it"))
+        assertFalse("$out", "Private" in out.toString() || "V30" in out.toString() || home.name in out.toString())
+        // asked again it is another file, not the one before
+        val again = person<Ask.Pick>(false)
+        refused("import_file", "preset" to 1, "block" to "A1"); again()
+    }
+
+    @Test fun `a file that is no IR the block can play asks nothing and writes nothing`() {
+        connect(); irBlock()
+        allow()
+        val song = br.app.hxpad.core.Wav.file(ByteArray(48000 * 4 * 21))
+        for ((f, why) in listOf(file("broken.wav", "RIFF".toByteArray()) to "cannot be made", file("song.wav", song) to "recording", file("a.nam", "{}".toByteArray()) to "capture", file("notes.txt") to "not a .wav")) {
+            val said = refused("import_file", "preset" to 1, "block" to "A1", "path" to f.path)
+            assertTrue("$f: $said", why in said); assertNull(assistant.state.value.asks)
+        }
+        assertTrue(unit.irs.isEmpty())
     }
 
     @Test fun `an IR goes to a free slot the person agreed to, and the block plays it`() {
@@ -688,7 +790,7 @@ class AssistantToneTest {
         ok("add_block", "preset" to 1, "block" to "A1", "model_id" to NAM_MODEL)
         fileSays = "[".repeat(1_000_000).toByteArray()
         assertTrue("Nothing was written" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "200", "model" to "2002"))
-        val job = assistant.begin("save", "x") { throw OutOfMemoryError("made up") }
+        val job = assistant.begin("test", "save", "x") { throw OutOfMemoryError("made up") }
         job.done.await()
         assertEquals(Job.NOT_DONE, job.state); assertTrue(job.error.isNotEmpty())
     }
