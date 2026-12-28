@@ -21,6 +21,8 @@ import br.app.hxpad.platform.unplug
 import br.app.hxpad.platform.writes
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
@@ -194,6 +196,15 @@ class HxViewModelTest {
         assertEquals(untouched, first(cell))
         until("the screen as the unit is") { (st.blocks.first { it.cell == cell }.values[0] as Mp.F32).value == untouched }
         turn(cell, 0.33f)      // the next one's own goes
+    }
+
+    @Test fun `an edit given the very moment another preset is on the screen is made to it`() {
+        loaded(); val cell = knobCell(); var given = false
+        // told in the middle of the change itself, before the line after it is run
+        val watch = CoroutineScope(Dispatchers.Unconfined).launch { vm.state.collect { if (it.preset == 8 && !given) { given = true; vm.remove(cell) } } }
+        synchronized(unit) { unit.current = 8; unit.buffer = sample; unit.bufferName = "Next"; unit.tell() }
+        until("the block taken out") { given && unit.buffer.blocks.none { it.cell == cell } }
+        watch.cancel()
     }
 
     @Test fun `a value taken just as the unit goes to another preset is not that one's`() {
