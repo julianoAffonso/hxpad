@@ -427,7 +427,6 @@ internal class AssistantTools(
             is Mp.Int -> {
                 j.put("shown", k.label(v.value) ?: v.value.toString()).put("value", v.value)
                 if (k.labels.isEmpty()) j.put("min", lo.toLong()).put("max", hi.toLong()) else j.put("options", JSONArray(k.labels.toSortedMap().values.toList()))
-                if (k.display == "dynamicList") model.state.value.irs.firstOrNull { it.slot.toLong() == v.value }?.let { j.put("ir", it.name) }
             }
             is Mp.F32 -> {
                 if (k.labels.isNotEmpty()) j.put("shown", k.label(v.value.toLong()) ?: v.value.toString()).put("value", v.value.toDouble()).put("options", JSONArray(k.labels.toSortedMap().values.toList()))
@@ -441,6 +440,8 @@ internal class AssistantTools(
             }
             else -> j.put("shown", raw(v)).put("read_only", true)
         }
+        // a value that picks a User IR slot, an int in an IR block and a float in a NAM's, counts from 1; the unit's list from 0
+        if (k.display == "dynamicList") ((v as? Mp.Int)?.value ?: (v as? Mp.F32)?.value?.toLong())?.let { n -> model.state.value.irs.firstOrNull { it.slot + 1L == n } }?.let { j.put("ir", it.name) }
         return j
     }
 

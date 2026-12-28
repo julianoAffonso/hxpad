@@ -275,6 +275,18 @@ class AssistantTest {
         assertTrue(unit.saves.isEmpty())
     }
 
+    /** The unit lists its IRs from 0 and a block's value counts them from 1: the name told is the one the app's own screen shows. */
+    @Test fun `a block's IR is told by the name of the slot it plays`() {
+        for ((n, name) in listOf(3 to "Before", 4 to "Greenback", 5 to "After")) unit.irs[n] = name to ByteArray(4096)
+        connect(); pair(); empty();
+        fun set(block: String, knob: String, v: Any) = ok("set_values", "preset" to 1, "block" to block, "values" to json(knob to v))
+        ok("add_block", "preset" to 1, "block" to "A1", "model_id" to vm.catalog.id("HD2_ImpulseResponse2048Mono")!!)
+        fun slot() = blocks()[0].getJSONArray("values").objects().first { it.getString("name") == "IR Select" }
+        set("A1", slot().getString("knob"), 5)
+        assertEquals("Greenback", slot().getString("ir"))
+        set("A1", slot().getString("knob"), 7); assertFalse(slot().has("ir"))
+    }
+
     @Test fun `a snapshot is chosen`() {
         connect(); pair()
         ok("choose_snapshot", "preset" to 0, "snapshot" to 2)
