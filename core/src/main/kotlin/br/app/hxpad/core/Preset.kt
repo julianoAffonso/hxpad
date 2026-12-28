@@ -769,6 +769,30 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also { it[index] = r.with(0, Mp.Bool(valid)) }))))
     }
 
+    /**
+     * This preset with a snapshot never visited made one that was, as the unit makes it when it is first chosen: with what plays
+     * now ([playing]: which that is), so that what is then given to it alone is all that differs there. Only its name and its
+     * colour stay its own. Marked and not filled in, it would bring back whatever its tables held.
+     */
+    fun withSnapshotVisited(index: Int, playing: Int = snapshot): Preset {
+        if (snapshots.getOrNull(index)?.valid == true) return this
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
+        val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
+        val r = snaps.items.getOrNull(index)?.map ?: throw ProtocolException("no snapshot ${index + 1}")
+        val now = snaps.items.getOrNull(playing)?.map ?: throw ProtocolException("no snapshot ${playing + 1}")
+        // the commands' values, the controllers', what is on, and the tempo
+        val made = listOf(1L, 2L, 3L, 5L).fold(r.with(0, Mp.Bool(true))) { m, k -> now[k]?.let { m.with(k, it) } ?: m }
+        var p = Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also { it[index] = made }))))
+        // the playing one's own record is from when it was last left: the blocks say how it is now
+        for (b in blocks) p = p.withSnapshotState(index, b.cell, b.on)
+        for (c in controllers) if (!c.bypass && c.source !in 1..2) {
+            val v = (if (c.part == 1) blocks.firstOrNull { it.cell == c.cell }?.second.orEmpty() else pathValues(c.cell)).getOrNull(c.param) ?: continue
+            val kept = snapshotValue(playing, c.index) ?: continue
+            if (kept.first::class == v::class) p = p.withSnapshotValue(index, c.index, v, kept.second)
+        }
+        return p
+    }
+
     /** Whether each grid cell's block is on in a snapshot (the record's key 3: one pair a cell, its second the state). */
     fun snapshotStates(index: Int): List<Boolean> =
         sections[10]?.map?.get(10)?.list?.getOrNull(index)?.map?.get(3)?.list.orEmpty().map { (it.list?.getOrNull(1) as? Mp.Bool)?.value ?: false }

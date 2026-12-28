@@ -536,5 +536,26 @@ class AssistantToneTest {
         assertTrue(st.controllers.isEmpty())
     }
 
+    @Test fun `a value for a snapshot never visited is there when it is first chosen, and nothing else of it changes`() {
+        connect(); ok("open_preset", "number" to 1)
+        assertEquals("as a new preset has them", listOf(true, false, false), st.snapshots.take(3).map { it.valid })
+        ok("add_block", "preset" to 1, "block" to "A1", "model_id" to model("HD2_AmpBritPlexiBrt"))
+        ok("add_block", "preset" to 1, "block" to "A2", "model_id" to model("HD2_DelayTransistorTapeMono"))
+        ok("set_block_on", "preset" to 1, "block" to "A2", "on" to false)
+        val knobs = ok("get_preset").getJSONArray("path_a").getJSONObject(0).getJSONArray("values")
+        fun edge(i: Int, end: String) = knobs.getJSONObject(i).getDouble(end)
+        fun value(i: Int) = ok("get_preset").getJSONArray("path_a").getJSONObject(0).getJSONArray("values").getJSONObject(i).getDouble("value")
+        // one more value the snapshots keep, given to the first alone
+        ok("set_snapshot_values", "preset" to 1, "block" to "A1", "knob" to "#2", "values" to json("1" to edge(1, "max")))
+        ok("set_snapshot_values", "preset" to 1, "block" to "A1", "knob" to "#1", "values" to json("1" to edge(0, "min"), "2" to edge(0, "max")))
+        assertEquals("the third is still as new", listOf(true, true, false), st.snapshots.take(3).map { it.valid })
+        ok("choose_snapshot", "preset" to 1, "snapshot" to 2)
+        assertEquals(edge(0, "max"), value(0), 0.02)
+        assertEquals("as it played when it was made", edge(1, "max"), value(1), 0.02)
+        assertEquals(listOf(true, false), st.blocks.sortedBy { it.cell }.map { it.on })
+        ok("choose_snapshot", "preset" to 1, "snapshot" to 1)
+        assertEquals(edge(0, "min"), value(0), 0.02)
+    }
+
     private companion object { const val NAM_MODEL = 555 }
 }

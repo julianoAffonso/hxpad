@@ -1528,7 +1528,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
     /**
      * A block's value kept apart for each snapshot (the unit's snapshot controller, source 9), with the given values for the
-     * given snapshots (counted from 0), written whole: one step of undo. The others keep what they had.
+     * given snapshots (counted from 0), written whole: one step of undo. The others keep what they had. A snapshot never visited
+     * is made one that was: the unit would play it as the one before it, and not with its value.
      */
     fun setSnapshotValues(cell: Int, index: Int, values: Map<Int, Mp>, min: Mp, max: Mp) {
         val (knobs, now) = valuesAt(_state.value, cell) ?: return
@@ -1538,6 +1539,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val had = p.controllers.firstOrNull { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }
             var q = if (had?.source == Preset.SNAPSHOT_SOURCE) p else p.withController(cell, index, Preset.SNAPSHOT_SOURCE, min, max, current, label)
             val number = q.controllers.first { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }.index
+            val playing = _state.value.snapshot.takeIf { it in q.snapshots.indices && !_state.value.otherBank } ?: q.snapshot
+            for (n in values.keys) q = q.withSnapshotVisited(n, playing)
             for ((n, v) in values) q = q.withSnapshotValue(n, number, v)
             val block = q.blocks.first { it.cell == cell }
             values[_state.value.snapshot]?.let { v -> q = q.withValue(block.row, block.column, index, v) }

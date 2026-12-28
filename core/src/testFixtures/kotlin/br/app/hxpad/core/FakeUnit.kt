@@ -465,6 +465,9 @@ class FakeUnit(slots: Int = 126) : Link {
     /** A link to this unit that closes without the unit going away, as a cable pulled and put back: for a second session. */
     fun again() { closed = false; synchronized(this) { ports.clear() }; out.clear() }
 
+    /** The unit's own footswitch takes it to another preset, as it is stored: what was edited and not saved is gone. */
+    @Synchronized fun foot(slot: Int) { load(slot); tell() }
+
     /** Something the unit says on its notify stream, as when a knob is turned on the unit itself. */
     @Synchronized fun tell(what: Mp = Mp.map(0x64L to Mp.Int(0))) {
         ports.values.firstOrNull { it.service == NOTIFY }?.message(NOTIFY, Mp.encode(what))
@@ -888,6 +891,9 @@ class FakeUnit(slots: Int = 126) : Link {
         if (index !in buffer.snapshots.indices) no()
         keepStates()
         val left = snapshot; val was = buffer.blocks.associate { it.cell to it.on }
+        // the one that is left was visited, and what was changed there is its own: the mark comes as it is left (a restored setlist
+        // lacked it only in each preset's last one, 26/12/2026)
+        if (left != index) buffer = buffer.withSnapshotValid(left, true)
         snapshot = index
         // one never saved plays on as the one before it, and is not marked as saved for that (seen on a unit, 27/12/2026)
         if (buffer.snapshots[index].valid) applyStates(index) else keepStates()
@@ -966,7 +972,7 @@ class FakeUnit(slots: Int = 126) : Link {
             p.grid[b.cell].map!!
         }
 
-        /** The sample with nothing in it: no block, nothing assigned, no command. */
+        /** The sample with nothing in it: no block, nothing assigned, no command; its snapshots as a new preset's, none visited but the first. */
         fun empty(): Preset {
             var p = sample()
             for (b in p.blocks) {
@@ -976,7 +982,7 @@ class FakeUnit(slots: Int = 126) : Link {
             // what moved a value of the split, the merge or an end of the path
             while (true) { val c = p.controllers.firstOrNull { !it.bypass } ?: break; p = p.withController(c.cell, c.param, 0, c.min, c.max, c.min, "", c.part) }
             for (c in p.commands) if (c.type != 0) p = p.withCommand(c.slot, 0, emptyList())
-            return p
+            return p.withNewSnapshots()
         }
     }
 }
