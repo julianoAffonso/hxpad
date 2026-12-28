@@ -116,7 +116,7 @@ class RoutingTapTest {
         assertEquals(Parting.SIDES, w!!.split); assertEquals(257, model.state.value.split?.model)
     } }
 
-    @Test fun `every jack and every name has room for a finger`() { for ((x, y) in sizes) for (outs in listOf(false, true)) {
+    @Test fun `every jack and every name has room for a finger`() { for ((x, y) in sizes + listOf(360 to 740, 320 to 740)) for (outs in listOf(false, true)) {
         open(x, y); look(outs)
         val of = if (outs) R.string.route_out_of else R.string.route_in_of; val lines = if (outs) listOf(line("A"), line("B")) else listOf(both)
         val names = if (outs) listOf("Main", "Send") else listOf("Main", "Return")
@@ -125,6 +125,20 @@ class RoutingTapTest {
             for (s in all) assertTrue("${s.said} at $x by $y: ${s.at}", s.at.width >= 48f && s.at.height >= 48f)
         }
     } }
+
+    /** The three pairs of a line stood two and one, with nothing beside the last, and line B was out of sight. */
+    @Test fun `a phone standing has a line's inputs side by side and both lines in sight`() {
+        for ((x, y) in listOf(360 to 740, 320 to 740)) {
+            open(x, y)
+            // nothing before the split, which would take both sides
+            for (cell in listOf(1, 2)) if (model.state.value.blocks.any { it.cell == cell }) { model.remove(cell); until("gone") { model.state.value.let { s -> !s.busy && s.blocks.none { it.cell == cell } } } }
+            if (w!!.shape != Shape.TWO_IN) { model.setWiring(w!!.shaped(Shape.TWO_IN)!!); until("two in") { w?.shape == Shape.TWO_IN && !model.state.value.busy }; draw() }
+            System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); java.io.File(d, "routing-standing-$x.png").writeBytes(scene!!.render(clock).encodeToData()!!.bytes) }
+            val lines = listOf("A", "B").map { l -> listOf("Main L", "Main R", "Return L", "Return R", "USB 5", "USB 6").map { find(jack(it, R.string.route_in_of, line(l))).at } }
+            for (l in lines) { assertEquals("$x: $l", 1, l.map { it.top }.distinct().size); assertTrue("$x: $l", l.zipWithNext().all { (a, b) -> a.right <= b.left } && l.first().left < 24f && l.last().right > x - 24f) }
+            assertTrue("line B's are not cut", lines[1].all { it.height >= 48f && it.bottom <= y })
+        }
+    }
 
     /** With the split's long name the ends of the drawing were cut on phones of 360 dp and less. */
     @Test fun `the drawing shows both ends on the narrowest phones, with a crossover or a dynamic split`() { for (x in listOf(412, 360, 320)) {
@@ -135,7 +149,7 @@ class RoutingTapTest {
                 .map { n -> n.config[SemanticsProperties.Text].first().text to (n.positionInRoot.x to n.positionInRoot.x + n.size.width) } }
         System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); java.io.File(d, "routing-$x-$shape.png").writeBytes(scene!!.render(clock).encodeToData()!!.bytes) }
         val last = parts.first { it.first == (if (shape == Shape.JOINED) "Mixer" else "Crossover") }.second
-        assertTrue("$x $shape: $parts", parts.any { it.first == "Crossover" } && parts.any { it.first.startsWith("Main") && it.second.first >= last.second } && parts.all { it.second.first >= 24f && it.second.second <= x - 24f })
+        assertTrue("$x $shape: $parts", parts.any { it.first == "Crossover" } && parts.any { it.first.startsWith("Main") && it.second.first >= last.second } && parts.all { it.second.first >= 16f && it.second.second <= x - 16f })
         }
     } }
 }

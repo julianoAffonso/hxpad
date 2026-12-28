@@ -124,7 +124,8 @@ internal fun RoutingDrawing(st: UiState, catalog: Catalog, /** as it is, or as t
         val need = fixed + (COUNT + gap) * cols
         val small = if (need > maxWidth) maxWidth / need else 1f
         val room = maxWidth / small
-        val cell = wide(cols).coerceIn(COUNT, 104.dp)
+        // a line's blocks told as one take the room there is: the wire after them would say nothing
+        val cell = wide(cols).coerceIn(COUNT, if (fold) 240.dp else 104.dp)
         @Composable
         fun Some(l: List<Preset.Block>) = if (l.size == 1) Small(l[0], cell >= 34.dp) else Folded(l, cell)
         val items = ArrayList<Item>()
