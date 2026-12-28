@@ -471,9 +471,12 @@
     <string name="remote_permissions">Open the app\'s settings</string>
     <string name="remote_refused">Android did not let remote control go on in the background, and it was turned off. Turn it on again with the app open.</string>
     <string name="remote_quiet">Notifications are off for HXpad. Remote control works the same; to stop it, open the app.</string>
+    <string name="remote_always">If the USB cable comes out and goes back in, Android asks which app to open: choose HXpad and then Always. From then on the HX Stomp comes back by itself.</string>
+    <string name="remote_always_ask">If the USB cable comes out and goes back in, this device has to be unlocked to allow the USB again. To avoid that, allow the microphone: the HX Stomp is also a sound card, and Android only offers Always to an app that may record. HXpad uses it only for the level meters, and nothing is recorded.</string>
+    <string name="remote_always_allow">Allow the microphone</string>
     <string name="remote_battery">To save battery, Android may stop remote control after some time with the screen off. If that happens, set HXpad to unrestricted (or not optimized) in the battery settings.</string>
     <string name="remote_battery_open">Open the battery settings</string>
-    <string name="remote_limits">The screen can be off. If the USB cable comes out and goes back in, Android may ask for USB access again: unlock this device and allow it. No firmware is installed through a phone or tablet: for that, connect the HX Stomp to the device you use.</string>
+    <string name="remote_limits">The screen can be off. No firmware is installed through a phone or tablet: for that, connect the HX Stomp to the device you use.</string>
     <string name="net_connect">Connect over the network</string>
     <string name="net_how">Plug the HX Stomp into a computer, or into another Android phone or tablet, on the same Wi-Fi as this device. In HXpad there, turn on Remote control. It shows its address and code.</string>
     <string name="qr_scan">Scan QR code</string>

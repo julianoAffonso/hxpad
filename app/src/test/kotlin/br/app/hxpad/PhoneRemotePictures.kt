@@ -162,6 +162,27 @@ class PhoneRemotePictures {
         compose.onNodeWithText(text(R.string.remote_quiet)).assertExists()
     }
 
+    @Test fun `the microphone is asked for with its reason, and only by whoever wants the unit back by itself`() {
+        shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(true)
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        answer = false
+        open(); switch(); serving()
+        assertEquals("turning it on asks for no microphone", emptyList<String>(), asked)
+        compose.onNodeWithText(text(R.string.remote_always_ask)).assertExists()
+        compose.onNodeWithText(text(R.string.remote_always_allow)).performScrollTo().performClick()
+        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), asked)
+        // refused: the app's own page is what is left, and it goes on all the same
+        compose.onNodeWithText(text(R.string.remote_permissions)).assertExists()
+        assertTrue(remote.control.on.value)
+    }
+
+    @Test fun `with the microphone allowed the window says what to choose when the cable goes back in`() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        remote.turn(true); serving(); open()
+        compose.onNodeWithText(text(R.string.remote_always)).assertExists()
+        compose.onNodeWithText(text(R.string.remote_always_allow)).assertDoesNotExist()
+    }
+
     @Test fun `with the local network refused it is not turned on, says why, and can be tried again`() {
         shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(true)
         answer = false

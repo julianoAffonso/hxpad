@@ -470,9 +470,12 @@
     <string name="remote_permissions">Abrir os ajustes do app</string>
     <string name="remote_refused">O Android não deixou o controle remoto continuar em segundo plano, e ele foi desligado. Ligue de novo com o app aberto.</string>
     <string name="remote_quiet">As notificações do HXpad estão desligadas. O controle remoto funciona igual; para parar, abra o app.</string>
+    <string name="remote_always">Se o cabo USB sair e voltar, o Android pergunta qual app abrir: escolha HXpad e depois Sempre. Daí em diante, o HX Stomp volta sozinho.</string>
+    <string name="remote_always_ask">Se o cabo USB sair e voltar, será preciso desbloquear este dispositivo para permitir o USB de novo. Para evitar isso, libere o microfone: o HX Stomp também é uma placa de som, e o Android só oferece o Sempre a um app que pode gravar. O HXpad usa essa permissão só nos medidores de nível, e nada é gravado.</string>
+    <string name="remote_always_allow">Liberar o microfone</string>
     <string name="remote_battery">Para poupar bateria, o Android pode parar o controle remoto depois de um tempo com a tela apagada. Se isso acontecer, deixe o HXpad sem restrição (ou não otimizado) nos ajustes de bateria.</string>
     <string name="remote_battery_open">Abrir os ajustes de bateria</string>
-    <string name="remote_limits">A tela pode ficar apagada. Se o cabo USB sair e voltar, o Android pode pedir o acesso USB de novo: desbloqueie este celular ou tablet e permita. Não se instala firmware por um celular ou tablet: para isso, ligue o HX Stomp no dispositivo que você usa.</string>
+    <string name="remote_limits">A tela pode ficar apagada. Não se instala firmware por um celular ou tablet: para isso, ligue o HX Stomp no dispositivo que você usa.</string>
     <string name="net_connect">Conectar pela rede</string>
     <string name="net_how">Ligue o HX Stomp na porta USB de um computador, ou de outro celular ou tablet Android, no mesmo Wi-Fi deste. No HXpad de lá, ligue o Controle remoto. Ele mostra o endereço e o código.</string>
     <string name="qr_scan">Ler QR code</string>
