@@ -184,8 +184,21 @@ class HxViewModelTest {
         assertEquals(untouched, first(cell)); assertEquals(untouched, (st.blocks.first { it.cell == cell }.values[0] as Mp.F32).value)
     }
 
+    @Test fun `a value taken just as the unit goes to another preset is not that one's`() {
+        loaded(); val cell = knobCell(); val untouched = first(cell)
+        vm.sendPauseMs = 1500       // the moment between the look at the preset on the screen and the sending, held open
+        val hand = Thread { vm.setValue(cell, 0, Mp.F32(0.22f), of = 7) }.apply { start() }
+        Thread.sleep(200)
+        unit.current = 8; unit.buffer = sample; unit.bufferName = "Next"; unit.tell()
+        until("the screen follows") { st.preset == 8 }; assertTrue("too slow a machine to tell", hand.isAlive)
+        hand.join(); vm.sendPauseMs = 0; Thread.sleep(300); done()
+        assertEquals(untouched, first(cell))
+        until("the screen as the unit is") { (st.blocks.first { it.cell == cell }.values[0] as Mp.F32).value == untouched }
+        turn(cell, 0.33f); until("the next one's own value goes") { first(cell) == 0.33f }
+    }
+
     @Test fun `a knob turned for long on the unit itself is one step`() {
-        loaded(); vm.stepPauseMs = 200
+        loaded(); vm.stepPauseMs = 1000       // well over the pause between two values, on a slow machine too
         val cell = knobCell(); val was = first(cell)
         for (i in 1..12) { unit.buffer = unit.buffer.let { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, 0, Mp.F32(i / 50f)) } }; unit.tell(); Thread.sleep(80) }
         until("a step") { st.canUndo }; Thread.sleep(500)

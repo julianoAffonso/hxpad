@@ -365,18 +365,26 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal var sendPauseMs = 0L       // more than 0 only in a test, to widen that moment
     private fun coming(key: Pair<Int, Int>, value: Mp) { live?.latest?.set(key, value) }
 
-    /** A value moved on the screen: of those waiting for the same place only the last is sent. */
-    private fun send(key: Pair<Int, Int>, value: Mp, how: (Session, Mp) -> Unit) {
+    /**
+     * A value moved on the screen: of those waiting for the same place only the last is sent. One for a block is of the preset the
+     * hand was on ([on]: [visits], taken before that was looked at): with the screen on another by then, it is let go.
+     */
+    private fun send(key: Pair<Int, Int>, value: Mp, on: Int = visits, how: (Session, Mp) -> Unit) {
         if (sendPauseMs > 0) Thread.sleep(sendPauseMs)
         val run = live ?: return
         run.latest[key] = value
         val many = Grip.many        // as it is now: the unit takes the last values after the hands have let go
-        run.jobs += { s ->
+        run.jobs += job@{ s ->
+            if (key.first >= 0 && on != visits) {
+                // only this very value: one moved since, on the preset there now, has its own turn
+                if (run.latest.computeIfPresent(key) { _, v -> if (v === value) null else v } == null) refresh(s)
+                return@job
+            }
             run.latest[key]?.let {
                 // another knob, taken before the last one's rest was read: the last one's turn is a step of its own first
                 val there = run.due == 0L || run.turned == null || run.turned == key || key.first < 0 || changing || many || step(run, s)
                 // the unit is on another preset (a foot, while a hand turned): a value for a block of the last one is not for a block of this one
-                if (!there || key.first >= 0 && s.noticed && left(s)) refresh(s)
+                if (!there || key.first >= 0 && s.noticed && left(s)) { refresh(s); if (key.first >= 0 && on != visits) return@job }
                 run.latest.remove(key)?.let { last -> how(s, last) }
             }
             // one whose value went with a later one before it is of the same turn: a finger is faster than the unit
@@ -990,6 +998,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** A value of the input (grid cell 0) or of the output (cell 9), live. */
     fun setEndValue(end: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
+        val on = visits
         if (elsewhere(of)) return
         val cell = endCell(end)
         val now = _state.value.let { when (end) { IN -> it.input; OUT -> it.output; SPLIT -> it.split?.values; else -> it.merge?.values } }
@@ -1004,7 +1013,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 else -> st.copy(modified = true, merge = st.merge?.let { it.copy(values = it.values.put()) })
             }
         }
-        send((ENDS + cell) to index, value) { s, last -> s.setValue(cell, index, last); played(s) { it.withPathValue(cell, index, last) }; rerouted() }
+        send((ENDS + cell) to index, value, on) { s, last -> s.setValue(cell, index, last); played(s) { it.withPathValue(cell, index, last) }; rerouted() }
     }
 
     private fun List<Mp>.with(index: Int, value: Mp) = if (index in indices) toMutableList().also { it[index] = value } else this
@@ -1444,10 +1453,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** A value of the pair's second model, live. */
     fun setSecondValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
+        val on = visits
         if (elsewhere(of) || _state.value.blocks.none { it.cell == cell && index in it.second.indices }) return
         coming((SECOND + cell) to index, value)
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (b.cell == cell) b.copy(second = b.second.with(index, value)) else b }) }
-        send((SECOND + cell) to index, value) { s, last -> s.setValue(cell, index, last, 1); played(s) { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last, 1) } } }
+        send((SECOND + cell) to index, value, on) { s, last -> s.setValue(cell, index, last, 1); played(s) { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last, 1) } } }
     }
 
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
@@ -2969,18 +2979,20 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun arrived(run: Run) = synchronized(run) { if (run.next == null) _state.update { it.copy(target = -1) } }
 
     fun setOn(cell: Int, on: Boolean) {
+        val visit = visits
         if (changing) return
         coming(ON + cell to 0, Mp.Bool(on))
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { if (it.cell == cell) it.copy(on = on) else it }) }
-        send(ON + cell to 0, Mp.Bool(on)) { s, last -> s.setOn(cell, (last as Mp.Bool).value); played(s) { it.withOn(cell, last.value) } }
+        send(ON + cell to 0, Mp.Bool(on), visit) { s, last -> s.setOn(cell, (last as Mp.Bool).value); played(s) { it.withOn(cell, last.value) } }
     }
 
     /** A knob moved: the screen follows at once; of the values waiting to go for the same knob only the last is sent. */
     fun setValue(cell: Int, index: Int, value: Mp, of: Int = _state.value.preset) {
+        val on = visits
         if (elsewhere(of) || _state.value.blocks.none { it.cell == cell && index in it.values.indices }) return
         coming(cell to index, value)
         _state.update { st -> st.copy(modified = true, blocks = st.blocks.map { b -> if (b.cell == cell) b.copy(values = b.values.with(index, value)) else b }) }
-        send(cell to index, value) { s, last -> s.setValue(cell, index, last); played(s) { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last) } } }
+        send(cell to index, value, on) { s, last -> s.setValue(cell, index, last); played(s) { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, index, last) } } }
     }
 
     // last in the class, so everything a session or that thread touches is there
