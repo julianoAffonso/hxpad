@@ -42,6 +42,10 @@ under `app/`, `core/` or `shared/`. When a later commit changes again something 
 request, it carries `Release-Note-Replaces: <commit>`, and only its own sentence goes into the version. The Check lists
 every sentence of the pull request, to read them against what it finally does.
 
+The Check also asks that the help follows the app: rebuild it (`tools/help_pages.py`) when people will notice the change, and
+take new screenshots (`tools/screenshots.sh`) when a screen changed. A change that needs neither says `Help: none` or
+`Screens: none` in a commit message.
+
 ## On a real HX Stomp
 The tests run without a unit, and they don't replace one: where you can, check your change on a real HX Stomp and say
 in the pull request what you tried and on which firmware (stock or HXtra, and its version). If you have no unit, say so.

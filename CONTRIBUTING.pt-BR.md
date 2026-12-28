@@ -42,6 +42,10 @@ fica em `app/`, `core/` ou `shared/`. Quando um commit mais novo muda de novo al
 request, ele leva `Release-Note-Replaces: <commit>`, e só a frase dele entra na versão. O Check lista todas as frases
 do pull request, para ler contra o que ele faz no fim.
 
+O Check também exige que a ajuda acompanhe o app: refaça-a (`tools/help_pages.py`) quando a pessoa for perceber a mudança, e
+tire imagens novas (`tools/screenshots.sh`) quando uma tela mudar. Uma mudança que não precisa disso diz `Help: none` ou
+`Screens: none` na mensagem de um commit.
+
 ## Num HX Stomp de verdade
 Os testes rodam sem aparelho, e não substituem um: onde der, confira a sua mudança num HX Stomp de verdade e diga no
 pull request o que você testou e em qual firmware (original ou HXtra, e a versão). Se você não tem um aparelho, diga.
