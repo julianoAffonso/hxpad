@@ -177,11 +177,23 @@ class HxViewModelTest {
     private fun keepsItsOwn() {
         loaded(); val cell = knobCell(); val untouched = first(cell)
         for (i in 1..30) {
-            if (i == 10) { unit.current = 8; unit.buffer = sample; unit.bufferName = "Next"; unit.tell() }
+            // what was given before has arrived, and the unit changes and says so in one go, as a real one: a value already on
+            // the cable at that instant is the unit's to place
+            if (i == 10) { until("what was given before") { first(cell) == 9 / 50f }; synchronized(unit) { unit.current = 8; unit.buffer = sample; unit.bufferName = "Next"; unit.tell() } }
             vm.setValue(cell, 0, Mp.F32(i / 50f), of = 7); Thread.sleep(20)
         }
         until("the screen follows") { st.preset == 8 }; done()
         assertEquals(untouched, first(cell)); assertEquals(untouched, (st.blocks.first { it.cell == cell }.values[0] as Mp.F32).value)
+    }
+
+    @Test fun `a value given while the screen is not yet on the unit's new preset is not that one's`() {
+        loaded(); val cell = knobCell(); val untouched = first(cell); vm.arrivalPauseMs = 600
+        synchronized(unit) { unit.current = 8; unit.buffer = sample; unit.bufferName = "Next"; unit.tell() }
+        for (i in 1..40) { vm.setValue(cell, 0, Mp.F32(i / 50f), of = 7); Thread.sleep(20) }
+        until("the screen follows") { st.preset == 8 }; vm.arrivalPauseMs = 0; done()
+        assertEquals(untouched, first(cell))
+        until("the screen as the unit is") { (st.blocks.first { it.cell == cell }.values[0] as Mp.F32).value == untouched }
+        turn(cell, 0.33f)      // the next one's own goes
     }
 
     @Test fun `a value taken just as the unit goes to another preset is not that one's`() {

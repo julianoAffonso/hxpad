@@ -367,6 +367,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      * between the two put the old value back on the screen, with the new one on the unit.
      */
     internal var sendPauseMs = 0L       // more than 0 only in a test, to widen that moment
+    internal var arrivalPauseMs = 0L    // the same, for the moment between another preset read and the screen being on it
     private fun coming(key: Pair<Int, Int>, value: Mp) { live?.latest?.set(key, value) }
 
     /**
@@ -1151,7 +1152,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val waiting = live?.latest
         val another = number != _state.value.preset && !renumbered
         if (another) {
-            touched = false; visits++
+            touched = false
             waiting?.keys?.removeAll { it.first >= 0 }
             if (_state.value.pendingPreset >= 0) { _state.update { it.copy(pendingPreset = -1) }; presetChanged() }
         }
@@ -1163,7 +1164,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val history = live?.history
         if (renumbered) history?.moved(number)
         history?.on(number, banks?.takeIf { it.other }?.current ?: raw[92]?.long?.toInt() ?: preset.snapshot, preset)
+        if (another && arrivalPauseMs > 0) Thread.sleep(arrivalPauseMs)
         _state.update { st ->
+            // what is given while this is read was for the preset that is gone
+            val waiting = waiting.takeIf { !another }
             fun onItsWay(base: Int, values: List<Mp>) = waiting?.entries?.fold(values) { l, (key, v) -> if (key.first == base) l.with(key.second, v) else l } ?: values
             val blocks = preset.blocks.map { b -> b.cell.let { c ->
                 b.copy(values = onItsWay(c, b.values), second = onItsWay(SECOND + c, b.second), on = (waiting?.get(ON + c to 0) as? Mp.Bool)?.value ?: b.on) } }
@@ -1202,6 +1206,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 canRedo = history?.canRedo == true,
             )
         }
+        // counted once the screen is there, never before: a value given in between was looked up on the preset that is gone, and
+        // with the new count it went to a block of this one
+        if (another) visits++
     }
 
     /**
