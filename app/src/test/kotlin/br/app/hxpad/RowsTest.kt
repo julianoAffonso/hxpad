@@ -263,7 +263,7 @@ class RowsTest {
     @Test fun `the output's panel says how the rows run and changes it`() {
         with(1, 13)
         vm.selectEnd(HxViewModel.OUT)
-        compose.setContent { val s by vm.state.collectAsState(); Editor(s, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        compose.setContent { val s by vm.state.collectAsState(); Editor(s, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) }
         fun now(name: Int) = text(R.string.rows_now, text(name).replaceFirstChar { it.lowercase() })
         compose.onNodeWithText(now(R.string.rows_parallel)).performClick()
         compose.onNodeWithText(text(R.string.rows_parallel_how)).assertIsDisplayed()

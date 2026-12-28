@@ -655,7 +655,10 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      */
     private fun stepped(sent: Preset): Boolean {
         val before = preset()
-        if (!before.keepsOthersOut || before.rows != sent.rows || before.snapshot != sent.snapshot) return false
+        // what is turned while one of the snapshots after the third plays is that one's, and the document is the first bank's
+        val turns = banks?.other != true
+        // which of its three the document then says is no choice of anyone's: the unit gives it the place the playing one has in its own bank (seen on a unit, 27/12/2026)
+        if (!before.keepsOthersOut || before.rows != sent.rows || turns && before.snapshot != sent.snapshot) return false
         fun what(b: Preset.Block) = b.model to b.secondModel
         val was = before.blocks.associateBy { it.cell }; val goal = sent.blocks.associateBy { it.cell }
         if (was.keys.intersect(goal.keys).any { what(was[it]!!) != what(goal[it]!!) }) return false
@@ -666,8 +669,6 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             b.cell to at.cell
         }
         if (come.isNotEmpty()) return false
-        // what is turned while one of the snapshots after the third plays is that one's, and the document is the first bank's
-        val turns = banks?.other != true
         fun set(want: Preset) {
             val now = preset()
             fun each(cell: Int, part: Int, a: List<Mp>, b: List<Mp>) = b.forEachIndexed { i, v -> a.getOrNull(i)?.let { if (it != v && it::class == v::class) setValue(cell, i, v, part) } }
@@ -678,7 +679,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             }
             for (c in listOf(0, 9, Preset.SPLIT, Preset.MERGE)) if (now.routing(c)?.model == want.routing(c)?.model) each(c, 0, now.pathValues(c), want.pathValues(c))
         }
-        fun same(a: Preset, b: Preset) = !differs(a, b) && !differs(b, a) && b.snapshots.indices.all { n -> n == b.snapshot || !b.snapshots[n].valid ||
+        fun same(a: Preset, b: Preset) = !differs(a, b) && !differs(b, a) && b.snapshots.indices.all { n -> n == a.snapshot || !b.snapshots[n].valid ||
             a.heardStates(n) == b.heardStates(n) && given(a, n) == given(b, n) }
         // a block that goes down before the split takes it along, and does not bring it back
         fun ends(want: Preset) {

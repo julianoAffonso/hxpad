@@ -201,7 +201,7 @@ class MeanwhileTest {
         val settings = vm.settingDefs.associate { d -> d.id to when { d.options.isNotEmpty() -> Mp.Int(d.options.first().first.toLong()); d.type == "bool" -> Mp.Bool(true); d.type == "float" -> Mp.F32(d.min ?: 0f); else -> Mp.Int((d.min ?: 0f).toLong()) } } +
             (210..214).associate { off(it) }
         var shown by mutableStateOf(blank(1).copy(settings = settings, end = HxViewModel.OUT, output = listOf(Mp.F32(0.5f), Mp.F32(0f)), blocks = sample.blocks))
-        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
         fun ask() {
             compose.onNodeWithText(text(R.string.fs_none_short)).performClick()
             val knob = vm.catalog[OUTPUT_MODEL]!!.knobs.first().name
@@ -378,7 +378,7 @@ class MeanwhileTest {
 
     @Test @Config(qualifiers = "w411dp-h891dp-mdpi") fun `the snapshot that plays is in sight on a phone, and the bar stays where the user puts it`() {
         var shown by mutableStateOf(nine(8))
-        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
         fun chip(n: Int) = compose.onNodeWithText(text(R.string.snapshot_short, n))
         compose.waitForIdle(); chip(9).assertIsDisplayed()
         shown = shown.copy(snapshot = 3); compose.waitForIdle(); chip(4).assertIsDisplayed()
@@ -394,7 +394,7 @@ class MeanwhileTest {
         val one = SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)
         val split = Preset.Routing(257, listOf(Mp.F32(0.5f), Mp.Bool(false)))
         var shown by mutableStateOf(UiState(link = Link.Connected, runs = more, preset = 7, end = HxViewModel.OUT, output = listOf(Mp.F32(0f), Mp.F32(0f)), input = List(3) { Mp.F32(0f) }, inputSource = 1, split = split, merge = Preset.Routing(151, emptyList())))
-        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
         compose.onNodeWithText(text(R.string.rows_now, text(R.string.rows_parallel).replaceFirstChar { it.lowercase() })).performClick()
         compose.onNode(one and hasText(text(R.string.rows_parallel))).assertIsSelected()
         compose.onNode(one and hasText(text(R.string.rows_serial))).assertIsNotSelected()
@@ -413,7 +413,7 @@ class MeanwhileTest {
         app.getSharedPreferences("tone3000", 0).edit().putString("access", "a").putString("refresh", "b").commit()
         vm.tone3000 = Tone3000(app, "http://127.0.0.1:1")
         var shown by mutableStateOf(UiState(link = Link.Connected, preset = 7, blocks = sample.blocks, pickAgain = PickAgain(sample.blocks.first().cell, 0, "ir", false)))
-        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) } }
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
         shown = shown.copy(pickAgain = null); compose.waitForIdle()
         assertTrue(st.toneSigned)
     }

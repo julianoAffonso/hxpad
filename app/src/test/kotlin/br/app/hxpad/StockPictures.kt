@@ -60,7 +60,7 @@ class StockPictures {
             settings = m.settingDefs.associate { d -> d.id to when { d.options.isNotEmpty() -> Mp.Int(d.options[d.options.size / 2].first.toLong()); d.type == "bool" -> Mp.Bool(true); d.type == "float" -> Mp.F32(((d.min ?: 0f) + (d.max ?: 1f)) / 2); else -> Mp.Int(0) } })
     }
 
-    @Composable private fun EditorOf(st: UiState, m: HxViewModel = model) = Editor(st, m, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    @Composable private fun EditorOf(st: UiState, m: HxViewModel = model) = Editor(st, m, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
     private fun shoot(name: String, content: @Composable () -> Unit) {
         compose.setContent { Themed(content) }
         compose.waitForIdle()
