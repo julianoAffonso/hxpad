@@ -408,6 +408,23 @@ class PhoneRemoteTest {
         assertEquals("a device that tries again and again opens one window", 1, asked)
     }
 
+    @Test fun `the screen and the remote control open one window for the USB, not one each`() {
+        val device = org.robolectric.shadow.api.Shadow.newInstanceOf(UsbDevice::class.java)
+        for ((field, value) in listOf("mName" to "/dev/bus/usb/001/007", "mVendorId" to AndroidLink.LINE6, "mProductId" to 0x4246)) org.robolectric.util.ReflectionHelpers.setField(device, field, value)
+        shadowOf(app.getSystemService(UsbManager::class.java)).addOrUpdateUsbDevice(device, false)
+        UsbQuestion.answered()
+        // no screen is there: the remote control alone
+        try {
+            AndroidCable(app).find()!!.ask()
+            assertFalse("the other one's window is there", UsbQuestion.begins("/dev/bus/usb/001/007"))
+            assertTrue("plugged in again, it is another", UsbQuestion.begins("/dev/bus/usb/001/008"))
+            // answered, also with a no: Try again asks at once
+            app.sendBroadcast(android.content.Intent(HxViewModel.PERMISSION).setPackage(app.packageName)); shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertTrue(UsbQuestion.begins("/dev/bus/usb/001/008", now = 1_000))
+            assertFalse(UsbQuestion.begins("/dev/bus/usb/001/008", now = 600_999)); assertTrue("left for long", UsbQuestion.begins("/dev/bus/usb/001/008", now = 601_000))
+        } finally { UsbQuestion.answered() }
+    }
+
     @Test fun `there is one for the app, whatever its screens`() {
         val r = remote(); assertSame(r, PhoneRemote.of(app))
     }
