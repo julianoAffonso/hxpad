@@ -30,7 +30,8 @@ class Catalog(private val models: Map<Int, Model>,
         /** An on/off whose two states have names of their own ("Slow", "Fast"), not just off and on. */
         val named: Boolean get() = labels.size == 2 && !(labels[0].equals("off", true) && labels[1].equals("on", true))
     }
-    data class Model(val name: String, val category: String, val cost: Int, val knobs: List<Knob>, val symbol: String = "")
+    data class Model(val name: String, val category: String, val cost: Int, val knobs: List<Knob>, val symbol: String = "",
+                     /** the list's own subcategory: mono or stereo for an effect, guitar or bass for an amp */ val sub: String = "")
 
     operator fun get(id: Int): Model? = models[id]
 
@@ -180,7 +181,7 @@ class Catalog(private val models: Map<Int, Model>,
                         val k = knobs.getJSONObject(i)
                         Knob(k.getString("name"), k.getString("type"), k.optDouble("min", 0.0).toFloat(), k.optDouble("max", 1.0).toFloat(), k.optString("display"), k.optDouble("default", 0.0).toFloat(), k.optString("id"),
                             k.optJSONObject("labels")?.let { l -> l.keys().asSequence().associate { it.toInt() to l.getString(it) } } ?: emptyMap(), k.optString("id") in hidden)
-                    }, m.optString("symbol"))
+                    }, m.optString("symbol"), m.optString("sub"))
             })
         }
     }
