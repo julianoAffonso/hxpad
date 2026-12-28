@@ -882,7 +882,7 @@
     <string name="assistant_failed">This could not start: another program is using its ports. Close it and turn this off and on again.</string>
     <string name="assistant_programs">Allowed: %1$s</string>
     <string name="assistant_forget">Remove all</string>
-    <string name="assistant_how">The assistant cannot hear the sound. On a Mac or Linux it can ask to measure it against a recording you choose, and you start that. It cannot touch firmware, Global Settings or backups, and it asks you, and where, before anything is stored in the unit. How to set it up: Help, AI assistant.</string>
+    <string name="assistant_how">The assistant cannot hear the sound. On a Mac or Linux it can ask to measure it against a recording you choose, and you start that. It cannot touch firmware, the other Global Settings or backups, and it asks you before anything is stored in the unit or what holding a footswitch does is changed. How to set it up: Help, AI assistant.</string>
     <string name="assistant_pair_title">Let this program in?</string>
     <string name="assistant_pair">\"%1$s\" asks to read and edit the preset on your HX Stomp.</string>
     <string name="assistant_pair_check">Allow only if you asked for this and the assistant shows the same code.</string>
@@ -911,6 +911,11 @@
     <string name="assistant_replace_copy">A copy of the old one is kept first, in: %1$s</string>
     <string name="assistant_replace_go">Replace %1$s</string>
     <string name="assistant_keep">Keep it</string>
+    <string name="assistant_settings">%1$s asks to change what holding a footswitch does. It applies to ALL presets:</string>
+    <string name="assistant_hold">%1$s hold: %2$s → %3$s</string>
+    <string name="assistant_hold_per_preset">%1$s does what each preset gives it.</string>
+    <string name="assistant_settings_others">What other presets give %1$s may work differently.</string>
+    <string name="assistant_settings_undo">Undo does not bring this back.</string>
     <string name="assistant_signin_title">Sign in to TONE3000?</string>
     <string name="assistant_signin">%1$s wants to look for tones on TONE3000. The sign-in is yours: the assistant never sees it.</string>
     <string name="assistant_not_now">Not now</string>

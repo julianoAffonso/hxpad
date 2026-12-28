@@ -32,6 +32,9 @@ class Labels(language: String = BASE, read: () -> Map<String, Map<String, String
 
     operator fun invoke(text: String): String = texts[language]?.get(text) ?: text
 
+    /** Every way [text] is written on a screen: the unit's own, and that of each language. */
+    fun spellings(text: String): Set<String> = setOf(text) + texts.values.mapNotNull { it[text] }
+
     companion object {
         /** The section every reader without one of their own is given: English. */
         const val BASE = "en"

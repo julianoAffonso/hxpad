@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 import { createHash, createHmac } from "node:crypto";
 
-export function fakeApp({ approve = true, busy = false, impostor = false, api = 2 } = {}) {
+export function fakeApp({ approve = true, busy = false, impostor = false, api = 3 } = {}) {
   const programs = new Map(); // client -> digest
   const seen = [];
   let polls = 0;

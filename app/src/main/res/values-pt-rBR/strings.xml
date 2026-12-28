@@ -881,7 +881,7 @@
     <string name="assistant_failed">Não foi possível ligar: outro programa está usando as portas. Feche-o e desligue e ligue aqui de novo.</string>
     <string name="assistant_programs">Permitidos: %1$s</string>
     <string name="assistant_forget">Remover todos</string>
-    <string name="assistant_how">O assistente não ouve o som. No Mac ou no Linux ele pode pedir para medi-lo contra uma gravação que você escolher, e quem começa é você. Ele não mexe no firmware, nas configurações globais nem em backups, e pergunta, inclusive onde, antes de guardar qualquer coisa no aparelho. Como configurar: Ajuda, Assistente de IA.</string>
+    <string name="assistant_how">O assistente não ouve o som. No Mac ou no Linux ele pode pedir para medi-lo contra uma gravação que você escolher, e quem começa é você. Ele não mexe no firmware, nas outras configurações globais nem em backups, e pergunta antes de guardar qualquer coisa no aparelho ou mudar o que acontece ao segurar um footswitch. Como configurar: Ajuda, Assistente de IA.</string>
     <string name="assistant_pair_title">Deixar este programa entrar?</string>
     <string name="assistant_pair">\"%1$s\" quer ler e editar o preset do seu HX Stomp.</string>
     <string name="assistant_pair_check">Permita só se você pediu isso e o assistente mostrar o mesmo código.</string>
@@ -910,6 +910,11 @@
     <string name="assistant_replace_copy">Antes, uma cópia do antigo é guardada em: %1$s</string>
     <string name="assistant_replace_go">Substituir %1$s</string>
     <string name="assistant_keep">Manter</string>
+    <string name="assistant_settings">%1$s quer mudar o que acontece ao segurar um footswitch. Vale para TODOS os presets:</string>
+    <string name="assistant_hold">Segurar %1$s: %2$s → %3$s</string>
+    <string name="assistant_hold_per_preset">%1$s faz o que cada preset definir.</string>
+    <string name="assistant_settings_others">O que outros presets atribuem ao %1$s pode funcionar de outro jeito.</string>
+    <string name="assistant_settings_undo">O desfazer não traz isto de volta.</string>
     <string name="assistant_signin_title">Entrar no TONE3000?</string>
     <string name="assistant_signin">%1$s quer procurar timbres no TONE3000. O login é seu: o assistente nunca o vê.</string>
     <string name="assistant_not_now">Agora não</string>

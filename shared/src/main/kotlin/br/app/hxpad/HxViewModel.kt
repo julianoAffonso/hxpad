@@ -3037,6 +3037,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
+    /** For the assistant: these settings as the unit has them now, on the screens too. One it does not have is left out. */
+    internal fun readSettings(s: Session, ids: Collection<Int>): Map<Int, Mp> {
+        val read = ids.mapNotNull { id -> s.global(id)?.let { id to it } }.toMap()
+        _state.update { it.copy(settings = it.settings + read) }
+        return read
+    }
+
     fun setSetting(id: Int, value: Mp) {
         if (unknownFirmware()) return
         val before = _state.value.settings[id]

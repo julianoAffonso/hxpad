@@ -70,6 +70,9 @@ assert.match(denied.body, /did not allow/);
 const wrong = await call("set_block_on", { preset: 0, block: "A1", on: true });
 assert.match(wrong.body, /open preset is now 001/);
 
+// the demonstration plays Line 6's firmware, which has no holds
+assert.match((await call("get_footswitch_holds")).body, /no hold functions/);
+
 // "I want the guitar tone of the Eruption solo": what an assistant would do with it, in the order the guide says.
 if (process.env.HXPAD_E2E_TONES) {
   const guide = (await mcp.readResource({ uri: "hxpad://guide" })).contents[0].text;

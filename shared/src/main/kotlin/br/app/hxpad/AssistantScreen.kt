@@ -22,8 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import br.app.hxpad.platform.LocalResources
 import br.app.hxpad.platform.stringResource
 
 /** The window of the AI assistant's door (Assistant.kt): whether it is open, and who was let in. */
@@ -60,7 +62,7 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
         var name by remember { mutableStateOf(when (ask) { is Ask.Save -> ask.name; is Ask.Import -> ask.name; else -> "" }) }
         AppDialog(onDismissRequest = {}, dismissOnClickOutside = false,
             title = { Text(stringResource(when (ask) { is Ask.Pair -> R.string.assistant_pair_title; is Ask.Save -> R.string.assistant_save_title
-                is Ask.Import -> R.string.assistant_import_title; else -> R.string.assistant_replace_title })) },
+                is Ask.Import -> R.string.assistant_import_title; is Ask.Settings -> R.string.hold_confirm_title; else -> R.string.assistant_replace_title })) },
             text = {
                 Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (ask) {
@@ -102,13 +104,14 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
                             Commands(ask.commands)
                             Text(stringResource(R.string.assistant_replace_copy, ask.copy))
                         }
+                        is Ask.Settings -> SettingsAsked(ask, model)
                         is Ask.SignIn -> Unit
                     }
                 }
             },
             dismissButton = { TextButton(onClick = { assistant.answer(ask, false) }) { Text(stringResource(if (ask is Ask.Replace) R.string.assistant_keep else R.string.assistant_deny)) } },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank() || ask is Ask.Pair || ask is Ask.Replace, onClick = {
+                TextButton(enabled = name.isNotBlank() || ask is Ask.Pair || ask is Ask.Replace || ask is Ask.Settings, onClick = {
                     if (ask is Ask.Save) { ask.slot = slot; ask.name = name }
                     if (ask is Ask.Import) { ask.slot = slot; ask.name = name }
                     assistant.answer(ask, true)
@@ -116,12 +119,32 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
                     Text(when (ask) {
                         is Ask.Pair -> stringResource(R.string.assistant_let_in)
                         is Ask.Import -> stringResource(R.string.assistant_import_go)
+                        is Ask.Settings -> stringResource(R.string.hold_apply)
                         is Ask.Replace -> stringResource(R.string.assistant_replace_go, (if (ask.ir) "%d".format(ask.slot + 1) else "%03d".format(ask.slot)) + " " + ask.there)
                         else -> stringResource(R.string.save)
                     })
                 }
             })
     }
+}
+
+/** What holding a footswitch will do in every preset: who asks, what it is and becomes, and what else the change reaches. */
+@Composable
+private fun SettingsAsked(ask: Ask.Settings, model: HxViewModel) {
+    val labels = model.labels
+    Text(stringResource(R.string.assistant_settings, ask.by))
+    val h = ask.hold
+    Text(stringResource(R.string.assistant_hold, "FS${h.n}", labels(h.before), labels(h.after)), style = MaterialTheme.typography.titleMedium)
+    if (h.perPreset) Text(stringResource(R.string.assistant_hold_per_preset, "FS${h.via}"))
+    // one setting that is the hold itself was just said
+    if (ask.changes.size > 1 || h.via != null) for (c in ask.changes)
+        Text("•  " + stringResource(R.string.hold_change, labels(c.name), c.before?.let { labels(it) } ?: "…", labels(c.after)), fontWeight = FontWeight.SemiBold)
+    for (m in h.shared) Text(stringResource(R.string.hold_shared, "FS$m", "FS${h.via}"), color = MaterialTheme.colorScheme.error)
+    val res = LocalResources.current
+    val stops = remember(ask) { if (h.stops.isEmpty()) "" else cellNames(res, h.stops, blockRefs(model.state.value, model.catalog)) }
+    if (stops.isNotEmpty()) Text(stringResource(R.string.hold_stops, "FS${h.via}", stops), color = MaterialTheme.colorScheme.error)
+    for (k in ask.functions) Text(stringResource(R.string.assistant_settings_others, "FS$k"), color = MaterialTheme.colorScheme.error)
+    Text(stringResource(R.string.assistant_settings_undo), style = MaterialTheme.typography.bodySmall)
 }
 
 /** The name asked for was not one the unit writes: which one is offered in its place. */

@@ -52,6 +52,14 @@ internal sealed class Ask {
      */
     class Replace(val by: String, val ir: Boolean, val slot: Int, val there: String, val holds: List<String>, val newName: String, val copy: String,
                   val commands: Int = 0) : Ask()
+    /**
+     * To change what holding a footswitch does, for the whole unit: [hold], and each of the settings it takes ([changes]) with what
+     * it is and what it becomes, in the unit's words. [functions]: the footswitches (3..10) whose function
+     * changes for every preset, which other presets may count on.
+     */
+    class Settings(val by: String, val changes: List<Holds.Change>, val hold: Hold, val functions: List<Int> = emptyList()) : Ask()
+    /** Holding [n] does [before] and will do [after], by acting as [via] when not by itself; [shared] and [stops] as in [Holds.Plan]. */
+    class Hold(val n: Int, val before: String, val after: String, val via: Int?, val perPreset: Boolean, val shared: List<Int>, val stops: List<Int>)
     /** TONE3000 was asked for and nobody is signed in: the app offers it, and the assistant has no part in it. */
     class SignIn(val by: String) : Ask()
 }
@@ -60,7 +68,7 @@ internal sealed class Ask {
  * What takes longer than one call of an assistant: asked of the person, then done. It is read with job_status. [again]: what the
  * same call is told a while after it was done, as things are by then; null: it is to be done anew.
  */
-internal class Job(val id: String, /** "save" or "import" */ val action: String, val key: String, val again: ((Job) -> org.json.JSONObject?)? = null) {
+internal class Job(val id: String, /** "save", "import", or the tool that changes a hold */ val action: String, val key: String, val again: ((Job) -> org.json.JSONObject?)? = null) {
     @Volatile var state = WAITING
     /** what was done, once [state] is [DONE] */
     @Volatile var result: org.json.JSONObject? = null
@@ -74,6 +82,8 @@ internal class Job(val id: String, /** "save" or "import" */ val action: String,
     var endedAt = 0L
     val done = CountDownLatch(1)
     val active get() = done.count > 0
+    /** what HXpad is still doing, for whoever asks for something else meanwhile */
+    val doing get() = when (action) { "save" -> "saving"; "import" -> "importing"; else -> "asking about what a footswitch does, or changing it" }
 
     /** The write begins, unless it was called off first. */
     @Synchronized fun write() { if (cancelled) throw Refused("Cancelled: nothing was written."); writing = true; state = WRITING }
@@ -189,7 +199,7 @@ internal class Assistant(
 
     @Synchronized fun begin(action: String, key: String, again: ((Job) -> org.json.JSONObject?)? = null, work: (Job) -> org.json.JSONObject): Job {
         running?.takeIf { it.key == key }?.let { return it }
-        if (running != null) throw Refused("HXpad is still ${if (running?.action == "save") "saving" else "importing"}: see job_status, or job_cancel.")
+        if (running != null) throw Refused("HXpad is still ${running?.doing}: see job_status, or job_cancel.")
         if (!_state.value.on) throw Refused("The person turned the AI assistant off.")
         val made = Job(hex(4), action, key, again)
         job = made
@@ -423,8 +433,8 @@ internal class Assistant(
         const val HOST = "127.0.0.1"
         /** the first of these that is free; hxpad-mcp looks in the same three */
         val PORTS = listOf(47831, 47832, 47833)
-        /** 2: a save chooses its slot, and tones can be brought from TONE3000 */
-        const val API = 2
+        /** 2: a save chooses its slot, and tones can be brought from TONE3000; 3: what holding a footswitch does, asked about each time */
+        const val API = 3
         private const val ON = "on"
         private const val PROGRAMS = "programs"
         private const val PROGRAMS_MAX = 10

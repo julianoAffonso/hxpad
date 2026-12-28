@@ -68,8 +68,10 @@ internal class AssistantStore(
     private fun commands(p: Preset) = p.commands.count { it.type != 0 }
 
     /** What was asked about: the stay on the preset, and whether it then had edits not saved, by the unit's own word. */
-    private class At(val visit: HxViewModel.Visit) { @Volatile var edited = false }
+    class At(val visit: HxViewModel.Visit) { @Volatile var edited = false }
     private fun at() = At(model.visit() ?: throw Refused("The session with the unit ended."))
+    /** [At] as it is now, with whether the preset has edits. */
+    fun now(): At = at().also { at -> onUnit(false, unitMs, at) { s -> at.edited = edited(s) } }
     private fun edited(s: Session) = (s.currentRaw()[EDITED] as? Mp.Bool)?.value == true
 
     /**
@@ -331,9 +333,9 @@ internal class AssistantStore(
         if (asked.isNotEmpty() && stored == suggested) "The unit takes $max plain characters: \"$asked\" became \"$stored\"."
         else if (stored != typed.trim()) "The unit takes $max plain characters: the name is \"$stored\"." else null
 
-    private fun key(action: String, a: JSONObject) = action + a.keys().asSequence().sorted().joinToString("") { "|$it=${a.get(it)}" }
+    fun key(action: String, a: JSONObject) = action + a.keys().asSequence().sorted().joinToString("") { "|$it=${a.get(it)}" }
 
-    private fun put(job: Job, ask: Ask, at: At): Boolean {
+    fun put(job: Job, ask: Ask, at: At): Boolean {
         if (job.cancelled) throw Refused("Cancelled: nothing was written.")
         job.state = Job.WAITING
         job.asks = ask
@@ -345,7 +347,7 @@ internal class AssistantStore(
     }
 
     /** The job's answer to the call that started it: done, refused, or still under way. */
-    private fun await(job: Job): JSONObject {
+    fun await(job: Job): JSONObject {
         // the unit and TONE3000 were read before this: what is left of the call's minute is less than for job_status
         job.done.await(minOf(callMs, if (job.action == "import") IMPORT_WAIT_MS else SAVE_WAIT_MS), java.util.concurrent.TimeUnit.MILLISECONDS)
         return when (job.state) {
@@ -378,6 +380,8 @@ internal class AssistantStore(
         return JSONObject().put("job", job.id).put("state", job.state).put("cancelled", true).put("note", "Nothing was written.")
     }
 
+    fun <T> onUnit(writes: Boolean, at: At? = null, work: (Session) -> T): T = onUnit(writes, unitMs, at, work)
+
     /** The session as it was asked, with its failures in words. */
     private fun <T> onUnit(writes: Boolean, ms: Long, at: At? = null, work: (Session) -> T): T = try { model.onSession(writes, ms, at?.visit, work) }
         catch (e: HxViewModel.Elsewhere) { throw Refused(LEFT) }
@@ -386,7 +390,7 @@ internal class AssistantStore(
         catch (e: ProtocolException) { throw Refused("The unit did not answer as expected (${e.message})." + if (writes) " Check the app's screen for what was stored." else "") }
         catch (e: RefusedException) { throw Refused("The unit refused it: ${e.message}") }
 
-    private fun mayWrite(s0: Session, at: At) {
+    fun mayWrite(s0: Session, at: At) {
         // a footswitch there and back is too quick for the screen to follow, but it takes the edits with it
         if (at.edited && !edited(s0)) throw Refused(LEFT)
         val s = st

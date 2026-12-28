@@ -359,6 +359,8 @@ class FakeUnit(slots: Int = 126) : Link {
     }
     /** a command answered with this status and error instead of being done; (service, command) */
     val refuse = HashMap<Pair<Int, Int>, Pair<Long, Long>>()
+    /** the Global Settings it tells and refuses to have written */
+    val keeps = HashSet<Int>()
     /** a save (0x47) is answered "pending" (status 1) and nothing more, as a unit that reports its end on the notify stream */
     var savePending = false
     /** with [savePending]: the save's last answer comes on the same stream this long after the acknowledgement; null: never */
@@ -545,7 +547,7 @@ class FakeUnit(slots: Int = 126) : Link {
             val id = int(params, 0x76)
             val value = params.map?.get(0x77) ?: no()
             val held = globals[id] ?: no()
-            if (held::class != value::class) no()
+            if (held::class != value::class || id in keeps) no()
             globals[id] = value
             globalWrites += id to value
             Mp.Nil

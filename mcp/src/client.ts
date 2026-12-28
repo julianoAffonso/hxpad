@@ -65,6 +65,9 @@ export function proofFor(key: string, nonce: string, port: string): string {
   return createHmac("sha256", digest).update(`${nonce}:${port}`).digest("hex");
 }
 
+/** What HXpad has only from API 3 on. */
+const NEEDS_API_3 = new Set(["get_footswitch_holds", "set_footswitch_hold"]);
+
 interface Found {
   url: string;
   /** it proved it holds this computer's key */
@@ -156,6 +159,9 @@ export class HxpadClient {
     // an app before API 2 ignores the slot and would save over the preset's own: it is not asked at all
     if (name === "save_preset" && args.slot !== undefined && this.api < 2) {
       throw new HxpadError("This HXpad is older than hxpad-mcp and cannot choose where to save. Ask the person to update HXpad, or call save_preset without slot.");
+    }
+    if (NEEDS_API_3.has(name) && this.api < 3) {
+      throw new HxpadError("This HXpad is older than hxpad-mcp and has no such tool. Ask the person to update HXpad (hxpad.app.br), then try again. Nothing was changed.");
     }
     const r = await this.request(found.url, `/api/tool/${name}`, {
       method: "POST",
