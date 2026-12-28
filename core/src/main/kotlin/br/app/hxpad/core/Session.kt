@@ -127,6 +127,9 @@ class Channel(private val streams: Streams, local: Int, remote: Int, private val
         return got
     }
 
+    /** whether a message is here already, unread; asks nothing and waits for nothing */
+    val waiting get() = stream.buffered >= 8
+
     fun close() = stream.close()
 
     companion object {
@@ -272,6 +275,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         hear(settleMs ?: HEARD_MS)
         if (!there()) settle(1000)
     }
+
+    /** Whether the unit said something that nobody has read yet: it came with the answers to other commands. */
+    val noticed get() = notify.waiting
 
     fun current(): Current {
         val r = editor.request(0x17)?.map ?: throw ProtocolException("no current preset")
@@ -870,6 +876,26 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             if (done) lost = true
             throw e
         } finally { if (banks?.current != played) runCatching { selectSnapshot(played) } }
+    }
+    /**
+     * The blocks just put at those cells, on in the snapshots 4 to 9 too, where a cell keeps whether the block that was there before
+     * was on: each snapshot is played, and one that has the new block off gets it on. No document says it, so it is not in a write.
+     */
+    fun onInLater(cells: Set<Int>) {
+        if (cells.isEmpty() || banks?.more != true) return
+        if ((global(SNAPSHOT_EDITS) as? Mp.Int)?.value == 1L) { lost = true; return }       // a snapshot left forgets it: nothing holds
+        val played = banks!!.current
+        val mine = LinkedHashMap(own)
+        try {
+            for (n in (3 until 9).filter { banks!!.has(it) }.sortedBy { it == played }) {
+                play(n)
+                val off = settled().blocks.filter { it.cell in cells && !it.on }
+                for (b in off) setOn(b.cell, true)
+                if (off.isNotEmpty()) notify.drain(settleMs ?: KEPT_MS)
+            }
+            play(played)
+            own.clear(); if (played >= 3) own.putAll(mine)
+        } catch (e: Exception) { lost = true; throw e } finally { if (banks?.current != played) runCatching { selectSnapshot(played) } }
     }
     private fun moved(from: Int, to: Int) {
         editor.request(0x2b, Mp.map(0x4bL to Mp.Int(from.toLong()), 0x4cL to Mp.Int(to.toLong())), maxOf(timeoutMs, 10000))

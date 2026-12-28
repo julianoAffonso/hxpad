@@ -22,12 +22,12 @@ import org.jetbrains.skiko.SkiaLayer
  */
 internal object ErrorWindow {
     fun start(app: Application, relay: String = System.getProperty("hxpad.errorRelay").orEmpty(), version: String = br.app.hxpad.BuildConfig.VERSION_NAME) {
+        ErrorReports.choice(app.kept(ErrorReports.KEPT))
         if (relay.isEmpty()) return
         ErrorReports.device = system()
         ErrorReports.capture = ::capture
         val user = System.getProperty("user.name").orEmpty()
         ErrorReports.clean = { clean(it, user, deviceName) }
-        ErrorReports.choice(app.kept(ErrorReports.KEPT))
         ErrorReports.setUp(File(app.noBackupFilesDir, DIR), relay, version, { true }) { true }      // offline, the send fails and the report waits
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

@@ -276,7 +276,7 @@ jobs:
           # was when nothing the Bridge is made of changed: nobody is asked to update for nothing
           # only a file that is not there is a first time; a download that fails stops this
           assets=$(gh release view bridge --json assets --jq '.assets[].name')
-          if printf '%s\n' "$assets" | grep -qx bridge-version.json; then gh release download bridge --pattern bridge-version.json --output previous.json
+          if grep -qx bridge-version.json <<<"$assets"; then gh release download bridge --pattern bridge-version.json --output previous.json
           else echo '{}' > previous.json; fi
           python3 -I tools/bridge_version.py next --previous previous.json --version "$version" > bridge-version.json
           cat bridge-version.json

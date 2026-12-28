@@ -44,7 +44,8 @@ class AndroidLink(private val manager: UsbManager, private val device: UsbDevice
         }
         reader = thread(name = "hx-usb-in") { receive() }
         val end = System.currentTimeMillis() + 500      // stale inbound data, as Line 6 Updater discards it
-        while (System.currentTimeMillis() < end) read(100)
+        // nobody has this object yet to close it: a unit that leaves now would keep the connection open
+        try { while (System.currentTimeMillis() < end) read(100) } catch (e: Exception) { close(); throw e }
     }
 
     /**

@@ -125,4 +125,17 @@ class RoutingTapTest {
             for (s in all) assertTrue("${s.said} at $x by $y: ${s.at}", s.at.width >= 48f && s.at.height >= 48f)
         }
     } }
+
+    /** With the split's long name the ends of the drawing were cut on phones of 360 dp and less. */
+    @Test fun `the drawing shows both ends on the narrowest phones, with a crossover or a dynamic split`() { for (x in listOf(412, 360, 320)) {
+        for (shape in listOf(Shape.TWO_OUT, Shape.JOINED)) {
+        open(x, 780); assertEquals(Parting.CROSSOVER, w!!.split); if (w!!.shape != shape) { model.setShape(shape); until("$shape") { w?.shape == shape && !model.state.value.busy }; draw() }
+        val parts = scene!!.looked { owners -> fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
+            owners.flatMap { all(it.unmergedRootSemanticsNode) }.filter { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == "Crossover" || it.text == "Mixer" || it.text.startsWith("Main") } }
+                .map { n -> n.config[SemanticsProperties.Text].first().text to (n.positionInRoot.x to n.positionInRoot.x + n.size.width) } }
+        System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); java.io.File(d, "routing-$x-$shape.png").writeBytes(scene!!.render(clock).encodeToData()!!.bytes) }
+        val last = parts.first { it.first == (if (shape == Shape.JOINED) "Mixer" else "Crossover") }.second
+        assertTrue("$x $shape: $parts", parts.any { it.first == "Crossover" } && parts.any { it.first.startsWith("Main") && it.second.first >= last.second } && parts.all { it.second.first >= 24f && it.second.second <= x - 24f })
+        }
+    } }
 }

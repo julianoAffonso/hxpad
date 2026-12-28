@@ -55,13 +55,14 @@ object ErrorReports {
 
     /** The user's choice, for now and for the next times the app opens. */
     fun turn(on: Boolean, kept: Store) {
-        kept.edit().putBoolean(ON, on).apply()
         _on.value = on
         if (!on) forget()
+        runCatching { kept.edit().putBoolean(ON, on).apply() }       // a computer's full disk throws here: the choice holds until the program ends
     }
 
     private fun forget() { dir?.listFiles().orEmpty().filter { f -> KINDS.any { f.name.endsWith(it) } }.forEach { it.delete() } }
     private val seen = HashSet<String>()   // one report per error and session: a loop that fails doesn't fill the queue
+    internal var reached: () -> Unit = {}       // for a test: the relay answered the call, and nothing was sent yet
     internal var post: (text: String, image: File?) -> Boolean = ::send   // the tests take its place
 
     internal fun setUp(dir: File, relay: String, version: String, internetOn: () -> Boolean, online: () -> Boolean) {
@@ -144,6 +145,8 @@ object ErrorReports {
             c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
             c.setFixedLengthStreamingMode(body.size)
+            c.connect(); reached()
+            if (!on.value) return@runCatching false     // turned off while it was being reached
             c.outputStream.use { it.write(body) }
             c.responseCode in DONE
         } finally { c.disconnect() }

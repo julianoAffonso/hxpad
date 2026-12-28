@@ -106,7 +106,7 @@ export class HxpadClient {
   }
 
   /** Looks for the app. The one that knows this computer's key comes before any other. */
-  async find(): Promise<Found> {
+  async find(again = false): Promise<Found> {
     const candidates = this.fixed ? [this.fixed] : PORTS.map((p) => `http://127.0.0.1:${p}`);
     let other: Found | undefined;
     for (const url of candidates) {
@@ -129,6 +129,14 @@ export class HxpadClient {
       other ??= { url, known };
     }
     if (!other) throw new HxpadError(NOT_FOUND);
+    // another assistant's program may have been let in meanwhile, with the same file: its key is this computer's too
+    if (!again) {
+      const now = await loadSaved();
+      if (now.key && now.key !== this.saved.key) {
+        this.saved = now;
+        return this.find(true);
+      }
+    }
     this.url = other.url;
     return other;
   }
@@ -151,6 +159,8 @@ export class HxpadClient {
   /** The approval being waited for: it runs past the tool call, since assistants give up on a call after about a minute. */
   pending?: Promise<void>;
   private pendingCode = "";
+  /** why the last request was not allowed, until a call has told it */
+  private refusal?: unknown;
 
   /** Asks to come in. Returns the code the app shows, or null when this computer is allowed already. */
   async connect(name: string, waitMs = 120000): Promise<string | null> {
@@ -166,11 +176,12 @@ export class HxpadClient {
     const { id, code, error } = asked.json ?? {};
     if (asked.status !== 200 || !id) throw new HxpadError(error ?? `HXpad answered ${asked.status}.`, asked.status);
     this.pendingCode = String(code);
+    this.refusal = undefined;
     const p: Promise<void> = this.waitApproval(found.url, String(id), waitMs).finally(() => {
       if (this.pending === p) this.pending = undefined;
     });
     this.pending = p;
-    p.catch(() => {}); // a refusal is told by the next call that waits on it
+    p.catch((e) => { this.refusal = e; }); // told once, by the call that waits on it or by the next one
     return this.pendingCode;
   }
 
@@ -192,7 +203,12 @@ export class HxpadClient {
 
   /** Waits a while for an approval under way, within one tool call's time. */
   async awaitApproval(maxMs = 40000): Promise<void> {
-    if (!this.pending) return;
+    if (!this.pending) {
+      const e = this.refusal;
+      this.refusal = undefined;
+      if (e) throw e;
+      return;
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     let waiting = true;
     try {
@@ -200,6 +216,9 @@ export class HxpadClient {
         this.pending.then(() => { waiting = false; }),
         new Promise<void>((ok) => { timer = setTimeout(ok, maxMs); }),
       ]);
+    } catch (e) {
+      this.refusal = undefined;
+      throw e;
     } finally {
       clearTimeout(timer);
     }

@@ -163,6 +163,7 @@
     <string name="tempo_how">Toque no ritmo da música. Para digitar o andamento, toque no número.</string>
     <string name="tempo_preset">O preset guarda o andamento quando você salva.</string>
     <string name="tempo_all">O aparelho está configurado para usar um só andamento em todos os presets (Tempo Select: Global).</string>
+    <string name="menu_preset">Este preset</string>
     <string name="tempo_menu">Andamento e tap</string>
     <string name="fs_none_short">FS –</string>
     <string name="fs_none">Nenhum footswitch</string>
@@ -484,22 +485,22 @@
     <string name="net_connect">Conectar pela rede</string>
     <string name="net_how">Ligue o HX Stomp na porta USB de um computador, ou de outro celular ou tablet Android, no mesmo Wi-Fi deste. No HXpad de lá, ligue o Controle remoto. Ele mostra o endereço e o código.</string>
     <string name="qr_scan">Ler QR code</string>
-    <string name="qr_how">Aponte a câmera para o QR code na tela do computador. Para digitar o código, toque em Cancelar.</string>
+    <string name="qr_how">Aponte a câmera para o QR code na tela do outro dispositivo. Para digitar o código, toque em Cancelar.</string>
     <string name="qr_refused">O HXpad não tem acesso à câmera. Libere nas permissões do app ou digite o código.</string>
     <string name="qr_broken">A câmera não abriu. Digite o endereço e o código.</string>
-    <string name="qr_other">Este QR code não é do HXpad de um computador.</string>
-    <string name="net_saved">Computadores já pareados</string>
+    <string name="qr_other">Este QR code não é do Controle remoto do HXpad.</string>
+    <string name="net_saved">Dispositivos já pareados</string>
     <string name="net_found">Encontrados nesta rede (toque em um e leia o QR code dele)</string>
-    <string name="net_searching">Procurando computadores nesta rede…</string>
+    <string name="net_searching">Procurando dispositivos nesta rede…</string>
     <string name="net_forget">Esquecer</string>
     <string name="net_address">Endereço</string>
     <string name="net_code">Código de pareamento</string>
     <string name="net_code_hint">25 letras e números, como aparecem no outro dispositivo</string>
     <string name="net_go">Conectar</string>
-    <string name="net_offer">Conectar ao HX Stomp pelo computador %1$s? Só aceite se o código for do seu próprio computador.</string>
+    <string name="net_offer">Conectar ao HX Stomp pelo dispositivo em %1$s? Só aceite se o código for de um dispositivo seu.</string>
     <string name="net_offer_demo">Você está experimentando o app sem aparelho. Conectar encerra isso.</string>
     <string name="net_offer_session">O app está conectado a um HX Stomp agora. Conectar encerra essa conexão antes.</string>
-    <string name="net_offer_work">O app está trabalhando no HX Stomp. Espere terminar e aí você pode conectar pelo computador.</string>
+    <string name="net_offer_work">O app está trabalhando no HX Stomp. Espere terminar para conectar pelo outro dispositivo.</string>
     <string name="net_no_permission">O HXpad não tem acesso à rede local. Libere nas permissões do app.</string>
     <string name="net_err_unreachable">Nada respondeu em %1$s. Confira se o HXpad está aberto lá com o Controle remoto ligado, e se os dois estão no mesmo Wi-Fi.</string>
     <string name="net_err_mac">Se estiverem, este Mac pode estar impedindo o HXpad de usar a rede local: ligue o HXpad em Ajustes do Sistema, Privacidade e Segurança, Rede Local, e abra o HXpad de novo.</string>
@@ -519,7 +520,7 @@
     <string name="net_unit_back">O HX Stomp foi desconectado do outro dispositivo. O HXpad volta a ele sozinho se ele reaparecer em até 2 minutos.</string>
     <string name="net_serving">O controle remoto está ligado aqui, então este dispositivo não se conecta a outro. Para conectar, desligue-o antes.</string>
     <string name="net_err_lost">A conexão com o outro dispositivo caiu.</string>
-    <string name="net_via">Conectado pelo computador %1$s</string>
+    <string name="net_via">Conectado pelo dispositivo em %1$s</string>
     <string name="net_leave">Desconectar</string>
     <!-- Global Settings: the pages' groups, their drawings and one line of help per setting -->
     <string name="settings_search">Buscar configuração</string>
@@ -697,7 +698,7 @@
     <string name="hold_confirm_intro">Esta configuração é do aparelho e vale para todos os presets:</string>
     <string name="hold_change">%1$s: %2$s → %3$s</string>
     <string name="hold_shared">Segurar %1$s também age como %2$s, então fará a mesma coisa.</string>
-    <string name="hold_stops">%1$s deixa de ligar e desligar %2$s neste preset.</string>
+    <string name="hold_stops">%1$s deixa de agir em %2$s neste preset.</string>
     <string name="hold_apply">Mudar</string>
     <string name="hold_use_other">Usar %1$s</string>
     <string name="hold_done_off">Segurar %1$s agora não faz nada, em todos os presets.</string>

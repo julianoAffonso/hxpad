@@ -1,8 +1,8 @@
 # Remote control on an Android phone
 
 **English** · A phone or tablet with the HX Stomp on its USB port, edited from another device over the network: what Remote control
-does in HXpad for computers. It is built and tested with a fake unit; **it has not been tried with a real HX Stomp, on a phone or a
-tablet**. For people: [the help](https://hxpad.app.br/help/#phone-remote).
+does in HXpad for computers. It was tried on 27/12/2026 on a tablet (Chuwi Hi10 XPro, Android 13)
+with a real HX Stomp; **it has not been tried on a phone**. For people: [the help](https://hxpad.app.br/help/#phone-remote).
 
 ## What it is made of
 

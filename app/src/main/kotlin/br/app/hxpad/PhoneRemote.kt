@@ -41,7 +41,7 @@ internal class PhoneRemote(
     val refused = _refused.asStateFlow()
 
     val control = RemoteControl(prefs, busy = { model?.occupied ?: (UnitWork.running.value > 0) }, lend = { model?.lendAway() }, takeBack = { model?.takeBack() },
-        options = options, unitHere = unit::present, barred = { model?.barsRemote }, awayMs = awayMs, addresses = addresses, graceMs = graceMs) { letGo -> PhoneServer(unit, addresses, deviceName, announcer, letGo) }
+        options = options, unitHere = unit::present, barred = { model?.barsRemote }, awayMs = awayMs, addresses = addresses, graceMs = graceMs) { letGo -> PhoneServer(unit, addresses, deviceName, announcer) { letGo(false) } }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     init { scope.launch { control.on.collect { if (it) keepUp() } } }

@@ -186,7 +186,8 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     fun Strip(small: Boolean) = Shapes(st, shown, small) { shape, no ->
         val onB = st.blocks.any { it.row == 1 }
         val parallel = st.rows == Preset.PARALLEL
-        if (parallel && (w == null || shape == Shape.ONE && onB)) said = no
+        // one line leaves no block behind, however the rows run: said, not only left undone
+        if (parallel && w == null || shape == Shape.ONE && onB) said = no
         else if (parallel && onB) w?.shaped(shape)?.let { pick(it) }
         else { said = null; onShape(shape) }
     }
@@ -321,7 +322,7 @@ private fun Shapes(st: UiState, shown: Wiring?, small: Boolean, onTap: (Shape, S
             val not = parallel && !on && (shown == null || onB && (shape == Shape.ONE || shown.shaped(shape)?.let { st.route?.blocked(it) } != null))
             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
                 .then(if (on) Modifier.border(1.5.dp, dot, RoundedCornerShape(14.dp)) else Modifier)
-                .selectable(on, role = Role.RadioButton) { if (!on) onTap(shape, if (shown == null) custom else takeB) }
+                .selectable(on, role = Role.RadioButton) { if (!on) onTap(shape, if (shown == null && parallel) custom else takeB) }
                 .alpha(if (not) 0.45f else 1f).padding(horizontal = if (small) 0.dp else 2.dp, vertical = if (small) 6.dp else 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Canvas(Modifier.size(if (small) 44.dp else 84.dp, if (small) 22.dp else 34.dp)) {
                     val r = if (small) 2.5.dp.toPx() else 4.dp.toPx(); val e = size.width - r; val up = r + 1; val low = size.height - r - 1; val mid = size.height / 2

@@ -30,6 +30,29 @@ test("a denied request is told in words", async () => {
   } finally { app.server.close(); }
 });
 
+test("a denial that came before the next call is still told, once", async () => {
+  const app = await fakeApp({ approve: false });
+  try {
+    const c = new HxpadClient({}, app.url);
+    await c.connect("test");
+    while (c.pending) await new Promise((ok) => setTimeout(ok, 20));
+    await assert.rejects(c.tool("status"), /denied/);
+    await assert.rejects(c.tool("status"), /isn't allowed/);
+  } finally { app.server.close(); }
+});
+
+test("the key another assistant was given meanwhile is used, with nobody asked again", async () => {
+  const app = await fakeApp();
+  try {
+    await save({});
+    const first = new HxpadClient({}, app.url), second = new HxpadClient({}, app.url);
+    await assert.rejects(second.tool("status"), /isn't allowed/);
+    await first.connect("one"); await first.tool("status");
+    assert.deepEqual(await second.tool("status"), { tool: "status", args: {} });
+    assert.equal(app.seen.filter((r) => r.path === "/api/pair" && r.method === "POST").length, 1);
+  } finally { app.server.close(); }
+});
+
 test("an app already asking something says so", async () => {
   const app = await fakeApp({ busy: true });
   try {

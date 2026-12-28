@@ -371,7 +371,7 @@ class PhoneRemoteTest {
         until("B has A's unit") { b.state.value.link == Link.Connected && a.control.away.value }
         assertEquals(Blocked.ELSEWHERE, b.barsRemote)
         val ofB = RemoteControl(app.kept("b"), { false }, {}, {}, BridgeOptions(port = 0, updates = false, install = false, config = File(app.noBackupFilesDir, "b")), { true }, { b.barsRemote }) { letGo ->
-            PhoneServer(served, { addresses }, "B", { _, _, _ -> AutoCloseable {} }, letGo) }
+            PhoneServer(served, { addresses }, "B", { _, _, _ -> AutoCloseable {} }) { letGo(false) } }
         try {
             ofB.set(true); Thread.sleep(700)
             assertFalse(ofB.on.value); assertEquals(Blocked.ELSEWHERE, ofB.blocked.value)

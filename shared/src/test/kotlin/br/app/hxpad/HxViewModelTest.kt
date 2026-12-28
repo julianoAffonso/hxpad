@@ -136,6 +136,62 @@ class HxViewModelTest {
         vm.undo(); until("then the first") { first(cell) == 0.2f }
     }
 
+    private fun other(cell: Int) = sample.blocks.filter { it.cell != cell }.firstNotNullOf { b -> b.values.indexOfFirst { it is Mp.F32 }.takeIf { it >= 0 }?.let { b.cell to it } }
+    private fun value(at: Pair<Int, Int>) = (unit.buffer.blocks.first { it.cell == at.first }.values[at.second] as Mp.F32).value
+
+    /** On a unit the session listens 150 ms between two values, and a finger gives a dozen meanwhile: most of them find theirs gone already. */
+    @Test fun `two knobs in a row are two steps also when the values come faster than they are sent`() {
+        vm.newSession = { Session(it, 3000) }; loaded(); vm.stepPauseMs = 700
+        val cell = knobCell(); val was = first(cell); val there = other(cell); val stood = value(there)
+        drag(cell, times = 25, gap = 12); drag(there.first, there.second, times = 25, gap = 12)
+        until("the second sent") { value(there) == 0.5f }; Thread.sleep(1500)
+        vm.undo(); until("the second back") { value(there) == stood }; assertEquals("the first stays", 0.5f, first(cell))
+        vm.undo(); until("then the first") { first(cell) == was }
+    }
+
+    @Test fun `two knobs turned at once are one step`() {
+        loaded(); vm.stepPauseMs = 200
+        val cell = knobCell(); val was = first(cell); val there = other(cell); val stood = value(there); val reads = count(0x16)
+        Grip.hold(); Grip.hold()
+        try { for (i in 1..20) { vm.setValue(cell, 0, Mp.F32(i / 50f)); Thread.sleep(25); vm.setValue(there.first, there.second, Mp.F32(i / 50f)); Thread.sleep(25) } } finally { Grip.letGo(); Grip.letGo() }
+        until("a step") { st.canUndo }; Thread.sleep(400)
+        assertTrue("not read at every value: ${count(0x16) - reads}", count(0x16) - reads <= 4)
+        vm.undo(); until("both back") { first(cell) == was && value(there) == stood && !st.canUndo }
+    }
+
+    /** Found on a real HX Stomp: it was still taking the values when the hands had let go, and each knob became a step of its own. */
+    @Test fun `two knobs turned at once are one step also when the unit takes the last values after`() {
+        loaded(); vm.stepPauseMs = 200
+        val cell = knobCell(); val was = first(cell); val there = other(cell); val stood = value(there)
+        val slow = java.util.concurrent.CountDownLatch(1); vm.afterAsked(false) { slow.await() }
+        Grip.hold(); Grip.hold()
+        try { for (i in 1..5) { vm.setValue(cell, 0, Mp.F32(i / 50f)); vm.setValue(there.first, there.second, Mp.F32(i / 50f)) } } finally { Grip.letGo(); Grip.letGo() }
+        slow.countDown()
+        until("a step") { st.canUndo }; Thread.sleep(400)
+        vm.undo(); until("both back") { first(cell) == was && value(there) == stood && !st.canUndo }
+    }
+
+    /** A foot goes to another preset while a hand turns a knob: what the hand still gives was for the block that was there. */
+    @Test fun `a preset changed on the unit under a knob being turned keeps its own values`() = keepsItsOwn()
+    @Test fun `also with a session as slow to listen as a unit's`() { vm.newSession = { Session(it, 3000) }; keepsItsOwn() }
+    private fun keepsItsOwn() {
+        loaded(); val cell = knobCell(); val untouched = first(cell)
+        for (i in 1..30) {
+            if (i == 10) { unit.current = 8; unit.buffer = sample; unit.bufferName = "Next"; unit.tell() }
+            vm.setValue(cell, 0, Mp.F32(i / 50f), of = 7); Thread.sleep(20)
+        }
+        until("the screen follows") { st.preset == 8 }; done()
+        assertEquals(untouched, first(cell)); assertEquals(untouched, (st.blocks.first { it.cell == cell }.values[0] as Mp.F32).value)
+    }
+
+    @Test fun `a knob turned for long on the unit itself is one step`() {
+        loaded(); vm.stepPauseMs = 200
+        val cell = knobCell(); val was = first(cell)
+        for (i in 1..12) { unit.buffer = unit.buffer.let { p -> p.blocks.first { it.cell == cell }.let { p.withValue(it.row, it.column, 0, Mp.F32(i / 50f)) } }; unit.tell(); Thread.sleep(80) }
+        until("a step") { st.canUndo }; Thread.sleep(500)
+        vm.undo(); until("the whole turn back") { first(cell) == was && !st.canUndo }
+    }
+
     @Test fun `a knob held still is the same step still`() {
         loaded(); vm.stepPauseMs = 100
         val cell = knobCell(); val was = first(cell)

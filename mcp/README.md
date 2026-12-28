@@ -41,8 +41,8 @@ The limits are in the app, not only in this package.
 - Edits go to the open preset only, and each one can be undone.
 - Opening another preset with unsaved edits: HXpad asks **you** what to do with them. No answer, nothing changes.
 - **Saving always asks you** on HXpad's screen, with the preset's number and name.
-- No firmware, no Global Settings, no backup or restore, no erasing, renaming or reordering presets, no importing or
-  deleting IRs, and the remote control's pairing code is never given out.
+- No firmware, no Global Settings, no backup or restore, no erasing or reordering presets (only the open one gets a new
+  name, when you allow the save), no importing or deleting IRs, and the remote control's pairing code is never given out.
 - On a firmware HXpad does not know, nothing is edited.
 - The assistant **cannot hear** your unit. It can't check that a sound matches a song or a reference: your ears do that.
 

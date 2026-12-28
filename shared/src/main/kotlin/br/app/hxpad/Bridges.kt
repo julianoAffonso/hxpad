@@ -47,10 +47,10 @@ class Bridges(private val context: Context) {
      * The link through a bridge. It is remembered once the bridge took its code: when the link opens, and also when the bridge
      * is busy or has no unit, which it only tells a device that proved the code.
      */
-    fun open(b: Bridge, device: String): NetLink {
+    fun open(b: Bridge, device: String, /** false once nobody waits for it any more */ wanted: () -> Boolean = { true }): NetLink {
         val code = PairingCode.parse(b.code) ?: throw BridgeException(BridgeException.Reason.CODE, context.getString(R.string.net_err_code))
         try {
-            return reached { link(b.host, b.port, code, device) }.also { remember(b) }
+            return reached(wanted) { link(b.host, b.port, code, device) }.also { remember(b) }
         } catch (e: BridgeException) {
             if (e.reason == BridgeException.Reason.BUSY || e.reason == BridgeException.Reason.NO_UNIT) remember(b)
             throw e
@@ -69,13 +69,13 @@ class Bridges(private val context: Context) {
      * The first connection to the local network is what makes a Mac ask the person, and it is refused at once, with the question
      * still on the screen: it is tried again until they allow it. An address where nobody is takes longer to fail, and is told.
      */
-    private fun reached(open: () -> NetLink): NetLink {
+    private fun reached(wanted: () -> Boolean, open: () -> NetLink): NetLink {
         val end = System.nanoTime() + askedMs * 1_000_000
         while (true) {
             val began = System.nanoTime()
             try { return open() } catch (e: BridgeException) {
                 val now = System.nanoTime()
-                if (!barred(e) || now - began > 200_000_000 || now > end) throw e
+                if (!barred(e) || now - began > 200_000_000 || now > end || !wanted()) throw e
             }
             Thread.sleep(500)
         }

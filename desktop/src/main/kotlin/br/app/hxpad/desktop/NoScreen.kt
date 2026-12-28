@@ -64,13 +64,13 @@ internal object NoScreen {
         val p = parse(args)
         val o = p.options ?: return p.exit.also { out.println(p.show) }
         if (p.code) return BridgeCommand.showCode(o, out)
-        val unit = there ?: unitHere(o.source)
+        val unit = there ?: unitHere(o.source); val recovering = unitRecovering(o)
         // the window and this never ask the unit for themselves at once, nor for the port
         val single = Single(Context.home, answer = Single.TERMINAL)
         if (!single.alone()) return 1.also { out.println(taken) }
         val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-remote").apply { isDaemon = true } }
         // nothing listens while there is no HX Stomp on this computer to give
-        val keeper = BridgeKeeper(o, { given, to, listener -> BridgeCommand.start(given, to, listener = listener) }, told(out), title = "HXpad", terminal = out, held = { unit() == false }, awayMs = awayMs)
+        val keeper = BridgeKeeper(o, { given, to, listener -> BridgeCommand.start(given, to, listener = listener) }, told(out), title = "HXpad", terminal = out, held = { unit() == false && !recovering() }, awayMs = awayMs)
         worker.execute(keeper::serve)
         worker.scheduleWithFixedDelay(keeper::look, 5, 5, TimeUnit.SECONDS)
         if (o.updates) newer(out)

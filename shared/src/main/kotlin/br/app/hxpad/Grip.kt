@@ -6,6 +6,9 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object Grip {
     private val hands = AtomicInteger()
     val on get() = hands.get() > 0
-    fun hold() { hands.incrementAndGet() }
-    fun letGo() { hands.decrementAndGet() }
+    /** two hands on two knobs, until the last lets go: their values come one between the other, and are one turn */
+    @Volatile var many = false
+        private set
+    fun hold() { if (hands.incrementAndGet() > 1) many = true }
+    fun letGo() { if (hands.decrementAndGet() == 0) many = false }
 }

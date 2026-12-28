@@ -164,6 +164,7 @@
     <string name="tempo_how">Tap in time with the song. To type the tempo, tap the number.</string>
     <string name="tempo_preset">The preset keeps it when you save.</string>
     <string name="tempo_all">The unit is set to use one tempo for all presets (Tempo Select: Global).</string>
+    <string name="menu_preset">This preset</string>
     <string name="tempo_menu">Tempo and tap</string>
     <string name="fs_none_short">FS –</string>
     <string name="fs_none">No footswitch</string>
@@ -485,22 +486,22 @@
     <string name="net_connect">Connect over the network</string>
     <string name="net_how">Plug the HX Stomp into a computer, or into another Android phone or tablet, on the same Wi-Fi as this device. In HXpad there, turn on Remote control. It shows its address and code.</string>
     <string name="qr_scan">Scan QR code</string>
-    <string name="qr_how">Point the camera at the QR code on the computer. To type the code instead, tap Cancel.</string>
+    <string name="qr_how">Point the camera at the QR code on the other device. To type the code instead, tap Cancel.</string>
     <string name="qr_refused">HXpad may not use the camera. Allow it in the app\'s permissions, or type the code.</string>
     <string name="qr_broken">The camera did not open. Type the address and the code.</string>
-    <string name="qr_other">This QR code is not from HXpad on a computer.</string>
-    <string name="net_saved">Computers you paired</string>
+    <string name="qr_other">This QR code is not from HXpad’s Remote control.</string>
+    <string name="net_saved">Devices you paired</string>
     <string name="net_found">Found on this network (tap one and scan its QR code)</string>
-    <string name="net_searching">Looking for computers on this network…</string>
+    <string name="net_searching">Looking for devices on this network…</string>
     <string name="net_forget">Forget</string>
     <string name="net_address">Address</string>
     <string name="net_code">Pairing code</string>
     <string name="net_code_hint">25 letters and digits, as the other device shows them</string>
     <string name="net_go">Connect</string>
-    <string name="net_offer">Connect to the HX Stomp through the computer at %1$s? Accept only if the code is from your own computer.</string>
+    <string name="net_offer">Connect to the HX Stomp through the device at %1$s? Accept only if the code is from a device of your own.</string>
     <string name="net_offer_demo">You are trying the app without a unit. Connecting ends that.</string>
     <string name="net_offer_session">The app is connected to an HX Stomp now. Connecting ends that connection first.</string>
-    <string name="net_offer_work">The app is working on the HX Stomp. Wait for it to finish, then you can connect through the computer.</string>
+    <string name="net_offer_work">The app is working on the HX Stomp. Wait for it to finish, then connect through the other device.</string>
     <string name="net_no_permission">HXpad has no access to the local network. Allow it in the app\'s permissions.</string>
     <string name="net_err_unreachable">Nothing answered at %1$s. Check that HXpad is open there with Remote control on, and that both are on the same Wi-Fi.</string>
     <string name="net_err_mac">If they are, this Mac may be keeping HXpad off the local network: turn HXpad on in System Settings, Privacy &amp; Security, Local Network, then open HXpad again.</string>
@@ -520,7 +521,7 @@
     <string name="net_unit_back">The HX Stomp left the other device\'s USB port. HXpad goes back to it by itself if it returns within 2 minutes.</string>
     <string name="net_serving">Remote control is on here, so this device does not connect to another one. To connect, turn it off first.</string>
     <string name="net_err_lost">The connection to the other device was lost.</string>
-    <string name="net_via">Connected through the computer at %1$s</string>
+    <string name="net_via">Connected through the device at %1$s</string>
     <string name="net_leave">Disconnect</string>
     <!-- Global Settings: the pages' groups, their drawings and one line of help per setting -->
     <string name="settings_search">Search settings</string>
@@ -698,7 +699,7 @@
     <string name="hold_confirm_intro">This is a setting of the unit and applies to all presets:</string>
     <string name="hold_change">%1$s: %2$s → %3$s</string>
     <string name="hold_shared">Holding %1$s also acts as %2$s, so it will do the same.</string>
-    <string name="hold_stops">%1$s will no longer turn %2$s on and off in this preset.</string>
+    <string name="hold_stops">%1$s will no longer act on %2$s in this preset.</string>
     <string name="hold_apply">Change</string>
     <string name="hold_use_other">Use %1$s instead</string>
     <string name="hold_done_off">Holding %1$s now does nothing, in every preset.</string>

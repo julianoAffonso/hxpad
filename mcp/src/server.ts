@@ -88,7 +88,7 @@ export function buildServer(client: HxpadClient): McpServer {
 
   tool("hxpad_status", "HXpad status", "Whether HXpad has a unit connected (or its demonstration), its firmware, the open preset and whether it has unsaved edits.", {}, READ, "status");
 
-  tool("list_presets", "List presets", "The unit's presets by number and name, and which is open. Read only: presets cannot be erased, moved or renamed from here.", {}, READ);
+  tool("list_presets", "List presets", "The unit's presets by number and name, and which is open. Read only: presets cannot be erased or moved from here, and only the open one gets a new name, with save_preset.", {}, READ);
 
   tool(
     "get_preset",

@@ -23,6 +23,9 @@ class Drawn(width: Int, height: Int, density: Density, content: @Composable () -
     fun sendPointerEvent(type: PointerEventType, at: Offset, scroll: Offset = Offset.Zero, buttons: androidx.compose.ui.input.pointer.PointerButtons?, button: androidx.compose.ui.input.pointer.PointerButton? = null) {
         there { scene.sendPointerEvent(type, at, scrollDelta = scroll, buttons = buttons, button = button) }
     }
+    /** a key pressed and let go */
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    fun key(key: androidx.compose.ui.input.key.Key) { there { for (t in listOf(androidx.compose.ui.input.key.KeyEventType.KeyDown, androidx.compose.ui.input.key.KeyEventType.KeyUp)) scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(key, t)) } }
     /** what is on the screen, looked at and acted on where it is drawn */
     @OptIn(ExperimentalComposeUiApi::class)
     fun <T> looked(look: (Collection<SemanticsOwner>) -> T): T = there { look(scene.semanticsOwners) }

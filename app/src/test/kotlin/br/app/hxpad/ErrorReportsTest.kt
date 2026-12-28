@@ -163,4 +163,27 @@ class ErrorReportsTest {
             assertTrue(sent.single().contains("on again"))
         } finally { kept.edit().clear().commit(); ErrorReports.choice(kept) }
     }
+
+    /** Turned off while a report was being sent: what had not left does not leave. */
+    @Test fun turnedOffWhileTheRelayIsReachedNothingLeaves() {
+        val kept = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences(ErrorReports.KEPT, 0)
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
+            val got = java.util.concurrent.LinkedBlockingQueue<String>()
+            Thread { runCatching { server.accept().use { s -> s.soTimeout = 1500; val b = ByteArray(4096); val n = runCatching { s.getInputStream().read(b) }.getOrDefault(0); got += String(b, 0, maxOf(n, 0)) } } }.start()
+            try {
+                ErrorReports.setUp(dir, "http://127.0.0.1:${server.localPort}/report", "1", { true }) { true }; ErrorReports.post = send
+                File(dir, "1.txt").writeText("secret")
+                ErrorReports.reached = { ErrorReports.turn(false, kept) }
+                ErrorReports.flush()
+                assertEquals("", got.poll(5, java.util.concurrent.TimeUnit.SECONDS)); assertEquals(0, waiting())
+            } finally { ErrorReports.reached = {}; kept.edit().clear().commit(); ErrorReports.choice(kept) }
+        }
+    }
+
+    /** A computer's disk that takes nothing: the choice holds all the same. */
+    @Test fun aChoiceThatCannotBeKeptHoldsUntilTheProgramEnds() {
+        val kept = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences(ErrorReports.KEPT, 0)
+        val full = object : android.content.SharedPreferences by kept { override fun edit(): android.content.SharedPreferences.Editor = throw java.io.IOException("No space left on device") }
+        try { ErrorReports.turn(false, full); assertFalse(ErrorReports.on.value) } finally { ErrorReports.choice(kept) }
+    }
 }

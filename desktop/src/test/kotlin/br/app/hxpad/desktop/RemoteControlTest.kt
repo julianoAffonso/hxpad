@@ -179,4 +179,31 @@ class RemoteControlTest {
         vm.lend()
         assertEquals("what a unit must never be sent", emptyList<String>(), unit.violations.toList())
     }
+
+    private fun checked(serving: br.app.hxpad.bridge.gui.Serving) = br.app.hxpad.core.RemoteInstall("127.0.0.1", serving.port, PairingCode.parse(serving.code)!!, "Tablet")
+        .run({ java.io.ByteArrayInputStream(br.app.hxpad.core.InstallerFixtures.hxf()) }, "made-up.hxf", false, { false }, {}, {})
+
+    /** A check leaves the unit in its updater, which is none to edit: the install that comes after it was refused as if no unit was there. */
+    @Test fun `a firmware is sent to a unit that is in its updater, and a device still finds none to edit`() {
+        val r = remote().up()
+        assertEquals(br.app.hxpad.core.InstallPhase.CHECKED, checked(r.view.value.serving!!).phase)
+        there = false
+        assertEquals(br.app.hxpad.core.NoUnit.ABSENT, br.app.hxpad.core.NoUnit.of(assertThrows(BridgeException::class.java) { r.device() }.message!!))
+        assertEquals(br.app.hxpad.core.InstallPhase.CHECKED, checked(r.view.value.serving!!).phase)
+    }
+
+    @Test fun `a unit left in its updater goes on being served, for the install to be done again`() {
+        val r = RemoteControl(app.kept("remote"), { busy }, {}, {}, BridgeOptions(port = 0, bind = "127.0.0.1", announce = false, config = folder, source = UnitSource.FAKE, updates = false), awayMs = 1000, unitHere = { there }, recovering = { true }).also { made += it }
+        r.up(); there = false; Thread.sleep(12_000)
+        assertTrue(r.view.value.serving != null); assertFalse(r.view.value.waiting)
+    }
+
+    @Test fun `a disk that takes nothing does not keep it on`() {
+        val dir = File(folder, "full").apply { mkdirs() }; val full = br.app.hxpad.platform.Store(File(dir, "remote.json"))
+        val r = RemoteControl(full, { busy }, {}, {}, BridgeOptions(port = 0, bind = "127.0.0.1", announce = false, config = folder, source = UnitSource.FAKE, updates = false), unitHere = { true }).also { made += it }
+        r.up(); val port = r.view.value.serving!!.port
+        dir.setWritable(false)
+        try { org.junit.Assume.assumeTrue("a system where a folder can refuse", runCatching { full.edit().putLong("x", 1).commit() }.isFailure); r.set(false); until("off") { !r.on.value && r.view.value.serving == null } } finally { dir.setWritable(true) }
+        assertThrows(java.io.IOException::class.java) { java.net.Socket("127.0.0.1", port).close() }
+    }
 }

@@ -74,7 +74,8 @@ internal val FS_TINT = Color(0xFFE53935)
 /** The preset that is on, as the bar above has it: what is this preset's own says whose it is, the window of the global settings too. */
 internal fun presetSaid(st: UiState): String = "%03d".format(st.preset) + st.names.getOrNull(st.preset)?.trim().orEmpty().let { if (it.isEmpty()) "" else " · $it" }
 
-private fun names(cells: List<Int>, blocks: Refs) = cells.map { c -> blocks.firstOrNull { it.cell == c }?.name ?: "#$c" }.joinToString(", ")
+/** What is at those cells, by name: a block, or the split, the mixer, the input or the output whose value something moves. */
+internal fun cellNames(res: Resources, cells: List<Int>, blocks: Refs) = cells.map { c -> blocks.firstOrNull { it.cell == c }?.name ?: blocks.moved.firstOrNull { it.cell == c }?.placeSaid(res)?.ifEmpty { null } ?: "#$c" }.joinToString(", ")
 
 /** The names of values a footswitch or a pedal moves, or null for none. */
 internal fun moves(values: List<Moved>) = values.joinToString(", ") { it.name }.ifEmpty { null }
@@ -87,7 +88,7 @@ internal fun pressShort(res: Resources, labels: Labels, holds: Holds, n: Int, bl
 
 /** What the preset that is on gives footswitch [n], whatever the unit's own function does with it. */
 private fun given(res: Resources, labels: Labels, holds: Holds, n: Int, blocks: Refs): String {
-    val parts = listOfNotNull(holds.command(n)?.let { Commands.short(res, labels, it) }, names(holds.cells(n), blocks).ifEmpty { null }, moves(blocks.by(n)))
+    val parts = listOfNotNull(holds.command(n)?.let { Commands.short(res, labels, it) }, cellNames(res, holds.cells(n), blocks).ifEmpty { null }, moves(blocks.by(n)))
     // under the name the preset gives it, as the unit's own screen has it
     return parts.joinToString(" + ").let { what -> holds.own(n).let { if (it.isEmpty() || what.isEmpty() || it.equals(what, true)) what else "$it: $what" } }
 }
@@ -99,7 +100,7 @@ internal fun holdShort(res: Resources, labels: Labels, holds: Holds, n: Int, blo
     is Holds.Function -> labels(now.text)
     is Holds.Through -> when {
         !now.stomp -> labels(now.function ?: "…")
-        else -> listOfNotNull(now.command?.let { Commands.short(res, labels, it) }, names(now.cells, blocks).ifEmpty { null }, moves(blocks.by(now.via))).joinToString(" + ")
+        else -> listOfNotNull(now.command?.let { Commands.short(res, labels, it) }, cellNames(res, now.cells, blocks).ifEmpty { null }, moves(blocks.by(now.via))).joinToString(" + ")
     }
 }
 
@@ -124,7 +125,7 @@ internal fun holdSentence(res: Resources, labels: Labels, holds: Holds, n: Int, 
         !now.stomp -> res.getString(R.string.hold_now_function, "FS$n", labels(now.function ?: "…"))
         now.command == null && now.cells.isEmpty() && now.values.isEmpty() -> res.getString(R.string.hold_now_idle, "FS$n")
         else -> listOfNotNull(now.command?.let { res.getString(R.string.hold_now_command, "FS$n", Commands.short(res, labels, it)) },
-            now.cells.takeIf { it.isNotEmpty() }?.let { res.getString(R.string.hold_now_blocks, "FS$n", names(it, blocks)) },
+            now.cells.takeIf { it.isNotEmpty() }?.let { res.getString(R.string.hold_now_blocks, "FS$n", cellNames(res, it, blocks)) },
             if (now.values.isNotEmpty()) res.getString(R.string.hold_now_values, "FS$n") else null).joinToString(" ")
     }
 }
@@ -252,6 +253,7 @@ internal fun Taken(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels
 @Composable
 internal fun Given(cells: List<Int>, values: List<Moved>, blocks: Refs, own: String, show: ((Int) -> Unit)?) {
     if (cells.isEmpty() && values.isEmpty()) return
+    val res = LocalResources.current
     @Composable fun Line(cell: Int, title: String, under: String) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
         .then(if (show != null) Modifier.clickable(role = Role.Button) { show(cell) } else Modifier).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -263,7 +265,7 @@ internal fun Given(cells: List<Int>, values: List<Moved>, blocks: Refs, own: Str
     Column(Modifier.padding(top = 6.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Caps(if (own.isEmpty()) stringResource(R.string.fs_does) else stringResource(R.string.fs_does_as, own))
         for (c in cells) Line(c, blocks.firstOrNull { it.cell == c }?.name ?: "#$c", stringResource(R.string.fs_does_block))
-        for (v in values) Line(v.cell, v.name + if (v.place.isEmpty()) "" else "  ·  ${v.place}", if (v.from.isEmpty()) stringResource(R.string.fs_does_flag) else stringResource(R.string.fs_does_value, v.from, v.to))
+        for (v in values) Line(v.cell, v.name + v.placeSaid(res).let { if (it.isEmpty()) "" else "  ·  $it" }, if (v.from.isEmpty()) stringResource(R.string.fs_does_flag) else stringResource(R.string.fs_does_value, v.from, v.to))
     }
 }
 
@@ -397,7 +399,7 @@ internal fun HoldConfirm(a: Asked, labels: Labels, blocks: Refs, onAsk: (Asked?)
                 Text(stringResource(R.string.hold_confirm_intro))
                 for (c in a.plan.changes) Text("•  " + stringResource(R.string.hold_change, labels(c.name), c.before?.let { labels(it) } ?: "…", labels(c.after)), fontWeight = FontWeight.SemiBold)
                 for (m in a.plan.shared) Text(stringResource(R.string.hold_shared, "FS$m", "FS${a.plan.via}"), color = MaterialTheme.colorScheme.error)
-                if (a.plan.stops.isNotEmpty()) Text(stringResource(R.string.hold_stops, "FS${a.plan.via}", names(a.plan.stops, blocks)), color = MaterialTheme.colorScheme.error)
+                if (a.plan.stops.isNotEmpty()) Text(stringResource(R.string.hold_stops, "FS${a.plan.via}", cellNames(LocalResources.current, a.plan.stops, blocks)), color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = { TextButton(onClick = onApply) { Text(stringResource(R.string.hold_apply)) } },

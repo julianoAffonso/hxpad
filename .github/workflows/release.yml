@@ -82,7 +82,8 @@ jobs:
           TOOLS=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           # signed with HXpad's key? (another key = devices refuse the update)
           CERT=$(printf '%s' "$EXPECTED" | tr -d ': \n' | tr 'A-F' 'a-f')
-          if ! "$TOOLS/apksigner" verify --print-certs "$APK" | grep -q "SHA-256 digest: $CERT"; then
+          certs=$("$TOOLS/apksigner" verify --print-certs "$APK")
+          if ! grep -q "SHA-256 digest: $CERT" <<<"$certs"; then
             echo "::error::The APK is not signed with the certificate in the repository variable HXPAD_CERT_SHA256: devices would refuse it as an update. Check the HXPAD_KEYSTORE_BASE64 and HXPAD_KEY_ALIAS secrets, or the variable."
             exit 1
           fi

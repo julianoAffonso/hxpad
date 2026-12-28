@@ -144,11 +144,14 @@ internal class BlockRef(val cell: Int, val name: String, val category: String)
 internal class Moved(val source: Int, val number: Int, val cell: Int, val place: String, val name: String, val from: String, val to: String)
 
 /** The preset's blocks, and with them the values something moves: what a list of what a footswitch or a pedal does is written from. */
-internal class Refs(private val blocks: List<BlockRef> = emptyList(), val moved: List<Moved> = emptyList()) : List<BlockRef> by blocks {
+internal class Refs(private val blocks: List<BlockRef> = emptyList(), val moved: List<Moved> = emptyList(),
+                    /** the blocks an expression pedal turns on and off: the pedal, and the block's cell */ val toggled: List<Pair<Int, Int>> = emptyList()) : List<BlockRef> by blocks {
     /** what footswitch [k] steps: FS1..FS5 as themselves, FS6..FS10 by their CC */
     fun by(k: Int) = moved.filter { if (k >= 6) it.source == 8 && it.number == Holds.cc(k) else it.source == k + 2 }
     /** what expression pedal [k] sweeps */
     fun byPedal(k: Int) = moved.filter { it.source == k }
+    /** the cells of the blocks expression pedal [k] turns on and off */
+    fun toggledBy(k: Int) = toggled.filter { it.first == k }.map { it.second }
 }
 
 /** The knobs and the values of what is at a cell of [st]: a block, or the input, the output, the split or the mixer. */
@@ -163,6 +166,11 @@ internal fun valuesAt(st: UiState, catalog: Catalog, cell: Int): Pair<List<Catal
     }
 }
 
+/** Where a moved value is, in the reader's language: the input and the output have no model whose name to use. */
+internal fun Moved.placeSaid(res: br.app.hxpad.platform.Resources): String = when (cell) {
+    HxViewModel.endCell(HxViewModel.IN) -> res.getString(R.string.input); HxViewModel.endCell(HxViewModel.OUT) -> res.getString(R.string.output); else -> place
+}
+
 internal fun blockRefs(st: UiState, catalog: Catalog): Refs {
     val blocks = st.blocks.map { b -> catalog.named(b.model).let { BlockRef(b.cell, it?.name ?: "Block", it?.category.orEmpty()) } }
     return Refs(blocks, st.controllers.filter { !it.bypass && it.source in 1..8 }.map { c ->
@@ -175,7 +183,7 @@ internal fun blockRefs(st: UiState, catalog: Catalog): Refs {
         val unit = st.switches.firstOrNull { it.kind == 2 && it.switch == c.source - 3 && it.cell == c.cell && it.param == c.param && it.part == c.part }?.label.orEmpty()
         Moved(c.source, c.number, c.cell, when (c.cell) { HxViewModel.endCell(HxViewModel.IN) -> "Input"; HxViewModel.endCell(HxViewModel.OUT) -> "Output"; Preset.SPLIT -> "Split"; Preset.MERGE -> "Mixer"; else -> blocks.firstOrNull { it.cell == c.cell }?.name.orEmpty() },
             knob?.name ?: unit.ifEmpty { "#${c.param + 1}" }, said(c.min), said(c.max))
-    })
+    }, st.controllers.filter { it.bypass && it.source in 1..2 }.map { it.source to it.cell }.distinct())
 }
 
 /** Where what a footswitch panel changes goes: each is one of the writes the app already made, as `HxViewModel` has them. */

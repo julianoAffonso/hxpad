@@ -74,14 +74,17 @@ import br.app.hxpad.platform.stringResource
 private class Scene(val st: UiState, val labels: Labels, val holds: Holds, val blocks: Refs, val res: br.app.hxpad.platform.Resources, val selected: Int, val onPick: (slot: Int, held: Boolean) -> Unit) {
     fun command(slot: Int) = st.commands.getOrNull(slot)
     fun has(slot: Int) = (command(slot)?.type ?: 0) != 0
-    /** the command of a place and, of a pedal, the values it moves */
-    fun short(slot: Int) = listOfNotNull(command(slot)?.takeIf { it.type != 0 }?.let { Commands.short(res, labels, it) }, if (slot in 11..12) moves(blocks.byPedal(slot - 10)) else null).joinToString(" + ")
-    fun colour(slot: Int): Color? = command(slot)?.takeIf { it.type != 0 }?.let { Commands.colour(it.type) }
+    /** the command of a place as the unit sends it: none for a footswitch the unit keeps for a function of its own, whatever the preset gives it */
+    fun acting(slot: Int) = command(slot)?.takeIf { it.type != 0 && (slot !in 6..10 || holds.taken(slot - 5) == null) }
+    /** the command of a place and, of a pedal, the blocks it turns on and off and the values it moves */
+    fun short(slot: Int) = listOfNotNull(command(slot)?.takeIf { it.type != 0 }?.let { Commands.short(res, labels, it) }, if (slot in 11..12) cellNames(res, blocks.toggledBy(slot - 10), blocks).ifEmpty { null } else null, if (slot in 11..12) moves(blocks.byPedal(slot - 10)) else null).joinToString(" + ")
+    fun colour(slot: Int): Color? = acting(slot)?.let { Commands.colour(it.type) }
     /** whether the unit sends its MIDI over USB too; null while that setting is not read */
     val usbMidi = (st.settings[11] as? Mp.Bool)?.value
-    val empty = st.commands.none { it.type != 0 } && blocks.moved.none { it.source in 1..7 } && st.switches.isEmpty()
+    val empty = st.commands.none { it.type != 0 } && blocks.moved.none { it.source in 1..7 } && blocks.toggled.isEmpty() && st.switches.isEmpty() &&
+        (1..5).none { n -> (holds.now(n) as? Holds.Through)?.let { it.stomp && (it.command != null || it.cells.isNotEmpty() || it.values.isNotEmpty()) } == true }
     /** the jacks commands of this preset go out by, each in the app's own colour */
-    fun lit(tint: Color): Map<Jack, Color> = jackLights(st.commands, usbMidi, -1, tint)
+    fun lit(tint: Color): Map<Jack, Color> = jackLights(st.commands.filter { acting(it.slot) != null }, usbMidi, -1, tint)
 }
 
 /** The jacks a command of that kind leaves by: the MIDI jack (and USB, where the unit sends its MIDI there too), USB for a keystroke, none for what the unit obeys itself. */
@@ -139,7 +142,7 @@ internal fun CommandCenter(st: UiState, labels: Labels, defs: List<Settings.Def>
                 if (selected in 6..10) FootswitchPanel(selected - 5, st, defs, labels, blocks, actions, startHeld = held)
                 else st.commands.getOrNull(selected)?.let { c ->
                     SettingsCard(Commands.whenText(scene.res, c.slot).replaceFirstChar { it.uppercase() }, Commands.colour(c.type)) {
-                        if (selected in 11..12) Given(emptyList(), blocks.byPedal(selected - 10), blocks, "", actions.show)
+                        if (selected in 11..12) Given(blocks.toggledBy(selected - 10), blocks.byPedal(selected - 10), blocks, "", actions.show)
                         CommandEditor(c, labels, scene.usbMidi, Modifier.padding(top = 4.dp)) { type, values -> actions.setCommand(c.slot, type, values) }
                     }
                 }
@@ -257,7 +260,7 @@ private fun SourceChip(scene: Scene, slot: Int, modifier: Modifier = Modifier, t
     val pressed = stringResource(R.string.commands_press)
     val heldText = stringResource(R.string.commands_hold)
     val said = if (fs) "$name. $pressed: ${press.ifEmpty { none }}" + (hold?.let { ". $heldText: ${it.ifEmpty { none }}" } ?: "") else "$name: ${press.ifEmpty { none }}"
-    val to = scene.command(slot)?.let { targetText(Commands.target(it.type)) }.orEmpty()
+    val to = scene.acting(slot)?.let { targetText(Commands.target(it.type)) }.orEmpty()
     val shape = RoundedCornerShape(10.dp)
     val edge = tint ?: MaterialTheme.colorScheme.outline
     val lit = tint != null || press.isNotEmpty() || !hold.isNullOrEmpty()
@@ -308,7 +311,7 @@ private val PANELS = listOf(Jack.LEFT, Jack.REAR, Jack.RIGHT)
 private fun faces() = listOf(stringResource(R.string.cmd_face_left), stringResource(R.string.cmd_face_rear), stringResource(R.string.cmd_face_right))
 
 /** The light of each of the unit's three footswitches: its command's colour, the one the preset chose for it, its block's, that of a value it moves, or none. */
-private fun rings(scene: Scene) = (1..3).map { n -> scene.colour(n + 5)
+private fun rings(scene: Scene) = (1..3).map { n -> if (scene.holds.taken(n) != null) null else scene.colour(n + 5)
     ?: scene.st.switches.filter { it.switch == n - 1 && it.colour != 0 }.minByOrNull { it.place }?.let { LED.getOrNull(it.colour) }?.takeIf { it != Color.Transparent }
     ?: scene.holds.cells(n).firstOrNull()?.let { c -> scene.blocks.firstOrNull { it.cell == c } }?.let { colour(it.category) }
     ?: VALUE_LED.takeIf { scene.blocks.by(n).isNotEmpty() } }
@@ -346,7 +349,7 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val focus = if (touched >= 0) touched else scene.selected
     fun columnY(slot: Int): Dp = if (slot < 6) y0 + 20.dp + row * slot + 22.dp else jackY + 46.dp + row * jackSources.indexOf(slot) + 22.dp
     Box(Modifier.width(w).height(height)) {
-        JackStrip(PANELS, Modifier.width(w), faces(), jackLights(scene.st.commands, scene.usbMidi, focus, tint.copy(alpha = 0.55f)), stringResource(R.string.cmd_jacks_said))
+        JackStrip(PANELS, Modifier.width(w), faces(), jackLights(scene.st.commands.filter { scene.acting(it.slot) != null }, scene.usbMidi, focus, tint.copy(alpha = 0.55f)), stringResource(R.string.cmd_jacks_said))
         // the unit
         Box(Modifier.offset(unitX, y0).width(unitW)) { UnitTop(rings = rings(scene), chosen = scene.selected - 6) }
         // the lines, over the unit and under the cells
@@ -372,7 +375,7 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
                 }
             }
             fun wire(slot: Int, from: Offset, up: Float, screenAt: Offset) {
-                val c = scene.command(slot)?.takeIf { it.type != 0 } ?: return
+                val c = scene.acting(slot) ?: return
                 val jack = when (Commands.target(c.type)) { Commands.Target.MIDI -> Jack.MIDI_OUT; Commands.Target.USB -> Jack.USB; else -> null }
                 val k = lane++
                 val path = Path().apply {
@@ -394,7 +397,7 @@ private fun Stage(scene: Scene) = BoxWithConstraints(Modifier.fillMaxWidth()) {
             for (i in 0..2) {
                 val fs = UnitShape.footswitch(i, u, false)
                 val from = Offset(ux + fs.x, uy + fs.y - UnitShape.FS_R * u)
-                val c = scene.command(i + 6)?.takeIf { it.type != 0 } ?: continue
+                val c = scene.acting(i + 6) ?: continue
                 val jack = when (Commands.target(c.type)) { Commands.Target.MIDI -> Jack.MIDI_OUT; Commands.Target.USB -> Jack.USB; else -> null }
                 val k = lane++
                 val up = ux + listOf(0.07f, 0.502f, 0.965f)[i] * u
@@ -506,7 +509,7 @@ private fun CommandList(scene: Scene) {
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsCard(stringResource(R.string.commands_switches), FS_TINT) {
             for (n in 1..5) {
-                val c = scene.command(n + 5)
+                val c = scene.acting(n + 5)
                 Line(n + 5, "FS$n · " + stringResource(R.string.commands_press), pressShort(scene.res, scene.labels, scene.holds, n, scene.blocks), c?.type ?: 0, to = c?.let { targetText(Commands.target(it.type)) }.orEmpty())
                 holdShort(scene.res, scene.labels, scene.holds, n, scene.blocks)?.let { Line(n + 5, "FS$n · " + stringResource(R.string.commands_hold), it, 0, held = true) }
             }

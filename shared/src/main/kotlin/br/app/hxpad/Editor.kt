@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -96,7 +97,8 @@ import java.util.Locale
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: (Int, Boolean) -> Unit = { _, _ -> }, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
            /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null,
            /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null,
-           /** the list of presets is over it, and says itself what is going on */ covered: Boolean = false) {
+           /** the list of presets is over it, and says itself what is going on */ covered: Boolean = false,
+           /** a list stands over it: back closes that, and not what is behind */ behind: Boolean = false) {
     val levels = model.meter.levels.collectAsStateWithLifecycle()         // not read here: see LevelStrip
     val window = windowClass()
     val narrow = window.compactWidth      // a phone standing: the chain rolls sideways
@@ -108,7 +110,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the values alone on the screen. Never while a block is being moved: the chain is where it goes
     val alone = editing && st.moving == 0 && (short || (narrow && focus))
     val back = { if (!short) focus = false else if (st.end != 0) model.selectEnd(st.end) else model.select(st.selected) }
-    if (alone) BackHandler(onBack = back)
+    if (alone && !behind) BackHandler(onBack = back)
     // the preset the window to save, or the one to rename, was opened on; -1 while closed
     var saving by remember { mutableStateOf(-1) }
     var menu by remember { mutableStateOf(false) }
@@ -247,22 +249,29 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (st.snapshots.isNotEmpty() && !cameraInBar) DropdownMenuItem(text = { Text(snapsText) }, onClick = { menu = false; snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.tempo_menu)) }, onClick = { menu = false; timing = true })
-            DropdownMenuItem(text = { Text(routingText) }, onClick = { menu = false; openRouting() })
-            DropdownMenuItem(text = { Column { Text(stringResource(R.string.cmd_menu)); Text("Command Center", Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall) } }, onClick = { menu = false; onCommands() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.preset_import)) }, onClick = { menu = false; model.askOpen() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = { menu = false; onSettings() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.save_as)) }, onClick = { menu = false; saving = st.preset })
-            DropdownMenuItem(text = { Text(stringResource(R.string.clear_blocks)) }, enabled = st.blocks.isNotEmpty(), onClick = { menu = false; clearing = true })
-            DropdownMenuItem(text = { Text(stringResource(R.string.discard_menu)) }, enabled = st.modified, onClick = { menu = false; undoing = true })
-            DropdownMenuItem(text = { Text(stringResource(R.string.setlist_export)) }, onClick = { menu = false; model.exportSetlist() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.bundle_export)) }, onClick = { menu = false; model.exportSetlist(bundle = true) })
-            DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.learn_menu)) }, onClick = { menu = false; teaching = true })
-            if (onRemote != null) DropdownMenuItem(text = { Text(stringResource(R.string.remote_control)) }, onClick = { menu = false; onRemote() })
-            if (onAssistant != null) DropdownMenuItem(text = { Text(stringResource(R.string.assistant)) }, onClick = { menu = false; onAssistant() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
+            @Composable
+            fun Item(text: String, enabled: Boolean = true, under: String = "", onClick: () -> Unit) = DropdownMenuItem(enabled = enabled, onClick = { menu = false; onClick() },
+                text = { if (under.isEmpty()) Text(text) else Column { Text(text); Text(under, Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall) } })
+            // what the HX Stomp itself has, from the preset that is open to the whole unit, and then what is only this app's
+            MenuGroup(stringResource(R.string.menu_preset), first = true)
+            Item(routingText) { openRouting() }
+            Item(stringResource(R.string.cmd_menu), under = "Command Center") { onCommands() }
+            Item(stringResource(R.string.tempo_menu)) { timing = true }
+            Item(stringResource(R.string.save_as)) { saving = st.preset }
+            Item(stringResource(R.string.discard_menu), enabled = st.modified) { undoing = true }
+            Item(stringResource(R.string.clear_blocks), enabled = st.blocks.isNotEmpty()) { clearing = true }
+            MenuGroup("HX Stomp")
+            Item(stringResource(R.string.settings)) { onSettings() }
+            Item(stringResource(R.string.preset_import)) { model.askOpen() }
+            Item(stringResource(R.string.setlist_export)) { model.exportSetlist() }
+            Item(stringResource(R.string.bundle_export)) { model.exportSetlist(bundle = true) }
+            Item(stringResource(R.string.backup)) { onBackup() }
+            MenuGroup("HXpad")
+            if (st.snapshots.isNotEmpty() && !cameraInBar) Item(snapsText) { snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() }
+            if (onRemote != null) Item(stringResource(R.string.remote_control)) { onRemote() }
+            if (onAssistant != null) Item(stringResource(R.string.assistant)) { onAssistant() }
+            Item(stringResource(R.string.learn_menu)) { teaching = true }
+            Item(stringResource(R.string.about)) { onAbout() }
         }
     }
     // in the middle of the width while they fit it, rolling from the left when they do not
@@ -1212,3 +1221,10 @@ internal fun snapshotLabel(name: String, index: Int, six: Boolean): String =
     }
 
 private val UNNAMED_SNAPSHOT = Regex("(?i)snapshot ?[1-9]")
+
+/** A group's name in the ⋮ menu, with a line between it and the group before. */
+@Composable
+private fun MenuGroup(name: String, first: Boolean = false) {
+    if (!first) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+    Text(name, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+}

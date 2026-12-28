@@ -12,7 +12,7 @@
     <string name="install_what">Instala um arquivo de firmware (.hxf) num HX Stomp ligado por cabo USB a este computador.\n\nFaça um backup antes.</string>
     <string name="install_no_room">Não há espaço livre neste computador para copiar o arquivo de firmware. Libere uns 50 MB e tente de novo.</string>
     <string name="install_confirm">Leva vários minutos, e o aparelho fica sem som durante esse tempo.\n\n• Ligue o aparelho na fonte dele.\n• Deixe o computador na tomada, não feche a tampa nem o deixe dormir.\n• Não desligue nada nem desconecte o cabo.</string>
-    <string name="net_how">Conecte-se a um HX Stomp ligado em outro computador, onde o HXpad está com o Controle remoto ligado. Os dois computadores precisam estar na mesma rede. O outro mostra o endereço e o código.</string>
+    <string name="net_how">Conecte-se a um HX Stomp ligado em outro dispositivo (computador, celular ou tablet), onde o HXpad está com o Controle remoto ligado. Os dois precisam estar na mesma rede. O outro mostra o endereço e o código.</string>
     <string name="learn_none">Ligue seu pedal ou interface MIDI neste computador por USB. Um pedal Bluetooth é pareado antes nos ajustes do próprio computador (no Mac, em Configuração de Áudio e MIDI).</string>
     <string name="update_offer_ready">Baixado e conferido. Clique em Instalar: o HXpad fecha e abre de novo na versão nova.</string>
     <string name="update_help">Seus favoritos, valores salvos de blocos e computadores pareados continuam.</string>

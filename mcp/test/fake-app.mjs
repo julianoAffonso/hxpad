@@ -13,7 +13,7 @@ export function fakeApp({ approve = true, busy = false, impostor = false } = {})
     for await (const c of req) chunks.push(c);
     const body = Buffer.concat(chunks).toString();
     const port = server.address().port;
-    seen.push({ path: url.pathname, headers: req.headers });
+    seen.push({ path: url.pathname, method: req.method, headers: req.headers });
     const send = (status, obj) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
     if (req.headers.origin || req.headers["x-hxpad"] !== "1" || req.headers.host !== `127.0.0.1:${port}`) return send(403, {});
     if (url.pathname === "/api/hello") {

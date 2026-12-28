@@ -117,7 +117,7 @@ and the app was tried on a real HX Stomp. The [comparison with HX Edit](docs/COV
 shows, item by item, what it covers and what is still missing, such as the
 favourites HX Edit keeps on the unit.
 
-- [Routing](#routing-two-paths-on-one-screen): one or two lines, where each comes in and goes out, on one screen.
+- [Routing](#routing-two-lines-made-easier): one or two lines, where each comes in and goes out, on one screen.
 - Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the
   unit's own `.hxp` and HX Edit's `.hlx`).
 - The signal chain on both rows, drawn as the signal's way: add a block, change its model, drag it, remove it, switch it on and

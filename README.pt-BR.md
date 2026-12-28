@@ -117,7 +117,7 @@ firmware. O HXpad traz o trabalho dos dois para o Android e para computadores co
 então cada comando foi estudado um a um, e o app foi testado num HX Stomp de verdade. A [comparação com o HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
 mostra item por item o que ele cobre e o que ainda falta, como os favoritos que o HX Edit guarda no aparelho (em inglês).
 
-- [Roteamento](#roteamento-dois-caminhos-numa-tela): uma ou duas linhas, por onde cada uma entra e sai, numa tela só.
+- [Roteamento](#roteamento-duas-linhas-mais-fácil): uma ou duas linhas, por onde cada uma entra e sai, numa tela só.
 - Presets: a lista do aparelho, selecionar, salvar em qualquer posição, copiar e colar em outra posição, renomear, exportar e
   abrir arquivos (o `.hxp` do próprio aparelho e o `.hlx` do HX Edit).
 - A cadeia de sinal nas duas fileiras, desenhada como o caminho do sinal: adicionar um bloco, trocar o modelo, arrastar,

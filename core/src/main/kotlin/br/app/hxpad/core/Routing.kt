@@ -723,11 +723,11 @@ fun Session.route(to: Wiring, models: Models, whole: Boolean = false): Plan {
     }
     if (now == to && plan.put.isEmpty()) return Plan()
     if (plan.moves.isEmpty() && plan.put.isEmpty()) { write(done(p)); return plan }
+    val fresh = HashSet<Int>()
     try {
         // first what goes: its place, its jack and its DSP may be what the next needs
         if (plan.out.isNotEmpty()) write(p)
         for ((from, cell) in plan.moves) move(from, cell)
-        val fresh = HashSet<Int>()
         for (n in plan.put) {
             val was = preset()
             val model = models.id(n.symbol) ?: throw ProtocolException("no ${n.symbol} here")
@@ -743,5 +743,6 @@ fun Session.route(to: Wiring, models: Models, whole: Boolean = false): Plan {
         }
         write(done(p))
     } catch (e: Exception) { runCatching { write(before) }; throw e }
+    onInLater(fresh)
     return plan
 }

@@ -122,11 +122,13 @@ SECTIONS = [
         ]),
         topic("screen", "A tela principal", "The main screen", [
             "A barra de cima mostra o preset, com setas para o anterior e o próximo, o volume, os níveis de entrada e saída e o DSP previsto. Nela também ficam [Desfazer e Refazer](#undo), Salvar e o menu ⋮. Os snapshots vêm logo abaixo.",
+            "O menu ⋮ tem três grupos: **Este preset**, com o que muda o preset aberto; **HX Stomp**, com o que é do aparelho, como configurações globais, arquivos e backup; e **HXpad**, com o que é só do app.",
             "No meio está a cadeia de sinal, de IN a OUT. Toque em um bloco e os controles dele aparecem na parte de baixo.",
             "Toque no nome do preset para ver [a lista](#preset-list), ou segure o nome para renomear. Em telas largas, a barra também mostra o [andamento](#tempo).",
             "Tudo o que você muda vai na hora para o HX Stomp, mas só fica guardado quando você [salva](#save).",
         ], [
             "The top bar shows the preset, with arrows for the previous and next ones, the volume, the input and output levels and the counted DSP. [Undo and Redo](#undo), Save and the ⋮ menu are there too. The snapshots sit just below it.",
+            "The ⋮ menu has three groups: **This preset**, for what changes the open preset; **HX Stomp**, for what belongs to the unit, such as Global Settings, files and backups; and **HXpad**, for what only the app has.",
             "The signal chain runs across the middle, from IN to OUT. Tap a block and its controls appear at the bottom.",
             "Tap the preset's name for [the list](#preset-list), or hold the name to rename it. On wide screens the bar also shows the [tempo](#tempo).",
             "You hear every change on the HX Stomp immediately, but nothing is kept until you [save](#save).",

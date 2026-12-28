@@ -43,6 +43,8 @@ class BridgeSaidTest {
         tries = 0; bridges.askedMs = 900; bridges.link = { _, _, _, _ -> tries++; throw gone() }
         val e = opened(); assertEquals(3, tries)
         org.junit.Assert.assertTrue(bridges.said(e, tablet), "Local Network" in bridges.said(e, tablet)!!)
+        // let go of meanwhile: it does not go on asking
+        tries = 0; bridges.askedMs = 30_000; org.junit.Assert.assertThrows(BridgeException::class.java) { bridges.open(tablet, "here") { tries < 2 } }; assertEquals(2, tries)
         // nobody at the address: the system looked for it, and there is nothing to wait for
         tries = 0; bridges.askedMs = 30_000; bridges.link = { _, _, _, _ -> tries++; Thread.sleep(300); throw gone() }
         opened(); assertEquals(1, tries)

@@ -15,7 +15,8 @@ class History(private val limit: Int = 50) {
                /** the preset whose snapshots 4 to 9 [preset] says, when its assignments or blocks were edited since: those go by its own numbers and cells, so it is written first and [preset] over it, as an edit */
                val base: Preset? = null,
                /** [preset] is one that came in the place of another and was not saved: what its slot has says nothing of it */
-               internal val guest: Guest? = null)
+               internal val guest: Guest? = null,
+               /** what the app keeps of its own beside [preset]: see [History.mark] */ internal val mark: Any? = null)
     /** The document that came, or null for one built here, which has no snapshots after the third. */
     class Guest(val doc: Preset?)
 
@@ -26,10 +27,14 @@ class History(private val limit: Int = 50) {
     private var number = -1
     private var snapshot = 0
 
+    /** what the app knows of the edit buffer that no document says (which blocks it put there itself): it goes back and forward with the steps */
+    var mark: Any? = null
+        private set
+
     val canUndo get() = back.isNotEmpty()
     val canRedo get() = forward.isNotEmpty()
 
-    fun clear() { back.clear(); forward.clear(); now = null; number = -1; with = Banks(); coming = false }
+    fun clear() { back.clear(); forward.clear(); now = null; number = -1; with = Banks(); coming = false; mark = null }
 
     /** The unit is on a preset: another one than before starts over. The same one saved to another slot is told by [moved]. */
     fun on(preset: Int, snapshot: Int, held: Preset) {
@@ -77,15 +82,16 @@ class History(private val limit: Int = 50) {
      * the last reading. Then another snapshot is one recalled with the foot, and a value that a pedal, a switch or a MIDI CC
      * moves is played, not edited: neither is a step.
      */
-    fun see(snapshot: Int, held: Preset, onUnit: Boolean) {
+    fun see(snapshot: Int, held: Preset, onUnit: Boolean, mark: Any? = null) {
         val before = now ?: return
         // another preset is a step even when only its snapshots 4 to 9 are others
         if (coming || !crosses(snapshot) && !(onUnit && snapshot != this.snapshot) && !same(before, held, onUnit)) {
-            back.addLast(Step(if (coming) before.withMoreBanks(with.second, with.third) else before, onUnit, snapshot, with.base.takeIf { coming }, with.guest.takeIf { coming }))
+            back.addLast(Step(if (coming) before.withMoreBanks(with.second, with.third) else before, onUnit, snapshot, with.base.takeIf { coming }, with.guest.takeIf { coming }, this.mark))
             coming = false
             while (back.size > limit) back.removeFirst()
             forward.clear()
         }
+        this.mark = mark
         rebase(snapshot, held)
     }
 
@@ -93,8 +99,8 @@ class History(private val limit: Int = 50) {
     fun redo(): Step? = forward.lastOrNull()
 
     /** [step], from [undo], was written and the unit now holds [held]. Not called when the write failed: the step stays. */
-    fun undone(step: Step, held: Preset) { forward.addLast(across(step) ?: return); back.removeLast(); rebase(held.snapshot, held) }
-    fun redone(step: Step, held: Preset) { back.addLast(across(step) ?: return); forward.removeLast(); rebase(held.snapshot, held) }
+    fun undone(step: Step, held: Preset) { forward.addLast(across(step) ?: return); back.removeLast(); mark = step.mark; rebase(held.snapshot, held) }
+    fun redone(step: Step, held: Preset) { back.addLast(across(step) ?: return); forward.removeLast(); mark = step.mark; rebase(held.snapshot, held) }
     /**
      * The unit does not take the step that [undo] (or [redo]) gives: the one behind it is next, whole as they all are. The last
      * one stays, to be tried again. True when there is another.
@@ -104,8 +110,8 @@ class History(private val limit: Int = 50) {
     /** The preset there was before [step] was written, for the way back; it says its snapshots 4 to 9 when the step did. */
     private fun across(step: Step): Step? {
         val p = now ?: return null
-        if (!step.preset.saysSecondBank) return Step(p, step.onUnit, step.snapshot)
-        return Step(p.withMoreBanks(with.second, with.third), step.onUnit, step.snapshot, with.base, with.guest).also { with = Banks(step.preset.secondBank, step.preset.thirdBank, step.base, step.guest) }
+        if (!step.preset.saysSecondBank) return Step(p, step.onUnit, step.snapshot, mark = mark)
+        return Step(p.withMoreBanks(with.second, with.third), step.onUnit, step.snapshot, with.base, with.guest, mark).also { with = Banks(step.preset.secondBank, step.preset.thirdBank, step.base, step.guest) }
     }
 
     private fun same(a: Preset, b: Preset, playing: Boolean): Boolean {

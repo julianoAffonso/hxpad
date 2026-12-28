@@ -140,9 +140,10 @@ object BridgeCommand {
     /**
      * Starts the bridge and says, on [out], how to reach it. Null when it cannot (nothing to listen on, the port taken): the
      * reason is already told. [presence] is the tests' way to say whether the unit is on USB. [lend] is called before the unit is
-     * opened, for a program that has it too: it lets the unit go, or throws why it does not.
+     * opened, for a program that has it too: it lets the unit go, or throws why it does not. True: a firmware is to be installed, on a unit
+     * that may be in its updater already.
      */
-    fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null, listener: BridgeListener = object : BridgeListener {}, updater: br.app.hxpad.core.BridgeUpdater? = null, lend: () -> Unit = {}): Running? {
+    fun start(o: BridgeOptions, out: PrintStream, presence: (() -> Boolean?)? = null, listener: BridgeListener = object : BridgeListener {}, updater: br.app.hxpad.core.BridgeUpdater? = null, lend: (install: Boolean) -> Unit = {}): Running? {
         val name = o.name ?: computerName()
         val addresses = if (o.bind != null) listOf(InetAddress.getByName(o.bind)) else lan()
         if (addresses.isEmpty()) {
@@ -162,12 +163,12 @@ object BridgeCommand {
         val usb: Lazy<LibUsb?> = lazy { try { LibUsbLocator.load(os) } catch (e: LinkageError) { null } }
         val fake = if (o.source == UnitSource.FAKE) FakeUnit().hxtra() else null
         val jobs = if (!o.install || o.source == UnitSource.NONE) null else InstallJobs(File(file.parentFile, "incoming")) { plan, options, stage, progress, log ->
-            lend()
+            lend(true)
             if (o.source == UnitSource.FAKE) pretend(plan, options, stage, progress)
             else awake { Installer.install(UsbHost(), plan, options, stage, progress, log) }
         }
         val server = BridgeServer(code, installs = jobs, open = {
-            lend()
+            lend(false)
             when (o.source) {
                 UnitSource.FAKE -> fake!!.also { it.again() }
                 UnitSource.NONE -> throw ProtocolException("this bridge was started with --no-usb: it has no unit")

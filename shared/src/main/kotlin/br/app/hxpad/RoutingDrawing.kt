@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +32,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,26 +100,33 @@ internal fun RoutingDrawing(st: UiState, catalog: Catalog, /** as it is, or as t
 
     /** the blocks of a line where they do not fit by name: how many, under the first one's colour */
     @Composable
-    fun Folded(blocks: List<Preset.Block>) = Column(Modifier.fillMaxWidth().height(40.dp).then(if (blocks.any { it.cell in put }) Modifier.dashed() else Modifier).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+    fun Folded(blocks: List<Preset.Block>, cell: Dp) = Column(Modifier.fillMaxWidth().height(40.dp).then(if (blocks.any { it.cell in put }) Modifier.dashed() else Modifier).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         Spacer(Modifier.fillMaxWidth().height(3.dp).background(colour(catalog.named(blocks[0].model)?.category ?: "")))
-        Box(Modifier.fillMaxWidth().height(37.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.route_blocks, blocks.size), fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.Center) }
+        Box(Modifier.fillMaxWidth().height(37.dp), contentAlignment = Alignment.Center) { Text(if (cell < 34.dp) "${blocks.size}" else stringResource(R.string.route_blocks, blocks.size), fontSize = 10.sp, lineHeight = 12.sp, textAlign = TextAlign.Center) }
     }
 
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest).padding(horizontal = 8.dp, vertical = 10.dp)) {
         val narrow = maxWidth < 420.dp
         val pill = if (narrow) 54.dp else 76.dp
-        val node = if (kind.length > 5) { if (narrow) 58.dp else 68.dp } else if (narrow) 34.dp else 52.dp
+        val mixer = if (narrow) 34.dp else 52.dp
+        // a split with a long name (Crossover, Dynamic) has the room it needs; the mixer beside it needs no more than ever
+        val node = if (kind.length > 5) { if (narrow) 58.dp else 68.dp } else mixer
         val gap = if (narrow) 4.dp else 10.dp
         // the input, the letters and the end, and between them the split and the mixer where there are any
-        val fixed = pill * 2 + 22.dp + gap * 2 + (if (two && !own) node + gap else 0.dp) + if (two && !apart) node + gap else 0.dp
+        val fixed = pill * 2 + 22.dp + gap * 2 + (if (two && !own) node + gap else 0.dp) + if (two && !apart) mixer + gap else 0.dp
         fun wide(cols: Int) = (maxWidth - fixed) / maxOf(cols, 1) - gap
         // those before the split, on each line and past the mixer each fold by themselves
         val fold = wide(before.size + maxOf(between.size, b.size) + after.size) < 44.dp
         fun shown(l: List<Preset.Block>): List<List<Preset.Block>> = if (!fold || l.size < 2) l.map { listOf(it) } else listOf(l)
         val befores = shown(before); val lineA = shown(between); val lineB = shown(b); val afters = shown(after)
-        val cell = wide(befores.size + maxOf(lineA.size, lineB.size) + afters.size).coerceIn(8.dp, 104.dp)
+        val cols = befores.size + maxOf(lineA.size, lineB.size) + afters.size
+        // on the narrowest phone all of it is drawn smaller rather than cut: the ends are what this drawing is for
+        val need = fixed + (COUNT + gap) * cols
+        val small = if (need > maxWidth) maxWidth / need else 1f
+        val room = maxWidth / small
+        val cell = wide(cols).coerceIn(COUNT, 104.dp)
         @Composable
-        fun Some(l: List<Preset.Block>) = if (l.size == 1) Small(l[0], cell >= 34.dp) else Folded(l)
+        fun Some(l: List<Preset.Block>) = if (l.size == 1) Small(l[0], cell >= 34.dp) else Folded(l, cell)
         val items = ArrayList<Item>()
         var x = 0.dp
         fun place(width: Dp, line: Int, what: @Composable () -> Unit) { items += Item(x, width, line, what) }
@@ -132,18 +142,19 @@ internal fun RoutingDrawing(st: UiState, catalog: Catalog, /** as it is, or as t
         lineA.forEachIndexed { i, k -> x = branch + (cell + gap) * i; place(cell, 0) { Some(k) } }
         lineB.forEachIndexed { i, k -> x = branch + (cell + gap) * i; place(cell, 1) { Some(k) } }
         x = branch + (cell + gap) * maxOf(lineA.size, lineB.size)
-        val merge = if (two && !apart) x + node / 2 else null
-        if (merge != null) { place(node, -1) { Pill("Mixer", true) }; x += node + gap }
+        val merge = if (two && !apart) x + mixer / 2 else null
+        if (merge != null) { place(mixer, -1) { Pill("Mixer", true) }; x += mixer + gap }
         for (k in afters) { place(cell, -1) { Some(k) }; x += cell + gap }
         // the ends stand at the right edge while the drawing is narrower than its room
-        x = maxOf(x, maxWidth - pill)
+        x = maxOf(x, room - pill)
         if (apart) { place(pill, 0) { Pill(endA, true, onOut) }; place(pill, 1) { Pill(endB, true, onOut) } } else place(pill, trunk) { Pill(endA, true, onOut) }
         val wide = x + pill
         val height = if (two) 112.dp else 44.dp
         val yA = 22.dp
         val yB = 90.dp
         val yM = if (two) (yA + yB) / 2 else yA
-        Box {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density * small, density.fontScale)) {
             Box(Modifier.width(wide).height(height).drawBehind {
                 val line = 2.5.dp.toPx()
                 fun at(px: Dp, py: Dp) = Offset(px.toPx(), py.toPx())
@@ -166,6 +177,9 @@ internal fun RoutingDrawing(st: UiState, catalog: Catalog, /** as it is, or as t
         }
     }
 }
+
+/** the narrowest place for blocks that are only counted */
+private val COUNT = 22.dp
 
 private val CircleShapeOf = RoundedCornerShape(50)
 

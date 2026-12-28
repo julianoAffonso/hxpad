@@ -133,6 +133,35 @@ class RoutingViewTest {
         assertEquals(null, st.wish)
     }
 
+    /** From two rows in series or in a tail the shape asked for was forgotten: they only went side by side. */
+    @Test fun `a shape asked for while the rows run one into the other is made, with one tap`() {
+        for (rows in listOf(Preset.SERIAL, Preset.TAIL)) {
+            unit.hxtra(moreBlocks = true); unit.globals[157] = Mp.F32(0.5f); unit.globals[156] = Mp.Int(1)
+            if (st.link != Link.Connected) open(plain().withRoutingPosition(Preset.MERGE, 6).let { p ->
+                // nothing on A after the mixer: with a block there two outputs are refused, and said why
+                p.blocks.filter { it.row == 0 && it.cell >= 6 }.fold(p) { q, b -> q.withoutAssignments(b.cell).withoutBlock(b.cell) } })
+            if (st.mergeAt != 6) { vm.setRoutingPosition(HxViewModel.MERGE, 6); until("the mixer at 6") { st.mergeAt == 6 && !st.busy } }
+            until("$rows offered, the mixer at ${st.mergeAt}, the split at ${st.splitAt}, ${st.rowChoices}") { rows in st.rowChoices && !st.busy }
+            vm.setRows(rows); until("$rows") { st.rows == rows && unit.buffer.rows == rows && !st.busy }
+            vm.setShape(Shape.TWO_OUT); until("two out") { st.rows == Preset.PARALLEL && st.route?.wiring?.shape == Shape.TWO_OUT && !st.busy }
+            vm.setShape(Shape.JOINED); until("joined again") { st.route?.wiring?.shape == Shape.JOINED && !st.busy }
+        }
+    }
+
+    /** Two undos bring back the player's own Pan in the cell where this app's was: it is not taken for the app's, and stays. */
+    @Test fun `a Pan of the player's that comes back with undo is still the player's`() {
+        open(oneLine()); val pan = "HD2_VolPanPanStereo"
+        choose(w.into(false, LineIn(JackIn.MAIN, Side.LEFT))); val cell = st.blocks.first { vm.catalog[it.model]!!.symbol == pan }.cell; rest()
+        // the same preset, saved with that Pan and opened: from here on it is the player's
+        unit.store(2, "With a Pan", unit.buffer); vm.selectPreset(2); until("the player's") { st.preset == 2 && !st.busy && st.route?.wiring?.a?.from?.side == Side.LEFT }; rest()
+        assertEquals(emptySet<Any>(), put())
+        vm.remove(cell); until("out") { st.blocks.none { it.cell == cell } && !st.busy }; rest()
+        choose(w.into(false, LineIn(JackIn.MAIN, Side.LEFT))); assertEquals(setOf(pan to Why.SIDE), put()); rest()
+        vm.undo(); until("the app's gone") { st.blocks.none { it.cell == cell } && !st.busy }; vm.undo(); until("the player's back") { st.blocks.any { it.cell == cell } && !st.busy }
+        assertEquals(emptySet<Any>(), put())
+        choose(w.into(false, LineIn(JackIn.MAIN))); assertTrue("it stays, in the middle", st.blocks.any { it.cell == cell && vm.catalog[it.model]!!.symbol == pan })
+    }
+
     private fun choices() {
         open()
         val start = now

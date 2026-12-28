@@ -370,12 +370,18 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (sendPauseMs > 0) Thread.sleep(sendPauseMs)
         val run = live ?: return
         run.latest[key] = value
-        run.jobs += { s -> run.latest.remove(key)?.let {
-            // another knob, taken before the last one's rest was read: the last one's turn is a step of its own first
-            if (run.due != 0L && run.turned != null && run.turned != key && key.first >= 0 && !changing) step(run, s)
-            how(s, it)
+        val many = Grip.many        // as it is now: the unit takes the last values after the hands have let go
+        run.jobs += { s ->
+            run.latest[key]?.let {
+                // another knob, taken before the last one's rest was read: the last one's turn is a step of its own first
+                val there = run.due == 0L || run.turned == null || run.turned == key || key.first < 0 || changing || many || step(run, s)
+                // the unit is on another preset (a foot, while a hand turned): a value for a block of the last one is not for a block of this one
+                if (!there || key.first >= 0 && s.noticed && left(s)) refresh(s)
+                run.latest.remove(key)?.let { last -> how(s, last) }
+            }
+            // one whose value went with a later one before it is of the same turn: a finger is faster than the unit
             run.turning = key
-        } }
+        }
     }
 
     /** What the unit took and then did not show done is told on the screen; the session goes on. A lost link shows at what follows. */
@@ -495,7 +501,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (serves()) return _state.update { it.copy(link = Link.NoUnit, error = getApplication<Application>().getString(R.string.net_serving)) }
         demo = false
         bridge = b
-        start(until) { bridges.open(b, deviceName).also(::askBridge) }
+        start(until) { val run = live; bridges.open(b, deviceName) { run != null && live === run }.also(::askBridge) }
     }
 
     /**
@@ -642,7 +648,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 if (job != null && s.laterLost()) laterLost()
                 if (job != null) { calm.asked(); if (run.settled) run.settled = false else { run.asked = true; if (run.turning != null && run.turning == run.turned) run.due = 0L; read(run) }; run.turned = run.turning; run.turning = null }
                 else if (run.due != 0L && System.currentTimeMillis() >= run.due) { if (Grip.on) { run.due = 0L; read(run) } else step(run, s) }      // what was being turned has come to rest
-                else if (news(s, run)) { val before = reads; refresh(s, light = true); calm.read(changed = reads != before && !sameAsLast); read(run) }
+                else if (news(s, run)) {
+                    val before = reads; refresh(s, light = true)
+                    val changed = reads != before && !sameAsLast
+                    calm.read(changed)
+                    if (changed) run.due = 0L       // a knob of the unit's own still being turned: its whole turn is a step, as of one turned here
+                    read(run)
+                }
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
                 else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
                 else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
@@ -702,35 +714,46 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun news(s: Session, run: Run): Boolean {
         // with HXtra's banks, also what came while a command waited: another reading may not tell it from a recall
         val said = s.notifications(150).isNotEmpty() || s.banks != null && s.unread().isNotEmpty()
-        if (!said && !calm.owed || run.jobs.isNotEmpty()) return false
+        if (!said && !calm.owed) return false
+        // something waits to be done here, a knob being turned most of all: what was said is read after it, but for another preset,
+        // where what waits was meant for a block of the last one
+        if (run.jobs.isNotEmpty()) {
+            if (said && left(s)) return true
+            if (said) calm.owed = true
+            return false
+        }
         if (!calm.waits() || said && s.current().preset != _state.value.preset) return true
         calm.owed = true
         return false
     }
+
+    /** Whether the unit went to another preset by itself, and the screen does not know yet. */
+    private fun left(s: Session) = !changing && s.current().preset != _state.value.preset
 
     /** How long after the last thing done the edit buffer is read for a step: a knob dragged is one step, not one a value. */
     internal var stepPauseMs = 700L
 
     private fun read(run: Run) { if (run.due == 0L) run.due = System.currentTimeMillis() + stepPauseMs }
 
-    /** The edit buffer read now: what differs from the last reading is a step to undo. */
-    private fun step(run: Run, s: Session) {
+    /** The edit buffer read now: what differs from the last reading is a step to undo. False, and nothing is a step, where the unit is on another preset: that is to be read. */
+    private fun step(run: Run, s: Session): Boolean {
         val asked = run.asked
         run.due = 0L; run.asked = false
         val raw = s.currentRaw()
-        if (raw[108]?.long?.toInt() != _state.value.preset) return      // another preset: the screen's next reading starts over
+        if (raw[108]?.long?.toInt() != _state.value.preset) { calm.owed = true; return false }      // another preset: the screen's next reading starts over
         // which snapshot plays is asked once, and again after a reading: a foot may come between any two questions
         val banks = if (s.banks != null) s.snapBanks() else null
         val at = banks?.current ?: raw[92]?.long?.toInt()
         fun left(now: Int?, light: Boolean) = crossed(run, now, asked).also { if (it) { refresh(s, light = light); steps(run) } }
-        if (left(at, light = true)) return
+        if (left(at, light = true)) return true
         // the second bank plays: no read (see refresh); the preset the screen follows is what is heard
-        if (banks?.other == true) { shown?.let { run.history.see(banks.current, it, onUnit = !asked) }; steps(run); return }
+        if (banks?.other == true) { shown?.let { run.history.see(banks.current, it, onUnit = !asked, mark = put) }; steps(run); return true }
         val held = s.preset()
         // the reading took with it what the unit said of the snapshot it went to: that one is read, not followed
-        if (banks != null && left(s.snapBanks()?.current, light = false)) return
-        run.history.see(at ?: held.snapshot, held, onUnit = !asked)
+        if (banks != null && left(s.snapBanks()?.current, light = false)) return true
+        run.history.see(at ?: held.snapshot, held, onUnit = !asked, mark = put)
         steps(run)
+        return true
     }
 
     /**
@@ -740,7 +763,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun crossed(run: Run, to: Int?, asked: Boolean): Boolean {
         val h = run.history
         if (to == null || !h.crosses(to)) return false
-        shown?.let { p -> h.see(h.at, p, onUnit = !asked) }
+        shown?.let { p -> h.see(h.at, p, onUnit = !asked, mark = put) }
         return true
     }
 
@@ -806,6 +829,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val held = if (turns) rowsTo(to.preset.rows) { go() } ?: return@saying refused() else go()
                 if (back) h.undone(to, held) else h.redone(to, held)
                 if (bank != null) h.rebase(bank.current, held)
+                // whose a Pan there is goes back with it: one that comes back may be the player's own
+                @Suppress("UNCHECKED_CAST")
+                ours = h.mark as? Set<Int> ?: emptySet(); oursOn = visits
                 if (back && to.onUnit) _state.update { it.copy(notice = getApplication<Application>().getString(R.string.undone_unit)) }
             } } catch (e: Exception) {
                 if (e !is RefusedException && e !is br.app.hxpad.core.NotAppliedException && e !is br.app.hxpad.core.NotTakenException) throw e
@@ -1311,7 +1337,16 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun setShape(shape: br.app.hxpad.core.Shape) {
         val st = _state.value
         if (shape == br.app.hxpad.core.Shape.ONE) return setLines(Lines.ONE)
-        if (st.rows != Preset.PARALLEL) setRows(Preset.PARALLEL)
+        if (st.rows != Preset.PARALLEL) {
+            setRows(Preset.PARALLEL)
+            // how the lines go is known only once the rows run side by side, which the unit may not take
+            if (st.blocks.any { it.row == 1 }) return here { s ->
+                if (_state.value.rows != Preset.PARALLEL) return@here
+                flush(s)
+                saying { s.preset().wiring(::symbolOf)?.shaped(shape)?.let { routed(s, it) } }
+                refresh(s)
+            }
+        }
         if (st.blocks.any { it.row == 1 }) st.route?.wiring?.shaped(shape)?.let { setWiring(it) }
         else _state.update { it.copy(wish = shape) }
     }
@@ -1336,13 +1371,14 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** The Pans and mono Gains this app put at the start of a line since the preset came, by their cells: see core's `Models.ours`. */
     private var ours = emptySet<Int>(); private var oursOn = -1
+    private val put get() = if (oursOn == visits) ours else emptySet()
     /** What the player puts in a cell, or brings there from another, is theirs; a block of this app's stays its own where it is moved to. */
     private fun theirs(cell: Int, from: Int = 0) { ours = if (from in ours) ours - from + cell else ours - cell }
     private fun models(st: UiState, dsp: Int) = Models(::symbolOf, { catalog.id(it) },
         { id -> catalog[id]?.knobs?.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } } },
         { name -> catalog.id(name)?.let { catalog[it]?.cost } ?: 0 }, st.maxBlocks, dsp, st.runs.dspLimit,
         // what the snapshots 4 to 9 do to a block no document says
-        certain = st.secondBank == null && st.thirdBank == null, ours = if (oursOn == visits) ours else emptySet())
+        certain = st.secondBank == null && st.thirdBank == null, ours = put)
     private fun routeState(p: Preset, st: UiState, dsp: Int) = RouteState.of(p, models(st, dsp))
     private fun dspOf(s: Session) = s.currentRaw()[83]?.list?.firstOrNull()?.long?.toInt() ?: 0
     private fun routed(s: Session, to: Wiring, whole: Boolean = false) {
@@ -2030,7 +2066,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** One of the unit's own documents that way; what the screen says once it is there. */
     private fun inPlace(s: Session, doc: ByteArray): String {
         val p = taken(Preset.decode(doc)).openingFirst()
-        inPlace(s, p) { s.write(p, whole = true) }
+        inPlace(s, p) { ours = emptySet(); s.write(p, whole = true) }
         val app = getApplication<Application>()
         return app.getString(R.string.import_done) + if (Backup.lacks(s, p)) "\n\n" + app.getString(R.string.import_no_second) else ""
     }

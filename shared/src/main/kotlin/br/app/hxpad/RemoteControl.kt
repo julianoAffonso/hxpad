@@ -54,8 +54,10 @@ class RemoteControl(
     addresses: (() -> List<java.net.InetAddress>)? = null,
     /** a device whose Wi-Fi failed for a moment comes back to the unit as it left it: this app waits so long before it takes it */
     private val graceMs: Long = 4000,
-    /** the system's own way to serve; what it is given is called before the unit is opened */
-    starter: (lend: () -> Unit) -> Starter,
+    /** whether what is there is a unit a firmware can be sent to and no more: in its updater, or in the processor's own loader. It is served, so that an install cut half way can be done again */
+    private val recovering: () -> Boolean = { false },
+    /** the system's own way to serve; what it is given is called before the unit is opened, or, with true, before a firmware's install */
+    starter: (lend: (install: Boolean) -> Unit) -> Starter,
 ) : AutoCloseable {
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-remote").apply { isDaemon = true } }
     private val _on = MutableStateFlow(kept.getBoolean(ON, false))
@@ -88,7 +90,7 @@ class RemoteControl(
     private fun blockedNow(): Blocked? = barred() ?: Blocked.NO_UNIT.takeIf { unitHere() == false }
 
     /** nothing here to serve; a demonstration does not count: it is left when a device asks for the unit */
-    private fun held() = unitHere() == false || barred() == Blocked.ELSEWHERE
+    private fun held() = unitHere() == false && !recovering() || barred() == Blocked.ELSEWHERE
 
     /** Whether it can be on now; one that waits begins as soon as the unit is there. */
     private fun look() {
@@ -97,9 +99,10 @@ class RemoteControl(
     }
 
     /** On the thread of the device that asks for the unit, or of the install. */
-    private fun lendNow() = synchronized(gate) {
+    private fun lendNow(install: Boolean) = synchronized(gate) {
         // asked again and again while the cable is out, this app is left in peace
-        if (unitHere() == false) throw UsbFailure(UnitProblem.ABSENT, NONE)
+        // (a firmware's install begins with a unit in its updater too, which is none to talk to: the installer looks for itself)
+        if (!install && unitHere() == false) throw UsbFailure(UnitProblem.ABSENT, NONE)
         if (_away.value) { freeSince = 0; hurry = false; return }
         if (busy()) throw ProtocolException(AT_WORK)
         // the unit is not let go in time; this app has it again then
@@ -129,8 +132,9 @@ class RemoteControl(
             if (on == _on.value) return@execute
             if (on) { _blocked.value = blockedNow(); if (_blocked.value != null) return@execute }
             if (!on && keeper.running?.holdInstalls() == false) return@execute        // a firmware on its way is seen to its end
+            // kept first: the program may be ended as soon as it is off. On a computer a full disk throws here, and it is on or off all the same
+            runCatching { kept.edit().putBoolean(ON, on).apply() }
             _on.value = on
-            kept.edit().putBoolean(ON, on).apply()
             if (on) { _view.value = ViewState(); keeper.serve() } else { keeper.stop(); _view.value = ViewState() }
         }
     }

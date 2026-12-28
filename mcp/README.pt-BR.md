@@ -41,8 +41,8 @@ Os limites estão no app, não só neste pacote.
 - As edições vão só para o preset aberto, e cada uma pode ser desfeita.
 - Abrir outro preset com edições não salvas: o HXpad pergunta **a você** o que fazer com elas. Sem resposta, nada muda.
 - **Salvar sempre pergunta a você** na tela do HXpad, com o número e o nome do preset.
-- Nada de firmware, configurações globais, backup ou restauração, apagar, renomear ou reordenar presets, importar ou
-  apagar IRs; e o código de pareamento do controle remoto nunca é entregue.
+- Nada de firmware, configurações globais, backup ou restauração, apagar ou reordenar presets (só o aberto ganha outro nome,
+  quando você permite salvar), importar ou apagar IRs; e o código de pareamento do controle remoto nunca é entregue.
 - Num firmware que o HXpad não conhece, nada é editado.
 - O assistente **não ouve** o aparelho. Ele não tem como conferir se o som bate com uma música ou referência: isso é com
   os seus ouvidos.

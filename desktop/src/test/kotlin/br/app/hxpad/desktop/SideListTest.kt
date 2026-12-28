@@ -33,8 +33,12 @@ class SideListTest {
 
     private fun draw(times: Int = 30) = repeat(times) { clock += 16_000_000L; scene!!.render(clock) }
     private fun until(done: () -> Boolean) { val end = System.currentTimeMillis() + 20_000; while (!done()) { assertTrue("${st.link} ${st.message} ${texts().take(40)}", System.currentTimeMillis() < end); draw(1); Thread.sleep(10) } }
+    /** the window's size as the screen is told of it: changed, it is a device turned */
+    private val size = androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
+    private val window = object : androidx.compose.ui.platform.WindowInfo { override val isWindowFocused = true; override val containerSize get() = size.value }
     private fun open(width: Int, height: Int) {
-        scene = Drawn(width, height, Density(1f)) { MaterialTheme(darkColorScheme()) { CompositionLocalProvider(LocalContext provides app) { Surface { App(model, {}, {}, {}, {}) } } } }
+        size.value = androidx.compose.ui.unit.IntSize(width, height)
+        scene = Drawn(width, height, Density(1f)) { MaterialTheme(darkColorScheme()) { CompositionLocalProvider(LocalContext provides app, androidx.compose.ui.platform.LocalWindowInfo provides window) { Surface { App(model, {}, {}, {}, {}) } } } }
         if (st.link != Link.Connected) model.connectDemo()
         until { st.link == Link.Connected && !st.busy && st.names.isNotEmpty() }; draw()
     }
@@ -86,5 +90,20 @@ class SideListTest {
         line(R.string.fs_across_preset); until { !st.busy && shows(R.string.fs_across_global) }
         assertTrue("${texts()}", shows(R.string.cmd_title) && "FS3" in texts())
         assertTrue(br.app.hxpad.platform.Back.go()); draw(); assertFalse(shows(R.string.cmd_title)); assertTrue("the editor again", st.name in texts())
+    }
+
+    @Test fun `with a list open, back closes it and not the values behind, also after the device was turned`() {
+        open(1280, 800); tap("Deluxe Comp"); val picked = st.selected; assertTrue(picked != 0)
+        tap(st.name); assertTrue(shows(R.string.presets))
+        size.value = androidx.compose.ui.unit.IntSize(1280, 360); draw()
+        assertTrue(br.app.hxpad.platform.Back.go()); draw(); assertFalse("the list goes first", shows(R.string.presets)); assertEquals(picked, st.selected)
+        assertTrue(br.app.hxpad.platform.Back.go()); draw(); assertEquals("then the values", 0, st.selected)
+    }
+    @Test fun `with a list open, a keyboard goes through the list and not through what is behind it`() {
+        open(1280, 800); tap(st.name); assertTrue(shows(R.string.presets))
+        val places = (1..12).map { scene!!.key(androidx.compose.ui.input.key.Key.Tab); draw(3)
+            nodes().map { it.second }.firstOrNull { it.config.getOrElse(SemanticsProperties.Focused) { false } }?.boundsInRoot }
+        // the bar of the demonstration is over both, and its button is there for a keyboard too
+        val under = places.filterNotNull().filter { it.top >= 48f }; assertTrue("$places", under.size > 5 && under.all { it.right <= 340f })
     }
 }
