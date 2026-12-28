@@ -91,7 +91,7 @@ class HelpPictures {
             writesOwnSettings = m === custom)
     }
     private val chain = listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus", "Transistor Tape", "Plate")
-    @Composable private fun EditorOf(st: UiState, m: HxViewModel = stock) = Editor(st, m, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    @Composable private fun EditorOf(st: UiState, m: HxViewModel = stock) = Editor(st, m, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
     @Composable private fun CommandsOf(st: UiState, m: HxViewModel, start: Int = -1, held: Boolean = false) =
         CommandCenter(st, m.labels, m.settingDefs, blockRefs(st, m.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }), {}, start, held, false)
     @Composable private fun InstallOf(st: InstallState) = Column {
@@ -243,7 +243,7 @@ class HelpPictures {
             Shot("about") { About(runs = Firmware(Firmware.Kind.STOCK, version = Firmware.KNOWN_VERSION, device = Firmware.KNOWN_DEVICE), onClose = {}) },
             Shot("install") { InstallOf(InstallState(file = hxf)) },
             Shot("installing") { InstallOf(InstallState(file = hxf, busy = true, writing = true, step = 3, progress = 0.4f)) },
-            Shot("hold") { val st = preset(custom, chain); FootswitchDialog(1, st, custom.settingDefs, custom.labels, blockRefs(st, custom.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}), startHeld = true, global = true) {} },
+            Shot("hold") { val st = preset(custom, chain); FootswitchDialog(1, st, custom.settingDefs, custom.labels, blockRefs(st, custom.catalog), FsActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }, {}, { _, _ -> }), startHeld = true, global = true) {} },
             Shot("more_blocks") { EditorOf(preset(custom, chain + listOf("Simple Pitch", "Parametric"), listOf("Minotaur", "Glitz", "Ducked Delay", "Hall"), selected = 3, max = 16), custom) },
             Shot("bassist") { EditorOf(preset(bassist, listOf("Bassist") + chain.take(3) + "Plate", selected = 1), bassist) },
         )

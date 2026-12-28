@@ -70,7 +70,7 @@ class DialogPictures {
     }
 
     @Composable private fun Themed(content: @Composable () -> Unit) = MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { content() } } }
-    @Composable private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    @Composable private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
 
     private val field = hasSetTextAction() and hasAnyAncestor(isDialog())
 

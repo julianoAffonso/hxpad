@@ -74,4 +74,17 @@ class SideListTest {
         tap(st.name); save("side-presets-phone"); assertTrue("${texts()}", shows(R.string.presets))
         tap(Offset(395f, 600f)); until { st.preset != 0 && !st.busy }; draw(); assertFalse("the last letters of a line are the line too", shows(R.string.presets))
     }
+
+    /** Found on the owner's unit, 27/12/2026: from the preset the settings came at their page with no footswitch open. */
+    @Test fun `from a footswitch of the preset to the same one in the global settings and back`() {
+        open(1280, 1500)
+        fun line(id: Int) = tap(app.getString(id))
+        tap(app.getString(R.string.menu)); line(R.string.cmd_menu); assertTrue("${texts()}", shows(R.string.cmd_title))
+        tap(nodes().first { it.first.startsWith("FS3") }.second.boundsInRoot.center); assertTrue("${texts()}", shows(R.string.fs_across_global))
+        line(R.string.fs_across_global); until { !st.busy && shows(R.string.fs_across_preset) }
+        assertTrue("FS3 itself is open: ${texts()}", "FS3" in texts() && shows(R.string.fs_panel_close))
+        line(R.string.fs_across_preset); until { !st.busy && shows(R.string.fs_across_global) }
+        assertTrue("${texts()}", shows(R.string.cmd_title) && "FS3" in texts())
+        assertTrue(br.app.hxpad.platform.Back.go()); draw(); assertFalse(shows(R.string.cmd_title)); assertTrue("the editor again", st.name in texts())
+    }
 }

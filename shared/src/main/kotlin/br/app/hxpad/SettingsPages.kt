@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -217,7 +218,8 @@ internal fun InsOutsPage(defs: List<Settings.Def>, look: SettingsLook, across: B
 }
 
 /** What the Footswitches page needs beyond its settings to open a footswitch whole: the preset's state and where a change goes. */
-internal class FsContext(val st: UiState, val raw: List<Settings.Def>, val labels: Labels, val blocks: Refs, val actions: FsActions)
+internal class FsContext(val st: UiState, val raw: List<Settings.Def>, val labels: Labels, val blocks: Refs, val actions: FsActions,
+                         /** the footswitch the page comes with open (0 none), and whether at its hold; [onStarted] once it has, so that it is once */ val start: Pair<Int, Boolean> = 0 to false, val onStarted: () -> Unit = {})
 
 /**
  * The footswitches on a drawing of the unit: the three on its bar, the two of the EXP 1/2 · FS 4/5 jack at the tip and the ring
@@ -233,7 +235,8 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
     val byMode = stringResource(R.string.fs_by_mode)
     val res = LocalResources.current
     val holds = remember(context.raw, context.st.settings, context.st.controllers, context.st.switches, context.st.commands, context.st.writesOwnSettings) { Holds(context.raw, context.st) }
-    var open by remember(context.st.preset) { mutableStateOf(0 to false) }      // the footswitch that is open, and whether at its hold: its press and hold are this preset's
+    LaunchedEffect(Unit) { context.onStarted() }
+    var open by remember(context.st.preset) { mutableStateOf(context.start) }      // the footswitch that is open, and whether at its hold: its press and hold are this preset's
 
     @Composable
     fun Function(n: Int, label: String, id: Int?) = Column(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {

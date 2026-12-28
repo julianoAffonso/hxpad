@@ -207,7 +207,7 @@ private fun Across(n: Int, st: UiState, defs: List<Settings.Def>, labels: Labels
     }.orEmpty().ifEmpty { stringResource(R.string.cmd_none) }
     val go = actions.across
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
-        .then(if (go != null) Modifier.clickable(role = Role.Button) { go(n) } else Modifier).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        .then(if (go != null) Modifier.clickable(role = Role.Button) { go(n, held) } else Modifier).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Caps(title)
             Text(said, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)

@@ -205,12 +205,14 @@ class FakeUnit(slots: Int = 126) : Link {
         if (n / 3 == 1) secondBank = true                 // asked for 4..6 of a preset without them, the unit makes them
         if (n / 3 == 2) thirdBank = true
         if (liveBank != 0) leaves()
-        val was = apart()
-        if (liveBank == 0) { firstSnapshot = snapshot; if (n > 2) keepStates() } else if (n < 3) snapshot = firstSnapshot      // the first bank's record is that of the one it was left in
+        val was = apart(); val left = liveBank; val old = buffer
+        // the edit buffer is the first bank's: with a later one asked for, that bank's snapshot of the same place is recalled in it, 5 as 2 (measured on a unit from every one of 4 to 9, 27/12/2026)
+        if (left != 0) snapshot = firstSnapshot
+        recall(n % 3); firstSnapshot = snapshot
+        buffer = buffer.withSnapshotNow(snapshot)      // and the document says so itself
         liveBank = n / 3
-        if (liveBank == 0) recall(n % 3) else snapshot = n % 3
         readSince = false
-        sayWay(was)
+        if (left != 0 || liveBank != 0) sayWay(was, old = old)
     }
     /** A snapshot chosen on the unit itself, by a footswitch or MIDI: the editor is told as the firmware tells it. */
     @Synchronized fun chosen(n: Int) { choose(n); tell(Mp.map(0x69L to Mp.Int(0x2e), 0x6aL to Mp.map(0x5cL to Mp.Int((n / 3).toLong())))) }
@@ -223,15 +225,15 @@ class FakeUnit(slots: Int = 126) : Link {
         if (liveBank == 0) emptyMap<Int, Boolean>() to emptyMap()
         else secondOn.filterKeys { it.first == beyond }.mapKeys { it.key.second } to secondValues.filterKeys { it.first == beyond }.mapKeys { it.key.second to it.key.third }
     /** The unit goes from playing `was` to what plays now, and says what differs; [there]: and back again. */
-    private fun sayWay(was: Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>>, now: Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>> = apart()) {
-        for (cell in was.first.keys + now.first.keys) {
+    private fun sayWay(was: Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>>, now: Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>> = apart(), old: Preset = buffer) {
+        for (cell in was.first.keys + now.first.keys + buffer.blocks.map { it.cell }) {
             val b = buffer.blocks.firstOrNull { it.cell == cell } ?: continue
-            val before = was.first[cell] ?: b.on; val after = now.first[cell] ?: b.on
+            val before = was.first[cell] ?: old.blocks.firstOrNull { it.cell == cell }?.on ?: b.on; val after = now.first[cell] ?: b.on
             if (before != after) saidOn(cell, after)
         }
-        for (key in was.second.keys + now.second.keys) {
+        for (key in was.second.keys + now.second.keys + moved(buffer).map { it.cell to it.param }) {
             val held = held(buffer, key.first, key.second) ?: continue
-            val before = was.second[key] ?: held; val after = now.second[key] ?: held
+            val before = was.second[key] ?: held(old, key.first, key.second) ?: held; val after = now.second[key] ?: held
             if (before != after) saidValue(key.first, key.second, after)
         }
     }

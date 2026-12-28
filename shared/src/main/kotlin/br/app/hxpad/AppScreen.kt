@@ -43,6 +43,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     var browserCell by rememberSaveable { mutableIntStateOf(0) }
     var browserOf by rememberSaveable { mutableIntStateOf(-1) }       // the preset the list of models was opened on
     var settingsPage by rememberSaveable { mutableStateOf("") }      // the page the settings open at
+    var footswitchAt by rememberSaveable { mutableStateOf(0) }      // the footswitch the settings' page opens with
+    var footswitchHeld by rememberSaveable { mutableStateOf(false) }      // that one, or the preset's, at its hold
     var commandsAt by rememberSaveable { mutableStateOf(-1) }      // the slot the footswitches of the preset open at
     val context = br.app.hxpad.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
@@ -118,9 +120,10 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         if (screen == Screen.Browser && browserOf != st.preset) androidx.compose.runtime.LaunchedEffect(Unit) { screen = Screen.Editor; model.editElsewhere() }
         if (screen == Screen.Commands || screen == Screen.Settings) BackHandler { screen = Screen.Editor }
         when (screen) {
-            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, { model.show(it); screen = Screen.Editor }, { settingsPage = "Footswitches"; screen = Screen.Settings }), onClose = { screen = Screen.Editor }, start = commandsAt,
+            Screen.Commands -> CommandCenter(st, model.labels, model.settingDefs, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, { model.show(it); screen = Screen.Editor }, { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; screen = Screen.Settings }), onClose = { screen = Screen.Editor }, start = commandsAt, startHeld = footswitchHeld,
                 clip = CommandClip(model::copyCommand, model::pasteCommand, model::copyCommands, model::pasteCommands, model::clearCommands))
-            Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor }, start = settingsPage, onPreset = { commandsAt = it + 5; screen = Screen.Commands })
+            Screen.Settings -> SettingsScreen(st, model, onClose = { screen = Screen.Editor }, start = settingsPage, onPreset = { n, held -> commandsAt = n + 5; footswitchHeld = held; screen = Screen.Commands },
+                footswitch = footswitchAt to footswitchHeld, onStarted = { footswitchAt = 0 })
             // the two lists stand over the editor they are opened from
             else -> SideList(if (screen == Screen.Presets) PRESETS_WIDE else MODELS_WIDE, onClose = { screen = Screen.Editor }, list = when (screen) {
                 Screen.Presets -> ({
@@ -141,8 +144,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
             }) {
                 Editor(st, model, covered = screen == Screen.Presets, onRemote = onRemote, onAssistant = onAssistant, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
                     onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
-                    onCommands = { commandsAt = -1; model.loadSettings(); screen = Screen.Commands },
-                    onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
+                    onCommands = { commandsAt = -1; footswitchHeld = false; model.loadSettings(); screen = Screen.Commands },
+                    onHolds = { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
             }
         }
     }

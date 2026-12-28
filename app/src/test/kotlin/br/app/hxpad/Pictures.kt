@@ -109,7 +109,7 @@ class Pictures {
     }
 
     @Composable
-    private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private fun EditorOf(st: UiState) = Editor(st, model, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
     private fun editor(name: String, st: UiState) = screen(name) { EditorOf(st) }
 
     private val chain = listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Chorus", "Transistor Tape", "Plate")
@@ -145,7 +145,7 @@ class Pictures {
         val m = told.catalog[383]!!
         val st = preset(listOf("Scream 808", "Deluxe Comp", "Cali 400 Ch1", "Plate"))
         val block = Preset.Block(0, 4, 383, -1, 24, true, valuesOf(m), 5)
-        screen(name) { Editor(st.copy(runs = runs, blocks = st.blocks + block, selected = 5), told, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }
+        screen(name) { Editor(st.copy(runs = runs, blocks = st.blocks + block, selected = 5), told, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) }
         compose.onNodeWithContentDescription("Voice").assertIsDisplayed()
         compose.onNodeWithContentDescription("On").assertDoesNotExist()
     }

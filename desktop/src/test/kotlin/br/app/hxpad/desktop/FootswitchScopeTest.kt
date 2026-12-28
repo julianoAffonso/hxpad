@@ -50,7 +50,7 @@ class FootswitchScopeTest {
             val read by model.state.collectAsState()
             val now = read.copy(runs = Firmware(Firmware.Kind.HXTRA_UNTOLD, version = Firmware.KNOWN_VERSION, device = Firmware.KNOWN_DEVICE), writesOwnSettings = true,
                 settings = read.settings + defs.filter { it.id in 210..214 }.associate { d -> d.id to Mp.Int(d.options.first { it.second == "Off" }.first.toLong()) })
-            FootswitchDialog(3, now, defs, model.labels, blockRefs(now, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, across = { went = it }), startHeld = held, global = global) {} } } }
+            FootswitchDialog(3, now, defs, model.labels, blockRefs(now, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, across = { n, h -> went = n to h }), startHeld = held, global = global) {} } } }
         draw(30)
         System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); scene!!.render(clock).encodeToData()?.let { p -> java.io.File(d, "footswitch-${if (held) "hold" else "press"}-${if (global) "settings" else "preset"}.png").writeBytes(p.bytes) } }
     }
@@ -82,10 +82,10 @@ class FootswitchScopeTest {
 
     @Test fun `each leads to the other at the same footswitch`() {
         for ((global, key) in listOf(true to R.string.fs_across_preset, false to R.string.fs_across_global)) {
-            went = 0; open(global = global, held = false); tap(app.getString(key)); assertEquals(3, went)
+            for (held in listOf(false, true)) { went = 0 to false; open(global = global, held = held); tap(app.getString(key)); assertEquals(3 to held, went) }
         }
     }
-    private var went = 0
+    private var went = 0 to false
     private fun tap(text: String) {
         val at = scene!!.looked { owners -> owners.flatMap { o -> all(o.unmergedRootSemanticsNode) }.first { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.any { it.text == text } }.boundsInRoot.center }
         for (what in listOf(PointerEventType.Move, PointerEventType.Press, PointerEventType.Release)) { scene!!.sendPointerEvent(what, at); draw(2) }
