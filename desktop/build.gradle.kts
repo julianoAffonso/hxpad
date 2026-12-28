@@ -132,6 +132,7 @@ compose.desktop {
             packageVersion = "1.0.$commits"      // macOS refuses a first number of 0
             modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
             macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(layout.projectDirectory.file("package/icons/hxpad.icns"))
+                layout.projectDirectory.file("package/entitlements.plist").let { entitlementsFile.set(it); runtimeEntitlementsFile.set(it) }
                 // the links TONE3000's page and a bridge's QR code answer with
                 infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" +
                     "<key>NSMicrophoneUsageDescription</key><string>To measure a preset's sound from the HX Stomp's USB audio, when you ask for it. Para medir o som de um preset pelo áudio USB do HX Stomp, quando você pede.</string>" +

@@ -2,7 +2,7 @@
 """Gives the Mac's program an identity of its own. Run by Gradle after it makes HXpad.app; or by hand:
 
     mac_identity.py HXpad.app            writes it and signs the program again, as it was signed
-    mac_identity.py --check HXpad.app    only says whether it is there
+    mac_identity.py --check HXpad.app    only says whether it is there, and whether the program may ask for the microphone
 
 macOS knows a program on the network by the UUID in its executable (LC_UUID; Apple's TN3179). The executable jpackage puts in
 every program is the same file, so HXpad and HXpad Bridge had the same one: macOS took HXpad for the Bridge, which was allowed on
@@ -19,6 +19,8 @@ import uuid
 
 LC_UUID = 0x1B
 MAGIC_64 = 0xFEEDFACF
+# signed with the hardened runtime, a program without this right records nothing but zeros, and macOS asks nobody (HXpad's measuring)
+LISTEN = "com.apple.security.device.audio-input"
 
 
 def place(data):
@@ -39,6 +41,27 @@ def own(identifier, cpu):
     return uuid.uuid5(uuid.NAMESPACE_DNS, f"{identifier}/{cpu}")
 
 
+def may_listen(told):
+    """Whether the rights `codesign` told, as a plist, have the microphone's."""
+    return bool(told) and plistlib.loads(told).get(LISTEN) is True
+
+
+def rights_of(app):
+    """The rights a program was signed with, as a plist; None for one with no signature, which macOS holds to none."""
+    asked = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(app)], capture_output=True)
+    if asked.returncode != 0:
+        if b"not signed at all" not in asked.stderr:
+            raise SystemExit(asked.stderr.decode(errors="replace"))
+        return None
+    return asked.stdout
+
+
+def check_rights(app):
+    told = rights_of(app)
+    if told is not None and not may_listen(told):
+        raise SystemExit(f"{app.name} is signed without {LISTEN}: it could not record the HX Stomp's sound")
+
+
 def main(args):
     check = args[:1] == ["--check"]
     app = pathlib.Path(args[-1])
@@ -50,16 +73,14 @@ def main(args):
     if check:
         if bytes(data[at:at + 16]) != new.bytes:
             raise SystemExit(f"{app.name} has not the UUID of its own")
+        check_rights(app)
         print(f"{app.name}: {str(new).upper()}")
         return
     with tempfile.NamedTemporaryFile(suffix=".plist") as rights:
-        asked = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(app)], capture_output=True)
         # for an Intel Mac, where macOS does not ask for one, the program is made with no signature: it stays with none
-        signed = asked.returncode == 0
-        if not signed and b"not signed at all" not in asked.stderr:
-            raise SystemExit(asked.stderr.decode(errors="replace"))
-        told = asked.stdout
-        rights.write(told)
+        told = rights_of(app)
+        signed = told is not None
+        rights.write(told or b"")
         rights.flush()
         data[at:at + 16] = new.bytes
         mode = program.stat().st_mode
@@ -72,6 +93,7 @@ def main(args):
         extra = ["--entitlements", rights.name] if told else []
         subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime", *extra, str(app)], check=True)
     subprocess.run(["codesign", "--verify", "--strict", str(app)], check=True)
+    check_rights(app)
     print(f"{app.name}: {str(new).upper()}")
 
 
