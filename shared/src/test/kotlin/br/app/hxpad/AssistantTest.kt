@@ -25,11 +25,12 @@ class AssistantTest {
     private val st get() = vm.state.value
     private val unit: FakeUnit by lazy { Demo.unit(vm.catalog, vm.settingDefs) }
     private var personMs = 5000L
+    private var askMs = 20_000L
     private var pairMs = 5000L
     private var quietMs = 0L
     private val assistant: Assistant by lazy {
         lateinit var made: Assistant
-        made = Assistant(app.kept("assistant"), { by -> AssistantTools(vm, { made }, by, personMs) }, listOf(0), pairMs, quietMs)
+        made = Assistant(app.kept("assistant"), { by -> AssistantTools(vm, { made }, by, personMs, askMs = askMs) }, listOf(0), pairMs, quietMs)
         made.set(true)
         made
     }
@@ -320,18 +321,18 @@ class AssistantTest {
         val asked = no() as Ask.Save
         assertEquals(1, asked.number)
         assertTrue(unit.saves.isEmpty())
-        personMs = 300
+        askMs = 300
         assertTrue("did not allow" in refused("save_preset", "preset" to 1))
         assertTrue("the question is withdrawn", assistant.state.value.asks == null)
         assertTrue(unit.saves.isEmpty())
-        personMs = 5000
+        askMs = 20_000
         val yes = person(true)
         assertTrue(ok("save_preset", "preset" to 1, "name" to "From the AI").getBoolean("saved"))
         assertEquals("From the AI", (yes() as Ask.Save).name)
         assertEquals(1, unit.saves.single().first)
         assertEquals("From the AI", unit.saves.single().second)
         assertFalse(st.modified)
-        assertTrue("characters" in refused("save_preset", "preset" to 1, "name" to "a name far too long for it"))
+        assertTrue("characters" in refused("save_preset", "preset" to 1, "name" to "\u00e7\u00e7\u00e7".replace('\u00e7', '\u2603')))
     }
 
     @Test fun `another preset is not opened over unsaved edits unless the person answers on the app`() {
@@ -367,7 +368,7 @@ class AssistantTest {
         assertTrue("does not know" in refused("set_block_on", "preset" to 0, "block" to "A1", "on" to false))
     }
 
-    @Test fun `there is nothing for firmware, settings, backups, presets' places or IRs`() {
+    @Test fun `there is nothing for firmware, settings, backups, presets' places or deleting IRs`() {
         connect(); pair()
         for (no in listOf("install_firmware", "set_setting", "backup", "restore", "erase_preset", "move_preset", "rename_preset", "import_ir", "delete_ir", "pairing_code")) {
             assertTrue(no, "no tool" in refused(no))

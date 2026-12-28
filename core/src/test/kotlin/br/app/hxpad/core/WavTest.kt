@@ -73,4 +73,16 @@ class WavTest {
         for (bad in listOf("nothing".toByteArray(), wav(emptyList()), wav(listOf(0.1f), bits = 8), wav(listOf(Float.NaN), float = true, bits = 32)))
             assertTrue(runCatching { Wav.ir(bad) }.exceptionOrNull() is Wav.Refused)
     }
+
+    @Test fun `a file cut in its format, or with a chunk of an impossible size, is refused and nothing worse`() {
+        val good = wav(List(100) { 0.5f })
+        // cut anywhere it is refused, or read as far as it goes
+        for (n in 0 until good.size) runCatching { Audio.wav(good.copyOf(n)) }.exceptionOrNull()?.let { assertTrue("cut at $n: $it", it is Wav.Refused) }
+        // the "fmt " chunk last, with 4 of its 16 bytes
+        assertTrue(runCatching { Wav.ir(good.copyOf(24)) }.exceptionOrNull() is Wav.Refused)
+        fun sized(at: Int, size: Int) = good.copyOf().also { ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(at, size) }
+        for (size in listOf(Int.MAX_VALUE, Int.MAX_VALUE - 8, -1, Int.MIN_VALUE)) assertTrue("fmt of $size", runCatching { Wav.ir(sized(16, size)) }.exceptionOrNull() is Wav.Refused)
+        // what a program writing as it goes puts for a size it does not know yet: the audio is what there is
+        assertEquals(0.5f, floats(Wav.ir(sized(40, Int.MAX_VALUE)))[0], 1e-4f)
+    }
 }

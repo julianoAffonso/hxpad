@@ -4,8 +4,9 @@
 
 [![npm](https://img.shields.io/npm/v/hxpad-mcp)](https://www.npmjs.com/package/hxpad-mcp)
 
-Lets AI assistants read and edit the open preset of your HX Stomp through [HXpad](https://github.com/julianoAffonso/hxpad):
-"what does this preset do?", "put a plate reverb after the amp", "less drive on snapshot 2", "what is on each footswitch?".
+Lets AI assistants read and edit the open preset of your HX Stomp, and build tones on it, through [HXpad](https://github.com/julianoAffonso/hxpad):
+"what does this preset do?", "put a plate reverb after the amp", "less drive on snapshot 2", "I want the guitar tone of the
+Eruption solo".
 It's a [Model Context Protocol](https://modelcontextprotocol.io) server that talks to the HXpad app running on the same
 computer. Changes show on HXpad's screen at once, you hear them, and they are in the app's own Undo.
 
@@ -29,10 +30,18 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 |---|---|
 | Connection | `hxpad_connect` (asks HXpad to let the assistant in), `hxpad_status` |
 | Reading | `list_presets`, `get_preset` (blocks of both paths, values as the unit writes them with their ranges, split and mixer, snapshots, footswitches, pedals, MIDI CC, DSP), `search_models`, `get_model` |
-| Editing the open preset | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `choose_snapshot`, `undo`, `redo` |
-| Presets | `open_preset`, `save_preset` |
+| Editing the open preset | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `set_routing`, `set_snapshot_values`, `rename_snapshot`, `choose_snapshot`, `undo`, `redo` |
+| Presets and slots | `open_preset`, `save_preset`, `find_empty_slots`, `list_irs` |
+| TONE3000 | `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
+| Measuring (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: HXpad plays a test signal through the unit over USB and compares it with a recording **you** choose on its screen |
 
-Also **resources** (`hxpad://preset`, `hxpad://presets`) and a **prompt** (`build_tone`).
+`search_models` tells the real gear each model is based on (or "unknown") and whether it is mono or stereo, so "Marshall",
+"Phase 90" or "Echoplex" find them.
+
+Also **resources** (`hxpad://preset`, `hxpad://presets`, `hxpad://guide`: how a tone is built) and a **prompt** (`build_tone`).
+
+TONE3000 is reached with your own sign-in in HXpad; the assistant never sees it. Its text search is literal: search by gear,
+not by song. NAM captures need a firmware with NAM slots; on Line 6's own, use an IR and the stock amps.
 
 ## What it cannot do
 
@@ -40,11 +49,17 @@ The limits are in the app, not only in this package.
 
 - Edits go to the open preset only, and each one can be undone.
 - Opening another preset with unsaved edits: HXpad asks **you** what to do with them. No answer, nothing changes.
-- **Saving always asks you** on HXpad's screen, with the preset's number and name.
-- No firmware, no Global Settings, no backup or restore, no erasing or reordering presets (only the open one gets a new
-  name, when you allow the save), no importing or deleting IRs, and the remote control's pairing code is never given out.
+- **Nothing is stored in the unit without you**: every save and every import is asked on HXpad's screen, **where** it goes
+  included, with an empty slot suggested.
+- A slot that holds something is shown to you (its name, and a preset's blocks) and asked about **a second time**, read again
+  right before the write, and copied first into the `replaced` folder of HXpad's data, from where you can import it back.
+  Other presets may use an IR you replace. A slot that cannot be read is never written.
+- No firmware, no Global Settings, no backup or restore, no deleting or reordering presets or IRs, and the remote control's
+  pairing code is never given out.
 - On a firmware HXpad does not know, nothing is edited.
-- The assistant **cannot hear** your unit. It can't check that a sound matches a song or a reference: your ears do that.
+- The assistant **cannot hear** your unit. Measuring gives it numbers about the difference from your recording, which can
+  bring a tone closer; it does not tell that it sounds the same: your ears do that. You start each measurement, and the
+  files stay on your computer.
 
 ## Install
 
@@ -109,7 +124,7 @@ HXpad's switch stays as you left it. **Remove all**, in the same window, takes e
 ## Privacy
 
 The connection stays inside your computer. The assistant sees what its tools return (preset names, blocks and values) and
-sends that to its AI provider like the rest of your conversation.
+sends that to its AI provider like the rest of your conversation. For tones, HXpad itself talks to TONE3000.
 
 ## Development
 

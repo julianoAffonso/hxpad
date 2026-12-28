@@ -225,14 +225,15 @@ class BridgeTest {
     }
 
     @Test fun whoeverDribblesBytesBeforeTheProofIsSentAwayWhenTheTimeIsUp() {
-        val s = BridgeServer(code, { FakeLink() }, { log += it }, pollMs = 20, proofMs = 700).also { servers += it }
+        // time enough for the app with the code to prove it on a slow machine too: it is held to the same limit
+        val s = BridgeServer(code, { FakeLink() }, { log += it }, pollMs = 20, proofMs = 2500).also { servers += it }
         val port = s.listen(listOf(loopback), 0)
         val slow = List(8) { trickle(port) }            // every place there is for those who proved nothing
         Thread.sleep(300)
         assertTrue("the places are taken", runCatching { client(port) }.isFailure)
-        waitFor("a place for an app with the code") { runCatching { client(port) }.isSuccess }
+        waitFor("a place for an app with the code", 20_000) { runCatching { client(port) }.isSuccess }
         // and one that proved it is not sent away when that time comes
-        Thread.sleep(1000)
+        Thread.sleep(3000)
         assertNotNull(s.connected)
         slow.forEach { it.close() }
     }

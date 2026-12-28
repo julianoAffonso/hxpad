@@ -56,6 +56,7 @@ jobs:
       - run: python3 -I tools/release_notes_test.py
       - run: python3 -I tools/bridge_version_test.py
       - run: python3 -I tools/desktop_release_test.py
+      - run: python3 -I tools/mac_identity_test.py
       - run: python3 -I tools/privacy_check_test.py
       # every language the app ships has every text of the base, with its placeholders (docs/TRANSLATING.md)
       - run: python3 -I tools/translations_check_test.py

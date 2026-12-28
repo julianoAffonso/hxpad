@@ -4,9 +4,9 @@
 
 [![npm](https://img.shields.io/npm/v/hxpad-mcp)](https://www.npmjs.com/package/hxpad-mcp)
 
-Deixa assistentes de IA lerem e editarem o preset aberto do seu HX Stomp pelo [HXpad](https://github.com/julianoAffonso/hxpad):
-"o que este preset faz?", "coloque um reverb plate depois do amp", "menos drive no snapshot 2", "o que está em cada
-footswitch?". É um servidor [Model Context Protocol](https://modelcontextprotocol.io) que conversa com o HXpad aberto no
+Deixa assistentes de IA lerem e editarem o preset aberto do seu HX Stomp, e montarem timbres nele, pelo [HXpad](https://github.com/julianoAffonso/hxpad):
+"o que este preset faz?", "coloque um reverb plate depois do amp", "menos drive no snapshot 2", "quero o timbre de
+guitarra do solo de Eruption". É um servidor [Model Context Protocol](https://modelcontextprotocol.io) que conversa com o HXpad aberto no
 mesmo computador. As mudanças aparecem na tela do HXpad na hora, você as ouve, e elas entram no Desfazer do próprio app.
 
 Funciona com o Claude Code, o Claude Desktop e qualquer assistente que rode servidores MCP locais (Cursor, VS Code com
@@ -29,10 +29,19 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 |---|---|
 | Conexão | `hxpad_connect` (pede ao HXpad para o assistente entrar), `hxpad_status` |
 | Leitura | `list_presets`, `get_preset` (blocos das duas linhas, valores como o aparelho escreve e seus limites, split e mixer, snapshots, footswitches, pedais, MIDI CC, DSP), `search_models`, `get_model` |
-| Edição do preset aberto | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `choose_snapshot`, `undo`, `redo` |
-| Presets | `open_preset`, `save_preset` |
+| Edição do preset aberto | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `set_routing`, `set_snapshot_values`, `rename_snapshot`, `choose_snapshot`, `undo`, `redo` |
+| Presets e posições | `open_preset`, `save_preset`, `find_empty_slots`, `list_irs` |
+| TONE3000 | `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
+| Medição (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop` |
 
-Há também **recursos** (`hxpad://preset`, `hxpad://presets`) e um **prompt** (`build_tone`).
+`search_models` diz em que equipamento real cada modelo é baseado (ou "unknown") e se é mono ou estéreo, então "Marshall",
+"Phase 90" ou "Echoplex" os encontram.
+
+Há também **recursos** (`hxpad://preset`, `hxpad://presets`, `hxpad://guide`: como se monta um timbre) e um **prompt**
+(`build_tone`).
+
+O TONE3000 é usado com o seu próprio login no HXpad; o assistente nunca o vê. A busca por texto de lá é literal: procure pelo
+equipamento, não pela música. Capturas NAM precisam de um firmware com slots NAM; no da Line 6, use um IR e os amps de fábrica.
 
 ## O que não dá
 
@@ -40,12 +49,17 @@ Os limites estão no app, não só neste pacote.
 
 - As edições vão só para o preset aberto, e cada uma pode ser desfeita.
 - Abrir outro preset com edições não salvas: o HXpad pergunta **a você** o que fazer com elas. Sem resposta, nada muda.
-- **Salvar sempre pergunta a você** na tela do HXpad, com o número e o nome do preset.
-- Nada de firmware, configurações globais, backup ou restauração, apagar ou reordenar presets (só o aberto ganha outro nome,
-  quando você permite salvar), importar ou apagar IRs; e o código de pareamento do controle remoto nunca é entregue.
+- **Nada é guardado no aparelho sem você**: todo salvamento e toda importação são perguntados na tela do HXpad, inclusive
+  **onde**, com uma posição vazia sugerida.
+- Uma posição que tem algo é mostrada a você (o nome e, num preset, os blocos) e perguntada **uma segunda vez**, lida de novo
+  logo antes de gravar, e copiada antes para a pasta `replaced` dos dados do HXpad, de onde você pode importá-la de volta.
+  Outros presets podem usar um IR que você substituir. Uma posição que não se consegue ler nunca é gravada.
+- Nada de firmware, configurações globais, backup ou restauração, apagar ou reordenar presets ou IRs; e o código de
+  pareamento do controle remoto nunca é entregue.
 - Num firmware que o HXpad não conhece, nada é editado.
-- O assistente **não ouve** o aparelho. Ele não tem como conferir se o som bate com uma música ou referência: isso é com
-  os seus ouvidos.
+- O assistente **não ouve** o aparelho. A medição (no Mac e no Linux: `measure_start`, `measure_status`, `measure_stop`)
+  dá a ele números sobre a diferença para uma gravação que **você** escolhe na tela do HXpad, o que pode aproximar o timbre;
+  não diz que o som ficou igual: isso é com os seus ouvidos. Você começa cada medição, e os arquivos ficam no seu computador.
 
 ## Instalar
 
@@ -111,7 +125,7 @@ A chave do HXpad fica como você deixou. **Remover todos**, na mesma janela, tir
 ## Privacidade
 
 A conexão não sai do seu computador. O assistente vê o que as ferramentas devolvem (nomes de presets, blocos e valores) e
-envia isso ao provedor de IA como o resto da conversa.
+envia isso ao provedor de IA como o resto da conversa. Para os timbres, quem fala com o TONE3000 é o próprio HXpad.
 
 ## Desenvolvimento
 

@@ -227,6 +227,26 @@ class PresetTest {
         assertEquals(0, without.controllers.count { it.cell == 5 && !it.bypass })
     }
 
+    @Test fun `a snapshot made visited has what plays now and keeps its name, and one that was visited is left alone`() {
+        val base = ltd12().withController(6, 0, 9, Mp.F32(-40f), Mp.F32(0f), Mp.F32(-35f), "Threshold").withCommand(0, 19, listOf(0, 0, 0, 1))
+        val index = base.controllers.single { it.source == 9 }.index
+        val now = base.snapshot; val other = (0..2).first { it != now }
+        val at = base.blocks.first { it.cell == 6 }
+        val value = Mp.F32(-12f)
+        // the tables of the one never visited hold old things; the block has moved on since the playing one was last left
+        val p = base.withSnapshotCommand(now, 0, listOf(0, 0, 0, 7)).withSnapshotValue(other, index, Mp.F32(-1f)).withSnapshotState(other, 6, at.on)
+            .withSnapshotValid(other, false).withValue(at.row, at.column, 0, value).withOn(6, !at.on)
+        val q = Preset.decode(p.withSnapshotVisited(other).encode())
+        assertTrue(q.snapshots[other].valid)
+        assertEquals(value, q.snapshotValue(other, index)!!.first)
+        assertEquals(!at.on, q.snapshotStates(other)[6])
+        assertEquals(p.snapshotCommand(now, 0), q.snapshotCommand(other, 0))
+        assertEquals(p.snapshots[other].let { it.name to it.colour }, q.snapshots[other].let { it.name to it.colour })
+        assertEquals("the rest is as it was", p.blocks, q.blocks)
+        for (n in (0..2) - other) assertEquals(p.snapshotStates(n) to p.snapshotValue(n, index), q.snapshotStates(n) to q.snapshotValue(n, index))
+        assertTrue(base.withSnapshotValid(other, true).let { it.withSnapshotVisited(other) === it })
+    }
+
     @Test fun `each snapshot keeps its own value for a controller, and the preset counts its controllers and commands`() {
         val count = { p: Preset -> p.sections[10]!!.map!![8]!!.long to p.sections[10]!!.map!![7]!!.long }
         assertEquals(ltd12().controllers.size.toLong() to 0L, count(ltd12()))

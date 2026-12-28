@@ -17,4 +17,7 @@ class JsonTest {
         for (bad in listOf("", "{", "[1,]", "{\"a\" 1}", "[1] x", "tru", "\"open"))
             assertTrue(bad, runCatching { Json.parse(bad) }.exceptionOrNull() is IllegalArgumentException)
     }
+
+    @Test fun `a value nested without end is refused as any other that does not read`() =
+        assertTrue(runCatching { Json.parse("[".repeat(1_000_000)) }.exceptionOrNull() is IllegalArgumentException)
 }

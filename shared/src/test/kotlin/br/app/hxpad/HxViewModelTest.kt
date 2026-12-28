@@ -2159,6 +2159,7 @@ class HxViewModelTest {
     @Test fun `an IR is exported as a wav that reads back the same, copied and moved`() {
         unit.irs[2] = "Two" to irBytes(1); unit.irs[5] = "Five" to irBytes(9)
         connect()
+        until("the IRs listed") { st.irs.map { it.slot } == listOf(2, 5) }      // the list comes after the preset
         var asked = ""
         vm.askSave = { asked = it }
         vm.exportIr(2)

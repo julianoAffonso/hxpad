@@ -130,7 +130,14 @@ jobs:
         shell: bash
       # the system's libusb, which the package does not carry (as the Bridge's), and a screen that is not there
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libegl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin
-      - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:test
+      # in two steps, the compiler's process ended between them: twice the runner was shut down in the middle of :desktop:test,
+      # with no word of why. The memory left is written, to tell whether that was it
+      - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:testClasses
+      - run: |
+          ./gradlew --stop; pkill -f KotlinCompileDaemon || true
+          (while sleep 20; do free -m | awk -v t="$(date +%T)" '/^Mem/ {print t, "memory left", $7, "MB of", $2}'; done) & left=$!
+          trap 'kill $left' EXIT
+          ./gradlew --configure-on-demand --max-workers=4 :desktop:test
       - name: Package
         env:
           HXPAD_ERROR_RELAY: ${{ github.event_name == 'workflow_dispatch' && 'https://errors.hxpad.app.br/report' || '' }}

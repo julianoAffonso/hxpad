@@ -92,25 +92,33 @@ object BridgeCommand {
             "--windows-check" -> return WindowsCheck.main(out)
             Prepare.PREPARE, Prepare.UNDO -> return Prepare.command(p.windows == Prepare.UNDO, Config.dir(o.config), out)
         }
-        val running = start(o, out) ?: return 1
+        val stopping = Stopping(out)      // before the start: a stop asked for while it starts ends it as any other
+        var running: Running? = null
+        try { running = start(o, out) } finally { if (running == null) stopping.never() }
+        if (running == null) return 1
         if (once != null) out.println("$once\n")
         if (o.updates) Updates().daily { v -> out.println(stamp() + "  " + Updates.told(v)) }
-        untilStopped(out, running::close)
+        stopping.wait(running::close)
         return 0
     }
 
     /** Until a Ctrl-C, or the service being stopped: then [close], which sends the app away and closes the unit. */
-    fun untilStopped(out: PrintStream, close: () -> Unit) {
-        val stopped = CountDownLatch(1)
-        val done = CountDownLatch(1)
-        Runtime.getRuntime().addShutdownHook(Thread {
-            close()
-            stopped.countDown()
-            done.await(1, TimeUnit.SECONDS)
-        })
-        stopped.await()
-        out.println(stamp() + "  stopped")
-        done.countDown()
+    fun untilStopped(out: PrintStream, close: () -> Unit) = Stopping(out).wait(close)
+
+    /** Hears a stop from the moment it is made; whoever [wait]s then closes and says so, and the program ends after that. */
+    private class Stopping(private val out: PrintStream) {
+        private val asked = CountDownLatch(1)
+        private val done = CountDownLatch(1)
+
+        init { Runtime.getRuntime().addShutdownHook(Thread { asked.countDown(); done.await(10, TimeUnit.SECONDS) }) }
+
+        fun wait(close: () -> Unit) {
+            asked.await()
+            try { close(); out.println(stamp() + "  stopped") } finally { done.countDown() }
+        }
+
+        /** Nothing started, so there is nothing to close. */
+        fun never() = done.countDown()
     }
 
     private val format = DateTimeFormatter.ofPattern("HH:mm:ss")

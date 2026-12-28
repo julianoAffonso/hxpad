@@ -18,22 +18,29 @@ object Wav {
         .put("RIFF".toByteArray()).putInt(36 + samples.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(3).putShort(1).putInt(RATE).putInt(RATE * 4).putShort(4).putShort(32)
         .put("data".toByteArray()).putInt(samples.size).put(samples).array()
 
-    fun ir(file: ByteArray): ByteArray {
+    /** What a .wav says of itself: the audio's place in [file] and how to read one sample of it. Shared with [Audio.wav]. */
+    internal class Opened(val channels: Int, val rate: Int, val width: Int, val data: IntRange, val read: (Int) -> Float)
+
+    internal fun open(file: ByteArray): Opened {
         val b = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
         fun tag(at: Int) = if (at + 4 <= file.size) String(file, at, 4, Charsets.ISO_8859_1) else ""
         if (tag(0) != "RIFF" || tag(8) != "WAVE") throw Refused("not a .wav file")
-        var at = 12
+        var at = 12L        // a size the file gives may be anything: counted so that it cannot wrap round
         var format = 0; var channels = 0; var rate = 0; var bits = 0
         var data: IntRange? = null
         while (at + 8 <= file.size) {
-            val size = b.getInt(at + 4)
-            when (tag(at)) {
-                "fmt " -> { format = b.getShort(at + 8).toInt() and 0xffff; channels = b.getShort(at + 10).toInt(); rate = b.getInt(at + 12); bits = b.getShort(at + 22).toInt()
-                    if (format == 0xfffe && size >= 26) format = b.getShort(at + 32).toInt() and 0xffff }     // WAVE_FORMAT_EXTENSIBLE: the real one
-                "data" -> data = (at + 8) until minOf(file.size, at + 8 + size.coerceAtLeast(0))
+            val o = at.toInt()
+            val size = b.getInt(o + 4)
+            when (tag(o)) {
+                "fmt " -> {
+                    if (o + 24 > file.size) throw Refused("the .wav is cut short")
+                    format = b.getShort(o + 8).toInt() and 0xffff; channels = b.getShort(o + 10).toInt(); rate = b.getInt(o + 12); bits = b.getShort(o + 22).toInt()
+                    if (format == 0xfffe && size >= 26 && o + 34 <= file.size) format = b.getShort(o + 32).toInt() and 0xffff      // WAVE_FORMAT_EXTENSIBLE: the real one
+                }
+                "data" -> data = (o + 8) until minOf(file.size.toLong(), at + 8 + size.coerceAtLeast(0)).toInt()
             }
-            at += 8 + size + (size and 1)
             if (size < 0) break
+            at += 8L + size + (size and 1)
         }
         val d = data ?: throw Refused("the .wav has no audio")
         if (channels < 1 || rate < 8000) throw Refused("the .wav's format is not understood")
@@ -45,6 +52,12 @@ object Wav {
             format == 1 && bits == 32 -> { o -> b.getInt(o) / 2147483648f }
             else -> throw Refused("a .wav of $bits bits (format $format): 16, 24 or 32-bit PCM or 32-bit float is read")
         }
+        return Opened(channels, rate, width, d, read)
+    }
+
+    fun ir(file: ByteArray): ByteArray {
+        val w = open(file)
+        val channels = w.channels; val rate = w.rate; val width = w.width; val d = w.data; val read = w.read
         val frame = width * channels
         // enough of the file for 2,048 samples at 48 kHz, and a little more to tell whether it went on
         val frames = minOf(((d.last + 1 - d.first) / frame).toLong(), (SAMPLES + 2L) * rate / RATE + 4).toInt()

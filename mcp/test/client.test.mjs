@@ -95,3 +95,15 @@ test("the saved key is readable only by this user, even in a file that already e
     if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
   } finally { process.env.HXPAD_CONFIG = before; }
 });
+
+test("an app too old to choose where to save is not asked to", async () => {
+  const app = await fakeApp({ api: 1 });
+  try {
+    await save({});
+    const c = new HxpadClient({}, app.url);
+    await c.connect("test");
+    await assert.rejects(c.tool("save_preset", { preset: 1, slot: 4 }), /older than hxpad-mcp/);
+    assert.ok(app.seen.every((r) => r.path !== "/api/tool/save_preset"), "it went out");
+    assert.deepEqual(await c.tool("save_preset", { preset: 1 }), { tool: "save_preset", args: { preset: 1 } });
+  } finally { app.server.close(); }
+});

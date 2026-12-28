@@ -27,6 +27,8 @@ object Json {
         try { val v = value(); skip(); if (at != s.length) fail("text after the value"); v }
         catch (e: IndexOutOfBoundsException) { fail("the text ends inside a value") }
         catch (e: NumberFormatException) { fail("not a number") }
+        // a file made to be refused, or broken: a value in a value in a value, deeper than any real one goes
+        catch (e: StackOverflowError) { fail("nested too deep") }
     }
 
     private class Reader(val s: String) {

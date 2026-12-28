@@ -31,13 +31,15 @@ after(() => app.server.close());
 test("lists every tool, with what changes or destroys marked", async () => {
   const { tools } = await mcp.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
-    "add_block", "choose_snapshot", "get_model", "get_preset", "hxpad_connect", "hxpad_status", "list_presets", "move_block",
-    "open_preset", "redo", "remove_block", "replace_block", "save_preset", "search_models", "set_block_on", "set_values", "undo",
+    "add_block", "choose_snapshot", "find_empty_slots", "get_model", "get_preset", "get_tone", "hxpad_connect", "hxpad_status", "import_tone",
+    "job_cancel", "job_status", "list_irs", "list_presets", "measure_start", "measure_status", "measure_stop", "move_block", "open_preset", "redo",
+    "remove_block", "rename_snapshot", "replace_block", "save_preset", "search_models", "search_tones", "set_block_on", "set_routing",
+    "set_snapshot_values", "set_values", "undo",
   ]);
   const hint = (n) => tools.find((t) => t.name === n).annotations;
   for (const n of ["hxpad_status", "list_presets", "get_preset", "search_models", "get_model"]) assert.equal(hint(n).readOnlyHint, true, n);
-  for (const n of ["save_preset", "remove_block", "replace_block"]) assert.equal(hint(n).destructiveHint, true, n);
-  for (const n of ["add_block", "set_values", "undo"]) assert.equal(hint(n).destructiveHint, false, n);
+  for (const n of ["save_preset", "remove_block", "replace_block", "import_tone"]) assert.equal(hint(n).destructiveHint, true, n);
+  for (const n of ["add_block", "set_values", "undo", "set_routing", "set_snapshot_values", "job_cancel"]) assert.equal(hint(n).destructiveHint, false, n);
   assert.match(mcp.getInstructions(), /cannot hear/);
   assert.match(tools.find((t) => t.name === "save_preset").description, /asks the person/);
 });
@@ -64,7 +66,8 @@ test("the app's refusal comes back as an error with its reason", async () => {
 
 test("arguments that make no sense stop before the app", async () => {
   const before = app.seen.length;
-  for (const [name, args] of [["add_block", { preset: 0, block: "C1", model_id: 1 }], ["set_block_on", { block: "A1", on: true }], ["save_preset", { preset: 0, name: "x".repeat(17) }]]) {
+  for (const [name, args] of [["add_block", { preset: 0, block: "C1", model_id: 1 }], ["set_block_on", { block: "A1", on: true }], ["save_preset", { preset: 0, name: "x".repeat(65) }],
+    ["import_tone", { preset: 0, block: "A1", tone: "1", model: "2", slot: 129 }], ["search_tones", { kind: "wav", text: "x" }]]) {
     const r = await mcp.callTool({ name, arguments: args }).catch((e) => ({ isError: true, e }));
     assert.equal(r.isError, true, name);
   }
@@ -76,4 +79,8 @@ test("resources and the prompt", async () => {
   assert.equal(JSON.parse(r.contents[0].text).tool, "get_preset");
   const { prompts } = await mcp.listPrompts();
   assert.deepEqual(prompts.map((p) => p.name), ["build_tone"]);
+  const guide = (await mcp.readResource({ uri: "hxpad://guide" })).contents[0].text;
+  for (const said of [/-18 dB/, /at most 2 amps/, /NAM A2 Lite/, /never that it matches/, /strangers/, /never invent/]) assert.match(guide, said);
+  const prompt = await mcp.getPrompt({ name: "build_tone", arguments: { sound: "Eruption" } });
+  assert.ok(prompt.messages[0].content.text.includes(guide));
 });

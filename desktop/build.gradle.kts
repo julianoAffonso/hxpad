@@ -132,8 +132,10 @@ compose.desktop {
             packageVersion = "1.0.$commits"      // macOS refuses a first number of 0
             modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
             macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(layout.projectDirectory.file("package/icons/hxpad.icns"))
+                layout.projectDirectory.file("package/entitlements.plist").let { entitlementsFile.set(it); runtimeEntitlementsFile.set(it) }
                 // the links TONE3000's page and a bridge's QR code answer with
                 infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" +
+                    "<key>NSMicrophoneUsageDescription</key><string>To measure a preset's sound from the HX Stomp's USB audio, when you ask for it. Para medir o som de um preset pelo áudio USB do HX Stomp, quando você pede.</string>" +
                     "<key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array><key>NSBonjourServices</key><array><string>_hxpad._tcp</string></array>" +
                     "<key>NSLocalNetworkUsageDescription</key><string>To edit an HX Stomp that is on another device of your network. Para editar um HX Stomp que está em outro aparelho da sua rede.</string>" }
             }
@@ -156,6 +158,13 @@ tasks.register<JavaExec>("icons") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("br.app.hxpad.desktop.LogoKt")
     args(layout.projectDirectory.dir("package/icons").asFile.path)
+}
+
+// by hand, with an HX Stomp plugged in: whether Java's sound reaches its USB 5/6 (ReampOnUnit.kt)
+tasks.register<JavaExec>("reampCheck") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("br.app.hxpad.desktop.ReampOnUnitKt")
+    if (project.hasProperty("play")) args("play")
 }
 
 tasks.test {

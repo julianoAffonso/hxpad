@@ -302,6 +302,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         return true
     }
     val meter = Meter(app)
+    /** measuring a preset's sound against a recording, for the AI assistant */
+    internal val measure = Measure(this)
     /**
      * The DSP's measured load in per cent, from a customised firmware; -1 without one. Out of [UiState], like the meters' levels: it
      * changes several times a second, and only its own number on the screen is to be made again for that.
@@ -338,6 +340,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         var cut: Exception? = null
         /** the job just done left the history as the edit buffer is: nothing of it is a step, and no reading is due */
         var settled = false
+        /** a measurement is turning knobs (Measure.kt): nothing is a step until it lets go */
+        var holding = false
     }
 
     /** the session that is wanted; one that is no longer this ends as soon as what it is doing is done */
@@ -747,6 +751,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun step(run: Run, s: Session): Boolean {
         val asked = run.asked
         run.due = 0L; run.asked = false
+        if (run.holding) return true
         val raw = s.currentRaw()
         if (raw[108]?.long?.toInt() != _state.value.preset) { calm.owed = true; return false }      // another preset: the screen's next reading starts over
         // which snapshot plays is asked once, and again after a reading: a foot may come between any two questions
@@ -791,6 +796,77 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val run = live ?: return false
         run.jobs += { s -> if (step) flush(s); run.settled = true; then() }
         return true
+    }
+
+    /**
+     * For the assistant: [work] on the session's thread, after what was asked before, and its result here. A [writes] one is
+     * long work (the unit is kept, the app is not ended under it). Throws what [work] threw, or [NoSession] when there is no
+     * session, it ended first, or it did not get to it in [ms]: then it does not run later either. With [at], it is done only in
+     * that very session and while its preset was not left, else [Elsewhere].
+     */
+    internal fun <T> onSession(writes: Boolean, ms: Long, at: Visit? = null, work: (Session) -> T): T {
+        val run = live ?: throw if (at == null) NoSession() else Elsewhere()
+        if (at != null && at.run !== run) throw Elsewhere()
+        val done = java.util.concurrent.CountDownLatch(1)
+        val begun = java.util.concurrent.atomic.AtomicBoolean(false)      // by the job, or by giving up: whoever is first
+        var out: Result<T>? = null
+        if (writes) run.long.incrementAndGet()
+        run.jobs += { s ->
+            var ran = false
+            try {
+                if (begun.compareAndSet(false, true)) {
+                    ran = true
+                    flush(s)
+                    if (at != null && !stillAt(at)) throw Elsewhere()
+                    // a read makes no undo step of its own; what a write changes in the preset is one, as for any job
+                    if (!writes) run.settled = true
+                    if (writes) UnitWork.begin(getApplication())
+                    try { out = Result.success(work(s)) } finally { if (writes) UnitWork.end() }
+                }
+            } catch (e: Exception) {
+                out = Result.failure(e)
+                // a unit that stopped answering ends the session, as for any work; a refusal is only the asker's matter
+                if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) { if (writes) run.cut = e; throw e }
+                if (e is RefusedException && ran) runCatching { refresh(s) }
+            } finally {
+                if (writes) run.long.decrementAndGet()
+                done.countDown()
+            }
+        }
+        val until = System.currentTimeMillis() + ms
+        while (!done.await(50, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            val gone = live !== run
+            if ((gone || System.currentTimeMillis() > until) && begun.compareAndSet(false, true)) throw NoSession()
+            // begun and the session over: it ends by itself, with its own failure
+            if (System.currentTimeMillis() > until + ms) throw NoSession(begun = true)
+        }
+        return (out ?: throw NoSession(begun = true)).getOrThrow()
+    }
+
+    /** No session with the unit to do it on, or none left; [begun]: it ended with the work under way, else nothing of it was done. */
+    internal class NoSession(val begun: Boolean = false) : Exception("The session with the unit ended.")
+
+    /** What was asked was asked in another session, or of a preset that was left since, even if the same number is open again. */
+    internal class Elsewhere : Exception("The session ended or the preset was left.")
+
+    /** One stay on a preset, in one session: what is asked of the person about it holds while it lasts. */
+    internal class Visit(internal val run: Any, internal val number: Int)
+    internal fun visit(): Visit? = live?.let { Visit(it, visits) }
+    internal fun stillAt(v: Visit) = live === v.run && visits == v.number
+    internal fun sameSession(v: Visit) = live === v.run
+
+    /** From here until [releaseSteps], nothing changed is a step to undo: a measurement's tries are not the person's edits. */
+    internal fun holdSteps() { live?.let { run -> run.jobs += { s -> flush(s); run.holding = true; run.settled = true } } }
+
+    /** The end of [holdSteps]. With [record], what differs from before it is one step; without, it is taken as how things are. */
+    internal fun releaseSteps(record: Boolean = true) {
+        val run = live ?: return
+        run.jobs += job@{ s ->
+            if (!run.holding) return@job
+            run.holding = false; run.settled = true
+            if (record) { run.asked = true; step(run, s) }
+            else { run.due = 0L; run.asked = false; s.preset().let { run.history.rebase(it.snapshot, it) } }
+        }
     }
 
     /** What is said on the screen, taken off it so that what the next thing asked says can be told apart; [giveBack] puts it back. */
@@ -1461,6 +1537,54 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** Snapshot Bypass for one block: whether the snapshots turn it on and off. The whole preset is written back. */
+    /**
+     * A block's value kept apart for each snapshot (the unit's snapshot controller, source 9), with the given values for the
+     * given snapshots (counted from 0), written whole: one step of undo. The others keep what they had. A snapshot never visited
+     * is made one that was: the unit would play it as the one before it, and not with its value.
+     */
+    fun setSnapshotValues(cell: Int, index: Int, values: Map<Int, Mp>, min: Mp, max: Mp) {
+        val (knobs, now) = valuesAt(_state.value, cell) ?: return
+        val current = now.getOrNull(index) ?: return
+        val label = knobs.getOrNull(index)?.name ?: "Value"
+        rewrite { p ->
+            val had = p.controllers.firstOrNull { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }
+            var q = if (had?.source == Preset.SNAPSHOT_SOURCE) p else p.withController(cell, index, Preset.SNAPSHOT_SOURCE, min, max, current, label)
+            val number = q.controllers.first { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }.index
+            val playing = _state.value.snapshot.takeIf { it in q.snapshots.indices && !_state.value.otherBank } ?: q.snapshot
+            for (n in values.keys) q = q.withSnapshotVisited(n, playing)
+            for ((n, v) in values) q = q.withSnapshotValue(n, number, v)
+            val block = q.blocks.first { it.cell == cell }
+            values[_state.value.snapshot]?.let { v -> q = q.withValue(block.row, block.column, index, v) }
+            q
+        }
+    }
+
+    /** The IR list as the unit just gave it, on the screens too. */
+    internal fun irsSeen(list: List<Session.Ir>) = _state.update { it.copy(irs = list) }
+
+    /** [UNSURE]: the unit took the save and nothing showed that it was done, nor that it was not. */
+    internal enum class Saved { YES, NO, UNSURE }
+
+    /** The open preset saved to [slot] on the session's thread, the way [save] does it. */
+    internal fun saveHere(s: Session, from: Int, slot: Int, name: String): Saved {
+        var end = Saved.NO
+        if (saveFrom(s, from, slot, name) { if (it is ProtocolException) end = Saved.UNSURE }) end = Saved.YES
+        if (end != Saved.NO) { val names = s.presetNames(); _state.update { it.copy(names = names) } }
+        refresh(s, renumbered = end == Saved.YES)
+        return end
+    }
+
+    /**
+     * A block's IR value pointed at a slot counted from 0, on the session's thread. False, and nothing is written, when the unit
+     * is on another preset by now or the block is another: storing an IR takes its time, and the unit has its own footswitches.
+     */
+    internal fun pickHere(s: Session, preset: Int, cell: Int, model: Int, index: Int, slot: Int): Boolean {
+        val there = s.current().preset == preset && _state.value.preset == preset && s.preset().blocks.any { it.cell == cell && it.model == model } &&
+            _state.value.blocks.firstOrNull { it.cell == cell }?.values?.getOrNull(index) != null
+        if (there) pick(s, cell, index, slot) else refresh(s)
+        return there
+    }
+
     fun setSnapshotFollows(cell: Int, follows: Boolean) = rewrite { it.withSnapshotFollowing(cell, follows) }
 
     fun setSnapshotColour(index: Int, colour: Int) {
@@ -1759,10 +1883,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** Whether it was saved; if not, the user is told why, and what is edited still counts as edited. */
-    private fun saveFrom(s: Session, from: Int, slot: Int, name: String): Boolean {
+    private fun saveFrom(s: Session, from: Int, slot: Int, name: String, failed: (Exception) -> Unit = {}): Boolean {
         if (s.current().preset != from) { presetChanged(); return false }
         try { s.save(slot, name) } catch (e: Exception) {
             if (e !is ProtocolException && e !is RefusedException) throw e
+            failed(e)
             _state.update { it.copy(message = why(e)) }; return false
         }
         live?.history?.saved()
@@ -3016,6 +3141,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal fun awaitEnd(ms: Long = 5000) { worker?.join(ms) }
 
     override fun onCleared() {
+        measure.close()      // while the session is still there to put the input back
         synchronized(turn) { live = null; gone = true }
         meter.stop()
         pairing = false

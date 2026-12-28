@@ -37,19 +37,20 @@ class EndedTest {
         assumeFalse(Os.current() == Os.WINDOWS)
         val dir = Files.createTempDirectory("ended").toFile()
         try {
-            val codes = List(2) {
+            val moments = listOf("unit: simulated", "Address", "Pairing code", "Ctrl-C stops", "SIMULATED UNIT")      // the first when it serves, the others while it still starts
+            val codes = List(moments.size) {
                 val log = File(dir, "log$it")
                 val p = ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, "-cp", System.getProperty("java.class.path"), "br.app.hxpad.bridge.MainKt",
                     "--terminal", "--fake", "--bind", "127.0.0.1", "--port", "0", "--no-announce", "--no-update-check", "--config", File(dir, "cfg").path).redirectErrorStream(true).redirectOutput(log).start()
                 try {
                     val end = System.nanoTime() + 60_000_000_000
-                    while ("unit: simulated" !in log.readText()) { assertTrue("it serves", p.isAlive && System.nanoTime() < end); Thread.sleep(50) }
+                    while (moments[it] !in log.readText()) { assertTrue("it serves", p.isAlive && System.nanoTime() < end); Thread.sleep(5) }
                 } finally { p.destroy(); if (!p.waitFor(20, TimeUnit.SECONDS)) p.destroyForcibly() }
-                assertEquals(1, Regex.fromLiteral(Ended.PAGE).findAll(log.readText()).count())
-                assertTrue("it ends as it should", log.readText().trimEnd().endsWith("stopped"))
+                if (it == 0) assertEquals(1, Regex.fromLiteral(Ended.PAGE).findAll(log.readText()).count())
+                assertTrue("stopped at \"${moments[it]}\" it ends as it should: ${log.readText()}", log.readText().trimEnd().endsWith("stopped"))
                 File(dir, "cfg/bridge-code").readText()
             }
-            assertEquals("the pairing is kept", codes[0], codes[1])
+            assertEquals("the pairing is kept", 1, codes.toSet().size)
         } finally { dir.deleteRecursively() }
     }
 }

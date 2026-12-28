@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 import { createHash, createHmac } from "node:crypto";
 
-export function fakeApp({ approve = true, busy = false, impostor = false } = {}) {
+export function fakeApp({ approve = true, busy = false, impostor = false, api = 2 } = {}) {
   const programs = new Map(); // client -> digest
   const seen = [];
   let polls = 0;
@@ -19,7 +19,7 @@ export function fakeApp({ approve = true, busy = false, impostor = false } = {})
     if (url.pathname === "/api/hello") {
       const digest = programs.get(url.searchParams.get("client"));
       const proof = impostor ? "0".repeat(64) : digest && createHmac("sha256", digest).update(`${url.searchParams.get("nonce")}:${port}`).digest("hex");
-      return send(200, { app: "HXpad", api: 1, ...(proof ? { proof } : {}) });
+      return send(200, { app: "HXpad", api, ...(proof ? { proof } : {}) });
     }
     if (url.pathname === "/api/pair" && req.method === "POST") return busy ? send(429, { error: "HXpad is already asking the person something" }) : send(200, { id: "r1", code: "4821" });
     if (url.pathname === "/api/pair") {

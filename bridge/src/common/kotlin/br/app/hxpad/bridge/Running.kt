@@ -27,7 +27,8 @@ class Running(
     /** who is connected (the device's name and address), or null */
     val connected: String? get() = server.connected
     override fun close() {
-        watcher?.interrupt()
+        // waited for: what it was about to say is said before whoever closes says it stopped
+        watcher?.let { it.interrupt(); if (it !== Thread.currentThread()) it.join(1000) }
         announced?.close()
         server.close()
     }

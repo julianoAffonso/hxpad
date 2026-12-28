@@ -16,7 +16,8 @@ import org.json.JSONObject
  * chosen tone's models, each downloaded with the user's token only when the user asks for it. Nothing is kept beyond the tokens:
  * a model goes straight to the unit.
  */
-class Tone3000(context: Context, /** where the API answers; a test's own server */ private val base: String = BASE) {
+class Tone3000(context: Context, /** where the API answers; a test's own server */ private val base: String = BASE,
+               private val clientId: String = BuildConfig.TONE3000_CLIENT_ID) {
     data class Model(val id: String, val name: String, val size: String, val url: String)
     data class Tone(val id: String, val title: String, val creator: String, val license: String, val models: List<Model>, val format: String = "", val gear: String = "",
                     /** the addresses of its picture, of its maker's, and of its page there; how many downloaded it */
@@ -36,14 +37,14 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
     class Declined : Exception()
 
     private val prefs = context.kept("tone3000")
-    val available get() = BuildConfig.TONE3000_CLIENT_ID.isNotEmpty()
+    val available get() = clientId.isNotEmpty()
     val signedIn get() = !prefs.getString("refresh", null).isNullOrEmpty() || !prefs.getString("access", null).isNullOrEmpty()
 
     fun signOut() = prefs.edit().clear().apply()
 
     /** The device flow's first step: a code for the user to type at tone3000.com/activate, signed in there on any device. */
     fun pair(): Pairing {
-        val (code, body) = raw("$base/oauth/device_authorization", "client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
+        val (code, body) = raw("$base/oauth/device_authorization", "client_id=${enc(clientId)}")
         if (code !in 200..299) throw Failed("TONE3000 answered $code: ${body.take(160)}")
         val j = JSONObject(body)
         return Pairing(j.getString("device_code"), j.getString("user_code"), j.optString("verification_uri", "https://www.tone3000.com/activate"),
@@ -57,7 +58,7 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
         while (go() && System.currentTimeMillis() < end) {
             Thread.sleep(wait * 1000L)
             val (code, body) = raw("$base/oauth/token", "grant_type=${enc("urn:ietf:params:oauth:grant-type:device_code")}&device_code=${enc(p.deviceCode)}" +
-                "&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
+                "&client_id=${enc(clientId)}")
             val j = runCatching { JSONObject(body) }.getOrNull() ?: throw Failed("TONE3000 answered $code")
             if (code in 200..299) { keep(j); return true }
             when (j.optString("error")) {
@@ -122,7 +123,7 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
         val state = b64(ByteArray(16).also(random::nextBytes))
         prefs.edit().putString("verifier", verifier).putString("state", state).putString("format", format).apply()
         val challenge = b64(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
-        return Uri.parse("$base/oauth/authorize?client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}&redirect_uri=${enc(REDIRECT)}&response_type=code" +
+        return Uri.parse("$base/oauth/authorize?client_id=${enc(clientId)}&redirect_uri=${enc(REDIRECT)}&response_type=code" +
             "&code_challenge=$challenge&code_challenge_method=S256&state=${enc(state)}&prompt=select_tone&preview=true&format=$format" +
             (if (format == "nam") "&architecture=2" else ""))
     }
@@ -149,7 +150,7 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
         val code = callback.getQueryParameter("code") ?: throw Failed("no code in the answer")
         val toneId = callback.getQueryParameter("tone_id") ?: throw Failed("no tone was picked")
         val t = JSONObject(post("$base/oauth/token", "grant_type=authorization_code&code=${enc(code)}&code_verifier=${enc(verifier)}" +
-            "&redirect_uri=${enc(REDIRECT)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}"))
+            "&redirect_uri=${enc(REDIRECT)}&client_id=${enc(clientId)}"))
         keep(t)
         return tone(toneId)
     }
@@ -173,7 +174,7 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
         synchronized(this) {
             if (prefs.getString("access", null) == used) {
                 val refresh = prefs.getString("refresh", null)?.takeIf { it.isNotEmpty() } ?: throw Failed("sign in to TONE3000 again")
-                val (code, body) = raw("$base/oauth/token", "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(BuildConfig.TONE3000_CLIENT_ID)}")
+                val (code, body) = raw("$base/oauth/token", "grant_type=refresh_token&refresh_token=${enc(refresh)}&client_id=${enc(clientId)}")
                 // what a page still open is waited for with stays: it signs in again by itself when it comes back
                 if (code == 400 || code == 401) { prefs.edit().remove("access").remove("refresh").apply(); throw Failed("sign in to TONE3000 again") }
                 if (code !in 200..299) throw Failed("TONE3000 answered $code")

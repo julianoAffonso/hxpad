@@ -1,8 +1,14 @@
 package br.app.hxpad
 
+import br.app.hxpad.core.Blocked
 import br.app.hxpad.core.Firmware
+import br.app.hxpad.core.JackIn
 import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Parting
 import br.app.hxpad.core.Preset
+import br.app.hxpad.core.Shape
+import br.app.hxpad.core.ToB
+import br.app.hxpad.core.Wiring
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -15,9 +21,9 @@ import org.json.JSONObject
  * ones the screens use, so it shows at once, it is in the app's undo, and the unit is sent nothing it is not sent by a tap.
  *
  * The limits are here, not in the program that asks: edits go to the open preset, named by number so one the person changed
- * meanwhile is not written; another preset is not opened over unsaved edits unless the person answers on the app; a save is
- * asked of the person each time; and there is nothing here for firmware, Global Settings, backups, erasing or moving
- * presets, User IRs or the remote control.
+ * meanwhile is not written; another preset is not opened over unsaved edits unless the person answers on the app; what is
+ * written into the unit's storage is asked of the person each time, where it goes included ([AssistantStore]); and there is
+ * nothing here for firmware, Global Settings, backups, deleting or moving presets or IRs, or the remote control.
  */
 internal class AssistantTools(
     private val model: HxViewModel,
@@ -27,10 +33,17 @@ internal class AssistantTools(
     private val personMs: Long = 40_000,
     /** how long what was asked of the unit is waited for */
     private val unitMs: Long = 20_000,
+    /** how long a question that a call does not wait out stays on the screen ([Job]) */
+    private val askMs: Long = 180_000,
 ) {
     private val st get() = model.state.value
+    private val store = AssistantStore(model, assistant, by, personMs, askMs, unitMs)
+    private val tones = AssistantTones(model, assistant, by)
 
     fun call(tool: String, a: JSONObject): JSONObject {
+        // what follows a job is asked while it waits for the person, not after
+        if (tool == "job_status") return store.status(a)
+        if (tool == "job_cancel") return store.cancel(a)
         // one at a time: what one says on the screen is not taken for another's
         if (!turn.tryLock(2, TimeUnit.SECONDS)) throw Refused("HXpad is still doing what was asked before (or is waiting for the person to answer). Try again in a moment.")
         try {
@@ -51,10 +64,23 @@ internal class AssistantTools(
                 "undo" -> travel(a, back = true)
                 "redo" -> travel(a, back = false)
                 "save_preset" -> save(a)
-                else -> throw Refused("HXpad has no tool named $tool. Update HXpad or hxpad-mcp.")
+                "list_irs" -> { ready(); store.listIrs() }
+                "find_empty_slots" -> { ready(); store.findEmptySlots(if (a.has("limit")) whole(a, "limit").coerceIn(1, 20) else 5) }
+                "set_routing" -> setRouting(a)
+                "set_snapshot_values" -> setSnapshotValues(a)
+                "rename_snapshot" -> renameSnapshot(a)
+                "search_tones" -> { ready(); tones.search(a) }
+                "get_tone" -> { ready(); tones.tone(a) }
+                "import_tone" -> importTone(a)
+                "measure_start", "measure_status", "measure_stop" -> measureTool(model, assistant(), by, tool, a)
+                // a tool built elsewhere is added to [more]
+                else -> more[tool]?.invoke(a) ?: throw Refused("HXpad has no tool named $tool. Update HXpad or hxpad-mcp.")
             }
         } finally { turn.unlock() }
     }
+
+    /** Tools kept in files of their own, by name. */
+    private val more: Map<String, (JSONObject) -> JSONObject> = emptyMap()
 
     // ---- the state of things
 
@@ -65,6 +91,9 @@ internal class AssistantTools(
         if (s.link == Link.Connected) {
             o.put("firmware", firmware(s.runs)).put("can_edit", s.runs.known)
                 .put("open_preset", JSONObject().put("number", s.preset).put("name", s.name).put("unsaved_edits", s.modified))
+                .put("limits", JSONObject().put("dsp_percent", percent(s.runs.dspLimit)).put("max_blocks", s.maxBlocks).put("max_amps", MAX_AMPS)
+                    .put("user_ir_slots", HxViewModel.IR_SLOTS).put("nam_blocks_per_preset", if (s.runs.nam) maxOf(s.runs.namSlots, 1) else 0))
+                .put("tone3000", JSONObject().put("available", model.tone3000.available).put("signed_in", model.tone3000.signedIn))
             busy(s)?.let { o.put("busy", it) }
         } else o.put("note", "No HX Stomp in this session: the person plugs it in, or taps \"Try without an HX Stomp connected\" to use the demonstration.")
         return o
@@ -73,6 +102,7 @@ internal class AssistantTools(
     private fun firmware(f: Firmware) = (if (f.kind == Firmware.Kind.STOCK) "Line 6" else "HXtra") + " " + f.versionText
 
     private fun busy(s: UiState): String? = when {
+        model.measure.running -> "HXpad is measuring the sound (measure_status): nothing else is changed meanwhile"
         UnitWork.running.value > 0 || s.working || s.restoring -> "HXpad is at work on the unit (a backup, a restore, a move of presets or an import)"
         s.pendingPreset >= 0 -> "HXpad is asking the person what to do with unsaved edits"
         s.unfinishedMove > 0 -> "a move of presets was cut short and HXpad is asking the person about it"
@@ -89,6 +119,8 @@ internal class AssistantTools(
         if (s.target >= 0) throw Refused("HXpad is still changing preset. Try again in a moment.")
         if (edit) {
             busy(s)?.let { throw Refused("Nothing was done: $it.") }
+            // what the person was asked about stays as it was until they have answered
+            assistant().running?.let { throw Refused("Nothing was done: HXpad is still ${if (it.action == "save") "saving" else "importing"} (see job_status, or job_cancel).") }
             if (!s.runs.known) throw Refused("Nothing was done: this unit runs a firmware HXpad does not know, so it only shows and selects presets.")
         }
         return s
@@ -145,9 +177,7 @@ internal class AssistantTools(
         return Preset.cell(if (m.groupValues[1].uppercase() == "A") 0 else 1, m.groupValues[2].toInt() - 1)
     }
 
-    private fun place(cell: Int) = if (cell in 1..8) "A$cell" else if (cell in 11..18) "B${cell - 10}" else when (cell) {
-        0 -> "input"; 9 -> "output"; Preset.SPLIT -> "split"; Preset.MERGE -> "mixer"; else -> "cell $cell"
-    }
+    private fun place(cell: Int) = AssistantStore.place(cell)
 
     private fun taken(s: UiState, cell: Int) = s.blocks.firstOrNull { it.cell == cell } ?: throw Refused("There is no block at ${place(cell)}. Call get_preset.")
     private fun free(s: UiState, cell: Int) {
@@ -316,6 +346,7 @@ internal class AssistantTools(
     private fun openPreset(a: JSONObject): JSONObject {
         var s = ready()
         busy(s)?.let { throw Refused("Nothing was done: $it.") }
+        assistant().running?.let { throw Refused("Nothing was done: HXpad is still ${if (it.action == "save") "saving" else "importing"} (see job_status, or job_cancel).") }
         val n = whole(a, "number")
         if (n !in s.names.indices) throw Refused("The presets are numbered 0 to ${s.names.lastIndex}.")
         settle()
@@ -352,24 +383,143 @@ internal class AssistantTools(
     }
 
     private fun save(a: JSONObject): JSONObject {
+        // the same save asked again while it waits is the same one, not refused for the question on the screen
+        store.already("save", a)?.let { return it }
         openAs(a, ready(edit = true))
         settle()
         val s = st
         val number = openAs(a, s)
-        val name = if (a.has("name")) a.getString("name").trim() else s.name
-        if (a.has("name") && (name.isEmpty() || name.length > 16 || name.any { it.code !in 32..126 })) throw Refused("A preset's name is 1 to 16 plain characters (no accents).")
-        if (!assistant().ask(Ask.Save(by, number, s.name, name), personMs))
-            throw Refused("Not saved: the person did not allow it on the app's screen. The edits are still there, unsaved. Do not ask again unless the person wants you to.")
+        return store.save(a, number, s.name)
+    }
+
+    private fun importTone(a: JSONObject): JSONObject {
+        store.already("import", a)?.let { return it }
         openAs(a, ready(edit = true))
-        val said = model.takeSaid()
-        try {
-            model.save(number, name, number)
-            settle()
-            val now = st
-            if (now.message.isNotEmpty()) throw Refused("The unit refused the save: ${now.message}")
-            if (now.notice.isNotEmpty() || now.preset != number || now.names.getOrNull(number) != name) throw Refused("Not saved. ${now.notice}".trim())
-            return done(now).put("saved", true).put("name", now.name)
-        } finally { model.giveBack(said) }
+        settle()
+        val s = st
+        val number = openAs(a, s)
+        tones.signedIn()
+        return store.importTone(a, number, cellOf(a.getString("block")), model.tone3000)
+    }
+
+    // ---- the routing and the snapshots
+
+    private fun setRouting(a: JSONObject): JSONObject {
+        val given = listOf("shape", "split", "input", "path_b_to").filter { a.has(it) }
+        if (given.size != 1) throw Refused("Give one of shape, split, input or path_b_to: each is one step.")
+        val what = given[0]
+        val word = a.getString(what).trim().lowercase(Locale.ROOT)
+        fun <T> from(map: Map<String, T>) = map[word] ?: throw Refused("$what is one of: ${map.keys.joinToString(", ")}.")
+        fun route(s: UiState): Wiring {
+            if (s.rows != Preset.PARALLEL) throw Refused("The rows of this preset run one after the other: change that on the app first.")
+            return s.route?.wiring ?: throw Refused("This preset's routing is one HXpad does not rearrange. The person can change it on the app.")
+        }
+        fun wired(s: UiState, to: Wiring) {
+            s.route?.blocked(to)?.let { throw Refused("That cannot be done as the preset is: ${blockedWords(it)}.") }
+            model.setWiring(to)
+        }
+        fun needsB(s: UiState) { if (s.blocks.none { it.row == 1 }) throw Refused("Path B holds no block: add one (B1 to B8) first.") }
+        var wanted: Wiring? = null
+        return when (what) {
+            "shape" -> {
+                val shape = from(mapOf("one" to Shape.ONE, "joined" to Shape.JOINED, "two_outputs" to Shape.TWO_OUT, "two_inputs" to Shape.TWO_IN, "apart" to Shape.APART))
+                edit(a, { s ->
+                    needsB(s)
+                    if (shape == Shape.ONE) throw Refused("One path: remove or move the blocks of path B.")
+                    val now = route(s)
+                    if (now.shape == shape) throw Refused("It is like that already.")
+                    wanted = now.shaped(shape) ?: throw Refused("That shape cannot be made from this routing.")
+                    wired(s, wanted!!)
+                }) { s -> s.route?.wiring?.shape == shape }
+            }
+            "path_b_to" -> {
+                val to = from(mapOf("mixer" to ToB.MIXER, "main_left" to ToB.MAIN_LEFT, "main_right" to ToB.MAIN_RIGHT, "send" to ToB.SEND_BOTH))
+                edit(a, { s ->
+                    needsB(s)
+                    wanted = route(s).going(to) ?: throw Refused("Path B cannot go there from this routing.")
+                    if (wanted == s.route?.wiring) throw Refused("It goes there already.")
+                    wired(s, wanted!!)
+                }) { s -> s.route?.wiring == wanted }
+            }
+            "input" -> {
+                val jack = from(mapOf("main" to JackIn.MAIN, "return" to JackIn.RETURN, "usb" to JackIn.USB))
+                edit(a, { s ->
+                    if (s.inputSource == jack.source) throw Refused("The input comes from there already.")
+                    val now = s.route?.wiring
+                    if (now != null && s.rows == Preset.PARALLEL) wired(s, now.inBy(false, jack)) else model.setInputSource(jack.source)
+                }) { s -> s.inputSource == jack.source }
+            }
+            else -> {
+                // the split's own models, by the numbers the catalogs give them (Routing.kt's Parting)
+                val to = from(mapOf("y" to Parting.SIDES, "a_b" to Parting.AB, "crossover" to Parting.CROSSOVER, "dynamic" to Parting.DYNAMIC))
+                edit(a, { s ->
+                    needsB(s)
+                    if (model.catalog[to.model] == null) throw Refused("This unit's list has no such split.")
+                    if (s.split?.model == to.model) throw Refused("The split is that already.")
+                    model.setSplitModel(to.model)
+                }) { s -> s.split?.model == to.model }
+            }
+        }.put(what, word)
+    }
+
+    private fun blockedWords(why: Blocked) = when (why) {
+        Blocked.NO_B -> "path B has no block"
+        Blocked.SAME_INPUT -> "both paths listen to one pair of jacks: only a Return can be path B's own"
+        Blocked.AFTER_MIXER -> "path A has blocks after the mixer that would take path B's sound too"
+        Blocked.BEFORE_SPLIT -> "path A has blocks before the split that would take path B's sound too"
+        Blocked.SEND_TAKEN -> "the other path goes out by the Send already"
+        Blocked.NOT_OURS -> "a Return, a Send or a Pan there was set by hand: the person changes it in the chain"
+        Blocked.NOT_MEASURED -> "the Main and the Send at once are not offered"
+        Blocked.JACK_USED -> "another block has that Return jack"
+        Blocked.SEND_USED -> "another block has that Send jack"
+        Blocked.A_ON_RETURN -> "path A listens to the Return jacks"
+        Blocked.NO_ROOM -> "there is no free position in the path"
+        Blocked.FULL -> "the preset holds as many blocks as it takes"
+        Blocked.NO_DSP -> "there is no DSP left for the block it needs"
+    }
+
+    private fun renameSnapshot(a: JSONObject): JSONObject {
+        val n = whole(a, "snapshot")
+        val asked = a.getString("name")
+        val name = AssistantStore.plain(asked, SNAPSHOT_NAME)
+        if (name.isEmpty()) throw Refused("A snapshot's name is 1 to $SNAPSHOT_NAME plain characters.")
+        return edit(a, { s ->
+            if (n !in 1..s.snapshots.size) throw Refused("Snapshots 1 to ${s.snapshots.size} can be named from here.")
+            model.renameSnapshot(n - 1, name)
+        }) { s -> s.snapshotName(n - 1) == name }.put("snapshot", n).put("name", name)
+            .also { if (name != asked.trim()) it.put("name_note", "A snapshot takes $SNAPSHOT_NAME plain characters: \"$asked\" became \"$name\".") }
+    }
+
+    private fun setSnapshotValues(a: JSONObject): JSONObject {
+        val cell = cellOf(a.getString("block"))
+        val wanted = a.getJSONObject("values")
+        if (wanted.length() == 0) throw Refused("Give the value of each snapshot, e.g. {\"1\": 4, \"2\": 7}.")
+        val set = HashMap<Int, Mp>()
+        var index = -1
+        var knob: Catalog.Knob? = null
+        return edit(a, { s ->
+            taken(s, cell)
+            val (knobs, values) = valuesAt(s, model.catalog, cell) ?: throw Refused("There is nothing at ${place(cell)}.")
+            index = indexOf(knobs.take(values.size), a.getString("knob"), place(cell))
+            val k = knobs[index].also { knob = it }
+            val had = s.controllers.firstOrNull { it.cell == cell && it.param == index && it.part == 0 && !it.bypass }
+            if (had != null && had.source != Preset.SNAPSHOT_SOURCE) throw Refused("\"${k.name}\" is moved by a footswitch, a pedal or MIDI: take that away on the app first.")
+            for (key in wanted.keys()) {
+                val n = key.toIntOrNull()?.takeIf { it in 1..s.snapshots.size } ?: throw Refused("The snapshots are 1 to ${s.snapshots.size}.")
+                set[n - 1] = typed(k, values[index], wanted.get(key))
+            }
+            val (min, max) = ends(k, values[index])
+            model.setSnapshotValues(cell, index, set, min, max)
+        }) { s -> s.controllers.any { it.cell == cell && it.param == index && it.source == Preset.SNAPSHOT_SOURCE } &&
+            set[s.snapshot]?.let { v -> s.blocks.firstOrNull { it.cell == cell }?.values?.getOrNull(index) == v } != false }
+            .put("block", place(cell)).put("knob", knob?.name.orEmpty()).put("snapshots", JSONArray(set.keys.sorted().map { it + 1 }))
+    }
+
+    /** The whole run of a knob, which is what a snapshot's value moves in. */
+    private fun ends(k: Catalog.Knob, current: Mp): Pair<Mp, Mp> = when (current) {
+        is Mp.Bool -> Mp.Bool(false) to Mp.Bool(true)
+        is Mp.Int -> current.copy(value = k.min.toLong()) to current.copy(value = k.max.toLong())
+        else -> Mp.F32(k.min) to Mp.F32(k.max)
     }
 
     // ---- what a preset holds
@@ -504,9 +654,10 @@ internal class AssistantTools(
         val shelves = model.catalog.browser
         if (category.isNotEmpty() && shelves.none { it.first == category }) throw Refused("The categories are: ${shelves.joinToString(", ") { it.first }}.")
         val words = query.split(' ').filter { it.isNotEmpty() }
+        val gear = gear()
         val found = shelves.filter { category.isEmpty() || it.first == category }.flatMap { (shelf, list) ->
-            list.filter { (_, m) -> words.all { it in "${m.name} $shelf".lowercase(Locale.ROOT) } }.map { (id, m) ->
-                JSONObject().put("model_id", id).put("name", m.name).put("category", shelf).put("dsp_percent", percent(m.cost)) }
+            list.filter { (_, m) -> words.all { it in "${m.name} $shelf ${gear.of(m.symbol).orEmpty()}".lowercase(Locale.ROOT) } }.map { (id, m) ->
+                about(JSONObject().put("model_id", id).put("name", m.name).put("category", shelf).put("dsp_percent", percent(m.cost)), m, gear) }
         }
         return JSONObject().put("categories", JSONArray(shelves.map { it.first })).put("found", found.size).put("models", JSONArray(found.take(limit)))
     }
@@ -515,22 +666,29 @@ internal class AssistantTools(
         ready()
         val id = modelId(a)
         val m = model.catalog[id]!!
-        return JSONObject().put("model_id", id).put("name", m.name).put("category", Catalog.shelf(m)).put("dsp_percent", percent(m.cost))
+        return about(JSONObject().put("model_id", id).put("name", m.name).put("category", Catalog.shelf(m)).put("dsp_percent", percent(m.cost)), m, gear())
             .put("knobs", JSONArray(m.knobs.mapIndexedNotNull { i, k ->
                 if (k.hidden) null else param(k, i, when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) })
             }))
             .put("note", "shown and value here are the model's defaults")
     }
 
-    // ----
+    private fun gear() = gears ?: Gear.load(model.getApplication()).also { gears = it }
 
-    private fun whole(a: JSONObject, key: String): Int {
-        val v = a.opt(key) as? Number ?: throw Refused("\"$key\" is missing: give a whole number.")
-        if (v.toDouble() != Math.floor(v.toDouble()) || v.toDouble() !in 0.0..1e9) throw Refused("\"$key\" is a whole number.")
-        return v.toInt()
+    /** The gear a model is said to be based on, and whether it is mono or stereo, as far as the lists say. */
+    private fun about(o: JSONObject, m: Catalog.Model, gear: Gear): JSONObject {
+        o.put("gear", gear.of(m.symbol) ?: Gear.UNKNOWN)
+        // an effect's subcategory says it; an IR block and others by their symbol; what says neither is left unsaid
+        val channels = when { m.sub == "mono" || m.sub == "stereo" -> m.sub; "Mono" in m.symbol -> "mono"; "Stereo" in m.symbol -> "stereo"; else -> null }
+        channels?.let { o.put("channels", it) }
+        return o
     }
 
-    private fun label(n: Int) = "%03d".format(n)
+    // ----
+
+    private fun whole(a: JSONObject, key: String) = AssistantStore.whole(a, key)
+
+    private fun label(n: Int) = AssistantStore.label(n)
     private fun percent(hundredths: Int) = Math.round(hundredths / 10.0) / 10.0
     /** as typed, without the noise a float carries into JSON */
     private fun number(x: Float): Double = String.format(Locale.ROOT, "%.3f", x).toDouble()
@@ -539,7 +697,12 @@ internal class AssistantTools(
     companion object {
         /** one for every program that was let in */
         private val turn = ReentrantLock()
-        private const val SNAPSHOTS = 9
+        private const val SNAPSHOTS = Preset.SNAPSHOT_SOURCE
+        private const val SNAPSHOT_NAME = 10
+        /** the amps a preset of the unit takes */
+        private const val MAX_AMPS = 2
+        /** the same for every session: it is the app's own file */
+        @Volatile private var gears: Gear? = null
         const val DEMO_NOTE = "This is HXpad's demonstration, a made-up unit: there is no HX Stomp, nothing makes sound, and changes are lost when it is left."
     }
 }

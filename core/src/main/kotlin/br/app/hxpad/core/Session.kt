@@ -1214,9 +1214,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     /** The User IR slots in use. */
-    fun irs(): List<Ir> {
+    fun irs(): List<Ir> = irsRead().orEmpty()
+
+    /** The same, or null when the unit gave no list: then no slot is known to be free. */
+    fun irsRead(): List<Ir>? {
         irReady()
-        val r = librarian.request(0x0d, Mp.map(0x65L to Mp.Int(2)), maxOf(timeoutMs, 10000))?.list ?: return emptyList()
+        val r = librarian.request(0x0d, Mp.map(0x65L to Mp.Int(2)), maxOf(timeoutMs, 10000))?.list ?: return null
         return r.mapNotNull { e -> e.map?.let { m -> Ir(m[0x70]?.long?.toInt() ?: return@let null, (m[NAME] as? Mp.Str)?.text?.substringBefore('\u0000').orEmpty()) } }
     }
 

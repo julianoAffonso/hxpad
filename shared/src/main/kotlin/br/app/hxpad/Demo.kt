@@ -42,6 +42,9 @@ object Demo {
             else -> Mp.Int((d.default ?: d.options.firstOrNull()?.first?.toFloat() ?: d.min ?: 0f).toLong())
         }
         unit.cost = { p -> BASE + p.blocks.sumOf { b -> (catalog[b.model]?.cost ?: 0) + (if (b.secondModel >= 0) catalog[b.secondModel]?.cost ?: 0 else 0) } }
+        // a new position of a unit holds an empty preset, not nothing
+        val blank = FakeUnit.empty()
+        for (i in unit.stored.indices) unit.store(i, br.app.hxpad.core.HxbRestore.NEW, blank)
         unit.store(0, NAME, sample)
         unit.buffer = sample
         unit.bufferName = NAME
