@@ -861,7 +861,7 @@
     <string name="route_in">Entrada</string>
     <string name="route_out">Saída</string>
     <string name="assistant">Assistente de IA</string>
-    <string name="assistant_what">Deixe um assistente de IA deste computador ler e editar o preset aberto, como o Claude ou outro programa que use MCP.</string>
+    <string name="assistant_what">Um assistente de IA deste computador, como o Claude ou outro programa que use MCP, pode ler e editar o preset aberto.</string>
     <string name="assistant_allow">Permitir um assistente de IA</string>
     <string name="assistant_on">Esperando o assistente. Só funciona a partir deste computador.</string>
     <string name="assistant_failed">Não foi possível ligar: outro programa está usando as portas. Feche-o e desligue e ligue aqui de novo.</string>

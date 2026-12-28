@@ -862,7 +862,7 @@
     <string name="route_in">In</string>
     <string name="route_out">Out</string>
     <string name="assistant">AI assistant</string>
-    <string name="assistant_what">Let an AI assistant on this computer read and edit the open preset, such as Claude or another program that uses MCP.</string>
+    <string name="assistant_what">An AI assistant on this computer, such as Claude or another program that uses MCP, can read and edit the open preset.</string>
     <string name="assistant_allow">Allow an AI assistant</string>
     <string name="assistant_on">Waiting for the assistant. It works only from this computer.</string>
     <string name="assistant_failed">This could not start: another program is using its ports. Close it and turn this off and on again.</string>
