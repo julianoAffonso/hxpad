@@ -144,4 +144,23 @@ class ErrorReportsTest {
         ErrorReports.flush()
         assertEquals(listOf("one", "two"), sent.toList()); assertEquals(0, waiting())
     }
+
+    /** Turned off in About: nothing is written or sent, what waited is gone, and it stays so the next time the app opens (issue 33). */
+    @Test fun turnedOffNothingIsKeptOrSentAndItStaysSo() {
+        val kept = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences(ErrorReports.KEPT, 0)
+        try {
+            ErrorReports.choice(kept); assertTrue("on until the user says otherwise", ErrorReports.on.value)
+            online = false; ErrorReports.background(IllegalStateException("before")); until { waiting() == 1 }
+            File(dir, "9.jpg").writeText("x"); File(dir, "8.new").writeText("x"); File(dir, "7.part").writeText("x")
+            ErrorReports.turn(false, kept); assertEquals(0, dir.listFiles().orEmpty().size)
+            online = true
+            ErrorReports.background(IllegalStateException("off")); assertFalse(ErrorReports.record(IllegalStateException("crash"), crash = true))
+            File(dir, "1.txt").writeText("left"); ErrorReports.flush(); Thread.sleep(200); assertTrue(sent.isEmpty())
+            // the app opened again: the choice is read before anything can fail, and what was left goes
+            ErrorReports.choice(kept); assertFalse(ErrorReports.on.value)
+            ErrorReports.setUp(dir, "an-address", "1", { true }) { true }; assertEquals(0, waiting())
+            ErrorReports.turn(true, kept); ErrorReports.background(IllegalStateException("on again")); until { sent.size == 1 }
+            assertTrue(sent.single().contains("on again"))
+        } finally { kept.edit().clear().commit(); ErrorReports.choice(kept) }
+    }
 }

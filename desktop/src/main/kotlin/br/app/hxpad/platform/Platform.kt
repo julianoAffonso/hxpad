@@ -201,6 +201,8 @@ object Files {
 /** The system's window to pick one file; the picked one, or null. */
 @Composable fun rememberFilePicker(onPicked: (Uri?) -> Unit): () -> Unit { val now = rememberUpdatedState(onPicked); return remember { { now.value(Files.open()) } } }
 
+/** Whether the screens are scrolled by a finger that drags them; a mouse has its wheel. */
+const val FINGER_SCROLLS = false
 /** Whether a QR code can be read here. */
 const val READS_QR = false
 /**

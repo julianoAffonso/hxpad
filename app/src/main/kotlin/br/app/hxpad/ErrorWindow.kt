@@ -5,6 +5,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import br.app.hxpad.platform.kept
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
@@ -25,6 +26,7 @@ object ErrorWindow {
         if (relay.isEmpty()) return
         ErrorReports.device = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
         ErrorReports.capture = ::capture
+        ErrorReports.choice(app.kept(ErrorReports.KEPT))
         ErrorReports.setUp(File(app.noBackupFilesDir, DIR), relay, runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty(), { true }) { true }      // offline, the send fails and the report waits
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) { front = WeakReference(a) }

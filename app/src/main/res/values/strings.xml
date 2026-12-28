@@ -103,6 +103,7 @@
     <string name="save_as">Save as…</string>
     <string name="lock_values">Lock the values</string>
     <string name="unlock_values">Unlock the values</string>
+    <string name="values_locked">The controls are locked. Tap the padlock to unlock them.</string>
     <string name="counted_short">counted %1$d%%</string>
     <string name="leave_title">Save the changes?</string>
     <string name="leave_text">“%1$s” has changes that are not saved.</string>
@@ -742,6 +743,8 @@
     <string name="about_unit">Unit</string>
     <string name="about_app">About the app</string>
     <string name="about_privacy_title">Privacy</string>
+    <string name="reports_on">Send a report when HXpad fails</string>
+    <string name="reports_what">It helps to fix faults. Turned off, nothing about a failure is kept or sent.</string>
     <string name="about_extras">What its firmware adds</string>
     <string name="knob_trails">Trails</string>
     <string name="knob_tempo_sync">Tempo sync</string>

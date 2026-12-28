@@ -174,11 +174,15 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val defaults by model.blockPrefs.defaults.collectAsStateWithLifecycle()
     var pasteAt by remember(st.preset) { mutableStateOf(0) }
     val clipName = clip?.let { model.catalog[it.model]?.name ?: "#${it.model}" }
-    // the values are locked until asked for: a finger that scrolls them must not turn them
-    var locked by rememberSaveable { mutableStateOf(true) }
     val undoText = stringResource(R.string.undo)
     // the snapshots' line, shown or put away by the camera in the top bar: kept as last chosen
     val screenPrefs = br.app.hxpad.platform.LocalContext.current.let { c -> remember { c.kept("screen") } }
+    // the values are locked until asked for, where a finger that scrolls them must not turn them; a mouse has its wheel, so on a
+    // computer they are open, or as last left (issue 31)
+    var locked by rememberSaveable { mutableStateOf(br.app.hxpad.platform.FINGER_SCROLLS || screenPrefs.getBoolean("locked", false)) }
+    val lockedText = stringResource(R.string.values_locked)
+    val lock = { on: Boolean -> locked = on; if (!br.app.hxpad.platform.FINGER_SCROLLS) screenPrefs.edit().putBoolean("locked", on).apply() }
+    val sayLocked = remember(lockedText) { { model.tell(lockedText) } }
     var snapsShown by remember { mutableStateOf(screenPrefs.getBoolean("snapshots", true)) }
     val snapsText = stringResource(if (snapsShown) R.string.snapshots_hide else R.string.snapshots_show)
     val cameraInBar = window.width >= TOP_TOOLS_UP
@@ -355,10 +359,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         when {
             st.moving != 0 -> Hint(if (st.movesBlock) stringResource(R.string.move_hint) else stringResource(R.string.move_end_hint, if (st.moving == Preset.SPLIT) "Split" else "Mixer"))
             st.end == HxViewModel.IN -> Knobs(stringResource(R.string.input), null, st.input.take(3), model.catalog[INPUT_MODEL]?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.IN)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead,
+                { i, v -> model.setEndValue(HxViewModel.IN, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.IN)), onControl = { controlling = it }, locked = locked, onLock = lock, onLocked = sayLocked, lead = lead,
                 actions = endActions(HxViewModel.IN, stringResource(R.string.input), PanelAction(stringResource(R.string.input_from, Preset.INPUTS[st.inputSource] ?: "#${st.inputSource}")) { inputPick = true }))
             st.end == HxViewModel.OUT -> Knobs(stringResource(R.string.output), null, st.output.take(2), model.catalog[OUTPUT_MODEL]?.knobs ?: emptyList(), {},
-                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.OUT)), onControl = { controlling = it }, locked = locked, onLock = { locked = it }, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output),
+                { i, v -> model.setEndValue(HxViewModel.OUT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.OUT)), onControl = { controlling = it }, locked = locked, onLock = lock, onLocked = sayLocked, lead = lead, actions = endActions(HxViewModel.OUT, stringResource(R.string.output),
                 if (st.rowChoices.isEmpty()) null else PanelAction(stringResource(R.string.rows_now, stringResource(rowsName(st.rows)).replaceFirstChar { it.lowercase() }), keep = 3) { rowsPick = true }))
             st.end == HxViewModel.SPLIT && st.split != null -> {
                 val m = model.catalog[st.split.model]
@@ -368,7 +372,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Box(Modifier.weight(1f)) {
                 // the last value is the split's own off switch, which the unit's screen does not show either
                 Knobs("Split  ·  " + (m?.name ?: "#${st.split.model}"), null, st.split.values.dropLast(1), m?.knobs ?: emptyList(), {},
-                    { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.SPLIT)), onControl = { controlling = it }, key = 1000 + st.split.model, locked = locked, onLock = { locked = it }, lead = lead,
+                    { i, v -> model.setEndValue(HxViewModel.SPLIT, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.SPLIT)), onControl = { controlling = it }, key = 1000 + st.split.model, locked = locked, onLock = lock, onLocked = sayLocked, lead = lead,
                     actions = endActions(HxViewModel.SPLIT, "Split", PanelAction(modeText, keep = 3) { splitPick = true }))
                 } }
             }
@@ -386,7 +390,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 PathsOut(st, model::setWiring)
                 Box(Modifier.weight(1f)) {
                 Knobs(m?.name ?: "Mixer", null, st.merge.values, m?.knobs ?: emptyList(), {},
-                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = { locked = it }, lead = lead,
+                    { i, v -> model.setEndValue(HxViewModel.MERGE, i, v, st.preset) }, controls = tags(HxViewModel.endCell(HxViewModel.MERGE)), onControl = { controlling = it }, key = 2000, locked = locked, onLock = lock, onLocked = sayLocked, lead = lead,
                     // a routing of its own keeps the choice of where B goes, and the line as it was: Routing is then in the other panels and the top menu
                     actions = if (st.rows != Preset.PARALLEL || st.route?.wiring != null) endActions(HxViewModel.MERGE, "Mixer")
                         else endActions(HxViewModel.MERGE, "Mixer", PanelAction(stringResource(R.string.b_out, "Mixer"), keep = 3) { sendPick = true }).filter { it.text != routingText })
@@ -437,7 +441,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Knobs(half?.name ?: "#${block.model}", block.on, sent, model.catalog.knobs(shownModel, block.kind, sent, second),
                     onOn = { model.setOn(st.selected, it) },
                     onValue = { i, v -> if (second) model.setSecondValue(st.selected, i, v, st.preset) else model.setValue(st.selected, i, v, st.preset) },
-                    key = st.selected * 2 + part, locked = locked, onLock = { locked = it },
+                    key = st.selected * 2 + part, locked = locked, onLock = lock, onLocked = sayLocked,
                     slots = if (part == 1) emptyMap() else slotValues(block.model, model.catalog[block.model]), irs = st.irs,
                     onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); pickingTones = false; picking = Triple(st.selected, i, kind) },
                     controls = if (part == 1) emptyMap() else tags(st.selected),

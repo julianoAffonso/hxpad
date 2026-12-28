@@ -20,6 +20,9 @@ class Drawn(width: Int, height: Int, density: Density, content: @Composable () -
 
     fun render(nanos: Long): org.jetbrains.skia.Image = there { scene.render(nanos) }
     fun sendPointerEvent(type: PointerEventType, at: Offset) { there { scene.sendPointerEvent(type, at) } }
+    fun sendPointerEvent(type: PointerEventType, at: Offset, scroll: Offset = Offset.Zero, buttons: androidx.compose.ui.input.pointer.PointerButtons?, button: androidx.compose.ui.input.pointer.PointerButton? = null) {
+        there { scene.sendPointerEvent(type, at, scrollDelta = scroll, buttons = buttons, button = button) }
+    }
     /** what is on the screen, looked at and acted on where it is drawn */
     @OptIn(ExperimentalComposeUiApi::class)
     fun <T> looked(look: (Collection<SemanticsOwner>) -> T): T = there { look(scene.semanticsOwners) }

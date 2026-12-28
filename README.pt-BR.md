@@ -179,7 +179,10 @@ firmware do HX Stomp). A imagem pode
 mostrar o nome e os valores de um preset; nenhum preset, IR ou configuração é enviado como arquivo. O aviso passa por
 errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh. A versão de computador envia o
 mesmo aviso, com o sistema do computador no lugar do modelo, e sem o nome de usuário, o nome do computador nem os caminhos
-de pastas no texto. Uma compilação feita deste código não envia aviso nenhum.
+de pastas no texto. Dá para desligar esses avisos em Sobre, no quadro Privacidade. Uma compilação feita deste código não envia aviso nenhum.
+
+Para conferir que um arquivo baixado foi montado aqui, a partir deste código: `gh attestation verify hxpad.apk -R julianoAffonso/hxpad`, com o
+[programa gh](https://cli.github.com). Vale para o app, os programas de computador e o Bridge, nas versões publicadas a partir de 28/12/2026.
 
 ## Problemas e ideias
 

@@ -4,6 +4,7 @@ package br.app.hxpad
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
@@ -15,6 +16,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHasClickAction
@@ -448,6 +450,23 @@ class Pictures {
         voice.performSemanticsAction(SemanticsActions.SetProgress) { it(3.4f) }
         compose.waitForIdle()
         assertEquals(Mp.Int(3), values[10])
+    }
+
+    /** A locked value touched says so and stays; a finger that scrolls the list, or a name's own tap, does not hear it (issue 31). */
+    @Test fun aLockedKnobSaysSo() = lockedSays(scrolls = false)
+    @Test fun aLockedKnobSaysSoInAListThatScrolls() = lockedSays(scrolls = true)
+    private fun lockedSays(scrolls: Boolean) {
+        var said = 0; var turned = 0; var named = 0
+        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(if (scrolls) Modifier.requiredSize(360.dp, 200.dp) else Modifier) { Knobs("Cali 400 Ch1", true, PREVIEW_VALUES, PREVIEW_KNOBS, {}, { _, _ -> turned++ }, locked = true, onLocked = { said++ }, onControl = { named++ }, tint = colour("amp")) }
+        } } }
+        val drive = compose.onNodeWithContentDescription("Drive")
+        fun drag(x: Float, y: Float) { drive.performTouchInput { down(center); repeat(6) { moveBy(androidx.compose.ui.geometry.Offset(x, y), 16) }; up() }; compose.waitForIdle() }
+        drag(12f, 0f); assertEquals("dragged sideways", 1, said)
+        drive.performTouchInput { down(center); up() }; compose.waitForIdle(); assertEquals("tapped", 2, said)
+        compose.onNodeWithText("Drive").performTouchInput { down(center); up() }; compose.waitForIdle(); assertEquals("the name's own tap", 2 to 1, said to named)
+        drag(0f, -12f); assertEquals("dragged up", if (scrolls) 2 else 3, said)
+        assertEquals(0, turned)
     }
 }
 

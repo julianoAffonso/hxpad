@@ -177,7 +177,10 @@ firmware on the unit). The picture may show a preset's
 name and values; no preset, IR or setting is sent as a file. A report goes
 through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh. The computer version sends
 the same report, with the computer's system in place of the model and your user name, the computer's name and folder paths
-taken out of the text. A build made from this source sends no report at all.
+taken out of the text. You can turn the reports off in About, under Privacy. A build made from this source sends no report at all.
+
+To check that a file you downloaded was built here, from this source: `gh attestation verify hxpad.apk -R julianoAffonso/hxpad`, with the
+[GitHub CLI](https://cli.github.com). It works for the app, the computer programs and the Bridge, in versions published from December 28, 2026.
 
 ## Problems and ideas
 

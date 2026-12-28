@@ -3,6 +3,7 @@ package br.app.hxpad.desktop
 import br.app.hxpad.ErrorReports
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.deviceName
+import br.app.hxpad.platform.kept
 import java.awt.Component
 import java.awt.Container
 import java.awt.EventQueue
@@ -26,6 +27,7 @@ internal object ErrorWindow {
         ErrorReports.capture = ::capture
         val user = System.getProperty("user.name").orEmpty()
         ErrorReports.clean = { clean(it, user, deviceName) }
+        ErrorReports.choice(app.kept(ErrorReports.KEPT))
         ErrorReports.setUp(File(app.noBackupFilesDir, DIR), relay, version, { true }) { true }      // offline, the send fails and the report waits
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

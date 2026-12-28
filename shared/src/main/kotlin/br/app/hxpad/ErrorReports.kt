@@ -1,5 +1,9 @@
 package br.app.hxpad
 
+import br.app.hxpad.platform.Store
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -18,6 +22,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Nothing leaves without the relay's address (a build made without it) or offline. The text carries the error, the screen's name, the
  * device, the app's version and the unit's firmware; the picture shows what was on that screen, a preset's name and values with it.
  * No preset, IR or setting is sent as a file.
+ *
+ * The user turns them off in About ([turn]): from then on nothing is written or sent, and what was waiting is deleted.
  */
 object ErrorReports {
     /** The screen in view, as the navigation names it (set by the nav host). */
@@ -40,12 +46,28 @@ object ErrorReports {
     /** how many windows of the program's are open over the screen (see [AppDialog]) */
     @Volatile internal var dialogs = 0
     private val sending = AtomicBoolean(false)
+    private val _on = MutableStateFlow(true)
+    /** Whether the user lets the reports go; so until they say otherwise. */
+    val on: StateFlow<Boolean> = _on.asStateFlow()
+
+    /** What the user chose the last time, read before anything can be reported ([setUp]). */
+    internal fun choice(kept: Store) { _on.value = kept.getBoolean(ON, true) }
+
+    /** The user's choice, for now and for the next times the app opens. */
+    fun turn(on: Boolean, kept: Store) {
+        kept.edit().putBoolean(ON, on).apply()
+        _on.value = on
+        if (!on) forget()
+    }
+
+    private fun forget() { dir?.listFiles().orEmpty().filter { f -> KINDS.any { f.name.endsWith(it) } }.forEach { it.delete() } }
     private val seen = HashSet<String>()   // one report per error and session: a loop that fails doesn't fill the queue
     internal var post: (text: String, image: File?) -> Boolean = ::send   // the tests take its place
 
     internal fun setUp(dir: File, relay: String, version: String, internetOn: () -> Boolean, online: () -> Boolean) {
         this.dir = dir; this.relay = relay; this.version = version; this.internetOn = internetOn; this.online = online
         synchronized(seen) { seen.clear() }
+        if (!on.value) forget()
         // what an app closed in the middle of a report left: the text is still good, half a picture is not, nor one with no text
         for (f in dir.listFiles().orEmpty()) when {
             f.name.endsWith(NEW) -> f.renameTo(File(dir, f.name.removeSuffix(NEW) + TEXT))
@@ -62,10 +84,10 @@ object ErrorReports {
     /** Sends what is waiting (app open, or right after an error that didn't close the app). Never on the main thread. */
     fun flush() {
         val d = dir ?: return
-        if (relay.isEmpty() || !internetOn() || !online() || !sending.compareAndSet(false, true)) return
+        if (!on.value || relay.isEmpty() || !internetOn() || !online() || !sending.compareAndSet(false, true)) return
         try {
             // asked again after each: another error may have come while one was on its way
-            while (true) {
+            while (on.value) {
                 val text = d.listFiles { f -> f.name.endsWith(TEXT) }?.minByOrNull { it.name } ?: break
                 val image = File(d, text.name.removeSuffix(TEXT) + IMAGE).takeIf { it.isFile }
                 if (!post(text.readText(), image)) return   // still offline, or the service refused: the rest waits too
@@ -78,6 +100,7 @@ object ErrorReports {
     // writes the report to the queue; false when this error was already reported in this session
     internal fun record(error: Throwable, crash: Boolean): Boolean {
         val d = dir ?: return false
+        if (!on.value) return false
         val trace = error.stackTraceToString().lineSequence().take(TRACE_LINES).joinToString("\n")
         val key = trace.lineSequence().take(3).joinToString("|")
         if (!synchronized(seen) { seen.add(key) }) return false
@@ -101,6 +124,7 @@ object ErrorReports {
         d.listFiles { f -> f.name.endsWith(TEXT) }?.sortedBy { it.name }?.dropLast(MAX_KEPT)?.forEach { old ->
             old.delete(); File(d, old.name.removeSuffix(TEXT) + IMAGE).delete()
         }
+        if (!on.value) forget()     // turned off while this one was being written
         return true
     }
 
@@ -130,6 +154,10 @@ object ErrorReports {
     private const val NEW = ".new"
     private const val PART = ".part"
     private const val IMAGE = ".jpg"
+    private val KINDS = listOf(TEXT, NEW, PART, IMAGE)
+    /** the store the choice is kept in, and its name there */
+    const val KEPT = "reports"
+    internal const val ON = "on"
     internal const val MAX_KEPT = 5
     private const val TRACE_LINES = 14
     private const val TEXT_CHARS = 3_000    // the relay takes no more

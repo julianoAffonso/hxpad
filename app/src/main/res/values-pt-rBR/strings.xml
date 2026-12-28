@@ -102,6 +102,7 @@
     <string name="save_as">Salvar como…</string>
     <string name="lock_values">Travar os valores</string>
     <string name="unlock_values">Destravar os valores</string>
+    <string name="values_locked">Os controles estão travados. Toque no cadeado para destravar.</string>
     <string name="counted_short">previsto %1$d%%</string>
     <string name="leave_title">Salvar as alterações?</string>
     <string name="leave_text">“%1$s” tem alterações não salvas.</string>
@@ -741,6 +742,8 @@
     <string name="about_unit">Aparelho</string>
     <string name="about_app">Sobre o app</string>
     <string name="about_privacy_title">Privacidade</string>
+    <string name="reports_on">Enviar um relatório quando o HXpad falha</string>
+    <string name="reports_what">Ajuda a corrigir defeitos. Desligado, nada sobre falhas é guardado nem enviado.</string>
     <string name="about_extras">Recursos do firmware</string>
     <string name="knob_trails">Trails</string>
     <string name="knob_tempo_sync">Tempo sync</string>

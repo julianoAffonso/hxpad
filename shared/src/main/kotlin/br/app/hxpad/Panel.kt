@@ -3,6 +3,8 @@ package br.app.hxpad
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -72,7 +76,7 @@ import br.app.hxpad.platform.stringResource
  */
 @Composable
 internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Catalog.Knob>, onOn: (Boolean) -> Unit, onValue: (Int, Mp) -> Unit,
-                   key: Int = 0, locked: Boolean = false, onLock: (Boolean) -> Unit = {}, slots: Map<Int, String> = emptyMap(), irs: List<br.app.hxpad.core.Session.Ir> = emptyList(),
+                   key: Int = 0, locked: Boolean = false, onLock: (Boolean) -> Unit = {}, /** a locked value was tapped or dragged */ onLocked: () -> Unit = {}, slots: Map<Int, String> = emptyMap(), irs: List<br.app.hxpad.core.Session.Ir> = emptyList(),
                    onSlot: (Int, String) -> Unit = { _, _ -> }, controls: Map<Int, String> = emptyMap(), onControl: ((Int) -> Unit)? = null,
                    tint: Color = Color.Unspecified, lead: (@Composable () -> Unit)? = null, actions: List<PanelAction> = emptyList(), more: List<PanelAction> = emptyList(),
                    before: (@Composable () -> Unit)? = null) {
@@ -106,6 +110,8 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
             }
             if (narrow && any) Actions(title, actions, more, before, tight = true, toEnd = false, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
             // as many knobs a line as fit: four on a phone standing, the whole of most models on one screen of a tablet
+            // the list moves under a finger only when it does not all fit
+            val hint = Modifier.saysLocked(locked, { list.canScrollForward || list.canScrollBackward }, onLocked)
             LazyVerticalGrid(GridCells.Adaptive(if (narrow) 84.dp else if (wide) 136.dp else 100.dp), Modifier.fillMaxSize(), state = list,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                 val drawn = values.indices.filter { knobs.getOrNull(it)?.hidden != true }
@@ -122,30 +128,30 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                         // a value that picks a User IR slot shows what the slot holds and opens the list, with the imports
                         kind != null -> {
                             val n = (v as? Mp.F32)?.value?.toInt() ?: (v as? Mp.Int)?.value?.toInt() ?: 0
-                            Tile(name, controls[i], onName, ring, wide) {
+                            Tile(name, controls[i], onName, ring, wide, hint) {
                                 OutlinedButton(onClick = { onSlot(i, kind) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                                     Text("$n  ·  " + (irs.firstOrNull { it.slot + 1 == n }?.name ?: stringResource(R.string.ir_slot_empty)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                         // an on/off whose states have names of their own shows both, as a choice of two
-                        v is Mp.Bool && knob?.named == true -> Tile(name, controls[i], onName, ring, wide, offer = true) {
+                        v is Mp.Bool && knob?.named == true -> Tile(name, controls[i], onName, ring, wide, hint, offer = true) {
                             TwoKeys(if (v.value) 1 else 0, 0, 1, name, !locked, colour, knob.labels) { onValue(i, Mp.Bool(it == 1L)) }
                         }
-                        v is Mp.Bool -> Tile(name, controls[i], onName, ring, wide, offer = true) {
+                        v is Mp.Bool -> Tile(name, controls[i], onName, ring, wide, hint, offer = true) {
                             Switch(checked = v.value, enabled = !locked, onCheckedChange = { onValue(i, Mp.Bool(it)) }, modifier = Modifier.semantics { contentDescription = name })
                         }
-                        v is Mp.F32 && !known -> Tile(name, controls[i], onName, ring, wide) {
+                        v is Mp.F32 && !known -> Tile(name, controls[i], onName, ring, wide, hint) {
                             Nudge(Units.plain(v.value), name, !locked, { onValue(i, Mp.F32(Units.nudged(v.value, it))) }) { typing = i }
                         }
-                        v is Mp.Int && !known -> Tile(name, controls[i], onName, ring, wide) {
+                        v is Mp.Int && !known -> Tile(name, controls[i], onName, ring, wide, hint) {
                             Nudge(v.value.toString(), name, !locked, { onValue(i, Mp.Int(v.value + if (it) 1 else -1, v.format)) }) { typing = i }
                         }
                         v is Mp.F32 -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
                             val read = reading(knob, v.value, lo, hi)
-                            Tile(name, controls[i], onName, ring, wide) {
+                            Tile(name, controls[i], onName, ring, wide, hint) {
                                 Knob(v.value, lo..hi, { onValue(i, Mp.F32(it)) }, name, read.text, enabled = !locked, default = knob?.default,
                                     fromCentre = knob != null && centred(knob), tint = colour, size = ring, onType = { typing = i }, state = read.toString(), unit = read.unit)
                             }
@@ -153,7 +159,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                         v is Mp.Int -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 127f).let { if (it > lo) it else lo + 1f }
-                            Tile(name, controls[i], onName, ring, wide) {
+                            Tile(name, controls[i], onName, ring, wide, hint) {
                                 // two whole numbers are a choice of two, one tap each; more are a knob that stops at each
                                 // a choice shows the name of its value, as the unit does
                                 if (hi - lo < 2f) TwoKeys(v.value, lo.toLong(), hi.toLong(), name, !locked, colour, knob?.labels ?: emptyMap()) { onValue(i, Mp.Int(it, v.format)) }
@@ -295,9 +301,9 @@ private val CENTRED = setOf("pan", "abpan", "blend")
  * the value (a pedal, a footswitch, the snapshots) under the name; a tap on the name opens that choice.
  */
 @Composable
-private fun Tile(name: String, moves: String?, onName: (() -> Unit)?, height: Dp, large: Boolean, /** a key, whose tap turns it: a faint mark under the name says it can be controlled */ offer: Boolean = false, control: @Composable () -> Unit) =
+private fun Tile(name: String, moves: String?, onName: (() -> Unit)?, height: Dp, large: Boolean, hint: Modifier = Modifier, /** a key, whose tap turns it: a faint mark under the name says it can be controlled */ offer: Boolean = false, control: @Composable () -> Unit) =
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) { control() }
+        Box(Modifier.fillMaxWidth().height(height).then(hint), contentAlignment = Alignment.Center) { control() }
         Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp).clip(RoundedCornerShape(6.dp)).then(if (onName != null) Modifier.clickable(onClick = onName) else Modifier).padding(vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium)
@@ -306,6 +312,28 @@ private fun Tile(name: String, moves: String?, onName: (() -> Unit)?, height: Dp
             else if (offer && onName != null) Text(stringResource(R.string.fs_none_short), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
+
+/**
+ * A locked value that is tapped or dragged says that it is locked: it would seem broken otherwise. A finger going up or down
+ * over a list that [scrolls] is moving the list, and hears nothing. It takes no touch from anybody: what has a use of its own
+ * (a name, a list of files) keeps it.
+ */
+private fun Modifier.saysLocked(locked: Boolean, scrolls: () -> Boolean, say: () -> Unit): Modifier = if (!locked) this else pointerInput(say) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.isConsumed) return@awaitEachGesture
+        while (true) {
+            val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+            if (c.isConsumed) return@awaitEachGesture
+            val by = c.position - down.position
+            if (by.getDistance() > viewConfiguration.touchSlop) {
+                if (c.type == PointerType.Mouse || kotlin.math.abs(by.x) > kotlin.math.abs(by.y) || !scrolls()) say()
+                return@awaitEachGesture
+            }
+            if (!c.pressed) { say(); return@awaitEachGesture }
+        }
+    }
+}
 
 /** A choice's values by name, the one it has marked: a tap on another takes it. */
 @Composable

@@ -443,14 +443,14 @@ SECTIONS = [
     ]),
     section("blocks", "Blocos e controles", "Blocks and controls", [], [], subs=[
         topic("values", "Mexer nos controles", "Turning the controls", [
-            "Os controles começam travados, para o dedo que rola a tela não mudar o som. **Toque no cadeado para destravar.**",
+            "No tablet e no celular, os controles começam travados, para o dedo que rola a tela não mudar o som. **Toque no cadeado para destravar.** No computador eles começam destravados, e o cadeado fica como você deixou.",
             "- **Girar:** arraste o botão para cima ou para baixo, ou em volta dele.",
             "- **Digitar o valor:** segure o botão, ou toque duas vezes nele (no computador, clique duas vezes). A janela mostra também o valor padrão.",
             "- **Ligar e desligar o bloco:** a chave ao lado do cadeado.",
             "No celular em pé, o desenho pequeno no alto mostra a cadeia inteira. Deslize a cadeia para os lados, ou toque no desenho para ir a outro ponto.",
             "No celular em pé, a seta antes do nome do bloco dá a tela inteira aos controles.",
         ], [
-            "The controls start locked, so you don't change the sound by accident while scrolling. **Tap the padlock to unlock them.**",
+            "On a tablet or phone, the controls start locked, so you don't change the sound by accident while scrolling. **Tap the padlock to unlock them.** On a computer they start unlocked, and the padlock stays as you left it.",
             "- **Turn:** drag the knob up or down, or around it.",
             "- **Type the value:** hold the knob, or tap it twice (on a computer, double-click). The window also shows the default value.",
             "- **Turn the block on and off:** the switch next to the padlock.",
@@ -921,6 +921,8 @@ SECTIONS = [
         "- enviar um relatório curto quando o app falha, com o erro, a hora, o modelo do tablet ou celular, as versões do Android, do app e do firmware e uma imagem pequena da tela do próprio app.",
         "Essa imagem pode mostrar o nome e os valores de um preset. Nenhum preset, IR ou configuração é enviado como arquivo. O relatório passa por errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh.",
         "A versão de computador envia o mesmo relatório quando falha, com o sistema do computador (nome, versão e tipo de processador) no lugar do modelo e uma imagem da janela do próprio HXpad. O nome de usuário, o nome do computador e os caminhos de pastas são tirados do texto.",
+        "Para não enviar relatórios, desligue **Enviar um relatório quando o HXpad falha** em Sobre, no quadro Privacidade. Os que esperavam para sair são apagados.",
+        "Quem quiser conferir de onde veio um arquivo baixado pode usar o comprovante do GitHub, com o [programa gh](https://cli.github.com): `gh attestation verify hxpad.apk -R julianoAffonso/hxpad`. Vale para o app, os programas de computador e o Bridge, nas versões publicadas a partir de 28/12/2026.",
     ], [
         "About shows the app's version and the unit's firmware, and has Check for updates. Updating the app doesn't change anything on the HX Stomp.",
         "HXpad has no account of its own, no ads and no tracking. It only uses the internet to:",
@@ -929,6 +931,8 @@ SECTIONS = [
         "- send a short report when the app crashes, with the error, the time, the tablet's or phone's model, the versions of Android, the app and the firmware, and a small picture of the app's own screen.",
         "That picture may show a preset's name and values. No preset, IR or setting is ever sent as a file. The report goes through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh.",
         "The computer version sends the same report when it fails, with the computer's system (name, version and processor type) in place of the model, and a picture of HXpad's own window. Your user name, the computer's name and folder paths are taken out of the text.",
+        "To send no reports, turn off **Send a report when HXpad fails** in About, under Privacy. Any that were waiting are deleted.",
+        "To check where a downloaded file came from, use GitHub's attestation with the [gh program](https://cli.github.com): `gh attestation verify hxpad.apk -R julianoAffonso/hxpad`. It covers the app, the computer programs and the Bridge, in versions published from December 28, 2026.",
     ], figs=[fig("about", "A tela Sobre", "The About screen")]),
     section("problems", "Quando algo não funciona", "When something does not work", [
         "- **O HX Stomp não aparece:** use um cabo de dados, ligado direto, sem hub, e confira se o HX Stomp terminou de iniciar. Alguns celulares não têm USB host.",
