@@ -53,7 +53,12 @@ def main(args):
         print(f"{app.name}: {str(new).upper()}")
         return
     with tempfile.NamedTemporaryFile(suffix=".plist") as rights:
-        told = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(app)], check=True, capture_output=True).stdout
+        asked = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(app)], capture_output=True)
+        # for an Intel Mac, where macOS does not ask for one, the program is made with no signature: it stays with none
+        signed = asked.returncode == 0
+        if not signed and b"not signed at all" not in asked.stderr:
+            raise SystemExit(asked.stderr.decode(errors="replace"))
+        told = asked.stdout
         rights.write(told)
         rights.flush()
         data[at:at + 16] = new.bytes
@@ -61,6 +66,9 @@ def main(args):
         program.chmod(mode | 0o200)
         program.write_bytes(data)
         program.chmod(mode)
+        if not signed:
+            print(f"{app.name}: {str(new).upper()} (not signed, as it came)")
+            return
         extra = ["--entitlements", rights.name] if told else []
         subprocess.run(["codesign", "--force", "--sign", "-", "--options", "runtime", *extra, str(app)], check=True)
     subprocess.run(["codesign", "--verify", "--strict", str(app)], check=True)

@@ -148,7 +148,7 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
     val step = layout.projectDirectory.file("package/mac_identity.py").asFile; val made = layout.buildDirectory.dir("compose/binaries/main/app/HXpad.app").get().asFile
     val mac = "mac" in System.getProperty("os.name").lowercase()
     inputs.file(step)
-    doLast { if (mac) { val p = ProcessBuilder("python3", "-I", step.path, made.path).inheritIO().start(); check(p.waitFor() == 0) { "mac_identity.py failed" } } }
+    doLast { if (mac) { val p = ProcessBuilder("python3", "-I", step.path, made.path).redirectErrorStream(true).start(); val said = p.inputStream.bufferedReader().readText(); check(p.waitFor() == 0) { "mac_identity.py failed: $said" } } }
 }
 
 // the packages' icons, made again from the launcher's drawing after it changes (they are kept in the repository)
