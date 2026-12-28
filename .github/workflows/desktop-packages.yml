@@ -47,7 +47,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: macos-26 }          # Apple silicon
+          - { arch: arm64, runner: macos-latest }      # Apple silicon; asked for as macos-26 it found no machine more often than not on 2026-12-28
           - { arch: x64, runner: macos-15-intel }      # Intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -60,6 +60,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash
+      - name: This Mac is of the architecture asked for
+        run: '[ "$(uname -m)" = "${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}" ]'
       # built from the project's source tarball, unchanged, for this Mac's own architecture and for macOS 14 on
       - name: libusb from source
         env:
