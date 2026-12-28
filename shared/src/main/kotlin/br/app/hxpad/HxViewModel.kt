@@ -608,7 +608,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             refresh(s)
             _state.update { it.copy(firmware = built) }
             val names = s.presetNames()
-            _state.update { it.copy(link = Link.Connected, names = names, demo = demo) }
+            _state.update { it.copy(link = Link.Connected, error = "", names = names, demo = demo) }
             since = System.currentTimeMillis()
             runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
             if (!demo) lookForUnfinishedMove(s)      // a made-up unit has no presets of anybody's

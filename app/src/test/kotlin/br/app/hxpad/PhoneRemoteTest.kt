@@ -354,6 +354,7 @@ class PhoneRemoteTest {
             Thread.sleep(2500)
             plugged = true
             until("back") { there.state.value.link == Link.Connected }
+            assertEquals("what was said of the wait is over", "", there.state.value.error)
             there.unitBackMs = 2000; plugged = false
             until("given up, and why") { there.state.value.let { it.link == Link.Failed && it.error == app.getString(R.string.net_err_no_unit) } }
             there.lend()

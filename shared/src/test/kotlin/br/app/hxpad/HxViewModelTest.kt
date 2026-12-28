@@ -489,7 +489,9 @@ class HxViewModelTest {
         assertNull(st.bankColours); assertNull(st.snapshotColour(4)); assertEquals(sample.snapshots[0].colour, st.snapshotColour(0))
         unit.calls.clear()
         vm.setSnapshotColour(4, 3); done()
-        assertEquals(0, count(0x65)); assertEquals(0, st.snapshot); assertEquals(0, unit.liveBank)
+        Thread.sleep(300)
+        // the same command with nothing in it only reads the snapshots, as after any change; with a snapshot in it, it sets or plays one
+        assertEquals("something asked of a snapshot", 0, unit.calls.count { it.service == FakeUnit.EDITOR && it.command == 0x65 && it.params.map != null }); assertEquals(0, st.snapshot); assertEquals(0, unit.liveBank)
     }
 
     @Test fun `connecting while the second bank plays reads the preset once`() {
