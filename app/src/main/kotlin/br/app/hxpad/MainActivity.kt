@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
     private val remote = androidx.compose.runtime.mutableStateOf<PhoneRemote?>(null)
     private fun remote() = remote.value ?: PhoneRemote.of(application).also { it.attach(model); remote.value = it }
     private val askMicrophone = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) model.meter.start() }
+    /** the first opening's question: what it opens is asked for where it is used */
+    private val firstMicrophone = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
                         .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) } },
                     onMeters = { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) },
                     onRemote = { remote(); remoteOpen = true }, serving = remote != null && remote.control.view.collectAsState().value.serving != null)
+                    if (!away) FirstMicrophone { firstMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) }
                     if (remoteOpen) PhoneRemoteDialog(remember { remote() }) { remoteOpen = false }
                 }
             }

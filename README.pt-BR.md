@@ -42,8 +42,8 @@ Para usar pelo Wi-Fi, com o HX Stomp no USB de um computador, ligue o **Controle
 num Mac com Apple silicon; nos outros sistemas, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#bridge). O Controle remoto
 tomou o lugar do programa separado HXpad Bridge, que [continua funcionando onde está instalado](docs/BRIDGE.pt-BR.md).
 
-Um celular Android antigo pode ficar no lugar do computador: ligue o HX Stomp nele e ative ali o **Controle remoto**. Isso é novo e
-**ainda não foi testado com um HX Stomp de verdade**. [Passo a passo](https://hxpad.app.br/ajuda/#phone-remote).
+Um celular Android antigo pode ficar no lugar do computador: ligue o HX Stomp nele e ative ali o **Controle remoto**. Testado
+com um HX Stomp de verdade num tablet com Android 13; num celular, ainda não. [Passo a passo](https://hxpad.app.br/ajuda/#phone-remote).
 
 ## No computador
 

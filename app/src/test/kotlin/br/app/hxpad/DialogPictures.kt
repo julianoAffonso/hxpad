@@ -258,6 +258,11 @@ class DialogPictures {
     @Config(qualifiers = LYING) @Test fun restoreStoppedLying() = restoreStopped("")
     @Config(qualifiers = "pt-rBR-$STANDING") @Test fun restoreStoppedPortuguese() = restoreStopped("-pt")
 
+    private fun microphone(lang: String) { compose.setContent { Themed { FirstMicrophone {} } }; shoot("microphone$lang", fields = 0) }
+    @Test fun microphoneStanding() = microphone("")
+    @Config(qualifiers = LYING) @Test fun microphoneLying() = microphone("")
+    @Config(qualifiers = "pt-rBR-$STANDING") @Test fun microphonePortuguese() = microphone("-pt")
+
     /** No window of the app is made with the platform's default width: each goes through [AppDialog], which gives it its own. */
     @Test fun everyWindowIsTheAppsOwn() {
         val sources = listOf("src", "../shared/src").flatMap { File("$it/main/kotlin/br/app/hxpad").listFiles { f -> f.extension == "kt" }!!.toList() }

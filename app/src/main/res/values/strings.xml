@@ -49,6 +49,10 @@
     <string name="firmware_unknown">! HXpad does not know this firmware\n\nThe unit runs firmware %1$s (device %2$s). HXpad was made for the HX Stomp\'s 3.80.0.\n\nWhat works:\n• viewing and selecting presets\n• turning blocks on and off\n• adjusting values (some may show without a name)\n\nWhat is off:\n• adding, changing and pasting blocks\n• opening files and restoring a backup\n• Global Settings</string>
     <string name="firmware_unknown_write">! Not available on this firmware\n\nThe unit runs %1$s and HXpad only knows 3.80.0. To keep your presets safe, nothing was written.</string>
     <string name="nam_needs_firmware">! This unit does not play NAM captures\n\nThey need the NAM A2 Lite block, found only in the customised firmware (HXtra).\n\n→ Import an IR (.wav). It works on any firmware.</string>
+    <string name="mic_title">Microphone permission</string>
+    <string name="mic_text">The HX Stomp is also a sound card, so Android only lets HXpad always open with it if HXpad may use the microphone. Without that, Android asks for USB access every time you plug it in. HXpad uses it only for the level meters: nothing is recorded, and nothing leaves the app.</string>
+    <string name="mic_go">Continue</string>
+    <string name="mic_later">Not now</string>
     <string name="meters_title">Input and output levels</string>
     <string name="meters_text">This firmware does not report its levels, but HXpad can measure them from the USB audio. Android treats that as recording and asks for the microphone. Nothing is recorded and nothing leaves the app.</string>
     <string name="meters_hear">Show the levels</string>
