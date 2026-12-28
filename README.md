@@ -4,7 +4,7 @@
 
 <h1 align="center">HXpad</h1>
 
-<p align="center">Edit your Line 6 HX Stomp from an Android tablet or phone, or from a Mac, Windows or Linux computer.<br>Free, no account, no ads, no tracking.</p>
+<p align="center"><b>Play a chord. Turn a knob on the screen. Hear it right away.</b><br>Your whole Line 6 HX Stomp on an Android tablet or phone, or on a Mac, Windows or Linux computer.<br>Free, no account, no ads, no tracking.</p>
 
 <p align="center">
 <a href="https://github.com/julianoAffonso/hxpad/releases/latest"><img src="https://img.shields.io/badge/Download-hxpad.apk-D0BCFF?style=for-the-badge&labelColor=1B1530" alt="Download hxpad.apk"></a>
@@ -33,15 +33,15 @@
 
 ## What you can do
 
-Line 6 makes two computer programs for the HX Stomp: HX Edit for the presets and Line 6 Updater for the firmware. HXpad does
-the work of both, on a tablet, a phone or a computer, with the same screens.
+No more crouching to change your sound. HXpad puts the whole HX Stomp in front of you, big and within reach. It does the work
+of both Line 6 programs, HX Edit (presets) and Line 6 Updater (firmware), with the same screens everywhere.
 
 - **Build a sound while you play.** Add, move and remove blocks, change models and turn every knob, live. Split and mixer, amp
   with cab and dual cab, undo and redo one change at a time.
 - **Run two lines.** Two instruments, one guitar into two amps, or a line out by the Send: see [Routing](#routing-two-lines-made-easier).
 - **Decide what your feet do.** Put blocks and knobs on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots, name and colour a
   footswitch, and set up the Command Center. One screen shows everything the open preset does.
-- **Put your presets in order.** Select, save, copy, move and rename. Snapshots can be renamed, copied and coloured.
+- **Put your set in the right order.** Select, save, copy, move and rename. Snapshots can be renamed, copied and coloured.
 - **Bring your own sounds.** Import IRs (`.wav`) from your files or from TONE3000, with your own account there. With the
   customised firmware HXtra, also NAM A2 Lite captures (`.nam`).
 - **Set up the whole unit.** Every page of Global Settings, and the Global EQ.
@@ -173,7 +173,7 @@ Not tried yet:
 - A firmware install with the cable straight into a tablet or phone.
 - Editing a unit with Line 6's firmware installed, rather than run from memory; trying a firmware from the app without installing it.
 - Command Center commands seen arriving somewhere, MIDI Learn with a real pedal, the IN and OUT bars seen moving with a guitar.
-- TONE3000 with an account on a computer.
+- Bringing a tone from TONE3000 into the unit on a computer (signing in and searching were tried).
 - Setlist and bundle files exchanged with HX Edit.
 - Windows, Linux and Intel Macs; remote control from one computer to another, or with a phone holding the cable.
 
