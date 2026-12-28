@@ -893,6 +893,8 @@
     <string name="assistant_name">Name</string>
     <string name="assistant_empty">empty</string>
     <string name="assistant_no_blocks">no blocks</string>
+    <string name="assistant_name_cut">The HX Stomp takes %1$d characters without accents: \"%2$s\" became \"%3$s\".</string>
+    <string name="assistant_commands">Command Center commands: %1$d.</string>
     <string name="assistant_replaces">What it replaces: %1$s (%2$s). Undo cannot bring it back.</string>
     <string name="assistant_slot_empty">That slot is empty.</string>
     <string name="assistant_asks_again">If that slot holds something, you are asked again before it is replaced.</string>

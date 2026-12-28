@@ -536,6 +536,171 @@ class AssistantToneTest {
         assertTrue(st.controllers.isEmpty())
     }
 
+    // ---- what may come between the question and the write
+
+    @Test fun `a footswitch while the IR is on its way leaves the next preset alone, and it is said`() {
+        unit.irs[0] = "Mine" to ir(1f)
+        connect(); irBlock()
+        unit.store(2, "Next", unit.buffer)      // it has an IR block in the same place
+        unit.after = { service, command -> if (service == 2 && command == 0x09) { unit.after = null; unit.foot(2) } }
+        val yes = person<Ask.Import>()
+        val out = ok("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001")
+        yes()
+        assertTrue(out.getBoolean("imported")); assertEquals(2, out.getInt("slot"))
+        assertFalse("the block was not pointed", out.getBoolean("block_plays_it"))
+        assertTrue(out.getString("note"), "changed meanwhile" in out.getString("note"))
+        assertEquals("the next preset plays the IR it had", 1L, unit.buffer.blocks.single().values[0].long)
+        assertFalse(unit.modified)
+        until("the screen follows") { st.preset == 2 }
+    }
+
+    /** The unit lost its power for a moment: it is back on the preset as stored, in another session. */
+    private fun blink() { vm.lend(); unit.foot(unit.current); vm.takeBack(); vm.connectTo { unit.also { it.again() } }; until("back") { st.link == Link.Connected } }
+
+    @Test fun `a unit gone and back while the person was asked is not written to`() {
+        callMs = 20_000
+        connect(); irBlock()
+        val yes = person<Ask.Save> { blink() }
+        val said = refused("save_preset", "preset" to 1, "slot" to 5, "name" to "Eruption")
+        yes()
+        assertTrue(said, "Nothing was written" in said)
+        assertTrue(unit.saves.isEmpty()); assertTrue(assistant.state.value.asks == null)
+        irBlock(); unit.store(1, "Mine", unit.buffer)
+        val import = person<Ask.Import> { blink() }
+        assertTrue("Nothing was written" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001"))
+        import()
+        assertTrue(unit.irs.isEmpty())
+    }
+
+    @Test fun `a preset left and come back to while the person was asked is not the one they were asked about`() {
+        connect(); irBlock()
+        val slowly = person<Ask.Save> { unit.foot(2); until("left") { st.preset == 2 }; unit.foot(1); until("back") { st.preset == 1 && st.blocks.isEmpty() } }
+        val said = refused("save_preset", "preset" to 1, "slot" to 5)
+        slowly()
+        assertTrue(said, "Nothing was written" in said)
+        ok("add_block", "preset" to 1, "block" to "A1", "model_id" to model("HD2_AmpBritPlexiBrt"))
+        // so fast that the app never read the one between: the edits are gone all the same
+        val quickly = person<Ask.Save> { unit.foot(2); unit.foot(1) }
+        assertTrue("Nothing was written" in refused("save_preset", "preset" to 1, "slot" to 5))
+        quickly()
+        assertTrue(unit.saves.isEmpty())
+    }
+
+    @Test fun `the question goes away with the session it was asked in`() {
+        connect(); irBlock()
+        callMs = 200
+        ok("save_preset", "preset" to 1)
+        until("asked") { assistant.state.value.asks is Ask.Save }
+        vm.lend()
+        until("withdrawn", 5000) { assistant.state.value.asks == null }
+        until("ended", 5000) { assistant.running == null }
+        val out = ok("job_status")
+        assertEquals("not_done", out.getString("state")); assertTrue("Nothing was written" in out.getString("message"))
+    }
+
+    @Test fun `a preset of commands alone, or half another tone, is not the one being built`() {
+        unit.store(1, "Midi rig", FakeUnit.empty().withCommand(0, 1, listOf(1, 2, 3)))
+        connect(); irBlock()
+        val first = where<Ask.Save>(false, { assertEquals("an empty slot is suggested", 2, it.slot); it.slot = 1 })
+        assertTrue("kept it" in refused("save_preset", "preset" to 1))
+        val replace = first()!!
+        assertEquals("Midi rig", replace.there); assertTrue(replace.holds.isEmpty())
+        assertEquals("what its blocks do not tell", 1, replace.commands)
+        assertTrue(unit.saves.isEmpty())
+    }
+
+    @Test fun `half of the stored blocks still there is another tone, one of three changed is the same`() {
+        connect()
+        ok("open_preset", "number" to 3); ok("add_block", "preset" to 3, "block" to "A1", "model_id" to model("HD2_AmpBritPlexiBrt"))
+        ok("add_block", "preset" to 3, "block" to "A2", "model_id" to model("HD2_DelayTransistorTapeMono"))
+        unit.store(3, "Two", unit.buffer)
+        ok("replace_block", "preset" to 3, "block" to "A1", "model_id" to model("HD2_ImpulseResponse2048Mono"))
+        val no = person<Ask.Save>(false)
+        refused("save_preset", "preset" to 3)
+        assertEquals("an empty slot is suggested", 1, no().slot)
+        ok("undo", "preset" to 3)
+        ok("add_block", "preset" to 3, "block" to "A3", "model_id" to model("HD2_ImpulseResponse2048Mono"))
+        unit.store(3, "Three", unit.buffer)
+        ok("replace_block", "preset" to 3, "block" to "A3", "model_id" to model("HD2_AmpBritPlexiBrt"))
+        val one = person<Ask.Save>()
+        assertEquals(3, ok("save_preset", "preset" to 3).getInt("preset"))
+        assertFalse("one question, which named what it replaces", one().ownAgain)
+    }
+
+    @Test fun `an import asked again after it was undone says that nothing was done now`() {
+        connect(); irBlock()
+        val yes = person<Ask.Import>()
+        val args = arrayOf<Pair<String, Any>>("preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001")
+        assertFalse(ok("import_tone", *args).has("repeated")); yes()
+        val same = ok("import_tone", *args)
+        assertTrue(same.getBoolean("repeated")); assertTrue(same.getBoolean("block_plays_it"))
+        ok("remove_block", "preset" to 1, "block" to "A1")
+        val gone = ok("import_tone", *args)
+        assertTrue(gone.getBoolean("repeated")); assertFalse("the block is not there", gone.getBoolean("block_plays_it"))
+        assertTrue(gone.getString("note"), "Nothing was done now" in gone.getString("note"))
+        // the IR itself taken away: it is brought again
+        ok("undo", "preset" to 1)
+        vm.deleteIr(0); until("deleted") { st.irs.isEmpty() }
+        val again = person<Ask.Import>()
+        assertFalse(ok("import_tone", *args).has("repeated")); again()
+        assertEquals(1, unit.irs.size)
+    }
+
+    @Test fun `an IR deleted for one the unit then refused is off the app's list, and it is said`() {
+        unit.irs[4] = "Greenback" to ir(3f)
+        connect(); irBlock()
+        assertEquals(1, st.irs.size)
+        unit.refuse[2 to 0x09] = 2L to -3L
+        val yes = where<Ask.Import>(true)
+        val said = refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001", "slot" to 5)
+        yes()
+        assertTrue(unit.irs.isEmpty())
+        assertTrue("the list still has it", st.irs.isEmpty())
+        assertTrue(said, "slot 5 is empty now" in said && "replaced/" in said)
+    }
+
+    @Test fun `an IR that cannot be copied is not replaced, and the session goes on`() {
+        unit.irs[4] = "Odd" to ByteArray(100)
+        connect(); irBlock()
+        val yes = where<Ask.Import>(true)
+        val said = refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001", "slot" to 5)
+        yes()
+        assertTrue(said, "could not be read to be kept" in said)
+        assertEquals("Odd", unit.irs[4]!!.first)
+        ok("get_preset"); assertEquals(Link.Connected, st.link)
+    }
+
+    @Test fun `a save the unit took and never said it ended is not told as not done`() {
+        vm.newSession = { br.app.hxpad.core.Session(it, 3000, 5, endMs = 500, pendingMs = 100) }
+        unit.store(5, "Old", FakeUnit.sample())
+        connect(); irBlock()
+        unit.savePending = true; unit.savesKept = 0
+        val yes = where<Ask.Save>(true)
+        val said = refused("save_preset", "preset" to 1, "slot" to 5, "name" to "New")
+        yes()
+        assertFalse(said, "Not saved" in said)
+        assertTrue(said, "did not confirm" in said && "005" in said && "replaced/" in said)
+    }
+
+    @Test fun `a file nested without end, or any fault, ends the job`() {
+        hxtra(); connect()
+        ok("open_preset", "number" to 1)
+        ok("add_block", "preset" to 1, "block" to "A1", "model_id" to NAM_MODEL)
+        fileSays = "[".repeat(1_000_000).toByteArray()
+        assertTrue("Nothing was written" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "200", "model" to "2002"))
+        val job = assistant.begin("save", "x") { throw OutOfMemoryError("made up") }
+        job.done.await()
+        assertEquals(Job.NOT_DONE, job.state); assertTrue(job.error.isNotEmpty())
+    }
+
+    @Test fun `the note on a name is of the one it was stored with`() {
+        connect(); irBlock()
+        val yes = person<Ask.Save> { it.name = "Mine" }
+        val out = ok("save_preset", "preset" to 1, "name" to "Erupção do Van Halen")
+        yes()
+        assertEquals("Mine", out.getString("name")); assertFalse("$out", out.has("name_note"))
+    }
+
     @Test fun `a value for a snapshot never visited is there when it is first chosen, and nothing else of it changes`() {
         connect(); ok("open_preset", "number" to 1)
         assertEquals("as a new preset has them", listOf(true, false, false), st.snapshots.take(3).map { it.valid })

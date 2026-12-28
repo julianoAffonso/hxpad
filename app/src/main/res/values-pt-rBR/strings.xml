@@ -892,6 +892,8 @@
     <string name="assistant_name">Nome</string>
     <string name="assistant_empty">vazio</string>
     <string name="assistant_no_blocks">sem blocos</string>
+    <string name="assistant_name_cut">O HX Stomp aceita %1$d caracteres sem acento: \"%2$s\" virou \"%3$s\".</string>
+    <string name="assistant_commands">Comandos do Command Center: %1$d.</string>
     <string name="assistant_replaces">O que será substituído: %1$s (%2$s). Desfazer não traz de volta.</string>
     <string name="assistant_slot_empty">Essa posição está vazia.</string>
     <string name="assistant_asks_again">Se a posição tiver algo, você será consultado de novo antes de substituir.</string>

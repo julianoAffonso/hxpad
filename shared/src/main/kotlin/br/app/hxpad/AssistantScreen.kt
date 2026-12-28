@@ -71,21 +71,24 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
                         }
                         is Ask.Save -> {
                             Text(stringResource(R.string.assistant_save, ask.by, "%03d".format(ask.number), ask.was))
-                            if (ask.note.isNotEmpty()) Text(ask.note, style = MaterialTheme.typography.bodySmall)
+                            NameCut(ask.asked, ask.name, AssistantStore.PRESET_NAME)
                             SlotChoice(ask.choices, slot, ir = false) { slot = it }
                             OutlinedTextField(name, { name = it.filter { c -> c.code in 32..126 }.take(AssistantStore.PRESET_NAME) }, singleLine = true,
                                 label = { Text(stringResource(R.string.assistant_name)) })
                             val chosen = ask.choices.getOrNull(slot)
-                            if (slot == ask.number && ask.ownHolds != null) Text(stringResource(R.string.assistant_replaces,
-                                "%03d %s".format(slot, chosen?.name.orEmpty()), ask.ownHolds.joinToString().ifEmpty { stringResource(R.string.assistant_no_blocks) }))
-                            else if (chosen?.empty == true) Text(stringResource(R.string.assistant_slot_empty))
+                            if (slot == ask.number && ask.ownHolds != null) {
+                                Text(stringResource(R.string.assistant_replaces, "%03d %s".format(slot, chosen?.name.orEmpty()),
+                                    ask.ownHolds.joinToString().ifEmpty { stringResource(R.string.assistant_no_blocks) }))
+                                Commands(ask.ownCommands)
+                                if (ask.ownAgain) Text(stringResource(R.string.assistant_asks_again))
+                            } else if (chosen?.empty == true) Text(stringResource(R.string.assistant_slot_empty))
                             else Text(stringResource(R.string.assistant_asks_again))
                         }
                         is Ask.Import -> {
                             Text(stringResource(if (ask.capture) R.string.assistant_import_capture else R.string.assistant_import_ir, ask.by))
                             Text(ask.title + if (ask.model.isNotEmpty() && ask.model != ask.title) " · " + ask.model else "", style = MaterialTheme.typography.titleMedium)
                             Text(stringResource(R.string.assistant_import_from, ask.maker, ask.gear.ifEmpty { "?" }, ask.license.ifEmpty { "?" }))
-                            if (ask.note.isNotEmpty()) Text(ask.note, style = MaterialTheme.typography.bodySmall)
+                            NameCut(ask.asked, ask.name, HxViewModel.IR_NAME_MAX)
                             SlotChoice(ask.choices, slot, ir = true) { slot = it }
                             OutlinedTextField(name, { name = it.filter { c -> c.code in 32..126 }.take(HxViewModel.IR_NAME_MAX) }, singleLine = true,
                                 label = { Text(stringResource(R.string.assistant_name)) })
@@ -96,6 +99,7 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
                             Text(stringResource(R.string.assistant_replace, ask.by, where, ask.there, ask.newName))
                             if (!ask.ir) Text(ask.holds.joinToString("\n").ifEmpty { stringResource(R.string.assistant_no_blocks) })
                             else Text(stringResource(R.string.assistant_replace_ir_used))
+                            Commands(ask.commands)
                             Text(stringResource(R.string.assistant_replace_copy, ask.copy))
                         }
                         is Ask.SignIn -> Unit
@@ -119,6 +123,14 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
             })
     }
 }
+
+/** The name asked for was not one the unit writes: which one is offered in its place. */
+@Composable
+private fun NameCut(asked: String, name: String, max: Int) { if (asked.isNotEmpty()) Text(stringResource(R.string.assistant_name_cut, max, asked, remember { name }), style = MaterialTheme.typography.bodySmall) }
+
+/** The commands a stored preset sends, which its blocks do not tell. */
+@Composable
+private fun Commands(count: Int) { if (count > 0) Text(stringResource(R.string.assistant_commands, count)) }
 
 /** Where it goes: every slot there is, the ones seen to be empty said so. */
 @Composable

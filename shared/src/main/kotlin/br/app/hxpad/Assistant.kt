@@ -32,30 +32,35 @@ internal sealed class Ask {
     /**
      * To save the open preset ([number], named [was]). Where and under what name are the person's to change before they
      * answer: [slot] and [name] hold the choice. [ownHolds]: the blocks stored in the open preset's own slot, null when they
-     * were not read.
+     * were not read, with [ownCommands] as in [Replace]; [ownAgain]: that slot too takes the second question, for what is open
+     * is no longer what it holds. [asked]: the name asked for, when the unit cannot write it as it is.
      */
     class Save(val by: String, val number: Int, val was: String, name: String, val choices: List<Choice>, slot: Int,
-               val ownHolds: List<String>?, val note: String = "") : Ask() {
+               val ownHolds: List<String>?, val ownCommands: Int = 0, val ownAgain: Boolean = false, val asked: String = "") : Ask() {
         @Volatile var name = name
         @Volatile var slot = slot
     }
     /** To bring a tone from TONE3000 into a User IR slot; [slot] and [name] as in [Save]. */
     class Import(val by: String, val title: String, val maker: String, val gear: String, val license: String, val model: String,
-                 val capture: Boolean, val choices: List<Choice>, slot: Int, name: String, val note: String = "") : Ask() {
+                 val capture: Boolean, val choices: List<Choice>, slot: Int, name: String, val asked: String = "") : Ask() {
         @Volatile var name = name
         @Volatile var slot = slot
     }
     /**
      * The second yes, asked only for a slot that holds something, naming what will be lost. [ir]: a User IR slot, else a
-     * preset's; [holds]: the blocks of that preset; [copy]: the file the old one is kept in first.
+     * preset's; [holds]: the blocks of that preset, and [commands] how many commands it sends; [copy]: the folder the old one is kept in first.
      */
-    class Replace(val by: String, val ir: Boolean, val slot: Int, val there: String, val holds: List<String>, val newName: String, val copy: String) : Ask()
+    class Replace(val by: String, val ir: Boolean, val slot: Int, val there: String, val holds: List<String>, val newName: String, val copy: String,
+                  val commands: Int = 0) : Ask()
     /** TONE3000 was asked for and nobody is signed in: the app offers it, and the assistant has no part in it. */
     class SignIn(val by: String) : Ask()
 }
 
-/** What takes longer than one call of an assistant: asked of the person, then done. It is read with job_status. */
-internal class Job(val id: String, /** "save" or "import" */ val action: String, val key: String) {
+/**
+ * What takes longer than one call of an assistant: asked of the person, then done. It is read with job_status. [again]: what the
+ * same call is told a while after it was done, as things are by then; null: it is to be done anew.
+ */
+internal class Job(val id: String, /** "save" or "import" */ val action: String, val key: String, val again: ((Job) -> org.json.JSONObject?)? = null) {
     @Volatile var state = WAITING
     /** what was done, once [state] is [DONE] */
     @Volatile var result: org.json.JSONObject? = null
@@ -179,14 +184,14 @@ internal class Assistant(
 
     val running: Job? @Synchronized get() = job?.takeIf { it.active }
     @Synchronized fun job(id: String): Job? = job?.takeIf { id.isEmpty() || it.id == id }
-    /** The one already doing what [key] says, so asking again does not do it twice: under way, or an import done a while ago. */
-    @Synchronized fun same(key: String): Job? = job?.takeIf { it.key == key && (it.active || it.action == "import" && it.state == Job.DONE && System.currentTimeMillis() - it.endedAt < REPEAT_MS) }
+    /** The one already doing what [key] says, so asking again does not do it twice: under way, or one done a while ago that can say how it is now. */
+    @Synchronized fun same(key: String): Job? = job?.takeIf { it.key == key && (it.active || it.again != null && it.state == Job.DONE && System.currentTimeMillis() - it.endedAt < REPEAT_MS) }
 
-    @Synchronized fun begin(action: String, key: String, work: (Job) -> org.json.JSONObject): Job {
-        same(key)?.let { return it }
+    @Synchronized fun begin(action: String, key: String, again: ((Job) -> org.json.JSONObject?)? = null, work: (Job) -> org.json.JSONObject): Job {
+        running?.takeIf { it.key == key }?.let { return it }
         if (running != null) throw Refused("HXpad is still ${if (running?.action == "save") "saving" else "importing"}: see job_status, or job_cancel.")
         if (!_state.value.on) throw Refused("The person turned the AI assistant off.")
-        val made = Job(hex(4), action, key)
+        val made = Job(hex(4), action, key, again)
         job = made
         thread(name = "hx-assistant-job") {
             try {
@@ -195,7 +200,8 @@ internal class Assistant(
             } catch (e: Refused) {
                 made.error = e.message.orEmpty()
                 made.state = if (made.cancelled) Job.CANCELLED else Job.NOT_DONE
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // an Error too (no memory left for a file): a job that ended without saying so would be "under way" for ever
                 ErrorReports.background(e)
                 made.error = "HXpad failed while doing this." + if (made.writing) " Something may have been written: check the app's screen." else " Nothing was written."
                 made.state = Job.NOT_DONE
@@ -208,8 +214,8 @@ internal class Assistant(
         return made
     }
 
-    /** Puts [ask] on the screen and waits for the person; false: they said no, or said nothing in [ms]. */
-    fun ask(ask: Ask, ms: Long): Boolean {
+    /** Puts [ask] on the screen and waits for the person; false: they said no, said nothing in [ms], or it no longer [holds] and was taken back. */
+    fun ask(ask: Ask, ms: Long, holds: () -> Boolean = { true }): Boolean {
         val q = Question(ask)
         synchronized(this) {
             if (!_state.value.on) return false
@@ -219,7 +225,8 @@ internal class Assistant(
             _state.update { it.copy(asks = ask) }
         }
         attention()
-        q.answered.await(ms, TimeUnit.MILLISECONDS)
+        val until = System.currentTimeMillis() + ms
+        while (holds()) { val left = until - System.currentTimeMillis(); if (left <= 0 || q.answered.await(minOf(left, HOLDS_MS), TimeUnit.MILLISECONDS)) break }
         synchronized(this) {
             if (question === q) question = null
             _state.update { if (it.asks === ask) it.copy(asks = null) else it }
@@ -427,6 +434,8 @@ internal class Assistant(
         private const val READ_MS = 5000
         /** how long the same import asked again is answered with the one done, not done twice */
         private const val REPEAT_MS = 2 * 60_000L
+        /** how often it is looked whether what a question on the screen is about is still there */
+        private const val HOLDS_MS = 250L
         private const val BURST = 40
         private const val PER_SECOND = 10
 
