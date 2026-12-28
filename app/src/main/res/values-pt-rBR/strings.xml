@@ -930,6 +930,7 @@
     <string name="measure_listen">Mais perto nos números não é o mesmo som: ouça e julgue você.</string>
     <string name="measure_bad_file">Esse arquivo não pode ser lido: um .wav de 16, 24 ou 32 bits, até 32 MB.</string>
     <string name="measure_silent_file">Essa gravação está em silêncio.</string>
+    <string name="measure_short_file">Essa gravação é curta demais: é preciso pelo menos 1 segundo de som.</string>
     <string name="measure_failed">A medição não funcionou.</string>
     <string name="measure_stopped">Parado.</string>
     <string name="measure_lost">O HX Stomp se perdeu no meio.</string>
@@ -939,9 +940,11 @@
     <string name="measure_denied">O som do HX Stomp não pôde ser aberto: feche outros programas de áudio e permita que o HXpad use o microfone.</string>
     <string name="measure_format">O áudio deste computador não consegue abrir os canais do HX Stomp como é preciso.</string>
     <string name="measure_rate">O som não está em 48 kHz.</string>
-    <string name="measure_silent">Nada do som de teste voltou. Confira a saída do preset e a permissão do microfone.</string>
+    <string name="measure_silent">Nada do som de teste voltou. Confira a saída do preset.</string>
+    <string name="measure_muted">Só voltou silêncio, nem ruído. O sistema pode não estar deixando o HXpad ouvir: no Mac, permita em Ajustes do Sistema, Privacidade e Segurança, Microfone, e abra o HXpad de novo. Se já está permitido, confira a saída do preset.</string>
     <string name="measure_clipped">A saída do preset está clipando: abaixe o nível e tente de novo.</string>
-    <string name="measure_left_usb">A entrada não pôde voltar: coloque Main L/R no bloco de entrada, ou escolha o preset de novo sem salvar.</string>
+    <string name="measure_left_usb">A entrada não pôde voltar: escolha a de antes no bloco de entrada, ou escolha o preset de novo sem salvar.</string>
+    <string name="measure_left_snapshot">Um valor testado pode ter ficado no snapshot que tocava: confira os botões nele, ou escolha o preset de novo sem salvar.</string>
     <string name="measure_owed">A entrada continua em USB 5/6. O HXpad devolve quando encontrar o HX Stomp neste preset; ou escolha o preset de novo sem salvar.</string>
     <string name="measure_other_preset">O preset mudou nesse tempo, o que descarta as mudanças não salvas. Se ele foi salvo no HX Stomp durante a medição, confira a entrada.</string>
     <string name="measure_no_windows">No Windows o caminho de áudio desta versão não chega ao USB 5/6.</string>

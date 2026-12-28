@@ -60,6 +60,16 @@ object DrySignal {
         return leveled(out)
     }
 
+    /** The [size] samples of [x] with the most in them, in steps of 10 ms: a take may begin with nothing but hiss. */
+    fun loudest(x: FloatArray, size: Int): FloatArray {
+        if (x.size <= size) return x.copyOf()
+        val hop = RATE / 100
+        val sums = DoubleArray(x.size + 1)
+        for (i in x.indices) sums[i + 1] = sums[i] + x[i].toDouble() * x[i]
+        val from = (0..(x.size - size) step hop).maxBy { sums[it + size] - sums[it] }
+        return x.copyOfRange(from, from + size)
+    }
+
     /** At [PEAK], with its start and its end faded; a quieter one of the person's own stays as loud as it is, a louder one is turned down. */
     fun leveled(x: FloatArray, turnUp: Boolean = true): FloatArray {
         val top = x.maxOf { abs(it) }

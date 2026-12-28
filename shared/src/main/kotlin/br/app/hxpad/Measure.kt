@@ -49,6 +49,8 @@ internal class Measure(private val model: HxViewModel) {
         /** the files the person chose, by name */
         val reference: String = "",
         val di: String = "",
+        /** about how long one try takes: the signal, the tail and the unit taking the values */
+        val trySeconds: Int = 8,
         /** what is wrong with a file just chosen, or why it failed: a text of the app's */
         val said: Int = 0,
         /** what a knob left the preset with that the person has to see to */
@@ -124,12 +126,15 @@ internal class Measure(private val model: HxViewModel) {
             val audio = Audio.wav(file)
             // one that says nothing is refused now, not after the sound was made
             if (Profile.loudness(audio).isNaN()) throw Profile.Silent()
+            if (audio.seconds < LEAST_SECONDS) return chosen({}) { it.copy(said = R.string.measure_short_file) }
             if (dry) {
                 val cut = DrySignal.leveled(audio.mono().let { it.copyOf(minOf(it.size, (DI_SECONDS * Audio.RATE).toInt())) }, turnUp = false)
-                chosen({ di = cut }) { it.copy(di = name, said = 0) }
+                chosen({ di = cut }) { it.copy(di = name, said = 0, trySeconds = Math.ceil(cut.size.toDouble() / Audio.RATE + TAIL + 0.5).toInt()) }
             } else chosen({ reference = audio }) { it.copy(reference = name, said = 0) }
+        } catch (e: Profile.Silent) { chosen({}) { it.copy(said = R.string.measure_silent_file) }
         } catch (e: Wav.Refused) { chosen({}) { it.copy(said = R.string.measure_bad_file) }
-        } catch (e: Profile.Silent) { chosen({}) { it.copy(said = R.string.measure_silent_file) } }
+        // whatever else a file made badly does, the person is told
+        } catch (e: RuntimeException) { warn("measure: a .wav not understood: $e"); chosen({}) { it.copy(said = R.string.measure_bad_file) } }
     }
 
     /** A file that could not even be read. */
@@ -182,6 +187,14 @@ internal class Measure(private val model: HxViewModel) {
 
     private fun values(k: Knob, s: UiState): List<Mp>? = if (k.cab) s.blocks.firstOrNull { it.cell == k.cell }?.second else valuesAt(s, model.catalog, k.cell)?.second
 
+    /**
+     * A knob that only makes it louder: loudness is matched before anything is compared, so a search gains nothing by it and may
+     * get very loud. Known by its name in the catalog; at the ends, the mixer, a volume block and a send, whatever is in dB is one.
+     */
+    private fun levelOnly(k: Catalog.Knob, category: String?) =
+        Regex("(level|ch ?vol|volume|volume trim|output|[ab] level|level [ab])", RegexOption.IGNORE_CASE).matches(k.name) || k.id.equals("gain") && category == "input" ||
+            category in listOf("output", "join", "volume", "send") && (Units.typedUnit(k) == "dB" || k.name == "Position")
+
     private fun resolve(wanted: List<Wanted>): List<Knob> {
         val s = model.state.value
         val catalog = model.catalog
@@ -204,6 +217,10 @@ internal class Measure(private val model: HxViewModel) {
                 open.joinToString(", ") { "${knobs[it].name} (#${it + 1})" } + ".")
             val i = named[0]; val k = knobs[i]; val v = now[i]
             if (k.labels.isNotEmpty() || v !is Mp.F32 && v !is Mp.Int) throw Refused("\"${k.name}\" is a choice or an on/off: only knobs with a number are searched.")
+            val model = when { w.cab -> block!!.secondModel; block != null -> block.model; end == HxViewModel.IN -> INPUT_MODEL; end == HxViewModel.OUT -> OUTPUT_MODEL
+                end == HxViewModel.SPLIT -> s.split?.model; else -> s.merge?.model }
+            val category = model?.let { catalog[it]?.category }
+            if (levelOnly(k, category)) throw Refused("\"${k.name}\" at ${w.block} only makes it louder or quieter: loudness is matched before comparing, so it cannot be searched. Set it yourself with set_values.")
             val least = if (v is Mp.F32) Units.toTyped(k, k.min).toDouble() else k.min.toDouble()
             val most = if (v is Mp.F32) Units.toTyped(k, k.max).toDouble() else k.max.toDouble()
             val here = if (v is Mp.F32) Units.toTyped(k, v.value).toDouble() else (v as Mp.Int).value.toDouble()
@@ -213,9 +230,10 @@ internal class Measure(private val model: HxViewModel) {
             var hi = w.max ?: if (hz) here * 2.8 else here + 0.3 * (most - least)
             if (w.min != null && w.min > here + 0.02 || w.max != null && w.max < here - 0.02) throw Refused("\"${k.name}\" is at $here, outside the range given: set it inside first, or widen the range.")
             lo = lo.coerceIn(least, most); hi = hi.coerceIn(least, most)
+            // whatever a knob in dB does, no try is much louder than what was heard before it
+            if (v is Mp.F32 && Units.typedUnit(k) == "dB") hi = minOf(hi, here + MOST_DB_UP)
             lo = minOf(lo, here); hi = maxOf(hi, here)
             if (hi - lo <= 0) throw Refused("\"${k.name}\" has no room to move in the range given.")
-            val category = block?.let { catalog[it.model]?.category }
             val tone = Regex("bass|mid|treble|presence|.*(low|high).*gain.*", RegexOption.IGNORE_CASE).matches(k.name) || category == "eq" && Units.typedUnit(k) == "dB"
             val bySnapshots = s.controllers.any { !it.bypass && it.source == 9 && it.cell == cell && it.param == i && it.part == (if (w.cab) 1 else 0) }
             Knob(cell, end, w.cab, i, k, "${k.name} (${w.block.uppercase()}${if (w.cab) " cab" else ""})", w.block, v, lo, hi, hz && hi / lo > 4, tone, bySnapshots)
@@ -245,6 +263,13 @@ internal class Measure(private val model: HxViewModel) {
     }
 
     private fun same(a: Mp?, b: Mp) = if (a is Mp.F32 && b is Mp.F32) abs(a.value - b.value) <= 1e-3f * maxOf(1f, abs(b.value)) else a == b
+
+    /** [Reamp.reamp], with what a system gives a program it does not let listen told apart from a quiet unit. */
+    private fun play(reamp: Reamp, dry: FloatArray, tail: Double): Audio {
+        val heard = reamp.reamp(dry, tail) { stopAsked }
+        if (heard.channels.all { c -> c.all { it == 0f } }) throw Reamp.Failed(Reamp.Problem.MUTED)
+        return heard
+    }
 
     private fun run(referenceAudio: Audio, own: FloatArray?) {
         UnitWork.begin(app)
@@ -297,14 +322,15 @@ internal class Measure(private val model: HxViewModel) {
             }
             still()
             // first a short piece 18 dB down: a wrong device or routing shows before anything is loud
-            val probe = DrySignal.leveled(dry.copyOf(minOf(dry.size, Audio.RATE * 3 / 2)), turnUp = false).also { for (i in it.indices) it[i] *= 0.126f }
-            val heard = reamp.reamp(probe, 0.5) { stopAsked }
+            // (of a take of the person's own its loudest part: it may begin with hiss alone, which a gate keeps in)
+            val probe = DrySignal.leveled(if (own == null) dry.copyOf(PROBE) else DrySignal.loudest(dry, PROBE), turnUp = false).also { for (i in it.indices) it[i] *= 0.126f }
+            val heard = play(reamp, probe, 0.5)
             if (!follows(probe, heard)) throw Reamp.Failed(Reamp.Problem.SILENT, "what came back does not follow what was played")
 
             val profiles = HashMap<List<Mp>, Profile>()
             fun hear(): Profile? {
                 still()
-                val audio = reamp.reamp(dry, TAIL) { stopAsked }
+                val audio = play(reamp, dry, TAIL)
                 still()
                 if (audio.channels.any { c -> c.any { abs(it) >= 0.999f } }) return null
                 return try { Profile.of(audio) } catch (e: Profile.Silent) { throw Reamp.Failed(Reamp.Problem.SILENT) }
@@ -313,6 +339,7 @@ internal class Measure(private val model: HxViewModel) {
             fun score(p: Profile) = Comparison.of(reference, p).score
 
             var search: Tune.Result? = null
+            var improved = false
             var tries = 0
             fun counted() { tries++; _state.update { it.copy(tries = tries) } }
             val first: Profile
@@ -326,7 +353,7 @@ internal class Measure(private val model: HxViewModel) {
                 fun measure(x: DoubleArray?): Double {
                     turn(x)
                     val p = hear(); counted()
-                    if (p == null) { if (tries <= 1) throw Reamp.Failed(Reamp.Problem.CLIPPED); return Double.POSITIVE_INFINITY }
+                    if (p == null) { if (tries <= 2) throw Reamp.Failed(Reamp.Problem.CLIPPED); return Double.POSITIVE_INFINITY }
                     profiles[now()] = p
                     return score(p)
                 }
@@ -334,21 +361,22 @@ internal class Measure(private val model: HxViewModel) {
                 // the start is the knobs as they are, not as rounded through 0..1: nothing is sent for it
                 search = Tune.search(start, _state.value.of, { x -> if (x.contentEquals(start)) measure(null) else measure(x) },
                     snap = { x -> if (x.contentEquals(start)) x else DoubleArray(x.size) { Math.round(x[it] * 200) / 200.0 } },
-                    penalty = { x -> knobs.indices.sumOf { i -> if (knobs[i].tone) Tune.extreme(knobs[i].travel(knobs[i].at(x[i]))) else 0.0 } },
+                    penalty = { x -> knobs.indices.sumOf { i -> knobs[i].let { k -> if (k.tone) Tune.further(k.travel(k.at(x[i])), k.travel(k.typed(k.start))) else 0.0 } } },
                     stopped = { stopAsked })
                 if (stopAsked) throw Reamp.Failed(Reamp.Problem.STOPPED)
-                turn(if (search.improved) search.best else null)
-                keep = search.improved
                 first = profiles[knobs.map { it.start }] ?: throw Oops(R.string.measure_failed, "The start could not be measured.")
-                last = profiles[now()] ?: first
-                before = score(first); after = if (search.improved) score(last) else before
-                if (!search.improved) last = first
+                before = score(first); last = first; after = before
+                val best = search.best
+                // what is told is what was measured: only values that measured closer by themselves are kept
+                if (search.improved) profiles.entries.firstOrNull { (at, _) -> knobs.indices.all { same(at[it], knobs[it].value(best[it])) } }?.value?.let { p -> val s = score(p); if (s < before) { improved = true; last = p; after = s } }
+                turn(if (improved) best else null)
+                keep = improved
             }
-            result = report(reference, first, last, before, after, knobs, sent, search, own != null, tries)
+            result = report(reference, first, last, before, after, knobs, sent, search, improved, own != null, tries)
             _state.update { it.copy(before = before, after = after, changed = keep) }
             phase = Phase.DONE; text = 0
         } catch (e: Reamp.Failed) {
-            if (e.problem == Reamp.Problem.STOPPED) { phase = Phase.STOPPED; why = "Stopped on the app's screen; everything was put back."; text = R.string.measure_stopped }
+            if (e.problem == Reamp.Problem.STOPPED) { phase = Phase.STOPPED; why = "Stopped."; text = R.string.measure_stopped }
             else { why = words(e.problem) + (e.message?.substringAfter(": ", "")?.takeIf { it.isNotEmpty() }?.let { " ($it)" } ?: ""); text = said(e.problem) }
         } catch (e: Oops) { why = e.message.orEmpty(); text = e.said
         } catch (e: Refused) { why = e.message.orEmpty(); text = R.string.measure_changed
@@ -357,13 +385,17 @@ internal class Measure(private val model: HxViewModel) {
             var left = 0
             try {
                 left = putBack(preset, began.snapshot, original, inputTaken, knobs, sent, keep)
-            } catch (e: Exception) { warn("measure: could not put back: $e"); left = R.string.measure_left_usb }
+            } catch (e: Exception) {
+                warn("measure: could not put back: $e")
+                // the session ended while it was being put back: owed, as when it had ended before
+                owe(preset, began.snapshot, began.demo, original, inputTaken, knobs, sent, keep); left = R.string.measure_owed
+            }
             if (held) model.releaseSteps()
             runCatching { settle() }
             model.giveBack(said)
             UnitWork.end()
             synchronized(this) {
-                if (left != 0) why = (why + " " + app.getString(left)).trim()
+                if (left != 0) why = (why + " " + app.getString(left)).trim() else if (phase == Phase.STOPPED) why += " Everything was put back."
                 _state.update { it.copy(left = left) }
                 end(phase, why, text)
             }
@@ -390,8 +422,11 @@ internal class Measure(private val model: HxViewModel) {
         var left = 0
         if (!keep) for (k in knobs) {
             val put = sent[k] ?: continue
+            if (k.bySnapshots && model.state.value.snapshot != snapshot) {      // it would land in another snapshot
+                if (!same(put, k.start)) left = R.string.measure_left_snapshot
+                continue
+            }
             if (!same(values(k, model.state.value)?.getOrNull(k.index), put)) continue
-            if (k.bySnapshots && model.state.value.snapshot != snapshot) continue      // it would land in another snapshot
             send(k, k.start, preset)
         }
         if (inputTaken && model.state.value.inputSource == USB) {
@@ -412,9 +447,10 @@ internal class Measure(private val model: HxViewModel) {
                 val s = model.state.value
                 if (s.link != Link.Connected || s.demo != demo || s.target >= 0) continue
                 if (s.preset == preset && (!inputTaken || s.inputSource == USB)) runCatching {
-                    model.holdSteps(); settle()
-                    if (putBack(preset, snapshot, original, inputTaken, knobs, sent, keep) == 0) _state.update { it.copy(left = 0) }
-                    model.releaseSteps(record = false); settle()
+                    model.holdSteps()
+                    try { settle(); val left = putBack(preset, snapshot, original, inputTaken, knobs, sent, keep); _state.update { it.copy(left = left) } }
+                    finally { model.releaseSteps(record = false) }
+                    settle()
                 }
                 break
             }
@@ -424,12 +460,12 @@ internal class Measure(private val model: HxViewModel) {
     private fun tenth(x: Double) = Math.round(x * 10) / 10.0
 
     private fun report(reference: Profile, first: Profile, last: Profile, before: Double, after: Double, knobs: List<Knob>, sent: Map<Knob, Mp>,
-                       search: Tune.Result?, ownDi: Boolean, tries: Int): JSONObject {
+                       search: Tune.Result?, improved: Boolean, ownDi: Boolean, tries: Int): JSONObject {
         val (confidence, why) = Comparison.confidence(reference)
         val o = JSONObject()
         o.put("difference_score", JSONObject().put("before", tenth(before)).put("after", tenth(after)).put("meaning", "rough dB of difference, lower is closer; 0 would be no difference in what is measured"))
         if (search != null) {
-            o.put("improved", search.improved).put("tries", tries).put("score_noise_between_identical_tries", tenth(search.noise))
+            o.put("improved", improved).put("tries", tries).put("score_noise_between_identical_tries", tenth(search.noise))
             o.put("ended_because", when (search.why) { Tune.Why.BUDGET -> "all the tries were used"; else -> "no smaller step helped" })
             o.put("knobs", JSONArray(knobs.map { k -> JSONObject().put("knob", k.label).put("from", tenth(k.typed(k.start))).put("to", tenth(k.typed(sent[k] ?: k.start)))
                 .put("allowed", JSONArray(listOf(tenth(k.lo), tenth(k.hi)))).also { j -> if (k.bySnapshots) j.put("note", "the snapshots change this knob: set for the playing one only") } }))
@@ -439,7 +475,7 @@ internal class Measure(private val model: HxViewModel) {
         o.put("dry_signal", if (ownDi) "the person's own recording" else "HXpad's made-up plucked strings and sweep")
         o.put("note", "Numbers only: you did not hear it. Say the tone may now be closer in these respects, never that it matches, and ask the person to listen. " +
             "Knobs cannot make up for another amp, cab or effect than the recording's; if a large difference remains, consider other blocks. " +
-            if (search?.improved == true) "The new values are in the edit buffer only, not saved; one undo takes them all back." else "No knob was left changed.")
+            if (improved) "The new values are in the edit buffer only, not saved; one undo takes them all back." else "No knob was left changed.")
         return o
     }
 
@@ -448,7 +484,8 @@ internal class Measure(private val model: HxViewModel) {
         Reamp.Problem.BUSY_OR_DENIED -> "The unit's sound could not be opened: another program has it, or the system did not allow HXpad to record."
         Reamp.Problem.FORMAT -> "This computer's Java sound cannot open the unit's USB 5/6 and main output together as needed."
         Reamp.Problem.RATE -> "The sound does not run at 48 kHz."
-        Reamp.Problem.SILENT -> "Nothing of the test signal came back: check that the preset has a path to the outputs, and that HXpad may record (the microphone permission)."
+        Reamp.Problem.SILENT -> "Nothing of the test signal came back: check that the preset has a path to the outputs."
+        Reamp.Problem.MUTED -> "Only silence came back, not even noise. The system may not be letting HXpad listen: on a Mac the person allows it in System Settings, Privacy & Security, Microphone, and opens HXpad again. If it is allowed, check that the preset has a path to the outputs."
         Reamp.Problem.CLIPPED -> "The preset's output hits full scale: turn its level down (Ch Vol, or the output block) and try again."
         Reamp.Problem.LOST -> "The unit's sound stopped in the middle."
         Reamp.Problem.STOPPED -> "Stopped."
@@ -460,6 +497,7 @@ internal class Measure(private val model: HxViewModel) {
         Reamp.Problem.FORMAT -> R.string.measure_format
         Reamp.Problem.RATE -> R.string.measure_rate
         Reamp.Problem.SILENT -> R.string.measure_silent
+        Reamp.Problem.MUTED -> R.string.measure_muted
         Reamp.Problem.CLIPPED -> R.string.measure_clipped
         Reamp.Problem.LOST -> R.string.measure_lost
         Reamp.Problem.STOPPED -> R.string.measure_stopped
@@ -467,8 +505,9 @@ internal class Measure(private val model: HxViewModel) {
 
     /** Whether what came back rises and falls with what was played, at some delay up to half a second. */
     private fun follows(played: FloatArray, heard: Audio): Boolean {
-        val a = Profile.pieces(Audio(listOf(played)), STEP, STEP).map { Math.pow(10.0, it / 20) }
         val b = Profile.pieces(heard, STEP, STEP).map { Math.pow(10.0, it / 20) }
+        // the silence after it counts too: of an even sound, that it ends is all there is to follow
+        val a = Profile.pieces(Audio(listOf(played.copyOf(maxOf(played.size, heard.frames)))), STEP, STEP).map { Math.pow(10.0, it / 20) }
         if (b.maxOrNull().let { it == null || it < 1e-4 }) return false
         fun correlation(lag: Int): Double {
             val n = minOf(a.size, b.size - lag)
@@ -489,6 +528,10 @@ internal class Measure(private val model: HxViewModel) {
         private const val USB = 6
         private const val TAIL = 1.5
         private const val DI_SECONDS = 15.0
+        /** a recording or a take shorter than this says too little */
+        private const val LEAST_SECONDS = 1.0
+        private const val PROBE = Audio.RATE * 3 / 2
+        private const val MOST_DB_UP = 6.0
         private const val STEP = Audio.RATE / 100
     }
 }

@@ -110,6 +110,20 @@ class MeasureTest {
 
     @Test(expected = Profile.Silent::class) fun `silence is said, not measured`() { Profile.of(mono(FloatArray(rate))) }
 
+    @Test fun `a sound shorter than a piece has no pieces, and is said to be nothing rather than read past its end`() {
+        for (n in listOf(1, 479, 2399)) {
+            assertEquals(0, Profile.pieces(mono(noise(1.0).copyOf(n)), 2400, 2400).size)
+            assertTrue("$n", runCatching { Profile.of(mono(noise(1.0).copyOf(n))) }.exceptionOrNull() is Profile.Silent)
+        }
+        assertEquals(1, Profile.pieces(mono(noise(1.0).copyOf(2400)), 2400, 2400).size)
+    }
+
+    @Test fun `the loudest part of a take is found after hiss`() {
+        val take = noise(2.0, level = 0.003f) + noise(1.5, 2, 0.2f) + noise(1.0, 3, 0.01f)
+        assertArrayEquals(take.copyOfRange(2 * rate, 2 * rate + rate * 3 / 2), DrySignal.loudest(take, rate * 3 / 2), 0f)
+        assertEquals(100, DrySignal.loudest(take.copyOf(100), rate).size)
+    }
+
     private fun wav(channels: Int, sampleRate: Int, samples: List<FloatArray>): ByteArray {
         val n = samples[0].size
         val b = ByteBuffer.allocate(44 + n * channels * 2).order(ByteOrder.LITTLE_ENDIAN)
@@ -172,6 +186,13 @@ class MeasureTest {
         }
         println("noisy bowl, 40 runs: $worse worse than the start, mean gain ${gained / 40}")
         assertEquals(0, worse)
+    }
+
+    @Test fun `a tone knob that began at the end of its travel gains nothing by coming in`() {
+        assertEquals(0.0, Tune.further(0.5, 1.0), 0.0)
+        assertEquals(0.0, Tune.further(0.0, 1.0), 1e-9)
+        assertEquals(Tune.extreme(1.0), Tune.further(1.0, 0.5), 1e-9)
+        assertTrue(Tune.further(1.0, 0.9) in 0.01..Tune.extreme(1.0))
     }
 
     @Test fun `stopped or out of budget, it says why`() {

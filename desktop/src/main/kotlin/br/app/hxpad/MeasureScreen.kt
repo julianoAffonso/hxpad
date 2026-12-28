@@ -35,7 +35,7 @@ internal fun MeasureDialog(measure: Measure, pick: () -> Uri? = Files::open) {
                     Measure.Phase.ASKING -> {
                         Text(stringResource(R.string.measure_ask, st.by, "%03d".format(st.preset)))
                         Text(stringResource(R.string.measure_volume), style = MaterialTheme.typography.titleMedium)
-                        if (st.refine) Text(stringResource(R.string.measure_knobs, st.knobs.joinToString(", "), st.of, (st.of * 8 + 59) / 60))
+                        if (st.refine) Text(stringResource(R.string.measure_knobs, st.knobs.joinToString(", "), st.of, (st.of * st.trySeconds + 59) / 60))
                         Text(stringResource(R.string.measure_how))
                         Button({ pick()?.let { send(measure, context, it, dry = false) } }) { Text(stringResource(R.string.measure_reference)) }
                         if (st.reference.isNotEmpty()) Text(st.reference)

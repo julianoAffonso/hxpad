@@ -23,8 +23,8 @@ internal fun reampOf(context: Context): Reamp? = if (noReamp(context) == null) J
  * tools/mac (GPL-3.0); the code is this file's.
  *
  * By the sources of the JDK, a Mac lists a device with its own number of channels and a Linux (ALSA) takes what the card
- * takes; Windows' DirectSound path lists one and two only, so it is not offered there rather than guessed at. None of this has
- * been run against a unit yet: `./gradlew :desktop:reampCheck` does.
+ * takes; Windows' DirectSound path lists one and two only, so it is not offered there rather than guessed at. On a
+ * Mac it was run against a real HX Stomp on 28 December 2026; on Linux it has not been yet (`./gradlew :desktop:reampCheck`).
  */
 internal class JavaSoundReamp(private val name: String = "HX Stomp") : Reamp {
     override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
@@ -96,8 +96,6 @@ internal class JavaSoundReamp(private val name: String = "HX Stomp") : Reamp {
         val took = (System.nanoTime() - began) / 1e9
         if (took < wanted * 0.93 / Audio.RATE - 0.2) throw Reamp.Failed(Reamp.Problem.RATE, "the recording came faster than 48 kHz")
         if (took > wanted * 1.08 / Audio.RATE + 1.0) throw Reamp.Failed(Reamp.Problem.RATE, "the recording came slower than 48 kHz")
-        // every sample exactly zero is not a quiet unit: it is what a system gives a program it does not let listen
-        if (left.all { it == 0f } && right.all { it == 0f }) throw Reamp.Failed(Reamp.Problem.SILENT, "every sample is zero")
         return Audio(listOf(left, right))
     }
 

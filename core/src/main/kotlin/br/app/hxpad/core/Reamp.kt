@@ -22,6 +22,8 @@ interface Reamp {
         RATE,
         /** nothing came back */
         SILENT,
+        /** every sample exactly zero, which is not a quiet unit: it is what a system gives a program it does not let listen */
+        MUTED,
         /** what came back hits full scale */
         CLIPPED,
         /** the sound stopped coming: unplugged, or the system gave up on it */
