@@ -78,7 +78,8 @@ import java.text.Normalizer
  * same at any width, each page's under its name; the pages' line stays, none chosen, and a tap on a page ends the search.
  */
 @Composable
-fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: String = "", /** shows a footswitch where the preset's own is chosen */ onPreset: ((Int) -> Unit)? = null) {
+fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: String = "", /** shows a footswitch where the preset's own is chosen */ onPreset: ((n: Int, held: Boolean) -> Unit)? = null,
+                   /** the footswitch its page comes with open, and whether at its hold */ footswitch: Pair<Int, Boolean> = 0 to false, onStarted: () -> Unit = {}) {
     val defs = model.settingDefs
     val pages = remember(defs) { defs.map { it.page }.distinct() }
     var page by rememberSaveable { mutableStateOf(start.takeIf { it in pages } ?: pages.firstOrNull() ?: "") }
@@ -134,7 +135,7 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: 
                             when (page) {
                                 "Ins/Outs" -> InsOutsPage(mine, look.copy(narrow = room >= 780.dp || room < 430.dp), across = room >= 780.dp)
                                 "Footswitches" -> FootswitchesPage(mine, look.copy(narrow = room < 430.dp), room, window.compactHeight,
-                                    FsContext(st, defs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, { model.show(it); onClose() }, onPreset)))
+                                    FsContext(st, defs, model.labels, blockRefs(st, model.catalog), FsActions(model::setCommand, model::setSetting, model::setBypassCc, { model.show(it); onClose() }, onPreset), footswitch, onStarted))
                                 "Global EQ" -> GlobalEqPage(mine, look, room, window.compactHeight)
                                 else -> GroupsPage(page, mine, look, columns)
                             }

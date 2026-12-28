@@ -281,7 +281,7 @@ private fun SourceChip(scene: Scene, slot: Int, modifier: Modifier = Modifier, t
                 }
                 for ((head, text) in listOfNotNull(pressed to press, hold?.let { heldText to it })) {
                     Caps(head, Modifier.padding(top = 3.dp))
-                    Text(text.ifEmpty { stringResource(R.string.fs_choose) }, Modifier.alpha(if (text.isEmpty()) 0.7f else 1f), minLines = if (head == pressed) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    Text(text.ifEmpty { stringResource(R.string.fs_choose) }, Modifier.alpha(if (text.isEmpty()) 0.7f else 1f), minLines = if (head == pressed) 2 else 1, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
                         lineHeight = MaterialTheme.typography.labelMedium.lineHeight)
                 }
             } else {
