@@ -6,12 +6,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +26,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +53,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import br.app.hxpad.core.Blocked
 import br.app.hxpad.core.Custom
 import br.app.hxpad.core.Heard
@@ -166,6 +173,8 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     val window = windowClass()
     // a phone lying down has no room for a title over the rest
     val lying = window.compactHeight && !window.compactWidth
+    // a phone standing gives the window its whole screen: with a dialog's margins the third pair of jacks went to a line of its own
+    val standing = window.compactWidth && !lying
     /** a pair of jacks as wide as three of them leave room for */
     val wide = if (window.width >= 1100.dp) 168.dp else 112.dp
     asking?.let { to ->
@@ -205,9 +214,9 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     val upper = stringResource(R.string.route_line, "A"); val lower = stringResource(R.string.route_line, "B"); val both = stringResource(R.string.route_line_both)
     val one = stringResource(R.string.route_line_one)
     @Composable
-    fun Ins(show: Wiring) = Column(verticalArrangement = Arrangement.spacedBy(if (lying) 6.dp else 8.dp)) {
+    fun Ins(show: Wiring) = Column(verticalArrangement = Arrangement.spacedBy(if (lying) 6.dp else if (standing) 12.dp else 8.dp)) {
         @Composable
-        fun Jacks(letter: String?, colour: Color, line: String, from: LineIn, to: (LineIn) -> Wiring) = JackRow(letter, colour) {
+        fun Jacks(letter: String?, colour: Color, line: String, from: LineIn, to: (LineIn) -> Wiring) = JackRow(letter, colour, line, standing, 3, wide) { wide ->
             for (j in JackIn.entries) JackPair(when (j) { JackIn.MAIN -> "Main"; JackIn.RETURN -> "Return"; JackIn.USB -> "USB" }, if (j == JackIn.USB) listOf("5", "6") else listOf("L", "R"),
                 from.side.takeIf { from.jack == j }, colour, stringResource(R.string.route_in_of, line), { s -> why(to(LineIn(j, s))) }, { said = it }, wide, lying) { s -> pick(to(LineIn(j, s))) }
         }
@@ -220,9 +229,9 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
         }
     }
     @Composable
-    fun Outs(show: Wiring) = Column(verticalArrangement = Arrangement.spacedBy(if (lying) 6.dp else 8.dp)) {
+    fun Outs(show: Wiring) = Column(verticalArrangement = Arrangement.spacedBy(if (lying) 6.dp else if (standing) 12.dp else 8.dp)) {
         @Composable
-        fun Jacks(letter: String?, colour: Color, line: String, end: LineOut, to: (LineOut) -> Wiring) = JackRow(letter, colour) {
+        fun Jacks(letter: String?, colour: Color, line: String, end: LineOut, to: (LineOut) -> Wiring) = JackRow(letter, colour, line, standing, 2, wide) { wide ->
             for (j in JackOut.entries) JackPair(if (j == JackOut.MAIN) "Main" else "Send", listOf("L", "R"), end.side.takeIf { end.jack == j }, colour,
                 stringResource(R.string.route_out_of, line), { s -> why(to(LineOut(j, s))) }, { said = it }, wide, lying,
                 // a path cannot go to USB alone: a computer hears what the jacks do
@@ -266,8 +275,18 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     @Composable
     fun Close() = TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
     // where it is wide the way out stands beside the title, or beside the tabs lying down: a line of its own is room for the jacks
-    val above = lying || window.width >= 840.dp
+    val above = lying || standing || window.width >= 840.dp
     val title: (@Composable () -> Unit)? = if (lying) null else { { Row(verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.routing), Modifier.weight(1f)); if (above) Close() } } }
+    if (standing) return WholeWindow(onDismiss, narrow = window.width < 344.dp, title!!) {
+        Strip(small = true); Picture()
+        if (jacks != null) Tabs()
+        Column(Modifier.weight(1f, fill = false).rolling(MaterialTheme.colorScheme.surface), verticalArrangement = gap) {
+            Sizes()
+            if (jacks != null) { if (out) Outs(jacks) else Ins(jacks) }
+            Told()
+        }
+        No()
+    }
     AppDialog(onDismissRequest = onDismiss, title = title, widest = 1200.dp,
         confirmButton = { if (!above || lying && route == null) Close() },
         text = {
@@ -303,6 +322,20 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
         })
 }
 
+/** A window as large as the phone's screen, with little of it left free at the sides. */
+@Composable
+private fun WholeWindow(onDismiss: () -> Unit, narrow: Boolean, title: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    CoversScreen()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.padding(horizontal = if (narrow) 8.dp else 12.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp)) { ProvideTextStyle(MaterialTheme.typography.titleLarge, title) }
+                ProvideTextStyle(MaterialTheme.typography.bodyMedium) { content() }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Bar(content: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 14.dp, vertical = 10.dp)) { content() }
 
@@ -323,7 +356,7 @@ private fun Shapes(st: UiState, shown: Wiring?, small: Boolean, onTap: (Shape, S
             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
                 .then(if (on) Modifier.border(1.5.dp, dot, RoundedCornerShape(14.dp)) else Modifier)
                 .selectable(on, role = Role.RadioButton) { if (!on) onTap(shape, if (shown == null && parallel) custom else takeB) }
-                .alpha(if (not) 0.45f else 1f).padding(horizontal = if (small) 0.dp else 2.dp, vertical = if (small) 6.dp else 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                .alpha(if (not) 0.45f else 1f).padding(horizontal = 2.dp, vertical = if (small) 6.dp else 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Canvas(Modifier.size(if (small) 44.dp else 84.dp, if (small) 22.dp else 34.dp)) {
                     val r = if (small) 2.5.dp.toPx() else 4.dp.toPx(); val e = size.width - r; val up = r + 1; val low = size.height - r - 1; val mid = size.height / 2
                     val s = size.width * 0.3f; val m = size.width * 0.7f
@@ -340,12 +373,27 @@ private fun Shapes(st: UiState, shown: Wiring?, small: Boolean, onTap: (Shape, S
     }
 }
 
-/** One path's pairs of jacks after its letter; two pairs a line where three do not fit, never smaller ones. */
+/**
+ * One path's pairs of jacks after its letter; two pairs a line where three do not fit, never smaller ones. On a phone standing the
+ * letter goes above them, and [most] pairs share the whole width: what both paths of a side have is in sight at once.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun JackRow(letter: String?, colour: Color, content: @Composable () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    if (letter != null) PathLetter(letter, colour)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+private fun JackRow(letter: String?, colour: Color, line: String, standing: Boolean, most: Int, width: Dp, pairs: @Composable (Dp) -> Unit) {
+    if (!standing) return Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (letter != null) PathLetter(letter, colour)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { pairs(width) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (letter != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PathLetter(letter, colour); Text(line.replaceFirstChar { it.titlecase() }, fontWeight = FontWeight.Bold)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = if (maxWidth < 320.dp) 4.dp else 8.dp
+            val each = (maxWidth - gap * (most - 1)) / most
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) { pairs(each) }
+        }
+    }
 }
 
 /**
@@ -367,13 +415,14 @@ private fun JackPair(name: String, sides: List<String>, lit: Side?, colour: Colo
                 if (under != null) Text(under, fontSize = 11.sp, lineHeight = 14.sp, color = ink)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy((width - 112.dp) / 3)) {
+        val jack = minOf(54.dp, width / 2)
+        Row(horizontalArrangement = Arrangement.spacedBy(((width - 112.dp) / 3).coerceAtLeast(0.dp))) {
             for ((side, label) in listOf(Side.LEFT to sides[0], Side.RIGHT to sides[1])) {
                 val on = lit == side || lit == Side.BOTH
                 // what a tap comes to: this one off or on again in the lit pair, this one alone in another
                 val to = when { lit == null -> side; lit == Side.BOTH -> if (side == Side.LEFT) Side.RIGHT else Side.LEFT; on -> null; else -> Side.BOTH }
                 val not = to != null && why(to) != null
-                Column(Modifier.size(54.dp, if (tight) 62.dp else 66.dp).clip(RoundedCornerShape(10.dp)).semantics { contentDescription = "$name $label, $of"; stateDescription = if (on) yes else if (not) cannot else no }
+                Column(Modifier.size(jack, if (tight) 62.dp else 66.dp).clip(RoundedCornerShape(10.dp)).semantics { contentDescription = "$name $label, $of"; stateDescription = if (on) yes else if (not) cannot else no }
                     .toggleable(on, role = Role.Checkbox) { if (to == null) last(one) else onSide(to) }.alpha(if (not && !on && !dead) 0.4f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Canvas(Modifier.padding(top = 2.dp).size(42.dp)) {
                         val ring = if (on) colour else rail
