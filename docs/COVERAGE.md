@@ -138,6 +138,7 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | Typed value, with "Default: x" | `Panel`, `Fields` | 0x1e | NONE | value dialog | app 22/12 (the dialog of before the knobs) | sound | Pictures only |
 | Lock: closed, a drag changes nothing and says so; on a computer it starts open and stays as it was left | `Panel`, `Editor` | – | `Pictures` (locked; a locked knob says so, a scroll does not); `KnobsWithAMouseTest` | panel locked | app 21/12 | sound | Covered |
 | List values by name (mic, voicing, note division…); two-state choices as two keys | `Panel`, `Knob`, `Catalog.Knob.labels` (made by `tools/catalog.py` from the firmware) | 0x1e | `ChoiceNamesTest`; `tools/catalog_test.py` (which names a knob gets) | panel | never | sound | Logic only |
+| A block refused for want of a place for IRs says so, and what to do, not "no DSP": put in, a cab added, pasted, from a `.hlx`, by an assistant. One 2048 IR or a dual one takes both places, a 1024 IR or a newer cab one, a classic cab none | `irPlaces`, `Preset.irClash`, `HxViewModel.lack` | 0x28 | `IrPlacesTest` (the 32 combinations as a unit answered them, over the rule and the made-up unit; a real lack of DSP keeps its words) | – | the rule: `desk irlimit`, 28/12 on HXtra 1.3 (33 combinations, edit buffer only), not tried on Line 6's own firmware; the message: never on a unit | cosmetic | Covered |
 | IR and capture slot pickers | `pickIr`, `Panel` | 0x1e, librarian 0x0d | `HxViewModelTest` "a wav goes to the first free IR slot and the block is pointed at it" | IR list | app 22/12 | sound | Covered |
 | Which firmware the unit runs: Line 6's until it proves otherwise; another version or device: said, and nothing written that the catalogs would decide | `Firmware.of`, `HxViewModel.use`, `unknownFirmware` | 0x16, 0x50, 0x36, 0x18 (210, 244, 245, 229, 253) | `FirmwareTest` (every model of both catalogs); `SessionTest` "the fake unit plays both firmwares…"; `HxViewModelTest` "a stock unit connects…", "a customised unit tells…"; an unknown version: NONE | `StockPictures` | desk 22/12 on v4 and on stock: each told right | storage | Covered (unknown version: Untested) |
 | The catalog of the unit's own firmware: models, knobs, costs, settings; a block's knobs named only when its values are that model's; HXtra's catalog made of two images (no build holds every feature): Distortion Mix, the compressors' meter and DI Blend knobs, Metronome, MIDI, Phones and Hold Sustain beside NAM and Bassist | `Catalog.on`, `Catalog.knobs`, `Catalog.named`, `Firmware.placed`, `Settings.on` (made by `tools/catalog.py`, `tools/settings.py` from each image) | – | `FirmwareTest`; `SettingsTest`; `tools/catalog_test.py` | `StockPictures` | sweep 22/12: 126 of 126 presets agree on v4 (768 blocks) and on stock (720; 8 presets load empty there, next row) | sound | Covered |
@@ -304,7 +305,7 @@ an assistant would, with the person's answers given by the trial; no assistant h
 
 | Status | Capabilities |
 |---|---|
-| Covered | 90 |
+| Covered | 91 |
 | Logic only | 58 |
 | Pictures only | 4 |
 | Untested | 2 |
@@ -312,7 +313,7 @@ an assistant would, with the person's answers given by the trial; no assistant h
 | Left out | 1 |
 | Not offered | 1 |
 | Not done | 1 |
-| **All** | 164 |
+| **All** | 165 |
 
 The walk of 23/12 (`tools/unit-check.sh`, build v4): 75 of 77 steps by the cable, 33 of 33 through a bridge on the same
 computer. The two that failed are the split's kind and the split's and the merge's positions, which More Blocks refused

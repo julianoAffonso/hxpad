@@ -244,6 +244,8 @@ class FakeUnit(slots: Int = 126) : Link {
     var cost: ((Preset) -> Int)? = null
     /** with [cost]: a model that takes the count over this is refused, as a unit does, and the preset stays as it was */
     var dspLimit = Firmware.LIMIT
+    /** how many of a preset's two places for IRs a model takes; one too many is refused with the same "no DSP" (a unit, 28/12/2026) */
+    var irTakes: ((Int) -> Int)? = null
     val globals = TreeMap<Int, Mp>().apply { put(TEMPO, Mp.F32(120f)) }
     /** Global Settings in the order they were written, with what was written */
     val globalWrites = CopyOnWriteArrayList<Pair<Int, Mp>>()
@@ -773,6 +775,7 @@ class FakeUnit(slots: Int = 126) : Link {
         made = if (second != null) made.with(12, values(old[12]?.map ?: old[11]?.map, second)) else made.with(12, Mp.Nil)
         grid { it[cell] = e.with(19, template[19]!!).with(20, made) }
         if ((cost?.invoke(buffer) ?: 0) > dspLimit) { buffer = was; no(RefusedException.NO_DSP) }
+        irTakes?.let { takes -> if (buffer.blocks.sumOf { takes(it.model) + (if (it.secondModel >= 0) takes(it.secondModel) else 0) } > 2) { buffer = was; no(RefusedException.NO_DSP) } }
         // seen on a unit (24/12/2026): a Pan it makes comes on EXP 2, its on/off on the fifth footswitch
         if (fresh && model == PAN) buffer = buffer.withController(cell, 0, 2, Mp.F32(0f), Mp.F32(1f), Mp.F32(0.5f), "Pan").withBypass(cell, 4, "Pan", 0 to 0)
         // HXtra places the split as the block comes; Line 6's own says 0 until a whole preset is written (both on a unit, 27/12/2026)

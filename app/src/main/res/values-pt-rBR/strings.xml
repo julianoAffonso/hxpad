@@ -818,6 +818,8 @@
     <string name="route_custom_mixer">O A tem blocos depois do mixer.</string>
     <string name="route_custom_return">O B mistura um Return com o que vem do A, ou o Return está desligado.</string>
     <string name="why_jack_used">Outro bloco já usa essa conexão Send ou Return.</string>
+    <string name="why_ir_limit">Não cabe outro IR neste preset, mesmo sobrando DSP. Cabe um IR de 2048 ou dois de 1024, e cada cab novo conta como um IR de 1024. Use um cab clássico ou um IR de 1024.</string>
+    <string name="block_paste_ir">! “%1$s” não foi colado\n\nNão cabe outro IR neste preset, mesmo sobrando DSP. Cabe um IR de 2048 ou dois de 1024, e cada cab novo conta como um IR de 1024. Use um cab clássico ou um IR de 1024.</string>
     <string name="block_paste_jack">! “%1$s” não foi colado\n\nOutro bloco já usa essa conexão Send ou Return.</string>
     <string name="paths_together">Juntos</string>
     <string name="paths_left_right">A no L, B no R</string>

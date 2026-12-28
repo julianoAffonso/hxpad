@@ -8,6 +8,7 @@ import br.app.hxpad.core.Models
 import br.app.hxpad.core.route
 import br.app.hxpad.core.ours
 import br.app.hxpad.core.withTwoLines
+import br.app.hxpad.core.irClash
 import br.app.hxpad.core.jackClash
 import br.app.hxpad.core.Blocks
 import br.app.hxpad.core.BridgeException
@@ -1498,10 +1499,16 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The same in the words of [br.app.hxpad.core.Routes]. */
     fun setRoutes(r: br.app.hxpad.core.Routes) = setWiring(r.wiring)
 
-    /** A model put at a cell; false when the unit's "no DSP" was for a Send or Return jack another block has, which is said. */
-    private fun modelled(s: Session, cell: Int, model: Int): Boolean = try { s.setModel(cell, model); true } catch (e: RefusedException) {
-        if (!e.noDsp || !s.preset().jackClash(cell, model, ::symbolOf)) throw e
-        _state.update { it.copy(message = getApplication<Application>().getString(R.string.why_jack_used)) }
+    /** What the unit's "no DSP" was for when it was not DSP that lacked: a Send or Return jack another block has, or the places for IRs. */
+    private enum class Lack(val why: Int, val paste: Int) { JACK(R.string.why_jack_used, R.string.block_paste_jack), IR(R.string.why_ir_limit, R.string.block_paste_ir) }
+
+    private fun lack(s: Session, e: RefusedException, cell: Int, model: Int, second: Int): Lack? = if (!e.noDsp) null else s.preset().let { p ->
+        when { p.jackClash(cell, model, ::symbolOf) -> Lack.JACK; p.irClash(cell, model, second, ::symbolOf) -> Lack.IR; else -> null } }
+
+    /** A model, and its cab, put at a cell; false when the unit's "no DSP" was for something else ([Lack]), which is said. */
+    private fun modelled(s: Session, cell: Int, model: Int, second: Int = -1): Boolean = try { s.setModel(cell, model, second); true } catch (e: RefusedException) {
+        val lack = lack(s, e, cell, model, second) ?: throw e
+        _state.update { it.copy(message = getApplication<Application>().getString(lack.why)) }
         false
     }
 
@@ -1519,9 +1526,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val second = if (cabs && cab >= 0) catalog.paired(cab) else cab
         here { s ->
             val was = if (first == b.model) null else s.preset().blocks.firstOrNull { it.cell == cell }?.values
-            s.setModel(cell, first, second)
-            if (was != null) keepValues(s, cell, b.model, was, first)
-            if (second >= 0) startWithDefault(s, cell, second, 1)
+            if (modelled(s, cell, first, second)) {
+                if (was != null) keepValues(s, cell, b.model, was, first)
+                if (second >= 0) startWithDefault(s, cell, second, 1)
+            }
             refresh(s)
         }
     }
@@ -1794,8 +1802,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 stayed = app.getString(R.string.block_paste_own_stayed, name, why(e, brief = true))
             } } }
             val (b, p) = if (refusal == null) at() else null to null
+            val lack = refusal?.let { lack(s, it, cell, clip.model, clip.cab) }
             val said = when {
-                refusal != null && refusal.noDsp && s.preset().jackClash(cell, clip.model, ::symbolOf) -> app.getString(R.string.block_paste_jack, name)
+                lack != null -> app.getString(lack.paste, name)
                 refusal != null -> {
                     val room = !refusal.noDsp && Blocks.fits(_state.value.dsp, cost(clip.model, clip.cab), _state.value.runs.dspLimit, before?.let { cost(it.model, it.secondModel) } ?: 0)
                     app.getString(if (room) R.string.block_paste_refused else R.string.block_paste_no_dsp, name) + (if (refusal.noDsp) "" else "\n\n" + why(refusal))
@@ -2119,8 +2128,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         for (b in plan.blocks) {
             val name = catalog[b.model]?.name ?: b.block.model
             try { s.setModel(b.cell, b.model, b.cab) } catch (e: RefusedException) {
-                    val jack = e.noDsp && s.preset().jackClash(b.cell, b.model, ::symbolOf)
-                    left += Hlx.Left(Hlx.What.BLOCK_REFUSED, name, if (jack) getApplication<Application>().getString(R.string.why_jack_used) else why(e)); continue }
+                    val lack = lack(s, e, b.cell, b.model, b.cab)
+                    left += Hlx.Left(Hlx.What.BLOCK_REFUSED, name, lack?.let { getApplication<Application>().getString(it.why) } ?: why(e)); continue }
             placed[b.block.path to b.block.position] = b.cell
             for (v in b.values) {
                 val k = catalog[if (v.part == 0) b.model else b.cab]?.knobs?.getOrNull(v.index)?.takeIf { !it.hidden } ?: continue

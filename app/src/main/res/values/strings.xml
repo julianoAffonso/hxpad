@@ -819,6 +819,8 @@
     <string name="route_custom_mixer">A has blocks past the mixer.</string>
     <string name="route_custom_return">B mixes a Return with what comes from A, or the Return is off.</string>
     <string name="why_jack_used">Another block already uses that Send or Return jack.</string>
+    <string name="why_ir_limit">This preset has no room for another IR, even with DSP to spare. It takes one 2048 IR or two 1024 IRs, and each newer cab counts as a 1024 IR. Use a classic cab or a 1024 IR.</string>
+    <string name="block_paste_ir">! “%1$s” was not pasted\n\nThis preset has no room for another IR, even with DSP to spare. It takes one 2048 IR or two 1024 IRs, and each newer cab counts as a 1024 IR. Use a classic cab or a 1024 IR.</string>
     <string name="block_paste_jack">! “%1$s” was not pasted\n\nAnother block already uses that Send or Return jack.</string>
     <string name="paths_together">Together</string>
     <string name="paths_left_right">A left, B right</string>
