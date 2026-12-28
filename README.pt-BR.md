@@ -140,6 +140,7 @@ mostra item por item o que ele cobre e o que ainda falta, como os favoritos que 
   ser copiados ou movidos para outro slot. A restauração relê cada preset e diz qual o aparelho não guardou.
   Falta testar a troca de arquivos com o próprio HX Edit.
 - O DSP do preset como o aparelho conta e, num firmware que informa, como ele mede.
+- No computador, um assistente de IA pode ler e editar o preset aberto, e pergunta antes de salvar: [HXpad MCP](mcp/README.pt-BR.md).
 - Experimentar sem aparelho: o app abre num HX Stomp de mentira, para conhecer tudo sem nada em risco.
 
 ## Qual firmware
@@ -190,6 +191,7 @@ vai pelo [SECURITY.pt-BR.md](SECURITY.pt-BR.md).
 - `app/`: o app Android (Jetpack Compose, minSdk 28).
 - `shared/`: as telas e a sessão, um código só para o app Android (`app/`) e para a versão de computador (`desktop/`).
 - `desktop/`: a versão de computador (Compose Multiplatform): janela, cabo USB, atualização e controle remoto.
+- `mcp/`: o pacote npm `hxpad-mcp`, pelo qual um assistente de IA conversa com o HXpad no mesmo computador ([o README dele](mcp/README.pt-BR.md)).
 - `bridge/`: o código por trás do controle remoto e a última versão do programa HXpad Bridge.
 - `desk/`: linha de comando que roda o `core` contra um aparelho ligado ao computador: `./gradlew :desk:run --args="status"`.
   O comando `bridge` serve esse aparelho ao app pela rede, para desenvolvimento.

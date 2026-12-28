@@ -34,7 +34,8 @@ private enum class Screen { Editor, Presets, Browser, Settings, About, Commands,
 
 @Composable
 internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit,
-                 /** opens the remote control */ onRemote: (() -> Unit)? = null, /** it is served now: this device goes to nobody else's */ serving: Boolean = false) {
+                 /** opens the remote control */ onRemote: (() -> Unit)? = null, /** it is served now: this device goes to nobody else's */ serving: Boolean = false,
+                 /** on a computer: opens the AI assistant's window */ onAssistant: (() -> Unit)? = null) {
     val st by model.state.collectAsStateWithLifecycle()
     val favourites by model.blockPrefs.favourites.collectAsStateWithLifecycle()
     // kept when Android makes the activity again (the language changed, or the app was let go in the background)
@@ -110,7 +111,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         if (screen == Screen.Install) { InstallScreen(bridge = remember { model.installBridge() }, lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }, onInstalled = model::learnQuietly); return@Column }
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { if (st.demo) model.tell(demoFirst) else trialAsked = true }, onInstall = { if (st.demo) model.tell(demoFirst) else screen = Screen.Install }, onClose = { screen = Screen.Editor },
-            bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }, onRemote = onRemote); return@Column }
+            bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }, onRemote = onRemote, onAssistant = onAssistant); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onRemote = onRemote, onAbout = { screen = Screen.About }, installing = installing, onDemo = model::connectDemo, serving = serving, onStop = model::leaveBridge); return@Column }
         if (st.demo) DemoBar(model::leaveDemo)
         // the unit went to another preset under the list, or while the app was away: the cell it was opened for is another preset's now
@@ -138,7 +139,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
                 })
                 else -> null
             }) {
-                Editor(st, model, covered = screen == Screen.Presets, onRemote = onRemote, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
+                Editor(st, model, covered = screen == Screen.Presets, onRemote = onRemote, onAssistant = onAssistant, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
                     onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
                     onCommands = { commandsAt = -1; model.loadSettings(); screen = Screen.Commands },
                     onHolds = { settingsPage = "Footswitches"; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.julianoAffonso/hxpad-mcp",
+  "description": "Read and edit the open preset of an HX Stomp through the HXpad app on this computer.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/julianoAffonso/hxpad",
+    "source": "github",
+    "subfolder": "mcp"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "hxpad-mcp",
+      "version": "0.1.0",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}

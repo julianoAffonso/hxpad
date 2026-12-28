@@ -138,6 +138,7 @@ favourites HX Edit keeps on the unit.
   and can be copied or moved to another slot. Restoring reads each preset back and names any the unit did not keep. Exchanging
   files with HX Edit itself has not been tried yet.
 - The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
+- On a computer, an AI assistant can read and edit the open preset, and asks you before saving: [HXpad MCP](mcp/README.md).
 - Try it without a unit: the app opens on a made-up HX Stomp, so anyone can look around with nothing at risk.
 
 ## Which firmware
@@ -188,6 +189,7 @@ through [SECURITY.md](SECURITY.md) instead.
 - `app/`: the Android app (Jetpack Compose, minSdk 28).
 - `shared/`: the screens and the session, one code for the Android app (`app/`) and for the computer's version (`desktop/`).
 - `desktop/`: the computer version (Compose Multiplatform): its window, USB cable, updates and remote control.
+- `mcp/`: the npm package `hxpad-mcp`, by which an AI assistant talks to HXpad on the same computer ([its README](mcp/README.md)).
 - `bridge/`: the code behind remote control, and the last version of the HXpad Bridge program.
 - `desk/`: a command line that runs `core` against a unit plugged into a computer: `./gradlew :desk:run --args="status"`.
   Its `bridge` command serves that unit to the app over the network, for development.

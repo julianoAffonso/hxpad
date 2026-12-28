@@ -18,8 +18,18 @@ object Demo {
     fun unit(catalog: Catalog, settings: List<Settings.Def>): FakeUnit {
         val unit = FakeUnit()
         val sample = FakeUnit.sample()
-        for ((id, m) in catalog.blocks) unit.models[id] = m.knobs.map { k ->
-            when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+        for ((id, m) in catalog.blocks) {
+            val values = m.knobs.map { k ->
+                when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
+            // as many as a unit sends, or the app cannot put names on them (core's Firmware.values): a cab of the new kind keeps
+            // no IrData, one of the old kind keeps its microphone after its knobs, and a looper keeps its first four
+            unit.models[id] = when {
+                m.category == "cab_ir_interp" && m.knobs.lastOrNull()?.id == "IrData" -> values.dropLast(1)
+                m.category == "cab" -> values + Mp.Int(0)
+                m.category == "looper" -> values.take(br.app.hxpad.core.Firmware.values(m.category, m.knobs.map { it.id }, 0))
+                else -> values
+            }
+        }
         for ((id, m) in catalog.blocks) br.app.hxpad.core.jacks(m.symbol).takeIf { it.isNotEmpty() }?.let { unit.jacks[id] = it }
         // the sample's own models with as many values as the sample holds
         for (b in sample.blocks) {

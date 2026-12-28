@@ -281,19 +281,31 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 | English and Brazilian Portuguese | `values`, `values-pt-rBR`, `labels.json` | – | `tools/translations_check.py` | pt pictures | app 21/12 | cosmetic | Covered |
 | Phone standing and lying, tablet standing and lying; every dialog at one width | `Layout.kt`, every screen | – | `Pictures` (every screen at four sizes); `DialogPictures` (every window with a field, at a phone's sizes) | all | tablet lying: app 21/12; the others: a phone's size simulated on the tablet only | cosmetic | Pictures only (tablet lying: Covered) |
 
+### AI assistant (MCP)
+
+The computer's version only: the code is shared, and the Android app has nothing that turns it on. Never tried with a real
+HX Stomp, nor with a real assistant program: the tests play both, the unit with the fake one and its demonstration.
+
+| Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
+|---|---|---|---|---|---|---|---|
+| The door: off until turned on, on 127.0.0.1 alone, a program let in on the app's screen with a code, a key of its own of which a digest is kept, the app proving itself before the key is sent; a web page's request (Origin, another host) refused; sizes, rate and connections limited | `Assistant`, `AssistantScreen`, `mcp/src/client.ts` | none | `AssistantTest` (7), `mcp/test/client.test.mjs` | none | never | edits | Logic only |
+| Reading: presets, the open preset (both paths, values as written and their ranges, split and mixer, snapshots, footswitches, pedals, DSP), the models and their knobs | `AssistantTools` | those of a reading | `AssistantTest` | none | never | cosmetic | Logic only |
+| Editing the open preset, each in the app's undo: blocks added, changed, moved, removed, on and off, values, the ends, split and mixer, snapshot chosen, undo, redo; only the preset named, not on an unknown firmware, not over long work | `AssistantTools`, the view model's own calls | the screens' own | `AssistantTest`, `AssistantEndToEndTest` (the packed server's code, started by node) | none | never | edits | Logic only |
+| Save asked of the person each time; another preset over unsaved edits only by the person's answer; nothing for firmware, Global Settings, backups, erasing or moving presets, IRs or the pairing code | `AssistantTools`, `Assistant.ask` | 0x47 after "Save" | `AssistantTest`, `AssistantEndToEndTest` | none | never | storage | Logic only |
+
 ### Totals
 
 | Status | Capabilities |
 |---|---|
 | Covered | 85 |
-| Logic only | 51 |
+| Logic only | 55 |
 | Pictures only | 4 |
 | Untested | 2 |
 | Partly | 2 |
 | Left out | 1 |
 | Not offered | 1 |
 | Not done | 1 |
-| **All** | 147 |
+| **All** | 151 |
 
 The walk of 23/12 (`tools/unit-check.sh`, build v4): 75 of 77 steps by the cable, 33 of 33 through a bridge on the same
 computer. The two that failed are the split's kind and the split's and the merge's positions, which More Blocks refused

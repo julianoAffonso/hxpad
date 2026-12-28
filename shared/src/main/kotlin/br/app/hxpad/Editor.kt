@@ -95,6 +95,7 @@ import java.util.Locale
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: () -> Unit = {}, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
            /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null,
+           /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null,
            /** the list of presets is over it, and says itself what is going on */ covered: Boolean = false) {
     val levels = model.meter.levels.collectAsStateWithLifecycle()         // not read here: see LevelStrip
     val window = windowClass()
@@ -256,6 +257,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             DropdownMenuItem(text = { Text(stringResource(R.string.backup)) }, onClick = { menu = false; onBackup() })
             DropdownMenuItem(text = { Text(stringResource(R.string.learn_menu)) }, onClick = { menu = false; teaching = true })
             if (onRemote != null) DropdownMenuItem(text = { Text(stringResource(R.string.remote_control)) }, onClick = { menu = false; onRemote() })
+            if (onAssistant != null) DropdownMenuItem(text = { Text(stringResource(R.string.assistant)) }, onClick = { menu = false; onAssistant() })
             DropdownMenuItem(text = { Text(stringResource(R.string.about)) }, onClick = { menu = false; onAbout() })
         }
     }

@@ -31,7 +31,8 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
           runs: br.app.hxpad.core.Firmware? = null, onUpdate: () -> Unit = {}, onTrial: () -> Unit = {}, onInstall: () -> Unit = {}, onClose: () -> Unit,
           /** the address of the bridge the session goes through; null with the cable */
           bridge: String? = null, onLeaveBridge: () -> Unit = {},
-          /** opens the remote control, on a computer */ onRemote: (() -> Unit)? = null) {
+          /** opens the remote control, on a computer */ onRemote: (() -> Unit)? = null,
+          /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onClose).padding(16.dp)) {
@@ -47,6 +48,7 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
                 androidx.compose.material3.OutlinedButton(onClick = onUpdate, enabled = !checking) { Text(stringResource(if (checking) R.string.update_checking else R.string.update_check)) }
             }
             if (onRemote != null) androidx.compose.material3.OutlinedButton(onClick = onRemote) { Text(stringResource(R.string.remote_control)) }
+            if (onAssistant != null) androidx.compose.material3.OutlinedButton(onClick = onAssistant) { Text(stringResource(R.string.assistant)) }
             if (runs != null || firmware != null || bridge != null) Part(stringResource(R.string.about_unit)) {
                 if (runs != null) Text(when {
                     !runs.known -> stringResource(R.string.about_unit_unknown, runs.versionText.ifEmpty { "?" }, runs.device.ifEmpty { "?" })

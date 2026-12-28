@@ -744,6 +744,24 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** What is still waiting to be a step becomes one, before something that is not an edit takes the edit buffer elsewhere. */
     private fun flush(s: Session) { live?.let { if (it.due != 0L) step(it, s) } }
 
+    /**
+     * For the assistant (AssistantTools.kt): [then] runs on the session's thread after everything asked so far. With [step],
+     * what was changed until then becomes an undo step of its own at once, not after [stepPauseMs]. False with no session.
+     */
+    internal fun afterAsked(step: Boolean, then: () -> Unit): Boolean {
+        val run = live ?: return false
+        run.jobs += { s -> if (step) flush(s); run.settled = true; then() }
+        return true
+    }
+
+    /** What is said on the screen, taken off it so that what the next thing asked says can be told apart; [giveBack] puts it back. */
+    internal fun takeSaid(): Pair<String, String> {
+        var was = "" to ""
+        _state.update { was = it.message to it.notice; it.copy(message = "", notice = "") }
+        return was
+    }
+    internal fun giveBack(was: Pair<String, String>) = _state.update { it.copy(message = it.message.ifEmpty { was.first }, notice = it.notice.ifEmpty { was.second }) }
+
     /** One step back, or forward again: the whole preset as it was then is written to the edit buffer. Nothing is saved. */
     fun undo() = travel(back = true)
     fun redo() = travel(back = false)

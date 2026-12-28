@@ -1,0 +1,79 @@
+// A real MCP client calls the tools; the fake app answers like HXpad does.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { HxpadClient } from "../dist/client.js";
+import { buildServer } from "../dist/server.js";
+import { fakeApp } from "./fake-app.mjs";
+
+let app, mcp;
+const call = async (name, args = {}) => {
+  const r = await mcp.callTool({ name, arguments: args });
+  const body = r.content[0].text;
+  return { error: !!r.isError, body, json: (() => { try { return JSON.parse(body); } catch { return body; } })() };
+};
+
+before(async () => {
+  process.env.HXPAD_CONFIG = join(mkdtempSync(join(tmpdir(), "hxmcp-")), "config.json");
+  app = await fakeApp();
+  const server = buildServer(new HxpadClient({}, app.url));
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  mcp = new Client({ name: "test", version: "1" });
+  await mcp.connect(b);
+});
+after(() => app.server.close());
+
+test("lists every tool, with what changes or destroys marked", async () => {
+  const { tools } = await mcp.listTools();
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    "add_block", "choose_snapshot", "get_model", "get_preset", "hxpad_connect", "hxpad_status", "list_presets", "move_block",
+    "open_preset", "redo", "remove_block", "replace_block", "save_preset", "search_models", "set_block_on", "set_values", "undo",
+  ]);
+  const hint = (n) => tools.find((t) => t.name === n).annotations;
+  for (const n of ["hxpad_status", "list_presets", "get_preset", "search_models", "get_model"]) assert.equal(hint(n).readOnlyHint, true, n);
+  for (const n of ["save_preset", "remove_block", "replace_block"]) assert.equal(hint(n).destructiveHint, true, n);
+  for (const n of ["add_block", "set_values", "undo"]) assert.equal(hint(n).destructiveHint, false, n);
+  assert.match(mcp.getInstructions(), /cannot hear/);
+  assert.match(tools.find((t) => t.name === "save_preset").description, /asks the person/);
+});
+
+test("before being allowed, a call says what to do", async () => {
+  const r = await call("get_preset");
+  assert.equal(r.error, true);
+  assert.match(r.body, /hxpad_connect/);
+});
+
+test("connect gives the code, and then the tools reach the app with their arguments", async () => {
+  assert.match((await call("hxpad_connect")).body, /4821/);
+  assert.equal((await call("hxpad_status")).json.tool, "status");
+  const set = await call("set_values", { preset: 3, block: "A1", values: { Drive: 5 } });
+  assert.deepEqual(set.json, { tool: "set_values", args: { preset: 3, block: "A1", values: { Drive: 5 } } });
+  assert.match((await call("hxpad_connect")).body, /already allows/);
+});
+
+test("the app's refusal comes back as an error with its reason", async () => {
+  const r = await call("remove_block", { preset: 0, block: "A3" });
+  assert.equal(r.error, true);
+  assert.match(r.body, /no block at A3/);
+});
+
+test("arguments that make no sense stop before the app", async () => {
+  const before = app.seen.length;
+  for (const [name, args] of [["add_block", { preset: 0, block: "C1", model_id: 1 }], ["set_block_on", { block: "A1", on: true }], ["save_preset", { preset: 0, name: "x".repeat(17) }]]) {
+    const r = await mcp.callTool({ name, arguments: args }).catch((e) => ({ isError: true, e }));
+    assert.equal(r.isError, true, name);
+  }
+  assert.equal(app.seen.length, before);
+});
+
+test("resources and the prompt", async () => {
+  const r = await mcp.readResource({ uri: "hxpad://preset" });
+  assert.equal(JSON.parse(r.contents[0].text).tool, "get_preset");
+  const { prompts } = await mcp.listPrompts();
+  assert.deepEqual(prompts.map((p) => p.name), ["build_tone"]);
+});

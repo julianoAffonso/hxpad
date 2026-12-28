@@ -860,4 +860,21 @@
     <string name="lines_long_ends">Numa linha de 16, a entrada se escolhe no painel IN e a saída no painel OUT.</string>
     <string name="route_in">Entrada</string>
     <string name="route_out">Saída</string>
+    <string name="assistant">Assistente de IA</string>
+    <string name="assistant_what">Deixe um assistente de IA deste computador ler e editar o preset aberto, como o Claude ou outro programa que use MCP.</string>
+    <string name="assistant_allow">Permitir um assistente de IA</string>
+    <string name="assistant_on">Esperando o assistente. Só funciona a partir deste computador.</string>
+    <string name="assistant_failed">Não foi possível ligar: outro programa está usando as portas. Feche-o e desligue e ligue aqui de novo.</string>
+    <string name="assistant_programs">Permitidos: %1$s</string>
+    <string name="assistant_forget">Remover todos</string>
+    <string name="assistant_how">O assistente não ouve o som. Ele não mexe no firmware, nas configurações globais nem em backups, e pergunta antes de salvar. Como configurar: Ajuda, Assistente de IA.</string>
+    <string name="assistant_pair_title">Deixar este programa entrar?</string>
+    <string name="assistant_pair">\"%1$s\" quer ler e editar o preset do seu HX Stomp.</string>
+    <string name="assistant_pair_check">Permita só se você pediu isso e o assistente mostrar o mesmo código.</string>
+    <string name="assistant_let_in">Permitir</string>
+    <string name="assistant_deny">Negar</string>
+    <string name="assistant_save_title">Salvar o preset?</string>
+    <string name="assistant_save">%1$s quer salvar o preset %2$s, %3$s.</string>
+    <string name="assistant_save_name">Ele será salvo com o nome: %1$s</string>
+    <string name="assistant_save_check">O que está guardado ali agora é substituído. Desfazer não traz de volta.</string>
 </resources>

@@ -861,4 +861,21 @@
     <string name="lines_long_ends">A line of 16 comes in by the IN panel and goes out by the OUT panel.</string>
     <string name="route_in">In</string>
     <string name="route_out">Out</string>
+    <string name="assistant">AI assistant</string>
+    <string name="assistant_what">Let an AI assistant on this computer read and edit the open preset, such as Claude or another program that uses MCP.</string>
+    <string name="assistant_allow">Allow an AI assistant</string>
+    <string name="assistant_on">Waiting for the assistant. It works only from this computer.</string>
+    <string name="assistant_failed">This could not start: another program is using its ports. Close it and turn this off and on again.</string>
+    <string name="assistant_programs">Allowed: %1$s</string>
+    <string name="assistant_forget">Remove all</string>
+    <string name="assistant_how">The assistant cannot hear the sound. It cannot touch firmware, Global Settings or backups, and it asks you before saving. How to set it up: Help, AI assistant.</string>
+    <string name="assistant_pair_title">Let this program in?</string>
+    <string name="assistant_pair">\"%1$s\" asks to read and edit the preset on your HX Stomp.</string>
+    <string name="assistant_pair_check">Allow only if you asked for this and the assistant shows the same code.</string>
+    <string name="assistant_let_in">Allow</string>
+    <string name="assistant_deny">Deny</string>
+    <string name="assistant_save_title">Save the preset?</string>
+    <string name="assistant_save">%1$s asks to save preset %2$s, %3$s.</string>
+    <string name="assistant_save_name">It will be saved with the name: %1$s</string>
+    <string name="assistant_save_check">What is stored there now is replaced. Undo cannot bring it back.</string>
 </resources>
