@@ -16,7 +16,7 @@
 
 <table>
 <tr><td width="50%"><img src="docs/ajuda/img/tablet_two_paths.jpg" alt="Um preset com dois caminhos"><br><b>A cadeia inteira de uma vez</b></td>
-<td width="50%"><img src="docs/ajuda/img/tablet_commands.jpg" alt="Command Center"><br><b>O que cada pedal faz</b></td></tr>
+<td width="50%"><img src="docs/ajuda/img/tablet_commands.jpg" alt="Footswitches e pedais do preset aberto"><br><b>O que cada pedal faz</b></td></tr>
 <tr><td width="50%"><img src="docs/ajuda/img/tablet_settings_eq.jpg" alt="O EQ global"><br><b>Um EQ para cada palco</b></td>
 <td width="50%"><img src="docs/ajuda/img/tablet_presets.jpg" alt="A lista de presets"><br><b>Presets em ordem</b></td></tr>
 </table>
@@ -126,7 +126,9 @@ mostra item por item o que ele cobre e o que ainda falta, como os favoritos que 
   um firmware que o app não conhece, uma tela guiada lê do seu próprio arquivo de firmware os nomes e faixas de modelos, botões e
   configurações.
 - Footswitches e controladores por preset: o liga/desliga de um bloco ou um botão no FS1 a FS5, EXP 1 e 2, MIDI CC ou
-  snapshots; o número do CC pode ser aprendido de um pedal ligado no tablet, celular ou computador; nome e cor próprios do footswitch; o Command Center.
+  snapshots; o número do CC pode ser aprendido de um pedal ligado no tablet, celular ou computador; nome e cor próprios do footswitch.
+- Uma tela só com tudo o que os footswitches, os pedais e o carregamento do preset aberto fazem (blocos, valores e os comandos do
+  Command Center) e, nas configurações globais, apenas o que vale para todos os presets.
 - Snapshots: chamar, renomear, copiar, colar, cor. Com o More Snapshots do HXtra, todos os seis (ou nove, num firmware que os
   tenha): acompanhados quando mudam no aparelho, e editados, salvos e desfeitos como os três primeiros (a cor do LED deles num
   firmware que a informa).

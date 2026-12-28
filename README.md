@@ -16,7 +16,7 @@
 
 <table>
 <tr><td width="50%"><img src="docs/help/img/tablet_two_paths.jpg" alt="A preset with two paths"><br><b>The whole chain at once</b></td>
-<td width="50%"><img src="docs/help/img/tablet_commands.jpg" alt="Command Center"><br><b>What every switch does</b></td></tr>
+<td width="50%"><img src="docs/help/img/tablet_commands.jpg" alt="Footswitches and pedals of the open preset"><br><b>What every switch does</b></td></tr>
 <tr><td width="50%"><img src="docs/help/img/tablet_settings_eq.jpg" alt="The Global EQ"><br><b>An EQ for every room</b></td>
 <td width="50%"><img src="docs/help/img/tablet_presets.jpg" alt="The preset list"><br><b>Presets in order</b></td></tr>
 </table>
@@ -125,7 +125,9 @@ favourites HX Edit keeps on the unit.
 - Every knob of a block, live, including the ones a customised firmware (HXtra) adds and HX Edit does not show. For a build the
   app does not know, a guided screen reads the names and ranges of models, knobs and settings from your own firmware file.
 - Footswitches and controllers by preset: a block's on/off or a knob on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots; the
-  CC's number can be learned from a pedal connected to the phone, tablet or computer; a footswitch's own name and colour; the Command Center.
+  CC's number can be learned from a pedal connected to the phone, tablet or computer; a footswitch's own name and colour.
+- One screen with all that the footswitches, pedals and the loading of the open preset do (blocks, values and the Command Center's
+  commands), and in Global Settings only what holds for every preset.
 - Snapshots: recall, rename, copy, paste, colour. With HXtra's More Snapshots, all six (or nine, on a build that has them): followed when
   changed on the unit, and edited, saved and undone as the first three are (their LED colour on a firmware that reports it).
 - IRs and NAM captures: import a `.wav` or a `.nam` from the phone, tablet or computer or from TONE3000 (with your own account there), rename,
