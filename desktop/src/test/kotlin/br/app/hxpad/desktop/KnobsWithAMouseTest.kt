@@ -84,6 +84,9 @@ class KnobsWithAMouseTest {
         assertTrue(ErrorReports.on.value)
         val end = System.currentTimeMillis() + 5000; val text = app.getString(R.string.reports_on)
         while (node(text).boundsInRoot.let { it.isEmpty || it.bottom > 780f } && System.currentTimeMillis() < end) { scene!!.sendPointerEvent(PointerEventType.Scroll, Offset(640f, 400f), scroll = Offset(0f, 3f), buttons = null); draw(5) }
+        // the wheel's last turn is still being rolled, longer on a slow machine (GitHub's Windows, 28/12/2026): tapped only once it rests
+        var at = 0; var last = node(text).boundsInRoot
+        while (at < 5 && System.currentTimeMillis() < end + 10_000) { draw(5); Thread.sleep(40); val now = node(text).boundsInRoot; if (now == last) at++ else { at = 0; last = now } }
         System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); scene!!.render(clock).encodeToData()?.let { java.io.File(d, "about-reports.png").writeBytes(it.bytes) } }
         tap(text); assertFalse(ErrorReports.on.value); assertFalse(app.kept(ErrorReports.KEPT).getBoolean(ErrorReports.ON, true))
         tap(text); assertTrue(ErrorReports.on.value)
