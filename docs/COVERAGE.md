@@ -285,28 +285,33 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 
 The computer's version only: the code is shared, and the Android app has nothing that turns it on. Tried on 27/12 with a real
 HX Stomp and Claude Code on a Mac: it read a preset, built a clean tone in an empty one, and its save was refused by the person
-at the screen. The other tools were tried only by the tests, which play both sides: the unit with the fake one, and the assistant.
+at the screen. The other tools, those of 28/12 for tones and storage included, were tried only by the tests, which play both
+sides: the unit with the fake one, and the assistant.
 
 | Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
 |---|---|---|---|---|---|---|---|
 | The door: off until turned on, on 127.0.0.1 alone, a program let in on the app's screen with a code, a key of its own of which a digest is kept, the app proving itself before the key is sent; a web page's request (Origin, another host) refused; sizes, rate and connections limited | `Assistant`, `AssistantScreen`, `mcp/src/client.ts` | none | `AssistantTest` (7), `mcp/test/client.test.mjs` (a refusal is told once, a key given meanwhile is used) | none | 27/12, one program let in | edits | Covered |
 | Reading: presets, the open preset (both paths, values as written and their ranges, split and mixer, snapshots, footswitches, pedals, DSP), the models and their knobs | `AssistantTools` | those of a reading | `AssistantTest` | none | 27/12 | cosmetic | Covered |
 | Editing the open preset, each in the app's undo: blocks added, changed, moved, removed, on and off, values, the ends, split and mixer, snapshot chosen, undo, redo; only the preset named, not on an unknown firmware, not over long work | `AssistantTools`, the view model's own calls | the screens' own | `AssistantTest`, `AssistantEndToEndTest` (the packed server's code, started by node) | none | 27/12: blocks put and values set; the rest by the tests | edits | Partly |
-| Save asked of the person each time; another preset over unsaved edits only by the person's answer; nothing for firmware, Global Settings, backups, erasing or moving presets, IRs or the pairing code | `AssistantTools`, `Assistant.ask` | 0x47 after "Save" | `AssistantTest`, `AssistantEndToEndTest` | none | 27/12: a save asked for and refused | storage | Partly |
+| Another preset over unsaved edits only by the person's answer; nothing for firmware, Global Settings, backups, deleting or moving presets or IRs, or the pairing code | `AssistantTools`, `Assistant.ask` | 0x47 after "Save" | `AssistantTest`, `AssistantEndToEndTest` | none | 27/12: a save asked for and refused | storage | Partly |
+| The real gear of each model (`assets/gear.json`, from helixhelp.com's "Based on") and mono or stereo; limits in status; IR list; empty preset slots read, not guessed | `Gear`, `AssistantTools`, `AssistantStore` | 0x04, 0x0d, 0x0c (reads) | `AssistantToneTest` | none | never | cosmetic | Logic only |
+| Routing, a snapshot's name, a value per snapshot, one undo step each | `AssistantTools`, `setSnapshotValues` | 0x15, 0x59 | `AssistantToneTest` | none | never | edits | Logic only |
+| Save with the slot chosen on the screen (empty suggested); an occupied slot shown, asked a second time, read again before the write and copied first; names shortened and said | `AssistantStore.save`, `Ask.Save`, `Ask.Replace` | 0x04 then 0x47 | `AssistantToneTest`, `AssistantEndToEndTest` | none | never | storage | Logic only |
+| TONE3000 search and tone read with the app's sign-in; a model downloaded, converted, then asked where; stored in an IR slot and the block pointed at it; started and polled, cancellable, never twice | `AssistantTones`, `AssistantStore.importTone` | 0x09, 0x0b, 0x0f (IR transfers), 0x23 | `AssistantToneTest`, `AssistantEndToEndTest` (a TONE3000 of the test's own) | none | never; never against TONE3000 itself | storage | Logic only |
 
 ### Totals
 
 | Status | Capabilities |
 |---|---|
 | Covered | 88 |
-| Logic only | 50 |
+| Logic only | 54 |
 | Pictures only | 4 |
 | Untested | 2 |
 | Partly | 4 |
 | Left out | 1 |
 | Not offered | 1 |
 | Not done | 1 |
-| **All** | 151 |
+| **All** | 155 |
 
 The walk of 23/12 (`tools/unit-check.sh`, build v4): 75 of 77 steps by the cable, 33 of 33 through a bridge on the same
 computer. The two that failed are the split's kind and the split's and the merge's positions, which More Blocks refused
