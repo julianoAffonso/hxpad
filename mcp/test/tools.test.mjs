@@ -31,7 +31,7 @@ after(() => app.server.close());
 test("lists every tool, with what changes or destroys marked", async () => {
   const { tools } = await mcp.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
-    "add_block", "choose_snapshot", "find_empty_slots", "get_footswitch_holds", "get_model", "get_preset", "get_tone", "hxpad_connect", "hxpad_status", "import_file", "import_tone", "job_cancel", "job_status", "list_irs", "list_local_tones", "list_presets", "measure_start", "measure_status", "measure_stop", "move_block", "open_preset", "redo", "remove_block", "rename_snapshot", "replace_block", "save_preset", "search_models", "search_tones", "set_block_on", "set_footswitch_hold", "set_routing", "set_snapshot_values", "set_values", "undo",
+    "add_block", "choose_snapshot", "find_empty_slots", "get_footswitch_holds", "get_model", "get_preset", "get_tone", "hxpad_connect", "hxpad_status", "import_file", "import_tone", "job_cancel", "job_status", "list_irs", "list_local_tones", "list_presets", "measure_start", "measure_status", "measure_stop", "move_block", "open_preset", "redo", "remove_block", "rename_snapshot", "replace_block", "save_preset", "search_models", "search_tones", "set_block_on", "set_footswitch_hold", "set_routing", "set_snapshot_values", "set_values", "tone3000_sign_in", "undo",
   ]);
   const hint = (n) => tools.find((t) => t.name === n).annotations;
   for (const n of ["hxpad_status", "list_presets", "get_preset", "search_models", "get_model", "get_footswitch_holds", "list_local_tones"]) assert.equal(hint(n).readOnlyHint, true, n);
@@ -62,6 +62,7 @@ test("a hold, a folder and a file go to the app as they were asked", async () =>
   assert.equal((await call("get_footswitch_holds")).json.tool, "get_footswitch_holds");
   assert.deepEqual((await call("import_file", { preset: 1, block: "A1" })).json.args, { preset: 1, block: "A1" });
   assert.deepEqual((await call("list_local_tones", { folder: "~/IRs", kind: "ir" })).json.args, { folder: "~/IRs", kind: "ir" });
+  assert.equal((await call("tone3000_sign_in")).json.tool, "tone3000_sign_in");
 });
 
 test("the app's refusal comes back as an error with its reason", async () => {

@@ -19,7 +19,7 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 ## What it needs
 
 - [**HXpad for computers**](https://hxpad.app.br/download/) (Mac, Windows or Linux), a version that has **⋮ → AI assistant**,
-  open. The tools for holds, and for your own files need the newest one: an older HXpad is told to be updated. The Android app does not have it yet. [The help has the same steps](https://hxpad.app.br/help/#computer-assistant).
+  open. The tools for holds, for your own files and `tone3000_sign_in` need the newest one: an older HXpad is told to be updated. The Android app does not have it yet. [The help has the same steps](https://hxpad.app.br/help/#computer-assistant).
 - [Node.js](https://nodejs.org) 20 or newer.
 - An HX Stomp on that computer, or none: HXpad's demonstration ("Try without an HX Stomp connected") answers too, and says
   it is one.
@@ -34,7 +34,7 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 | Presets and slots | `open_preset`, `save_preset`, `find_empty_slots`, `list_irs` |
 | Holding a footswitch | `get_footswitch_holds`, `set_footswitch_hold` (what holding FS1 to FS5 does, in every preset) |
 | IRs and captures of your computer | `list_local_tones` (a folder you name), `import_file` (one of them, or one you pick in a file window) |
-| TONE3000 | `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
+| TONE3000 | `tone3000_sign_in` (a link and a code for you to sign in with), `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
 | Measuring (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: HXpad plays a test signal through the unit over USB and compares it with a recording **you** choose on its screen |
 
 `search_models` tells the real gear each model is based on (or "unknown") and whether it is mono or stereo, so "Marshall",
@@ -42,7 +42,8 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 
 Also **resources** (`hxpad://preset`, `hxpad://presets`, `hxpad://guide`: how a tone is built) and a **prompt** (`build_tone`).
 
-TONE3000 is reached with your own sign-in in HXpad; the assistant never sees it. Its text search is literal: search by gear,
+TONE3000 is reached with your own sign-in in HXpad; the assistant never sees it: it can only pass on
+the link and the code you sign in with. Its text search is literal: search by gear,
 not by song. NAM captures need a firmware with NAM slots; on Line 6's own, use an IR and the stock amps.
 
 ## What it cannot do

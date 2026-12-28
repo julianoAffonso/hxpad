@@ -762,6 +762,8 @@
     <string name="tone_welcome_ir">Impulse responses made by musicians all over the world, free, straight to your unit. You need a free TONE3000 account.</string>
     <string name="tone_welcome_nam">NAM captures made by musicians all over the world, free, straight to your unit. You need a free TONE3000 account.</string>
     <string name="tone_step_open">On a phone or computer, open tone3000.com/activate</string>
+    <string name="tone_open_page">Open the page</string>
+    <string name="tone_copy_code">Copy the code</string>
     <string name="tone_step_sign">Sign in to your account. The site may send a code of its own to your e-mail: that one is only for signing in.</string>
     <string name="tone_step_code">When it asks for the device\'s code, type this one:</string>
     <string name="tone_search_ir">Cab, mic, amp…</string>

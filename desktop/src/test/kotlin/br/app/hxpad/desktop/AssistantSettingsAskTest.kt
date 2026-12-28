@@ -5,8 +5,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import br.app.hxpad.Ask
 import br.app.hxpad.Assistant
@@ -14,6 +20,8 @@ import br.app.hxpad.AssistantAsks
 import br.app.hxpad.Holds
 import br.app.hxpad.HxViewModel
 import br.app.hxpad.R
+import br.app.hxpad.ToneCode
+import br.app.hxpad.ToneOpen
 import br.app.hxpad.platform.LocalContext
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.testApp
@@ -25,7 +33,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What the person reads before a setting of the whole unit is changed. */
+/** What the person reads before a setting of the whole unit is changed, and the TONE3000 code they can copy and its page they can open. */
 class AssistantSettingsAskTest {
     private val app = testApp()
     private val model = HxViewModel(app).quick()
@@ -64,5 +72,22 @@ class AssistantSettingsAskTest {
         for (line in listOf(app.getString(R.string.assistant_folder, "Claude"), "/Users/me/IRs", app.getString(R.string.assistant_let_in))) assertTrue("$line in $t", line in t)
         val p = shown(Ask.Pick("Claude", false))
         for (line in listOf(app.getString(R.string.assistant_pick_ir, "Claude"), app.getString(R.string.assistant_pick_go), app.getString(R.string.assistant_deny))) assertTrue("$line in $p", line in p)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun `the code is copied and its page opened, by buttons`() {
+        var copied = ""; val opened = mutableListOf<String>()
+        val clip = object : androidx.compose.ui.platform.ClipboardManager {
+            override fun setText(annotatedString: AnnotatedString) { copied = annotatedString.text }
+            override fun getText(): AnnotatedString? = null
+            override fun getClip(): ClipEntry? = null
+        }
+        draw { CompositionLocalProvider(androidx.compose.ui.platform.LocalClipboardManager provides clip, LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
+            androidx.compose.foundation.layout.Column { ToneOpen("https://evil.example/activate"); ToneCode("ABCD-1234") } } }
+        fun press(text: String) { val at = nodes().first { n -> n.config.getOrNull(SemanticsActions.OnClick) != null && (said(n) + n.children.flatMap(::said)).contains(text) }; scene!!.looked { at.config[SemanticsActions.OnClick].action!!() }; frames() }
+        press(app.getString(R.string.tone_open_page)); press(app.getString(R.string.tone_copy_code))
+        assertEquals("ABCD-1234", copied)
+        assertEquals("a page that is not TONE3000's is not opened", listOf("https://www.tone3000.com/activate"), opened)
+        assertTrue(app.getString(R.string.copied, "ABCD-1234") in texts())
     }
 }

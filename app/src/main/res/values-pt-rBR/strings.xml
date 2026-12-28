@@ -761,6 +761,8 @@
     <string name="tone_welcome_ir">IRs feitos por músicos do mundo todo, de graça, direto para o seu aparelho. É preciso ter uma conta gratuita no TONE3000.</string>
     <string name="tone_welcome_nam">Capturas NAM feitas por músicos do mundo todo, de graça, direto para o seu aparelho. É preciso ter uma conta gratuita no TONE3000.</string>
     <string name="tone_step_open">Em um celular ou computador, abra tone3000.com/activate</string>
+    <string name="tone_open_page">Abrir a página</string>
+    <string name="tone_copy_code">Copiar o código</string>
     <string name="tone_step_sign">Entre na sua conta. O site pode mandar um código próprio para o seu e-mail: esse serve só para entrar.</string>
     <string name="tone_step_code">Quando ele pedir o código do dispositivo, digite este:</string>
     <string name="tone_search_ir">Caixa, microfone, amp…</string>

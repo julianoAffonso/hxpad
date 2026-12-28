@@ -324,6 +324,16 @@ export function buildServer(client: HxpadClient): McpServer {
   );
 
   tool(
+    "tone3000_sign_in",
+    "Sign in to TONE3000",
+    "When nobody is signed in to TONE3000 in HXpad: gives a link and a code for the person to sign in with. Give them both; " +
+      "HXpad shows the same code. They type it on TONE3000's own site, and what it brings stays in HXpad. Never ask for a password, nor " +
+      "for a code the site e-mails them.",
+    {},
+    { ...EDIT, openWorldHint: true },
+  );
+
+  tool(
     "get_tone",
     "A TONE3000 tone",
     "One tone and its models: maker, gear (says whether a cab is still needed), licence, and whether this unit can play each " +

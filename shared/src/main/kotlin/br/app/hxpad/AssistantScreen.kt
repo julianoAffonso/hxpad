@@ -195,6 +195,8 @@ private fun AssistantSignIn(assistant: Assistant, model: HxViewModel, ask: Ask.S
     val st by model.state.collectAsState()
     var asked by remember { mutableStateOf(false) }
     // signed in: the question has nothing left to ask
+    // started by the assistant for the person, or here: either way there is a code on its way
+    LaunchedEffect(st.toneCode) { if (st.toneCode.isNotEmpty()) asked = true }
     LaunchedEffect(st.toneSigned, asked) { if (asked && model.tone3000.signedIn) assistant.answer(ask, true) }
     AppDialog(onDismissRequest = {}, dismissOnClickOutside = false,
         title = { Text(stringResource(R.string.assistant_signin_title)) },
@@ -203,8 +205,9 @@ private fun AssistantSignIn(assistant: Assistant, model: HxViewModel, ask: Ask.S
                 Text(stringResource(R.string.assistant_signin, ask.by))
                 if (st.toneCode.isNotEmpty()) {
                     Text(stringResource(R.string.tone_step_open))
+                    ToneOpen(st.toneAddress)
                     Text(stringResource(R.string.tone_step_code))
-                    Text(st.toneCode, Modifier.fillMaxWidth(), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+                    ToneCode(st.toneCode)
                 }
                 if (st.message.isNotEmpty() && asked) Text(st.message)
             }

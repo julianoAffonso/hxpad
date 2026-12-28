@@ -49,6 +49,8 @@ class AssistantToneTest {
     private val downloads = AtomicInteger()
     @Volatile private var fileSays: ByteArray? = null
     @Volatile private var slowFile = 0L
+    /** the person typed the code on the site */
+    private val typed = java.util.concurrent.CountDownLatch(1)
     private val wav = Wav.file(ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN).also { b -> repeat(2048) { b.putFloat(1f / (it + 2)) } }.array())
     private val nam = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "core/src/test/resources/synthetic-a2-lite.nam") }.first { it.isFile }.readBytes()
 
@@ -60,6 +62,8 @@ class AssistantToneTest {
                 JSONObject().put("id", id).put("title", t.title).put("format", t.format).put("gear", t.gear).put("license", t.licence).put("downloads_count", 7)
                     .put("user", JSONObject().put("username", "someone")) }
             val body: ByteArray = when {
+                path.endsWith("/device_authorization") -> """{"device_code": "secret-device", "user_code": "ABCD-1234", "verification_uri": "https://www.tone3000.com/activate", "interval": 1}""".toByteArray()
+                path.endsWith("/oauth/token") -> { typed.await(); """{"access_token": "a-token", "refresh_token": "r-token"}""".toByteArray() }
                 path == "/tones/search" -> {
                     val format = query.substringAfter("format=").substringBefore('&'); val text = query.substringAfter("query=").substringBefore('&')
                     JSONObject().put("data", JSONArray(tonesThere.filter { it.value.format == format && it.value.title.contains(text, true) }.keys.map(::tone))).toString().toByteArray()
@@ -335,6 +339,26 @@ class AssistantToneTest {
         val yes = person<Ask.Save>()
         assertTrue(ok("save_preset", "preset" to 1).getBoolean("saved"))
         yes()
+    }
+
+    @Test fun `the assistant is given the page and the code to pass on, and never what they bring`() {
+        app.kept("tone3000").edit().clear().commit()
+        connect()
+        val o = ok("tone3000_sign_in")
+        assertEquals(listOf("https://www.tone3000.com/activate", "ABCD-1234"), listOf(o.getString("open"), o.getString("code")))
+        assertTrue("the app shows the same", assistant.state.value.asks is Ask.SignIn && st.toneCode == "ABCD-1234")
+        assertFalse("$o", "secret-device" in o.toString() || "token" in o.toString())
+        assertEquals("asked again, the same code", "ABCD-1234", ok("tone3000_sign_in").getString("code"))
+        typed.countDown()
+        until("signed in") { vm.tone3000.signedIn }
+        val after = ok("tone3000_sign_in")
+        assertTrue(after.getBoolean("signed_in")); assertFalse("$after", after.has("code"))
+    }
+
+    @Test fun `only a page of TONE3000's own is opened`() {
+        for (bad in listOf("", "http://www.tone3000.com/activate", "https://tone3000.com.evil.example/a", "https://eviltone3000.com/a", "https://x@tone3000.com/a", "javascript:1"))
+            assertEquals(bad, "https://www.tone3000.com/activate", Tone3000.page(bad))
+        assertEquals("https://www.tone3000.com/activate?code=1", Tone3000.page("https://www.tone3000.com/activate?code=1"))
     }
 
     @Test fun `tones are told with gear, licence as given, whether a cab is still needed, and strangers' words cut and cleaned`() {

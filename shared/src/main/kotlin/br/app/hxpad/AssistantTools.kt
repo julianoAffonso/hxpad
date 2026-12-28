@@ -75,6 +75,7 @@ internal class AssistantTools(
                 "set_snapshot_values" -> setSnapshotValues(a)
                 "rename_snapshot" -> renameSnapshot(a)
                 "search_tones" -> { ready(); tones.search(a) }
+                "tone3000_sign_in" -> tones.signIn(unitMs)
                 "get_tone" -> { ready(); tones.tone(a) }
                 "import_tone" -> importTone(a)
                 "list_local_tones" -> files.list(a)

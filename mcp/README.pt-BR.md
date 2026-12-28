@@ -18,7 +18,7 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 ## Do que precisa
 
 - [**HXpad para computadores**](https://hxpad.app.br/download/) (Mac, Windows ou Linux), numa versão que tenha
-  **⋮ → Assistente de IA**, aberto. As ferramentas de segurar e as dos seus arquivos precisam da mais nova: um HXpad antigo avisa
+  **⋮ → Assistente de IA**, aberto. As ferramentas de segurar, as dos seus arquivos e o `tone3000_sign_in` precisam da mais nova: um HXpad antigo avisa
   que precisa ser atualizado. O app Android ainda não tem. [A ajuda traz os mesmos passos](https://hxpad.app.br/ajuda/#computer-assistant).
 - [Node.js](https://nodejs.org) 20 ou mais novo.
 - Um HX Stomp nesse computador, ou nenhum: a demonstração do HXpad ("Experimentar sem HX Stomp conectado") também
@@ -34,7 +34,7 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 | Presets e posições | `open_preset`, `save_preset`, `find_empty_slots`, `list_irs` |
 | Segurar um footswitch | `get_footswitch_holds`, `set_footswitch_hold` (o que acontece ao segurar FS1 a FS5, em todos os presets) |
 | IRs e capturas do seu computador | `list_local_tones` (uma pasta que você informa), `import_file` (um deles, ou um que você escolhe na janela de arquivos) |
-| TONE3000 | `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
+| TONE3000 | `tone3000_sign_in` (um link e um código para você entrar), `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
 | Medição (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop` |
 
 `search_models` diz em que equipamento real cada modelo é baseado (ou "unknown") e se é mono ou estéreo, então "Marshall",
@@ -43,7 +43,8 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 Há também **recursos** (`hxpad://preset`, `hxpad://presets`, `hxpad://guide`: como se monta um timbre) e um **prompt**
 (`build_tone`).
 
-O TONE3000 é usado com o seu próprio login no HXpad; o assistente nunca o vê. A busca por texto de lá é literal: procure pelo
+O TONE3000 é usado com o seu próprio login no HXpad; o assistente nunca o vê: só repassa o link e o código com que
+você entra. A busca por texto de lá é literal: procure pelo
 equipamento, não pela música. Capturas NAM precisam de um firmware com slots NAM; no da Line 6, use um IR e os amps de fábrica.
 
 ## O que não dá

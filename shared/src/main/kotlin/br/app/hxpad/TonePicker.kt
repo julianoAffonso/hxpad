@@ -136,7 +136,7 @@ private fun ToneSide(st: UiState, model: HxViewModel, kind: String, online: Bool
     }
     LaunchedEffect(online, st.toneSigned) { if (st.toneSigned && st.toneMine.isEmpty() && st.toneFound == null) model.toneOpen(kind) }
     when {
-        st.toneCode.isNotEmpty() -> Pairing(st.toneCode)
+        st.toneCode.isNotEmpty() -> Pairing(st.toneCode, st.toneAddress)
         !st.toneSigned -> {
             Text(stringResource(if (kind == "nam") R.string.tone_welcome_nam else R.string.tone_welcome_ir), Modifier.padding(top = 12.dp))
             SiteButton(st, onSite)
@@ -176,16 +176,38 @@ private fun SiteButton(st: UiState, onSite: () -> Unit) {
 
 /** The sign-in, step by step: the site asks for its own sign-in first, and only then for the code shown here. */
 @Composable
-private fun Pairing(code: String) {
+private fun Pairing(code: String, address: String) {
     for ((i, step) in listOf(R.string.tone_step_open, R.string.tone_step_sign, R.string.tone_step_code).withIndex()) Row(Modifier.padding(top = 12.dp)) {
         Box(Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
             Text("${i + 1}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
-        Text(stringResource(step), Modifier.padding(start = 12.dp).weight(1f))
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(stringResource(step))
+            if (step == R.string.tone_step_open) ToneOpen(address)
+        }
     }
-    Text(code, Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 14.dp),
-        style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    ToneCode(code, Modifier.padding(top = 16.dp))
     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+}
+
+/** Opens the page where the code is typed, in the browser of this device. */
+@Composable
+internal fun ToneOpen(address: String) {
+    val links = LocalUriHandler.current
+    TextButton(contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), onClick = { runCatching { links.openUri(Tone3000.page(address)) } }) { Text(stringResource(R.string.tone_open_page)) }
+}
+
+/** The code to be typed there: large, selectable, and copied by its button. */
+@Composable
+internal fun ToneCode(code: String, modifier: Modifier = Modifier) {
+    @Suppress("DEPRECATION") val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember(code) { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.text.selection.SelectionContainer { Text(code, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold) }
+        TextButton(onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)); copied = true }) {
+            Text(if (copied) stringResource(R.string.copied, code) else stringResource(R.string.tone_copy_code))
+        }
+    }
 }
 
 /** One tone, as TONE3000 shows it: its picture, its name, who made it, of what gear, its licence, how many took it. */

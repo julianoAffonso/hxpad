@@ -196,6 +196,8 @@ data class UiState(
     /** what the footswitches do in this preset */
     val switches: List<Preset.Switch> = emptyList(),
     val toneCode: String = "",
+    /** the page where that code is typed */
+    val toneAddress: String = "",
     val toneSigned: Boolean = false,
     val toneSearching: Boolean = false,
     /** the user's favourite and downloaded tones at TONE3000, of the kind the open list takes */
@@ -2915,7 +2917,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         thread(name = "tone3000") {
             try {
                 val p = tone3000.pair()
-                _state.update { it.copy(toneCode = p.userCode) }
+                _state.update { it.copy(toneCode = p.userCode, toneAddress = Tone3000.page(p.address)) }
                 if (tone3000.awaitPairing(p) { pairing }) { _state.update { it.copy(toneCode = "", toneSigned = true) }; toneList(kind, toneAsk.incrementAndGet()) }
             } catch (e: Exception) {
                 toneFailed(e)
