@@ -135,7 +135,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash
-      - run: ./gradlew --build-cache :desktop:test
+      # in two steps, the compiler's process ended between them, as in desktop-packages.yml: GitHub's Linux machine was shut down in
+      # the middle of :desktop:test, with no word of why. The memory left is written, to tell whether that was it
+      - run: ./gradlew --build-cache :desktop:testClasses
+      - run: |
+          ./gradlew --stop; pkill -f KotlinCompileDaemon || true
+          if command -v free > /dev/null; then
+            (while sleep 20; do free -m | awk -v t="$(date +%T)" '/^Mem/ {print t, "memory left", $7, "MB of", $2}'; done) & left=$!
+            trap 'kill $left' EXIT
+          fi
+          ./gradlew --build-cache :desktop:test
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
