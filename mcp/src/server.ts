@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HxpadClient, HxpadError } from "./client.js";
+import { registerMeasure } from "./measure.js";
 
 // the one in package.json (it ships beside dist/), so the two never disagree
 export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -319,6 +320,8 @@ export function buildServer(client: HxpadClient): McpServer {
   tool("job_status", "Status of a save or import", "What became of a save or an import that was still under way; it waits a while for it.", { job: z.string().max(16).optional() }, READ);
 
   tool("job_cancel", "Cancel a save or import", "Takes back a save or import that has not started writing.", { job: z.string().max(16).optional() }, EDIT);
+
+  registerMeasure(tool, PRESET);
 
   // ---------- resources ----------
 

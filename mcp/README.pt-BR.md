@@ -32,6 +32,7 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 | Edição do preset aberto | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `set_routing`, `set_snapshot_values`, `rename_snapshot`, `choose_snapshot`, `undo`, `redo` |
 | Presets e posições | `open_preset`, `save_preset`, `find_empty_slots`, `list_irs` |
 | TONE3000 | `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
+| Medição (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop` |
 
 `search_models` diz em que equipamento real cada modelo é baseado (ou "unknown") e se é mono ou estéreo, então "Marshall",
 "Phase 90" ou "Echoplex" os encontram.
@@ -56,8 +57,9 @@ Os limites estão no app, não só neste pacote.
 - Nada de firmware, configurações globais, backup ou restauração, apagar ou reordenar presets ou IRs; e o código de
   pareamento do controle remoto nunca é entregue.
 - Num firmware que o HXpad não conhece, nada é editado.
-- O assistente **não ouve** o aparelho. Ele não tem como conferir se o som bate com uma música ou referência: isso é com
-  os seus ouvidos.
+- O assistente **não ouve** o aparelho. A medição (no Mac e no Linux: `measure_start`, `measure_status`, `measure_stop`)
+  dá a ele números sobre a diferença para uma gravação que **você** escolhe na tela do HXpad, o que pode aproximar o timbre;
+  não diz que o som ficou igual: isso é com os seus ouvidos. Você começa cada medição, e os arquivos ficam no seu computador.
 
 ## Instalar
 

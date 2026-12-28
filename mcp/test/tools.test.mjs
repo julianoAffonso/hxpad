@@ -32,8 +32,9 @@ test("lists every tool, with what changes or destroys marked", async () => {
   const { tools } = await mcp.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     "add_block", "choose_snapshot", "find_empty_slots", "get_model", "get_preset", "get_tone", "hxpad_connect", "hxpad_status", "import_tone",
-    "job_cancel", "job_status", "list_irs", "list_presets", "move_block", "open_preset", "redo", "remove_block", "rename_snapshot", "replace_block",
-    "save_preset", "search_models", "search_tones", "set_block_on", "set_routing", "set_snapshot_values", "set_values", "undo",
+    "job_cancel", "job_status", "list_irs", "list_presets", "measure_start", "measure_status", "measure_stop", "move_block", "open_preset", "redo",
+    "remove_block", "rename_snapshot", "replace_block", "save_preset", "search_models", "search_tones", "set_block_on", "set_routing",
+    "set_snapshot_values", "set_values", "undo",
   ]);
   const hint = (n) => tools.find((t) => t.name === n).annotations;
   for (const n of ["hxpad_status", "list_presets", "get_preset", "search_models", "get_model"]) assert.equal(hint(n).readOnlyHint, true, n);
