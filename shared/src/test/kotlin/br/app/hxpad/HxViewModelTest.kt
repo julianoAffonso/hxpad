@@ -793,8 +793,9 @@ class HxViewModelTest {
         vm.setSnapshotColour(0, 3); until("edited") { st.modified }
         vm.changePreset(30); until("asked") { st.pendingPreset == 30 }
         unitGoesTo(20)
-        until("said") { st.pendingPreset < 0 && st.notice == text(R.string.preset_changed) }
-        assertEquals(20, st.preset); assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
+        // the notice comes a moment before the preset that is there now
+        until("said") { st.pendingPreset < 0 && st.notice == text(R.string.preset_changed) && st.preset == 20 }
+        assertEquals(20, unit.current); assertTrue(unit.saves.isEmpty())
     }
 
     @Test fun `edits are not saved over the preset the unit went to, and the change does not go on`() {
