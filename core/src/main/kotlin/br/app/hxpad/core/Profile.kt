@@ -53,18 +53,19 @@ class Profile(
             val peak = audio.channels.maxOf { c -> c.maxOf { abs(it) } }
             if (loud.isNaN() || peak <= 0f) throw Silent()
             val mono = audio.mono()
-            val long = power(audio, 8192, 4096)
+            // the windows overlap by far more than half: only then does every moment weigh the same, wherever the recording begins
+            val long = power(audio, 8192, 1024)
             val mean = DoubleArray(long[0].size) { k -> long.sumOf { it[k] } / long.size }
             val thirds = DoubleArray(CENTRES.size) { db(band(mean, 8192, CENTRES[it] * 2.0.pow(-1 / 6.0), CENTRES[it] * 2.0.pow(1 / 6.0))) - loud }
             val spreads = WINDOWS.map { n ->
-                val frames = if (n == 8192) long else power(audio, n, n / 2)
+                val frames = if (n == 8192) long else power(audio, n, n / 8)
                 Array(SPREAD_EDGES.size - 1) { b ->
                     val levels = DoubleArray(frames.size) { db(band(frames[it], n, SPREAD_EDGES[b], SPREAD_EDGES[b + 1])) - loud }
                     levels.sort()
                     doubleArrayOf(percentile(levels, 0.25), percentile(levels, 0.5), percentile(levels, 0.9))
                 }
             }
-            val pieces = pieces(audio, RATE / 20, RATE / 20)
+            val pieces = pieces(audio, RATE / 20, RATE / 200)
             val top = pieces.maxOrNull() ?: throw Silent()
             val heard = pieces.filter { it > top - 40 }.toDoubleArray().also { it.sort() }
             val power = heard.sumOf { 10.0.pow(it / 10) } / heard.size
@@ -104,11 +105,13 @@ class Profile(
         private fun power(audio: Audio, n: Int, hop: Int): List<DoubleArray> {
             val window = DoubleArray(n) { 0.5 - 0.5 * cos(2 * PI * it / n) }
             val scale = 2.0 / (n * window.sumOf { it * it })
-            val count = maxOf(1, (audio.frames - n + hop - 1) / hop + 1)
+            // from before the first sample to past the last: a note at the very edge weighs what it would in the middle
+            val before = n - hop
+            val count = (audio.frames + before - 1) / hop + 1
             val frames = (0 until count).map { f ->
                 val out = DoubleArray(n / 2 + 1)
                 for (c in audio.channels) {
-                    val re = DoubleArray(n) { i -> val at = f * hop + i; if (at < c.size) c[at] * window[i] else 0.0 }
+                    val re = DoubleArray(n) { i -> val at = f * hop + i - before; if (at in c.indices) c[at] * window[i] else 0.0 }
                     val im = DoubleArray(n)
                     Fft.run(re, im)
                     for (k in out.indices) out[k] += (re[k] * re[k] + im[k] * im[k]) * scale / audio.channels.size

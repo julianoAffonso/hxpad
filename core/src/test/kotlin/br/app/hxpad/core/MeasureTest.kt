@@ -143,6 +143,15 @@ class MeasureTest {
         assertEquals(0.5 / sqrt(2.0), sqrt(middle.sumOf { (it * it).toDouble() } / middle.size), 0.004)
     }
 
+    @Test fun `where a recording begins does not count as a difference`() {
+        val dry = DrySignal.make(); val x = FloatArray(dry.size) { kotlin.math.tanh(dry[it] * 4f) / 4 }
+        val own = Profile.of(mono(x))
+        val worst = listOf(240, 777, 1200, 1777, 2400, 3500).maxOf { n ->
+            Comparison.of(Profile.of(mono(FloatArray(n) + x)), own).also { println("begun %d later: score %.2f spectrum %.2f spread %.2f crest %.2f dynamics %.2f".format(n, it.score, it.spectrumDb, it.spreadDb, it.crestDb, it.dynamicsDb)) }.score
+        }
+        assertTrue("$worst", worst < 0.3)      // it was near 0.8, more than a whole knob of an amp makes
+    }
+
     @Test(expected = Wav.Refused::class) fun `what is no wav is refused`() { Audio.wav("ID3 an mp3".toByteArray()) }
 
     @Test fun `the dry signal is the same every time, peaks at -12 dBFS and begins and ends in silence`() {
