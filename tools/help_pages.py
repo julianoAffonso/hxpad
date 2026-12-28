@@ -277,12 +277,12 @@ SECTIONS = [
         "O HXpad também roda no Mac, no Linux e no Windows, com as mesmas telas do tablet. Onde esta ajuda diz tocar, no computador é clicar. Onde diz segurar, clique e mantenha o botão do mouse apertado. A tecla Esc volta uma tela.",
         "As versões para Windows, Linux e Mac Intel foram montadas, mas nunca testadas com um HX Stomp. Nenhum dos programas é assinado, e o computador pode avisar na primeira vez.",
         "- **Testado num Mac com Apple silicon e um HX Stomp de verdade:** o cabo, editar e salvar, o [roteamento](#routing), o controle remoto com um tablet Android, a conexão pela rede e uma instalação de firmware.",
-        "- **Ainda não testado também:** o MIDI Aprender com um pedal de verdade, o TONE3000 com uma conta, experimentar um firmware sem instalar e a conexão entre dois computadores com o controle remoto do HXpad.",
+        "- **Ainda não testado também:** o MIDI Aprender com um pedal de verdade, experimentar um firmware sem instalar e a conexão entre dois computadores com o controle remoto do HXpad.",
     ], [
         "HXpad also runs on a Mac, on Linux and on Windows, with the same screens as on a tablet. Where this help says tap, on a computer you click. Where it says hold, click and keep the mouse button down. The Esc key goes back one screen.",
         "The Windows, Linux and Intel Mac versions have been built but never tried with an HX Stomp. None of the programs is signed, so the computer may warn you the first time.",
         "- **Tried on a Mac with Apple silicon and a real HX Stomp:** the cable, editing and saving, [routing](#routing), remote control with an Android tablet, connecting over the network, and one firmware install.",
-        "- **Also not tried yet:** MIDI Learn with a real pedal, TONE3000 with an account, trying a firmware without installing it, and connecting two computers through HXpad's remote control.",
+        "- **Also not tried yet:** MIDI Learn with a real pedal, trying a firmware without installing it, and connecting two computers through HXpad's remote control.",
     ], figs=[pc("editor", "O HXpad no computador, com um amp escolhido", "HXpad on a computer, with an amp selected")], subs=[
         topic("computer-install", "Baixar e abrir", "Getting it and opening it", [
             f"Baixe o do seu computador na [página da versão de computador]({REPO}/releases/tag/desktop). Não precisa instalar Java.",
@@ -731,13 +731,13 @@ SECTIONS = [
         "Para tocar, prefira o cabo direto no tablet ou celular.",
         "- **Testado:** um Mac com Apple silicon, um HX Stomp e um tablet Android.",
         "- **Ainda não testado com um HX Stomp:** Mac Intel, Windows e Linux.",
-        "No lugar do computador pode ficar [outro celular ou tablet](#phone-remote), o que ainda não foi testado com um HX Stomp. Num Linux sem tela, veja [Linux sem tela](#computer-noscreen). Quem tem o antigo programa HXpad Bridge pode continuar com ele: veja [Se você usa o HXpad Bridge](#bridge-update).",
+        "No lugar do computador pode ficar [outro celular ou tablet](#phone-remote): testado com um tablet, ainda não com um celular. Num Linux sem tela, veja [Linux sem tela](#computer-noscreen). Quem tem o antigo programa HXpad Bridge pode continuar com ele: veja [Se você usa o HXpad Bridge](#bridge-update).",
     ], [
         "The HX Stomp has no Wi-Fi. It stays on a computer's USB port, and you edit from a tablet or phone over your home network. In [HXpad on the computer](#computer), turn on [Remote control](#computer-remote).",
         "For playing, we still recommend plugging the cable straight into the tablet or phone.",
         "- **Tried:** a Mac with Apple silicon, an HX Stomp and an Android tablet.",
         "- **Not tried with an HX Stomp yet:** Intel Macs, Windows and Linux.",
-        "[Another phone or tablet](#phone-remote) can take the computer's place, which has not been tried with an HX Stomp yet. For a Linux with no screen, see [Linux with no screen](#computer-noscreen). If you have the old HXpad Bridge program, you can keep it: see [If you use HXpad Bridge](#bridge-update).",
+        "[Another phone or tablet](#phone-remote) can take the computer's place: tried with a tablet, not with a phone yet. For a Linux with no screen, see [Linux with no screen](#computer-noscreen). If you have the old HXpad Bridge program, you can keep it: see [If you use HXpad Bridge](#bridge-update).",
     ], subs=[
         topic("bridge-pair", "Parear o app", "Pairing the app", [
             "- Deixe o tablet ou celular no mesmo Wi-Fi do computador, sem nada no USB dele.",
