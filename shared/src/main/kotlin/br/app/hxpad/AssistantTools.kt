@@ -72,7 +72,8 @@ internal class AssistantTools(
                 "search_tones" -> { ready(); tones.search(a) }
                 "get_tone" -> { ready(); tones.tone(a) }
                 "import_tone" -> importTone(a)
-                // a tool built elsewhere (measuring) is added to [more], and nowhere else here
+                "measure_start", "measure_status", "measure_stop" -> measureTool(model, assistant(), by, tool, a)
+                // a tool built elsewhere is added to [more]
                 else -> more[tool]?.invoke(a) ?: throw Refused("HXpad has no tool named $tool. Update HXpad or hxpad-mcp.")
             }
         } finally { turn.unlock() }
@@ -101,6 +102,7 @@ internal class AssistantTools(
     private fun firmware(f: Firmware) = (if (f.kind == Firmware.Kind.STOCK) "Line 6" else "HXtra") + " " + f.versionText
 
     private fun busy(s: UiState): String? = when {
+        model.measure.running -> "HXpad is measuring the sound (measure_status): nothing else is changed meanwhile"
         UnitWork.running.value > 0 || s.working || s.restoring -> "HXpad is at work on the unit (a backup, a restore, a move of presets or an import)"
         s.pendingPreset >= 0 -> "HXpad is asking the person what to do with unsaved edits"
         s.unfinishedMove > 0 -> "a move of presets was cut short and HXpad is asking the person about it"

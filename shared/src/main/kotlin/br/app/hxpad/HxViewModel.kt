@@ -302,6 +302,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         return true
     }
     val meter = Meter(app)
+    /** measuring a preset's sound against a recording, for the AI assistant */
+    internal val measure = Measure(this)
     /**
      * The DSP's measured load in per cent, from a customised firmware; -1 without one. Out of [UiState], like the meters' levels: it
      * changes several times a second, and only its own number on the screen is to be made again for that.
@@ -338,6 +340,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         var cut: Exception? = null
         /** the job just done left the history as the edit buffer is: nothing of it is a step, and no reading is due */
         var settled = false
+        /** a measurement is turning knobs (Measure.kt): nothing is a step until it lets go */
+        var holding = false
     }
 
     /** the session that is wanted; one that is no longer this ends as soon as what it is doing is done */
@@ -747,6 +751,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun step(run: Run, s: Session): Boolean {
         val asked = run.asked
         run.due = 0L; run.asked = false
+        if (run.holding) return true
         val raw = s.currentRaw()
         if (raw[108]?.long?.toInt() != _state.value.preset) { calm.owed = true; return false }      // another preset: the screen's next reading starts over
         // which snapshot plays is asked once, and again after a reading: a foot may come between any two questions
@@ -837,6 +842,21 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** No session with the unit to do it on, or none left. */
     internal class NoSession : Exception("The session with the unit ended.")
+
+
+    /** From here until [releaseSteps], nothing changed is a step to undo: a measurement's tries are not the person's edits. */
+    internal fun holdSteps() { live?.let { run -> run.jobs += { s -> flush(s); run.holding = true; run.settled = true } } }
+
+    /** The end of [holdSteps]. With [record], what differs from before it is one step; without, it is taken as how things are. */
+    internal fun releaseSteps(record: Boolean = true) {
+        val run = live ?: return
+        run.jobs += job@{ s ->
+            if (!run.holding) return@job
+            run.holding = false; run.settled = true
+            if (record) { run.asked = true; step(run, s) }
+            else { run.due = 0L; run.asked = false; s.preset().let { run.history.rebase(it.snapshot, it) } }
+        }
+    }
 
     /** What is said on the screen, taken off it so that what the next thing asked says can be told apart; [giveBack] puts it back. */
     internal fun takeSaid(): Pair<String, String> {
@@ -3094,6 +3114,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal fun awaitEnd(ms: Long = 5000) { worker?.join(ms) }
 
     override fun onCleared() {
+        measure.close()      // while the session is still there to put the input back
         synchronized(turn) { live = null; gone = true }
         meter.stop()
         pairing = false
