@@ -1152,7 +1152,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val waiting = live?.latest
         val another = number != _state.value.preset && !renumbered
         if (another) {
-            touched = false
+            touched = false; ours = emptySet()      // what this app put was in the preset that is gone
             waiting?.keys?.removeAll { it.first >= 0 }
             if (_state.value.pendingPreset >= 0) { _state.update { it.copy(pendingPreset = -1) }; presetChanged() }
         }
