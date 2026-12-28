@@ -61,11 +61,17 @@ assert.equal(detect(UA.chromeLinux, {}).tablet, false);
 
 // every panel the function can name is in the page, and every file it links to is one the workflows publish
 for (const os of ['android', 'chromeos', 'ios', 'windows', 'mac', 'linux', 'unknown']) assert.ok(page.includes(`data-for="${os}"`), os);
-const flow = f => readFileSync(new URL(`../.github/workflows/${f}-packages.yml`, import.meta.url), 'utf8');
+const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+// HXpad's own are the ones each system publishes (SYSTEMS in desktop_publish.py)
+const published = {
+  desktop: [...read('tools/desktop_publish.py').matchAll(/^    '([a-z0-9-]+)': \('[^']+', \(([^)]*)\)/gm)]
+    .flatMap(([, system, kinds]) => [...kinds.matchAll(/'([a-z.]+)'/g)].map(k => `${system}.${k[1]}`)),
+};
+assert.equal(published.desktop.length, 9);
 const links = [...page.matchAll(/releases\/download\/(desktop|bridge)\/hxpad-\1-([a-z0-9-]+\.(?:zip|deb|tar\.gz))/g)];
 assert.ok(links.length > 0);
 for (const [, program, file] of links) {
-  const name = program === 'desktop' ? file : `hxpad-bridge-${file}`;
-  assert.ok(flow(program).includes(name), `${program} ${file} is not published`);
+  const there = program === 'desktop' ? published.desktop.includes(file) : read('.github/workflows/bridge-packages.yml').includes(`hxpad-bridge-${file}`);
+  assert.ok(there, `${program} ${file} is not published`);
 }
 console.log(`download page: ${cases.length} browsers told apart, ${links.length} links published`);
