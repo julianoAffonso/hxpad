@@ -121,7 +121,8 @@ class AssistantTest {
         val elsewhere = java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }.firstOrNull { !it.isLoopbackAddress && it is java.net.Inet4Address }
         if (elsewhere != null) assertTrue("nothing answers on the network's address", runCatching { Socket().use { it.connect(java.net.InetSocketAddress(elsewhere, at), 500) } }.isFailure)
         assistant.set(false)
-        assertTrue(runCatching { Socket("127.0.0.1", at).use { } }.isFailure)
+        // Linux lets go of the port only once the thread that waited on it has woken
+        until("nobody answers any more", 3000) { runCatching { Socket("127.0.0.1", at).use { } }.isFailure }
         assertEquals("what was chosen is kept", false, app.kept("assistant").getBoolean("on", true))
     }
 

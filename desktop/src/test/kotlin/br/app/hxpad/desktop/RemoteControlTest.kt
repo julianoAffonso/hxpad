@@ -122,7 +122,7 @@ class RemoteControlTest {
     @Test fun `with no unit on this computer's USB, or with one of another device's, it is not turned on`() {
         val r = remote()
         for ((unit, other, why) in listOf(Triple(false, null, br.app.hxpad.Blocked.NO_UNIT), Triple(true, br.app.hxpad.Blocked.ELSEWHERE, br.app.hxpad.Blocked.ELSEWHERE), Triple(true, br.app.hxpad.Blocked.DEMO, br.app.hxpad.Blocked.DEMO))) {
-            there = unit; barred = other
+            barred = other; there = unit      // in this order something bars it at every moment: a turn-on still on its way finds no gap
             r.set(true); until("$why") { r.blocked.value == why }
             assertFalse(r.on.value); assertEquals(null, r.view.value.serving)
         }

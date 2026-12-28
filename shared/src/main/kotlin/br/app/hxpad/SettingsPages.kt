@@ -267,7 +267,7 @@ internal fun FootswitchesPage(defs: List<Settings.Def>, look: SettingsLook, widt
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape).border(1.dp, look.tint.copy(alpha = 0.6f), shape).clickable(role = Role.Button) { open = n to true }
             .semantics(mergeDescendants = true) { contentDescription = name; stateDescription = text }.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).clearAndSetSemantics {}, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
-            Text("›", Modifier.alpha(0.7f).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
+            Text("›", Modifier.padding(start = 6.dp).alpha(0.7f).clearAndSetSemantics {}, style = MaterialTheme.typography.labelLarge)
         }
     }
 
