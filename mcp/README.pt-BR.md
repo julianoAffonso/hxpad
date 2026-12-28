@@ -17,8 +17,8 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 
 ## Do que precisa
 
-- **HXpad para computadores** (Mac, Windows ou Linux), numa versão que tenha **⋮ → Assistente de IA**, aberto. O app
-  Android ainda não tem.
+- [**HXpad para computadores**](https://hxpad.app.br/download/) (Mac, Windows ou Linux), numa versão que tenha
+  **⋮ → Assistente de IA**, aberto. O app Android ainda não tem. [A ajuda traz os mesmos passos](https://hxpad.app.br/ajuda/#computer-assistant).
 - [Node.js](https://nodejs.org) 20 ou mais novo.
 - Um HX Stomp nesse computador, ou nenhum: a demonstração do HXpad ("Experimentar sem HX Stomp conectado") também
   responde, e avisa que é uma demonstração.

@@ -4,7 +4,7 @@
 
 <h1 align="center">HXpad</h1>
 
-<p align="center">An HX Stomp editor for Android tablets and phones, and for Mac, Windows and Linux computers.<br>Free, no account, no ads, no tracking.</p>
+<p align="center"><b>Play a chord. Turn a knob on the screen. Hear it right away.</b><br>Your whole Line 6 HX Stomp on an Android tablet or phone, or on a Mac, Windows or Linux computer.<br>Free, no account, no ads, no tracking.</p>
 
 <p align="center">
 <a href="https://github.com/julianoAffonso/hxpad/releases/latest"><img src="https://img.shields.io/badge/Download-hxpad.apk-D0BCFF?style=for-the-badge&labelColor=1B1530" alt="Download hxpad.apk"></a>
@@ -31,26 +31,30 @@
 >
 > HXpad never writes the bootloader, which should let you install again by holding PAGE > at power-on, but there is no guarantee.
 
-## Installing
+## What you can do
 
-Download `hxpad.apk` from the [latest release](https://github.com/julianoAffonso/hxpad/releases/latest) on an Android 9+ phone or
-tablet with a USB host port, install it, and plug the HX Stomp in with a data cable. From then on the app offers each new
-version itself, with what it brings (About → Check for updates).
+No more crouching to change your sound. HXpad puts the whole HX Stomp in front of you, big and within reach. It does the work
+of both Line 6 programs, HX Edit (presets) and Line 6 Updater (firmware), with the same screens everywhere.
 
-To use it over your Wi-Fi instead, with the HX Stomp on a computer's USB port, turn on **Remote control** in
-[HXpad on that computer](#on-a-computer), then tap **Connect over the network** and **Scan QR code** in the app. It was tried with
-a unit on a Mac with Apple silicon; the other systems are still to be tried. [Step by step](https://hxpad.app.br/help/#bridge).
-Remote control took the place of the separate program HXpad Bridge, which [keeps working where it is installed](docs/BRIDGE.md).
+- **Build a sound while you play.** Add, move and remove blocks, change models and turn every knob, live. Split and mixer, amp
+  with cab and dual cab, undo and redo one change at a time.
+- **Run two lines.** Two instruments, one guitar into two amps, or a line out by the Send: see [Routing](#routing-two-lines-made-easier).
+- **Decide what your feet do.** Put blocks and knobs on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots, name and colour a
+  footswitch, and set up the Command Center. One screen shows everything the open preset does.
+- **Put your set in the right order.** Select, save, copy, move and rename. Snapshots can be renamed, copied and coloured.
+- **Bring your own sounds.** Import IRs (`.wav`) from your files or from TONE3000, with your own account there. With the
+  customised firmware HXtra, also NAM A2 Lite captures (`.nam`).
+- **Set up the whole unit.** Every page of Global Settings, and the Global EQ.
+- **Keep a backup.** Every preset, IR and setting in one zip, and back again: one preset or everything.
+- **Use HX Edit's files.** Open its presets, backups, setlists and bundles, and export presets and the setlist.
+- **Install firmware** from a `.hxf` file. Read the warning above first.
+- **Look around without a unit.** The app opens on a made-up HX Stomp, with nothing at risk.
 
-An old Android phone can take the computer's place: plug the HX Stomp into it and turn on **Remote control** there. Tried with
-a real HX Stomp on an Android 13 tablet, not yet on a phone. [Step by step](https://hxpad.app.br/help/#phone-remote).
+It does not read or write the favourites and user defaults that HX Edit keeps on the unit, and it has no tuner. The
+[comparison with HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) goes item by item. There is no
+public manual for how the unit talks to a computer, so each command was worked out one by one.
 
-## On a computer
-
-**New.** HXpad began on a tablet, made for playing live. The same screens now run on a Mac, on Windows and on Linux. Java is not needed. Download your file from the
-[computer version's page](https://github.com/julianoAffonso/hxpad/releases/tag/desktop).
-
-Where each one was tried:
+## Where it runs
 
 | Where | File | With a real HX Stomp |
 |---|---|---|
@@ -62,6 +66,20 @@ Where each one was tried:
 | Debian, Ubuntu (64-bit ARM) | `hxpad-desktop-linux-arm64.deb` | **Never tried** |
 | Other Linux | `hxpad-desktop-linux-x64.tar.gz`, `hxpad-desktop-linux-arm64.tar.gz` | **Never tried** |
 
+There is no iPhone or iPad version. The [download page](https://hxpad.app.br/download/) picks the file for your system.
+
+## Installing on Android
+
+Download `hxpad.apk` from the [latest release](https://github.com/julianoAffonso/hxpad/releases/latest) on an Android 9+ phone or
+tablet with a USB host port, install it, and plug the HX Stomp in with a data cable. From then on the app offers each new
+version itself, with what it brings (About → Check for updates).
+
+The first time, the app asks for the microphone. The HX Stomp is also a USB sound card, and Android only offers **Always** to
+an app that may record. With **Always**, HXpad opens with the unit without asking about USB each time. Nothing is recorded.
+
+## On a computer
+
+Java is not needed. Download your file from the [computer version's page](https://github.com/julianoAffonso/hxpad/releases/tag/desktop).
 None of the programs is signed, so your computer may ask before it opens them.
 
 - **Mac:** unzip, move **HXpad** to Applications and open it. macOS blocks it the first time: close the warning, then System
@@ -74,26 +92,40 @@ None of the programs is signed, so your computer may ask before it opens them.
 HXpad tells you when a new version is out. It updates itself, except the `.deb` copy, which you install again.
 [Step by step](https://hxpad.app.br/help/#computer).
 
-Plug the HX Stomp into the computer with a data cable. Only one program can have the unit at a time: quit HX Edit, Line 6 Updater
-and HXpad Bridge first.
-
-- **Remote control** (⋮ menu): a phone or tablet edits the unit on this computer's cable. It turns on only with
-  one there, and HXpad has to stay open. Devices
-  paired with HXpad Bridge on the same computer stay paired.
-- **On a Linux with no screen**, `hxpad --remote-control` runs only the remote control, in the terminal (not tried with a unit yet).
-- **Connect over the network**: edit an HX Stomp that is on another computer. The address is picked or typed, and so is the code.
-- With remote control on, closing the window leaves HXpad in the menu bar or by the clock. **Take back the HX Stomp** ends the
-  other device's turn.
-- MIDI Learn listens to a pedal connected to the computer, and the window comes back where it was.
-
-Tried on a Mac with Apple silicon and a real HX Stomp: the cable, editing and saving, routing, remote control with an Android
-tablet, connecting over the network, and one firmware install. **Not tried**: MIDI Learn with a real pedal, TONE3000
-with an account, trying a firmware without installing it, and remote control from one computer to another.
+Plug the HX Stomp into the computer with a data cable. Only one program can use the unit at a time: quit HX Edit and Line 6
+Updater first. MIDI Learn listens to a pedal connected to the computer, and the window comes back where you left it.
 
 <table>
 <tr><td width="50%"><img src="docs/help/img/pc_editor.jpg" alt="HXpad on a computer"><br><b>HXpad on a computer</b></td>
 <td width="50%"><img src="docs/help/img/pc_remote.jpg" alt="The remote control window, with a made-up code and address"><br><b>The remote control window, with a made-up code and address</b></td></tr>
 </table>
+
+## Remote control
+
+Leave the HX Stomp on a computer's cable and edit it from a tablet, a phone or another computer on your own network.
+
+1. In HXpad on the computer with the unit: ⋮ → **Remote control**. It turns on only with an HX Stomp on that USB port, and it
+   waits for the unit if the cable comes out.
+2. On the other device: **Connect over the network**, then scan the QR code, or pick the address and type the code.
+
+HXpad has to stay open. Closing the window leaves it in the menu bar or by the clock, and **Take back the HX Stomp** ends the
+other device's turn. [Step by step](https://hxpad.app.br/help/#computer-remote).
+
+An Android tablet or phone can hold the cable instead of the computer: tried on an Android 13 tablet, not yet on a phone
+([how](https://hxpad.app.br/help/#phone-remote)). On a Linux with no screen, `hxpad --remote-control` runs it in the terminal
+(not tried with a unit yet).
+
+Remote control replaces the separate program HXpad Bridge, which has ended. If you use it, see [how to move](docs/BRIDGE.md).
+
+## AI assistant
+
+On a computer, Claude or another program that speaks MCP can read the open preset and edit it while you listen: "put a plate
+reverb after the amp", "less drive on snapshot 2". It is off until you turn it on (⋮ → **AI assistant**), each change is in
+Undo, and saving always asks you. It cannot hear, so you judge the tone. It does not import IRs or captures, and does not touch
+firmware, Global Settings or backups.
+
+It connects through the npm package [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [setup](mcp/README.md). The Android
+app does not have it.
 
 ## Routing: two lines, made easier
 
@@ -106,72 +138,52 @@ and where each line goes out, and the app sets the split, the mixer and the pans
 - **One guitar into two amps**, one on each output: tap **A left, B right**.
 - **One line out by the Send**, for example to a second amp: tap **B by the Send**.
 
-Both lines share the unit's DSP. Tried on a real HX Stomp, with Line 6's own firmware and with HXtra. A preset routed some other
-way is shown as custom, with the reason, and left as it is.
-
-## What it does
-
-Line 6 gives HX Stomp owners two computer programs: HX Edit for the presets and Line 6 Updater for the firmware. HXpad brings the
-work of both to Android, and to Mac, Windows and Linux computers. There is no public manual for how the unit talks to a computer, so each command was worked out one by one,
-and the app was tried on a real HX Stomp. The [comparison with HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad)
-shows, item by item, what it covers and what is still missing, such as the
-favourites HX Edit keeps on the unit.
-
-- [Routing](#routing-two-lines-made-easier): one or two lines, where each comes in and goes out, on one screen.
-- Presets: the unit's list, select, save to any slot, copy and paste to another position, rename, export and open files (the
-  unit's own `.hxp` and HX Edit's `.hlx`).
-- The signal chain on both rows, drawn as the signal's way: add a block, change its model, drag it, remove it, switch it on and
-  off; split and mixer with their types and positions; amp with cab and dual cab.
-- Every knob of a block, live, including the ones a customised firmware (HXtra) adds and HX Edit does not show. For a build the
-  app does not know, a guided screen reads the names and ranges of models, knobs and settings from your own firmware file.
-- Footswitches and controllers by preset: a block's on/off or a knob on FS1 to FS5, EXP 1 and 2, MIDI CC or snapshots; the
-  CC's number can be learned from a pedal connected to the phone, tablet or computer; a footswitch's own name and colour.
-- One screen with all that the footswitches, pedals and the loading of the open preset do (blocks, values and the Command Center's
-  commands), and in Global Settings only what holds for every preset.
-- Snapshots: recall, rename, copy, paste, colour. With HXtra's More Snapshots, all six (or nine, on a build that has them): followed when
-  changed on the unit, and edited, saved and undone as the first three are (their LED colour on a firmware that reports it).
-- IRs and NAM captures: import a `.wav` or a `.nam` from the phone, tablet or computer or from TONE3000 (with your own account there), rename,
-  remove.
-- Global Settings, page by page as the unit's own menu has them, and the Global EQ.
-- A backup of every preset and setting in one zip, and its way back: one preset or everything.
-- Installing a firmware file (`.hxf`), over the cable or the network. Read the warning above first.
-- Undo and redo one change at a time, clear all blocks, and leave a block out of the snapshots' on and off.
-- HX Edit's setlists and bundles: open one, take a preset or restore them all, and export the setlist. User IRs go out as `.wav`
-  and can be copied or moved to another slot. Restoring reads each preset back and names any the unit did not keep. Exchanging
-  files with HX Edit itself has not been tried yet.
-- The preset's DSP as the unit counts it and, on a firmware that tells, as it measures it.
-- On a computer, an AI assistant can read and edit the open preset, and asks you before saving: [HXpad MCP](mcp/README.md).
-- Try it without a unit: the app opens on a made-up HX Stomp, so anyone can look around with nothing at risk.
+Both lines share the unit's DSP. A preset routed some other way is shown as custom, with the reason, and left as it is.
 
 ## Which firmware
 
-The app asks the unit what it runs as it connects, and offers what that firmware has.
+The app asks the unit what it runs and offers only what that firmware has.
 
-- **Line 6's own 3.80.0 on an HX Stomp**: the unit was given Line 6's image, run from RAM (started over USB without installing
-  it), and driven from a computer with the app's own protocol code: all 126 presets were loaded and every block in them had the
-  models and knobs of the app's catalog, and the editing a player does (blocks, values, footswitches, controllers, split and
-  merge, snapshots, commands) went into the edit buffer and was read back. The Android app was then used on that firmware, also
-  run from RAM, from a tablet and over the network: it added a block, saved and reloaded a preset, imported an
-  IR, changed a global setting, made a backup, and restored everything from its own backup and from one made by HX Edit. Nothing of
-  a customised firmware is offered: no NAM, no More Blocks, no added blocks, knobs or settings.
-- **HXtra** (a customised firmware made from 3.80.0): installed on the unit the app is made with, where the app
-  changed all 126 presets and put them back from its own backup. A preset saved there
-  with HXtra's added knobs loads empty on Line 6's firmware; opened from a file or a backup, the app leaves those knobs out so
-  that it loads.
-  If your HXtra build has the Bassist block (a bass voice an octave below the guitar, still a proposal for HXtra), the app
-  offers it, and does not write a preset that holds it to a unit whose firmware does not have it. The app has put
-  a preset that holds it back on a real unit, with every value as it was.
-- **Not tried**: a unit with Line 6's firmware installed instead of run from RAM, any other version, and any other device (HX Stomp XL, HX Effects, Helix). On a version or a device it does not know the app says so, shows and
-  selects presets, and does not write what it would have to guess.
+- **Line 6's own 3.80.0** works. Editing, backup, restore, an IR import and a Global Setting were tried on a real HX Stomp with
+  that firmware run from its memory, not installed. Nothing that needs a customised firmware is offered there.
+- **[HXtra](https://github.com/wisemandenny/hxtra)**, Derek Bui's customised firmware, adds NAM captures, more blocks, extra
+  snapshots, hold functions and more. HXpad shows what the build says it has, and for a build it does not know it can read the
+  names from your own firmware file. [HXtra + HXpad](https://github.com/julianoAffonso/hxtra)
+  is this project's own version of it, with a Bassist block and a few other things.
+- A preset saved on HXtra with its extra knobs loads empty on Line 6's firmware. Opening it from a file or a backup, HXpad
+  leaves those knobs out so that it loads.
+- On a firmware version or a device it does not know, the app says so, shows and selects presets, and does not write what it
+  would have to guess. Only the HX Stomp on 3.80.0 is supported: HX Stomp XL, HX Effects and Helix were not tried.
 
-Installing a firmware from the app has been done on a real unit, over the network. It has also been done once from a Mac over the cable. With the
-cable straight into the tablet or phone it has not been tried yet.
+## Tried and not tried
+
+Tried with a real HX Stomp:
+
+- On Android: editing and saving, routing, backup and restore, restoring HX Edit's backup, IR import, firmware install over
+  the network.
+- An Android tablet holding the unit's cable for remote control.
+- A preset exported by HXpad, imported by HX Edit 3.82.
+- On a Mac with Apple silicon: the cable, editing and saving, routing, one firmware install, remote control with an Android
+  tablet, and connecting over the network.
+- The AI assistant: reading a preset, building a tone, and a save the person refused. Its other actions were tried only by
+  automated tests.
+
+Not tried yet:
+
+- A firmware install with the cable straight into a tablet or phone.
+- Editing a unit with Line 6's firmware installed, rather than run from memory; trying a firmware from the app without installing it.
+- Command Center commands seen arriving somewhere, MIDI Learn with a real pedal, the IN and OUT bars seen moving with a guitar.
+- Bringing a tone from TONE3000 into the unit on a computer (signing in and searching were tried).
+- Setlist and bundle files exchanged with HX Edit.
+- Windows, Linux and Intel Macs; remote control from one computer to another, or with a phone holding the cable.
+
+[docs/COVERAGE.md](docs/COVERAGE.md) lists each capability and how it is known to work.
 
 ## Privacy
 
 The app talks to the unit on the USB port, or, when you turn on Remote control in HXpad on a computer or on another phone, through that one on your own network
 (encrypted, and only for a device you paired: [who can do what](docs/BRIDGE.md#who-can-do-what)). It reaches the internet for three things: a tone from TONE3000 when you ask for one;
-the check on GitHub for a new version of the app, the computer program or, for those who use it, HXpad Bridge; and, when the app itself fails, a short error report to its maker (the error, the screen's
+the check on GitHub for a new version of the app, the computer program or, for those who still use it, HXpad Bridge; and, when the app itself fails, a short error report to its maker (the error, the screen's
 name, a small picture of the app's own screen at that moment, the time, the device model, the Android and app versions and the kind of
 firmware on the unit). The picture may show a preset's
 name and values; no preset, IR or setting is sent as a file. A report goes
@@ -179,8 +191,10 @@ through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh. The co
 the same report, with the computer's system in place of the model and your user name, the computer's name and folder paths
 taken out of the text. You can turn the reports off in About, under Privacy. A build made from this source sends no report at all.
 
+### Checking where a file came from
+
 To check that a file you downloaded was built here, from this source: `gh attestation verify hxpad.apk -R julianoAffonso/hxpad`, with the
-[GitHub CLI](https://cli.github.com). It works for the app, the computer programs and the Bridge, in versions published from December 28, 2026.
+[GitHub CLI](https://cli.github.com). It works for the app and the computer programs, in versions published from December 28, 2026.
 
 ## Problems and ideas
 
@@ -195,7 +209,7 @@ through [SECURITY.md](SECURITY.md) instead.
 - `shared/`: the screens and the session, one code for the Android app (`app/`) and for the computer's version (`desktop/`).
 - `desktop/`: the computer version (Compose Multiplatform): its window, USB cable, updates and remote control.
 - `mcp/`: the npm package `hxpad-mcp`, by which an AI assistant talks to HXpad on the same computer ([its README](mcp/README.md)).
-- `bridge/`: the code behind remote control, and the last version of the HXpad Bridge program.
+- `bridge/`: the code behind remote control.
 - `desk/`: a command line that runs `core` against a unit plugged into a computer: `./gradlew :desk:run --args="status"`.
   Its `bridge` command serves that unit to the app over the network, for development.
 - `tools/catalog.py` and `tools/settings.py`: make the model catalog and the Global Settings catalog the app ships

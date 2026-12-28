@@ -18,8 +18,8 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 
 ## What it needs
 
-- **HXpad for computers** (Mac, Windows or Linux), a version that has **⋮ → AI assistant**, open. The Android app does not
-  have it yet.
+- [**HXpad for computers**](https://hxpad.app.br/download/) (Mac, Windows or Linux), a version that has **⋮ → AI assistant**,
+  open. The Android app does not have it yet. [The help has the same steps](https://hxpad.app.br/help/#computer-assistant).
 - [Node.js](https://nodejs.org) 20 or newer.
 - An HX Stomp on that computer, or none: HXpad's demonstration ("Try without an HX Stomp connected") answers too, and says
   it is one.
