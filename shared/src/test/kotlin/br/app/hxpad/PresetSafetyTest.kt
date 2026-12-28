@@ -212,6 +212,8 @@ class PresetSafetyTest {
     // --- undo between the banks
 
     @Test fun `undo of a change made in snapshot 5 goes back there, and one of the first bank leaves 5 alone`() {
+        // the edit buffer is as snapshot 2 while 5 plays: what 1 has is in its own record
+        fun ofFirst() = unit.buffer.let { p -> p.snapshotValue(0, p.controllers.first { it.cell == knob && it.param == 0 && it.source == 9 }.index)!!.first }
         banked()
         vm.setValue(knob, 0, Mp.F32(0.7f)); rested()                       // in snapshot 1
         vm.recallSnapshot(4); done()
@@ -219,12 +221,12 @@ class PresetSafetyTest {
         vm.recallSnapshot(0); done()
         vm.undo(); done()
         assertEquals("snapshot 5's change is undone in 5", 4, st.snapshot); assertEquals(Mp.F32(0.25f), shown().values[0])
-        assertEquals(Mp.F32(0.7f), unit.buffer.value())
+        assertEquals("snapshot 1 keeps its own", Mp.F32(0.7f), ofFirst())
         vm.undo(); done()
         assertEquals("and the first bank's in the first", 0, unit.liveBank); assertEquals(b.values[0], unit.buffer.value())
         assertEquals(Mp.F32(0.25f), unit.secondValues[Triple(1, knob, 0)])
         vm.redo(); done(); vm.redo(); done()
-        assertEquals(4, st.snapshot); assertEquals(Mp.F32(0.8f), shown().values[0]); assertEquals(Mp.F32(0.7f), unit.buffer.value())
+        assertEquals(4, st.snapshot); assertEquals(Mp.F32(0.8f), shown().values[0]); assertEquals(Mp.F32(0.7f), ofFirst())
     }
 
     @Test fun `the preset loaded again while snapshot 5 plays starts its steps over`() {
@@ -536,7 +538,12 @@ class PresetSafetyTest {
             assertTrue(st.notice, st.notice.startsWith("✓")); assertEquals(slot, st.preset)
             assertFalse(unit.secondBank || unit.thirdBank); assertNull(st.thirdBank)
             vm.undo(); done()
-            assertEquals(sample.blocks, st.blocks); assertEquals(slot == 7, unit.secondBank); assertTrue(unit.thirdBank); assertEquals("Outro", st.snapshotName(7))
+            // with 8 playing it lands on 2, the one of its place in the first bank, as that one is saved
+            assertEquals(playing % 3, st.snapshot)
+            val states = sample.snapshotStates(playing % 3); assertEquals(sample.blocks.map { if (sample.snapshotFollows(it.cell) && playing != 0) states[it.cell] else it.on }, st.blocks.map { it.on })
+            assertEquals(slot == 7, unit.secondBank); assertTrue(unit.thirdBank); assertEquals("Outro", st.snapshotName(7))
+            if (playing != 0) { vm.recallSnapshot(0); done() }
+            assertEquals("and 1 is as saved", sample.blocks, st.blocks)
             vm.redo(); done()
             assertFalse(unit.secondBank || unit.thirdBank)
         }

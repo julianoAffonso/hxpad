@@ -158,7 +158,28 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             for ((cell, part, index) in moved) if (cell == b.cell) (if (part == 1) o.second else o.values).getOrNull(index)?.let { v -> q = runCatching { q.withValue(b.row, b.column, index, v, part) }.getOrDefault(q) }
             q
         }.let { p -> moved.filter { it.first in ENDS && routing(it.first)?.model == first.routing(it.first)?.model }.fold(p) { q, (cell, _, index) ->
-            first.pathValues(cell).getOrNull(index)?.let { v -> runCatching { q.withPathValue(cell, index, v) }.getOrNull() } ?: q } }
+            first.pathValues(cell).getOrNull(index)?.let { v -> runCatching { q.withPathValue(cell, index, v) }.getOrNull() } ?: q } }.withSnapshotsOf(first, stood.mapValues { it.value.cell })
+    }
+
+    /**
+     * With what each snapshot of the first bank has as [first] says it, not as it was when this document was read: a snapshot
+     * takes what was changed in it when it is left, which can be after that. [stood]: where in [first] the block of a cell is.
+     * What only this one has, a block or a value assigned, stays as it is here.
+     */
+    private fun withSnapshotsOf(first: Preset, stood: Map<Int, Int>): Preset {
+        fun there(cell: Int) = stood[cell] ?: cell
+        val same = blocks.filter { b -> first.blocks.any { it.cell == there(b.cell) && it.model == b.model && it.secondModel == b.secondModel } }.map { it.cell }
+        // what a pedal moves stands where the pedal does, and is no snapshot's
+        fun Controller.recalled() = !bypass && source != 1 && source != 2
+        val given = controllers.filter { it.recalled() }.mapNotNull { c -> if (c.cell !in ENDS && c.cell !in same) null
+            else first.controllers.firstOrNull { it.recalled() && it.cell == there(c.cell) && it.part == c.part && it.param == c.param }?.let { c.index to it.index } }
+        return snapshots.indices.filter { it in first.snapshots.indices }.fold(this) { p, n ->
+            val states = first.snapshotStates(n)
+            var q = if (p.snapshots[n].valid != first.snapshots[n].valid) p.withSnapshotValid(n, first.snapshots[n].valid) else p
+            for (c in same) states.getOrNull(there(c))?.let { if (q.snapshotStates(n).getOrNull(c) != it) q = q.withSnapshotState(n, c, it) }
+            for ((here, its) in given) first.snapshotValue(n, its)?.first?.let { v -> if (q.snapshotValue(n, here)?.first != v) q = runCatching { q.withSnapshotValue(n, here, v) }.getOrDefault(q) }
+            q
+        }
     }
 
     /**

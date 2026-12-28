@@ -408,7 +408,7 @@ class HxViewModelTest {
         assertEquals(listOf("", "Solo", ""), st.secondBank); assertFalse(st.otherBank)
         vm.recallSnapshot(4); done()
         assertEquals(4, st.snapshot); assertTrue(st.otherBank); assertEquals(1, unit.liveBank)
-        assertEquals("a snapshot with nothing of its own plays as the first bank's", sample.blocks, st.blocks)
+        assertEquals("snapshot 5 with nothing of its own plays as the first bank's 2", unit.buffer.blocks, st.blocks); assertEquals(1, unit.buffer.snapshot)
         unit.calls.clear()
         val cell = knobCell(); val was = first(cell)
         fun shown() = st.blocks.first { it.cell == cell }
@@ -498,7 +498,9 @@ class HxViewModelTest {
         unit.secondOn[1 to cell] = !on
         loaded()
         assertEquals(4, st.snapshot); assertTrue(st.otherBank)
-        assertEquals("the blocks as snapshot 5 plays them", sample.blocks.map { if (it.cell == cell) it.copy(on = !on) else it }, st.blocks)
+        // the rest as snapshot 2 has it, the one of its place in the first bank
+        val second = unit.buffer.blocks; assertEquals(1, unit.buffer.snapshot)
+        assertEquals("the blocks as snapshot 5 plays them", second.map { if (it.cell == cell) it.copy(on = !on) else it }, st.blocks)
         val heard = unit.flips
         assertTrue("the firmware's version and the screen's first preset cost a read each, no more: $heard", heard in 1..2)
         Thread.sleep(1500)
