@@ -285,8 +285,8 @@ To bring it up to date: `tools/coverage.py` for the line numbers, `tools/unit-ch
 
 The computer's version only: the code is shared, and the Android app has nothing that turns it on. Tried on 27/12 with a real
 HX Stomp and Claude Code on a Mac: it read a preset, built a clean tone in an empty one, and its save was refused by the person
-at the screen. The other tools, those of 28/12 for tones and storage included, were tried only by the tests, which play both
-sides: the unit with the fake one, and the assistant.
+at the screen. On 28/12 the tools for tones, storage and measuring ran on the same unit (HXtra 3.80) by a trial that calls them as
+an assistant would, with the person's answers given by the trial; no assistant has yet built a whole tone with them on a unit.
 
 | Capability | Code | Unit commands | Logic tests | Pictures | On a real unit | Risk | Status |
 |---|---|---|---|---|---|---|---|
@@ -294,24 +294,25 @@ sides: the unit with the fake one, and the assistant.
 | Reading: presets, the open preset (both paths, values as written and their ranges, split and mixer, snapshots, footswitches, pedals, DSP), the models and their knobs | `AssistantTools` | those of a reading | `AssistantTest` | none | 27/12 | cosmetic | Covered |
 | Editing the open preset, each in the app's undo: blocks added, changed, moved, removed, on and off, values, the ends, split and mixer, snapshot chosen, undo, redo; only the preset named, not on an unknown firmware, not over long work | `AssistantTools`, the view model's own calls | the screens' own | `AssistantTest`, `AssistantEndToEndTest` (the packed server's code, started by node) | none | 27/12: blocks put and values set; the rest by the tests | edits | Partly |
 | Another preset over unsaved edits only by the person's answer; nothing for firmware, Global Settings, backups, deleting or moving presets or IRs, or the pairing code | `AssistantTools`, `Assistant.ask` | 0x47 after "Save" | `AssistantTest`, `AssistantEndToEndTest` | none | 27/12: a save asked for and refused | storage | Partly |
-| The real gear of each model (`assets/gear.json`, from helixhelp.com's "Based on") and mono or stereo; limits in status; IR list; empty preset slots read, not guessed | `Gear`, `AssistantTools`, `AssistantStore` | 0x04, 0x0d, 0x0c (reads) | `AssistantToneTest` | none | never | cosmetic | Logic only |
-| Routing, a snapshot's name, a value per snapshot (one never visited is made from what plays, then marked visited), one undo step each | `AssistantTools`, `setSnapshotValues` | 0x15, 0x59 | `AssistantToneTest` | none | never | edits | Logic only |
-| Save with the slot chosen on the screen (empty suggested); an occupied slot shown, asked a second time, read again before the write and copied first; names shortened and said; nothing written once the session ended or the preset was left, and the question taken back | `AssistantStore.save`, `Ask.Save`, `Ask.Replace` | 0x04 then 0x47 | `AssistantToneTest`, `AssistantEndToEndTest` | none | never | storage | Logic only |
-| TONE3000 search and tone read with the app's sign-in; a model downloaded, converted, then asked where; stored in an IR slot and the block pointed at it; started and polled, cancellable, never twice; the block of a preset gone to meanwhile is not touched | `AssistantTones`, `AssistantStore.importTone` | 0x09, 0x0b, 0x0f (IR transfers), 0x23 | `AssistantToneTest`, `AssistantEndToEndTest` (a TONE3000 of the test's own) | none | never; never against TONE3000 itself | storage | Logic only |
+| The real gear of each model (`assets/gear.json`, from helixhelp.com's "Based on") and mono or stereo; limits in status; IR list; empty preset slots read, not guessed | `Gear`, `AssistantTools`, `AssistantStore` | 0x04, 0x0d, 0x0c (reads) | `AssistantToneTest` | none | 28/12: empty slots found and right | cosmetic | Covered |
+| Routing, a snapshot's name, a value per snapshot (one never visited is made from what plays, then marked visited), one undo step each | `AssistantTools`, `setSnapshotValues` | 0x15, 0x59 | `AssistantToneTest` | none | 28/12: a value in a snapshot never visited, kept through a save; routing by the tests | edits | Partly |
+| Save with the slot chosen on the screen (empty suggested); an occupied slot shown, asked a second time, read again before the write and copied first; names shortened and said; nothing written once the session ended or the preset was left, and the question taken back | `AssistantStore.save`, `Ask.Save`, `Ask.Replace` | 0x04 then 0x47 | `AssistantToneTest`, `AssistantEndToEndTest` | none | 28/12: into an empty slot; over a preset by a second yes, and a no that left it as it was | storage | Covered |
+| TONE3000 search and tone read with the app's sign-in; a model downloaded, converted, then asked where; stored in an IR slot and the block pointed at it; started and polled, cancellable, never twice; the block of a preset gone to meanwhile is not touched | `AssistantTones`, `AssistantStore.importTone` | 0x09, 0x0b, 0x0f (IR transfers), 0x23 | `AssistantToneTest`, `AssistantEndToEndTest` (a TONE3000 of the test's own) | none | 28/12: a cabinet of TONE3000 itself, into a free slot, and its block pointed at it; a NAM capture by the tests | storage | Partly |
+| Measuring, on a computer only: a recording's spectrum, dynamics, stereo, echo and tail; the open preset played a dry signal by USB and set beside it; up to 16 tries on a few tone knobs, one undo step for all, everything put back when stopped. Numbers, never "it matches" | `Measure`, `Profile`, `Comparison`, `Tune`, `JavaSoundReamp` | 0x15, 0x17 | `MeasureTest`, `MeasureSessionTest`, `ReampTest`, `MeasureScreenTest` | none | 28/12, on a Mac: closer by the numbers, one undo, Stop puts back; the knobs found are not always the ones recorded | edits | Partly |
 
 ### Totals
 
 | Status | Capabilities |
 |---|---|
-| Covered | 88 |
-| Logic only | 54 |
+| Covered | 90 |
+| Logic only | 58 |
 | Pictures only | 4 |
 | Untested | 2 |
-| Partly | 4 |
+| Partly | 7 |
 | Left out | 1 |
 | Not offered | 1 |
 | Not done | 1 |
-| **All** | 155 |
+| **All** | 164 |
 
 The walk of 23/12 (`tools/unit-check.sh`, build v4): 75 of 77 steps by the cable, 33 of 33 through a bridge on the same
 computer. The two that failed are the split's kind and the split's and the merge's positions, which More Blocks refused
