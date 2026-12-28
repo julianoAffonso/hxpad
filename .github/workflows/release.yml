@@ -15,6 +15,9 @@ on:
 
 permissions:
   contents: write   # create the tag and the release
+  id-token: write            # GitHub's attestation: who signs it is this workflow
+  attestations: write        # and where it is kept
+  artifact-metadata: write
 
 # two presses of the button wait in line: never two versions at once
 concurrency:
@@ -99,6 +102,14 @@ jobs:
         with:
           name: hxpad-dry-run
           path: out/
+      # GitHub's own proof that these files were made here, from this commit: gh attestation verify hxpad.apk -R julianoAffonso/hxpad
+      # Without it nothing is published
+      - if: inputs.publish
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            out/hxpad.apk
+            out/hxpad-version.json
       - name: Publish
         if: inputs.publish
         env:
