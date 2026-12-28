@@ -2,8 +2,8 @@
 # there. A pull request that touches the computer's version or its packaging only builds and tests. By hand (Actions → Desktop
 # packages → Run workflow), with "publish" unchecked the packages are only kept as artifacts of the run; checked, on main, they
 # also go to the release "desktop", which the program's own update reads (desktop/…/Update.kt): one release whose files keep
-# their names and are replaced each time. It is a pre-release, so releases/latest stays the Android app's. Nothing is published
-# unless every package passed. None is signed. See desktop/package/.
+# their names and are replaced each time. It is a pre-release, so releases/latest stays the Android app's. A system's package is
+# published once it passed on that system, whatever became of the others. None is signed. See desktop/package/.
 name: Desktop packages
 on:
   pull_request:
@@ -16,6 +16,7 @@ on:
       - gradle/libs.versions.toml
       - settings.gradle.kts
       - tools/desktop_release*.py
+      - tools/desktop_publish*.py
       - .github/workflows/desktop-packages.yml
   workflow_dispatch:
     inputs:
@@ -43,6 +44,11 @@ jobs:
     name: macOS ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write            # GitHub's attestation: who signs it is this workflow
+      attestations: write        # and where it is kept
+      artifact-metadata: write
     strategy:
       fail-fast: false
       matrix:
@@ -109,11 +115,21 @@ jobs:
           name: hxpad-desktop-mac-${{ matrix.arch }}
           path: desktop/build/dist/*
           if-no-files-found: error
+      # GitHub's own proof that these files were made here, from this commit (gh attestation verify). Without it nothing is published
+      - if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: desktop/build/dist/hxpad-desktop-*
 
   linux:
     name: Linux ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write            # GitHub's attestation: who signs it is this workflow
+      attestations: write        # and where it is kept
+      artifact-metadata: write
     strategy:
       fail-fast: false
       matrix:
@@ -168,11 +184,21 @@ jobs:
           name: hxpad-desktop-linux-${{ matrix.arch }}
           path: desktop/build/dist/*
           if-no-files-found: error
+      # GitHub's own proof that these files were made here, from this commit (gh attestation verify). Without it nothing is published
+      - if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: desktop/build/dist/hxpad-desktop-*
 
   windows:
     name: Windows x64
     runs-on: windows-2022
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write            # GitHub's attestation: who signs it is this workflow
+      attestations: write        # and where it is kept
+      artifact-metadata: write
     defaults:
       run:
         shell: bash
@@ -222,70 +248,37 @@ jobs:
           name: hxpad-desktop-windows-x64
           path: desktop/build/dist/*
           if-no-files-found: error
+      # GitHub's own proof that these files were made here, from this commit (gh attestation verify). Without it nothing is published
+      - if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: desktop/build/dist/hxpad-desktop-*
 
+  # beside the packages, not after them: each system is published as soon as its own job ends well, and one GitHub had no machine
+  # for holds nobody back. "Re-run failed jobs" then builds and publishes only that one (tools/desktop_publish.py)
   publish:
     name: Publish
-    needs: [mac, linux, windows]      # every package was tested, started, found its libusb and updated itself
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 170
     permissions:
-      contents: write   # the release "desktop" and its tag
-      id-token: write            # GitHub's attestation: who signs it is this workflow
-      attestations: write        # and where it is kept
+      contents: write            # the release "desktop" and its tag
+      actions: read              # how the other jobs ended, and their packages
+      id-token: write            # GitHub's attestation, of the sums here
+      attestations: write
       artifact-metadata: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
-        with:
-          path: packages
-          merge-multiple: true
-      - name: The files, by their names
-        run: |
-          python3 -I tools/desktop_release_test.py
-          mkdir out
-          # the names the program's update asks for (Update.kt), and what is only opened by hand: the Mac's zips, Linux's .deb
-          for f in mac-arm64.tar.gz mac-x64.tar.gz linux-x64.tar.gz linux-arm64.tar.gz linux-x64.deb linux-arm64.deb mac-arm64.zip mac-x64.zip windows-x64.zip; do
-            cp "packages/hxpad-desktop-$f" out/
-          done
-          (cd out && sha256sum hxpad-desktop-* > SHA256SUMS.txt)
-      # GitHub's own proof that these files were made here, from this commit (gh attestation verify). Without it nothing is published
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
-        with:
-          subject-path: |
-            out/hxpad-desktop-*
-            out/SHA256SUMS.txt
-      - name: Release "desktop"
+      - run: python3 -I tools/desktop_release_test.py && python3 -I tools/desktop_publish_test.py
+      - name: Each system as it is ready
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
         run: |
-          # only a release or a file that is not there is a first time; a download that fails stops this
-          releases=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
-          exists=
-          if grep -qx desktop <<<"$releases"; then exists=yes; fi
-          echo '{}' > previous.json
-          if [ -n "$exists" ]; then
-            assets=$(gh release view desktop --json assets --jq '.assets[].name')
-            if grep -qx desktop-version.json <<<"$assets"; then
-              gh release download desktop --pattern desktop-version.json --output previous.json --clobber
-            fi
-          fi
-          # before anything is uploaded: nothing newer, or nothing to tell, stops here
-          code=$(git rev-list --count HEAD)
-          python3 -I tools/desktop_release.py --previous previous.json --code "$code" \
-            --intro desktop/package/release.md --out desktop-version.json --body notes.md
-          cat desktop-version.json
-          title="HXpad for computers 0.1.$code"
-          if [ -n "$exists" ]; then
-            gh release upload desktop out/hxpad-desktop-* --clobber
-            gh release upload desktop out/SHA256SUMS.txt --clobber
-            gh api -X PATCH "repos/$REPO/git/refs/tags/desktop" -f sha="$GITHUB_SHA" -F force=true > /dev/null
-            gh release edit desktop --title "$title" --notes-file notes.md --prerelease --latest=false
-          else
-            gh release create desktop out/* --target "$GITHUB_SHA" --title "$title" --notes-file notes.md --prerelease --latest=false
-          fi
-          # last, when every package is there: the programs read it to offer the new version
-          gh release upload desktop desktop-version.json --clobber
+          python3 -I tools/desktop_publish.py --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" \
+            --code "$(git rev-list --count HEAD)" --intro desktop/package/release.md --out out
+      - if: always() && hashFiles('out/SHA256SUMS.txt') != ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: out/SHA256SUMS.txt
