@@ -276,8 +276,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (!there()) settle(1000)
     }
 
-    /** Whether the unit said something that nobody has read yet: it came with the answers to other commands. */
-    val noticed get() = notify.waiting
+    /**
+     * Whether the unit said something that nobody has read yet: with the answers to other commands, or since, and still in the
+     * cable. Asks the unit nothing, and waits a millisecond at most once there is nothing more.
+     */
+    fun noticed(): Boolean {
+        while (!notify.waiting && streams.poll(1)) { /* what had come is handed to its stream */ }
+        return notify.waiting
+    }
 
     fun current(): Current {
         val r = editor.request(0x17)?.map ?: throw ProtocolException("no current preset")

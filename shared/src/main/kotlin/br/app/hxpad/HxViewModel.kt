@@ -384,7 +384,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 // another knob, taken before the last one's rest was read: the last one's turn is a step of its own first
                 val there = run.due == 0L || run.turned == null || run.turned == key || key.first < 0 || changing || many || step(run, s)
                 // the unit is on another preset (a foot, while a hand turned): a value for a block of the last one is not for a block of this one
-                if (!there || key.first >= 0 && s.noticed && left(s)) { refresh(s); if (key.first >= 0 && on != visits) return@job }
+                if (!there || key.first >= 0 && s.noticed() && left(s)) { refresh(s); if (key.first >= 0 && on != visits) return@job }
                 run.latest.remove(key)?.let { last -> how(s, last) }
             }
             // one whose value went with a later one before it is of the same turn: a finger is faster than the unit

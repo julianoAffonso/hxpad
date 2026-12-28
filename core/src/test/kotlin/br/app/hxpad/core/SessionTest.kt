@@ -53,6 +53,15 @@ class SessionTest {
         assertNull(s.stored(8))
     }
 
+    @Test fun `what the unit said is noticed before anything is asked of it`() {
+        open().let { s ->
+            s.current(); assertFalse("nothing said yet", s.noticed())
+            unit.tell()         // in the cable, with no answer to come along with
+            assertTrue(s.noticed()); assertTrue("and not taken away by the look", s.noticed())
+            s.notifications(50); assertFalse("read", s.noticed())
+        }
+    }
+
     @Test fun `a refusal carries the command, the status and the error the unit gave`() {
         unit.refuse[FakeUnit.EDITOR to 0x14] = 2L to -22L
         val e = thrown<RefusedException> { open().select(3) }
