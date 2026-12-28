@@ -61,7 +61,8 @@ jobs:
       - run: tools/gradle_ready.sh
         shell: bash
       - name: This Mac is of the architecture asked for
-        run: '[ "$(uname -m)" = "${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}" ]'
+        run: |
+          [ "$(uname -m)" = "${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}" ]
       # built from the project's source tarball, unchanged, for this Mac's own architecture and for macOS 14 on
       - name: libusb from source
         env:
