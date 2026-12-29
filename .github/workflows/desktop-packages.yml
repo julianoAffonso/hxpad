@@ -170,7 +170,14 @@ jobs:
       - run: tools/gradle_ready.sh
         shell: bash
       # the system's libusb, which the package does not carry (as the Bridge's), and a screen that is not there
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libegl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin
+      # its servers once held a run for an hour (2026-12-29): each try has an end, and there are three
+      - timeout-minutes: 20
+        run: |
+          for _ in 1 2 3; do
+            sudo timeout 120 apt-get update && sudo timeout 240 apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libegl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin && exit 0
+            sleep 5
+          done
+          exit 1
       # in two steps, the compiler's process ended between them: twice the runner was shut down in the middle of :desktop:test,
       # with no word of why. The memory left is written, to tell whether that was it
       - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:testClasses

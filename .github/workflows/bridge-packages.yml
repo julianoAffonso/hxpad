@@ -118,7 +118,14 @@ jobs:
       - run: tools/gradle_ready.sh
         shell: bash
       # the system's libusb, which the package depends on and does not carry; fakeroot is what jpackage's .deb needs
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot xvfb xauth stalonetray libx11-6 libxext6 libxi6 libxrender1 libxtst6
+      # its servers once held a run for an hour (2026-12-29): each try has an end, and there are three
+      - timeout-minutes: 20
+        run: |
+          for _ in 1 2 3; do
+            sudo timeout 120 apt-get update && sudo timeout 240 apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot xvfb xauth stalonetray libx11-6 libxext6 libxi6 libxrender1 libxtst6 && exit 0
+            sleep 5
+          done
+          exit 1
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:test :bridge:jpackageBridge
       - run: bridge/package/archive.sh linux ${{ matrix.arch }}
       - name: Try the package
