@@ -43,3 +43,16 @@ jobs:
       - run: ./gradlew --build-cache :desktop:test --tests '*AssistantEndToEndTest'
         env:
           HXPAD_E2E: required
+      # the same through the Claude extension, opened as Claude opens it
+      - run: |
+          node mcp/mcpb.mjs "$RUNNER_TEMP/hxpad.mcpb"
+          unzip -q "$RUNNER_TEMP/hxpad.mcpb" -d "$RUNNER_TEMP/extension"
+          HXPAD_MCP_SERVER="$RUNNER_TEMP/extension/server/dist/index.js" ./gradlew --build-cache :desktop:test --rerun --tests '*AssistantEndToEndTest'
+        env:
+          HXPAD_E2E: required
+      # and the package people have today, against the app that is coming
+      - run: |
+          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/older" hxpad-mcp@latest
+          HXPAD_MCP_SERVER="$RUNNER_TEMP/older/node_modules/hxpad-mcp/dist/index.js" HXPAD_E2E_SCRIPT=test/older.mjs ./gradlew --build-cache :desktop:test --rerun --tests '*AssistantEndToEndTest'
+        env:
+          HXPAD_E2E: required

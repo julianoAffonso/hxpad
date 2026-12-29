@@ -1015,7 +1015,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
     /** What keeps [now] from being [n] playing with what [slot] has for its snapshot [from]; [tempo]: the one that runs, null where it is no preset's. */
     private fun differsFrom(slot: Preset, now: Preset, n: Int, from: Int, tempo: Float?, loaded: Preset?): String? {
-        if (differs(now, slot.withPlayOf(now))) return "the blocks, the path, an assignment, a command or a snapshot's name or colour"
+        if (differs(now, slot.withCommandsOf(from).withPlayOf(now))) return "the blocks, the path, an assignment, a command or a snapshot's name or colour"
         if (now.inputImpedance != slot.inputImpedance) return "the input's impedance"
         if (now.inputPad != slot.inputPad) return "the input's pad"
         val moved = slot.controllers.filter { !it.bypass }.associateBy { key(it) }

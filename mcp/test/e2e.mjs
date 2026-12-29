@@ -14,7 +14,7 @@ assert.ok(process.env.HXPAD_CONFIG, "set HXPAD_CONFIG to a throwaway file");
 const mcp = new Client({ name: "e2e", version: "1" });
 await mcp.connect(new StdioClientTransport({
   command: process.execPath,
-  args: [fileURLToPath(new URL("../dist/index.js", import.meta.url))],
+  args: [process.env.HXPAD_MCP_SERVER || fileURLToPath(new URL("../dist/index.js", import.meta.url))],   // or the one in the Claude extension, opened
   env: { ...process.env },
 }));
 

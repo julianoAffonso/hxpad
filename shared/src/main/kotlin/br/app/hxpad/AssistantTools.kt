@@ -94,7 +94,7 @@ internal class AssistantTools(
     }
 
     /** What is told to the assistant by the app itself ([Tool]), each part of the app in a file of its own. */
-    private val book: List<Tool> by lazy {
+    internal val book: List<Tool> by lazy {
         AssistantPlaying(this, model).tools + AssistantShaping(this, model).tools + AssistantStored(this, model).tools +
             AssistantOut(this, model, files, assistant).tools + AssistantUnit(this, model, settings, assistant).tools +
             AssistantReference(model, assistant, who).tools + AssistantOwn(model, assistant, who).tools

@@ -885,4 +885,12 @@ class SessionTest {
         s.setValue(b.cell, 0, Mp.F32(0.123f)); assertEquals("a value at cell ${b.cell}", s.overSlot()); s.setValue(b.cell, 0, b.values[0]); assertEquals(null, s.overSlot())
         s.setValue(9, 0, Mp.F32(-7f)); assertEquals("a value at cell 9", s.overSlot())
     }
+
+    /** The owner's preset 68, 29/12/2026: a command whose value each snapshot has its own was taken for an edit. */
+    @Test fun `a command that sends another value in each snapshot is no edit, and one changed is`() {
+        val sent = FakeUnit.sample().withCommand(0, 19, listOf(0, 0, 0, 1)).withSnapshotCommand(1, 0, listOf(0, 0, 0, 0))
+        unit.globals[14] = Mp.Int(2); unit.buffer = sent; val s = open(); s.save(7, "R"); s.select(7)
+        for (n in listOf(1, 0, 2, 1)) { s.recallSnapshot(n); assertEquals(if (n == 1) 0 else 1, s.preset().commands.first { it.slot == 0 }.values[3]); assertEquals("${n + 1}", null, s.overSlot()) }
+        s.write(s.preset().withCommand(0, 19, listOf(0, 0, 0, 5))); assertNotNull(s.overSlot())
+    }
 }

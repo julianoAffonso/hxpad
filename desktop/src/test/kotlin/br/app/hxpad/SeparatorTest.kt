@@ -46,10 +46,26 @@ class SeparatorTest {
     private val model = ByteArray(300_000) { (it * 7).toByte() }
     @Volatile private var gives = model
     @Volatile private var status = 200
+    /** so many answers are cut after 100000 bytes; [ranges]: the server goes on from where it is asked to */
+    @Volatile private var falls = 0
+    @Volatile private var ranges = true
+    private val asked = java.util.concurrent.CopyOnWriteArrayList<Int>()
     /** the answer stops half way until this opens */
     @Volatile private var half: CountDownLatch? = null
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/model") { x ->
+            val from = x.requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
+            asked += from ?: 0
+            if (falls > 0) {
+                falls--; val at = if (ranges) from ?: 0 else 0
+                if (at > 0) x.responseHeaders.add("Content-Range", "bytes $at-${gives.size - 1}/${gives.size}")
+                x.sendResponseHeaders(if (at > 0) 206 else 200, (gives.size - at).toLong())
+                runCatching { x.responseBody.write(gives, at, 100_000); x.responseBody.flush() }; x.close(); return@createContext
+            }
+            if (from != null && ranges) {
+                x.responseHeaders.add("Content-Range", "bytes $from-${gives.size - 1}/${gives.size}")
+                x.sendResponseHeaders(206, (gives.size - from).toLong()); runCatching { x.responseBody.use { it.write(gives, from, gives.size - from) } }; x.close(); return@createContext
+            }
             x.sendResponseHeaders(status, gives.size.toLong())
             runCatching { x.responseBody.use { o -> o.write(gives, 0, gives.size / 2); o.flush(); half?.await(20, TimeUnit.SECONDS); o.write(gives, gives.size / 2, gives.size - gives.size / 2) } }
             x.close()
@@ -76,7 +92,7 @@ class SeparatorTest {
         override fun check() { if (dead) throw UnsatisfiedLinkError("made up") }
     }
     private val sha = MessageDigest.getInstance("SHA-256").digest(model).joinToString("") { "%02x".format(it) }
-    private fun made(size: Long = model.size.toLong()) = Separator(folder, engine, "http://127.0.0.1:${server.address.port}/model", size, sha)
+    private fun made(size: Long = model.size.toLong()) = Separator(folder, engine, "http://127.0.0.1:${server.address.port}/model", size, sha).apply { pauses = listOf(1, 1, 1) }
     private var scene: Drawn? = null
     private var clock = 0L
 
@@ -102,6 +118,13 @@ class SeparatorTest {
         gives = model + model; s.enable(); s.settled(); assertEquals(R.string.separate_wrong, s.state.value.said)
         gives = model; status = 503; s.enable(); s.settled(); assertEquals(R.string.separate_failed, s.state.value.said); assertEquals(emptyList<String>(), files())
         status = 200; s.enable(); s.settled(); assertTrue("and it can be tried again", s.ready)
+    }
+
+    @Test fun `where the line falls it goes on from there, or from the start, and gives up after some tries`() {
+        falls = 2; made().let { s -> s.enable(); s.settled(); assertTrue(s.ready); assertEquals(listOf(0, 100_000, 200_000), asked.toList()); s.remove(); until("deleted") { files() == listOf("off") } }
+        falls = 1; ranges = false; made().let { s -> s.enable(); s.settled(); assertTrue(s.ready); s.remove(); until("deleted") { files() == listOf("off") } }
+        falls = 9; made().let { s -> s.enable(); s.settled(); assertEquals(R.string.separate_failed, s.state.value.said); assertEquals(5, falls); assertEquals(listOf("off"), files()) }
+        falls = 9; made().let { s -> s.pauses = listOf(60_000); s.enable(); until("waiting") { falls == 8 }; s.cancel(); s.settled(); assertEquals(Separator.State(), s.state.value) }
     }
 
     @Test fun `it is cancelled half way, and a computer with little memory is told before anything is fetched`() {

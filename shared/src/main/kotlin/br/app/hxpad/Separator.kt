@@ -63,7 +63,7 @@ internal class Separator(private val folder: File, private val engine: Engine, p
                 folder.mkdirs()
                 if (runCatching { engine.check() }.onFailure { warn("separator: does not run here: $it") }.isFailure) R.string.separate_engine
                 else if (folder.usableSpace in 1 until size * 2) R.string.separate_space
-                else if (!fetch(part)) 0
+                else if (!whole(part)) 0
                 // another file than the one the graph was made for is never run
                 else if (part.length() != size || hash(part) != sha) { warn("separator: not the file expected, ${part.length()} bytes"); R.string.separate_wrong }
                 else synchronized(running) { model.delete(); if (!part.renameTo(model)) throw IOException("not renamed"); off.delete(); -1 }
@@ -84,13 +84,29 @@ internal class Separator(private val folder: File, private val engine: Engine, p
         thread(name = "hx-separator-remove", isDaemon = true) { synchronized(running) { if (_state.value.phase == Phase.OFF) { model.delete(); graph.delete() } } }
     }
 
+    /** before each new try, when the line falls: it goes on from where it was */
+    internal var pauses = listOf(1000L, 3000L, 8000L)
+    private fun whole(to: File): Boolean {
+        for (pause in pauses) try { return fetch(to) } catch (e: IOException) {
+            if (stop) return false
+            warn("separator: the line fell at ${to.length()} bytes: $e")
+            val until = System.nanoTime() + pause * 1_000_000
+            while (System.nanoTime() < until) { if (stop) return false; Thread.sleep(20) }
+        }
+        return fetch(to)
+    }
+
     private fun fetch(to: File): Boolean {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 10_000; c.readTimeout = 20_000; line = c
+        val had = to.length()
+        if (had in 1 until size) c.setRequestProperty("Range", "bytes=$had-")
         try {
-            if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
-            var got = 0L
-            c.inputStream.use { from -> to.outputStream().use { out ->
+            // a server that does not go on from there gives it from the start
+            val on = c.responseCode == 206 && had in 1 until size && c.getHeaderField("Content-Range")?.startsWith("bytes $had-") == true
+            if (!on && c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+            var got = if (on) had else 0L
+            c.inputStream.use { from -> java.io.FileOutputStream(to, on).use { out ->
                 val b = ByteArray(1 shl 16)
                 while (true) {
                     if (stop) return false

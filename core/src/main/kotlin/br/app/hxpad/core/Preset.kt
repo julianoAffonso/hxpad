@@ -733,6 +733,15 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         sections[10]?.map?.get(10)?.list?.getOrNull(snapshot)?.map?.get(1)?.list?.firstOrNull { it.list?.getOrNull(0)?.long == slot.toLong() }
             ?.list?.getOrNull(2)?.list?.drop(1)?.map { it.long?.toInt() ?: 0 }
 
+    /** This preset with its commands sending what that snapshot keeps for them, as the unit has them once it is recalled (seen on one, 29/12/2026). */
+    fun withCommandsOf(snapshot: Int): Preset {
+        val s2 = sections[2]?.map ?: return this
+        val rows = s2[1] as? Mp.Arr ?: return this
+        val now = rows.copy(items = rows.items.mapIndexed { slot, row -> val kept = (row as? Mp.Arr)?.let { snapshotCommand(snapshot, slot) } ?: return@mapIndexed row
+            row.copy(items = row.items.mapIndexed { i, o -> if (i == 0 || o !is Mp.Int) o else kept.getOrNull(i - 1)?.takeIf { it.toLong() != o.long }?.let { Mp.Int(it.toLong(), o.format) } ?: o }) })
+        return if (now == rows) this else Preset(magic, sections.with(2, s2.with(1, now)))
+    }
+
     /** Whether a snapshot keeps a slot's footswitch lit (the entry's second place, HX Edit's "@fs_enabled" of a snapshot's command). */
     fun snapshotCommandLit(snapshot: Int, slot: Int): Boolean =
         (sections[10]?.map?.get(10)?.list?.getOrNull(snapshot)?.map?.get(1)?.list?.firstOrNull { it.list?.getOrNull(0)?.long == slot.toLong() }?.list?.getOrNull(1) as? Mp.Bool)?.value ?: false
