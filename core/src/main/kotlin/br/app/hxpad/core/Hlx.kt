@@ -174,6 +174,8 @@ object Hlx {
             // a slot an HX Stomp does not have (another Helix's footswitch, a Variax's knob), or a kind of command not known here
             if (o == null || slot < 0 || type == null || keys == null) { left += Left(What.COMMAND, key.removePrefix("command")); continue }
             val kept = shots.map { s -> s?.get("commands").obj()?.get(key).obj() }
+            // a larger Helix has eight snapshots to call; here one past the third can restart the unit (Preset.Command.pastSnapshots)
+            if ((listOf(numbers(o)) + kept.map { numbers(it) }).any { it != null && br.app.hxpad.core.Preset.pastSnapshots(type, it) }) { left += Left(What.COMMAND, key.removePrefix("command")); continue }
             // an Instant command has no footswitch: nothing of it is ever lit
             commands += Command(slot, type, numbers(o)!!, kept.map { numbers(it) }, if (slot in INSTANT) emptyList() else kept.map { it?.get("@fs_enabled") == true })
         }

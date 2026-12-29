@@ -20,6 +20,7 @@ import br.app.hxpad.core.Hlx
 import br.app.hxpad.core.Hxb
 import br.app.hxpad.core.HxbRestore
 import br.app.hxpad.core.LackingBlockException
+import br.app.hxpad.core.SnapshotCommandException
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.OwnBlock
 import br.app.hxpad.core.Preset
@@ -1368,7 +1369,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     fun setBypassCc(cell: Int, cc: Int) { here { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
 
-    fun setCommand(slot: Int, type: Int, values: List<Int>) { here { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
+    fun setCommand(slot: Int, type: Int, values: List<Int>) {
+        if (Preset.pastSnapshots(type, values)) return _state.update { it.copy(message = why(SnapshotCommandException())) }
+        here { s -> s.setCommand(slot, type, values); touched = true; refresh(s) }
+    }
     fun copyCommand(slot: Int) {
         val c = _state.value.commands.getOrNull(slot)?.takeIf { it.type != 0 } ?: return
         _state.update { it.copy(commandClip = listOf(c)) }
@@ -1386,7 +1390,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun pasteCommands() { _state.value.commandClip.takeIf { it.size > 1 }?.let { slots(it) } }
     fun clearCommands() = slots(_state.value.commands.map { Preset.Command(it.slot, 0, emptyList()) })
 
-    private fun slots(wanted: List<Preset.Command>) = here { s ->
+    private fun slots(all: List<Preset.Command>) = here { s ->
+        val wanted = all.filter { !it.pastSnapshots }
+        if (wanted.size < all.size) _state.update { it.copy(message = why(SnapshotCommandException())) }
         try {
             val now = s.preset().commands.associateBy { it.slot }
             for (c in wanted) if (now[c.slot]?.let { it.type == c.type && (c.type == 0 || it.values == c.values) } != true) { s.setCommand(c.slot, c.type, c.values); touched = true }
@@ -2130,7 +2136,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         fun tried(what: () -> Unit) { try { what() } catch (e: Exception) { if (bare) throw e } }
         val plan = Hlx.plan(file, hlxModels)
         val left = (file.left + plan.left).toMutableList()
-        var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels) else it }
+        var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels).withoutCommandSwitches() else it }
         for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { it.cell == c }) p = p.withoutBlock(c)
         p = p.withRows(Preset.PARALLEL)         // what such a file means, whatever the preset before it had
         ours = emptySet()

@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import br.app.hxpad.core.HxbRestore
 import br.app.hxpad.core.LackingBlockException
+import br.app.hxpad.core.SnapshotCommandException
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.NotAppliedException
 import br.app.hxpad.core.NotTakenException
@@ -95,7 +96,7 @@ object Backup {
      * of what the unit did, and asking for the rest would leave presets half written one after another.
      */
     private fun refusal(e: Exception) = when (e) {
-        is RefusedException, is NotTakenException, is NotAppliedException, is LackingBlockException -> true
+        is RefusedException, is NotTakenException, is NotAppliedException, is LackingBlockException, is SnapshotCommandException -> true
         is ProtocolException -> e.limit != ProtocolException.Limit.SILENT && e.limit != ProtocolException.Limit.GONE && e.limit != ProtocolException.Limit.NONE
         else -> false
     }

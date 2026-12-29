@@ -656,7 +656,14 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
      * A Command Center slot (section 2): 0..5 the six Instant commands, sent as the preset loads; 6..10 FS1..FS5; 11 and 12
      * EXP 1 and 2. `type` 0 is none; the six numbers are the type's own values, as the unit keeps them.
      */
-    data class Command(val slot: Int, val type: Int, val values: List<Int>)
+    data class Command(val slot: Int, val type: Int, val values: List<Int>) {
+        /**
+         * A Snapshot command whose Press or Release is past Snapshot 3 (5), the last Line 6's firmware has. It reads the name of
+         * a snapshot that is not there: with 8 an HX Stomp restarted, and a preset that has it may do so at each start
+         * (measured by kazt81, wisemandenny/hxtra#104).
+         */
+        val pastSnapshots get() = pastSnapshots(type, values)
+    }
 
     val commands: List<Command>
         get() {
@@ -665,6 +672,20 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             val params = s2[1]?.list ?: return emptyList()
             return types.mapIndexed { i, t -> Command(i, t.long?.toInt() ?: 0, params.getOrNull(i)?.list.orEmpty().drop(1).map { it.long?.toInt() ?: 0 }) }
         }
+
+    /**
+     * This preset with no footswitch still told of a command: the unit's own command for one puts such an entry (kind 3) there and
+     * takes it away, but in a document whose commands were cleared it stays, and the footswitch goes on showing its name.
+     */
+    fun withoutCommandSwitches(): Preset {
+        if (switches.none { it.kind == 3 }) return this
+        val s3 = sections[3]!!.map!!
+        val lists = s3[8] as Mp.Arr
+        return Preset(magic, sections.with(3, s3.with(8, lists.copy(items = lists.items.map { l ->
+            if (l !is Mp.Arr) l
+            else l.items.filterNot { it.map?.get(11)?.map?.get(0)?.long == 3L }.let { if (it.isEmpty()) Mp.Nil else l.copy(items = it) }
+        }))))
+    }
 
     /**
      * This preset with a slot's command (type 0 clears it). Every snapshot keeps its own copy of a used slot's values in a
@@ -701,6 +722,11 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val counted = if (s10[7] is Mp.Int) s10.with(7, Mp.Int(count.toLong(), (s10[7] as Mp.Int).format)) else s10
         return Preset(magic, sections.with(2, newS2).with(10, counted.with(10, newSnaps)))
     }
+
+    /** The Command Center slots that call a snapshot the firmware does not have, by themselves or in one of the snapshots. */
+    val commandsPastSnapshots: List<Int>
+        get() = commands.filter { c -> c.pastSnapshots || c.type == SNAPSHOT_COMMAND &&
+            sections[10]?.map?.get(10)?.list.orEmpty().indices.any { n -> snapshotCommand(n, c.slot)?.let { pastSnapshots(c.type, it) } == true } }.map { it.slot }
 
     /** The values a snapshot keeps for a Command Center slot in use (the type's own, as `Command.values`), or null. */
     fun snapshotCommand(snapshot: Int, slot: Int): List<Int>? =
@@ -899,6 +925,12 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     }
 
     companion object {
+        /** the Command Center's Snapshot command: Behavior, Press, Release */
+        const val SNAPSHOT_COMMAND = 15
+        /** Snapshot 3, the last of what its Press and Release take */
+        private const val LAST_SNAPSHOT = 5
+        fun pastSnapshots(type: Int, values: List<Int>) = type == SNAPSHOT_COMMAND && values.drop(1).take(2).any { it !in 0..LAST_SNAPSHOT }
+
         const val PARALLEL = 0
         const val SERIAL = 1
         const val TAIL = 2

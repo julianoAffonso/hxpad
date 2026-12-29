@@ -1,6 +1,7 @@
 package br.app.hxpad
 
 import br.app.hxpad.core.LackingBlockException
+import br.app.hxpad.core.SnapshotCommandException
 import br.app.hxpad.core.NotAppliedException
 import br.app.hxpad.core.NotTakenException
 import br.app.hxpad.core.ProtocolException
@@ -16,6 +17,7 @@ object Why {
     fun of(context: Context, e: Exception, brief: Boolean = false): String = when (e) {
         is NotAppliedException -> context.getString(if (brief) R.string.why_not_applied else R.string.not_applied)
         is NotTakenException -> context.getString(R.string.not_taken)
+        is SnapshotCommandException -> context.getString(R.string.why_snapshot_command)
         is LackingBlockException -> context.getString(R.string.why_lacking_block, e.blocks.joinToString())
         is br.app.hxpad.core.Nam.NotLite -> context.getString(R.string.why_not_lite)
         is RefusedException -> if (e.noDsp) context.getString(R.string.why_no_dsp) else context.getString(R.string.why_refused, "0x%02x".format(e.command), (e.error ?: e.status ?: 0).toString())

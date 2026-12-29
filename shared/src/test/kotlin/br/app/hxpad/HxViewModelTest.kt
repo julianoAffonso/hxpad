@@ -338,7 +338,10 @@ class HxViewModelTest {
 
     @Test fun `the setlist goes to a file that reads back the same, and its presets are listed when opened`() {
         loaded()
+        // an IR chosen by each snapshot, with its last slot in the width a unit writes it (presets 117 and 118 of a unit, 29/12/2026)
         unit.store(3, "Three", sample)
+        val s0 = Session(FakeUnit().also { it.models[149] = listOf(Mp.Int(5), Mp.F32(19.9f), Mp.F32(20100f), Mp.F32(1f), Mp.F32(-18f)) }, 3000, 5); s0.setModel(3, 149)
+        unit.store(4, "Four", s0.preset().withController(3, 0, 9, Mp.Int(1), Mp.Int(128, 0xcc), Mp.Int(5), ""))
         unit.names[7] = "Sample"
         for (i in unit.stored.indices) if (unit.stored[i] == null) unit.store(i, unit.names[i], FakeUnit.empty())
         vm.renamePresetAt(125, "Last"); done()
@@ -348,7 +351,7 @@ class HxViewModelTest {
         assertEquals("HXpad.hls", asked)
         val file = java.io.File.createTempFile("list", ".hls")
         vm.exportTo(Uri.fromFile(file))
-        until("written") { st.notice.startsWith("✓") && !st.listing }
+        until("written") { st.notice.isNotEmpty() && !st.listing }; assertTrue(st.notice, st.notice.startsWith("✓"))
         val got = br.app.hxpad.core.Hls.open(file.readText())!!
         assertEquals(126, got.backup.presets.size)
         assertEquals("Three", got.backup.presets[3].name)
@@ -1401,6 +1404,22 @@ class HxViewModelTest {
         assertNull(HxViewModel(app).also { it.use(br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA_UNTOLD)) }.catalog[bass])
     }
 
+    @Test fun `a command that calls a snapshot past the third is never sent, from a file, a paste or a call`() {
+        connect()
+        val uri = Uri.parse("content://test/past.hxp")
+        from(uri, Session(FakeUnit(), 3000, 5).preset().withCommand(7, 15, listOf(0, 8, 0)).encode())
+        unit.calls.clear()
+        vm.importPreset(uri)
+        until("told") { st.notice.isNotEmpty() }
+        assertEquals(text(R.string.file_failed, text(R.string.why_snapshot_command)), st.notice)
+        vm.setCommand(7, 15, listOf(0, 8, 0)); done()
+        assertEquals(text(R.string.why_snapshot_command), st.message)
+        assertEquals(0, count(0x15) + count(0x31))
+        assertEquals("the session goes on", Link.Connected, st.link)
+        vm.setCommand(7, 15, listOf(0, 5, 0)); done()
+        assertEquals(1, count(0x31))
+    }
+
     @Test fun `a preset file with Bassist is not sent to a unit that lacks it, and why is said`() {
         connect()
         val uri = Uri.parse("content://test/bass.hxp")
@@ -1483,6 +1502,9 @@ class HxViewModelTest {
 
     @Test fun `a deleted preset is an empty one under the unit's own name, saved the way a restore is, and no other is touched`() {
         connect()
+        // one that sends a command from FS3, as a unit stores it: the footswitch is told of the command too
+        val s0 = Session(FakeUnit(), 3000, 5); s0.setCommand(8, 1, listOf(1, 20, 127)); assertTrue(s0.preset().switches.any { it.kind == 3 })
+        unit.store(7, "Sample", s0.preset())
         val others = unit.stored.withIndex().filter { it.index != 7 }.map { it.index to it.value?.copyOf() }
         vm.copyPreset(7)
         vm.erasePreset(7)

@@ -182,7 +182,7 @@ object HxbRestore {
     fun blank(p: Preset, models: Hlx.Models): Preset {
         var q = p
         for (b in p.blocks) if (!p.snapshotFollows(b.cell)) q = q.withSnapshotFollows(b.cell, true)
-        q = stripped(q, models)
+        q = stripped(q, models).withoutCommandSwitches()
         for (b in p.blocks) q = q.withoutBlock(b.cell)
         return q.withInputSource(1).withNewSnapshots()
     }
@@ -190,8 +190,11 @@ object HxbRestore {
     // the label is what the unit writes by itself on any load; the name its owner gave is `custom`
     private fun looks(p: Preset) = p.switches.map { it.copy(place = 0, label = "") }.sortedBy { it.toString() }
     private fun firsts(p: Preset) = p.switches.filter { it.place == 0 }.map { listOf(it.switch, it.kind, it.cell, it.param, it.part) }.toSet()
+    /** a whole number, however wide it is written: the unit gives an IR's last slot, 128, a width of its own */
+    private fun plain(v: Mp) = if (v is Mp.Int) Mp.Int(v.value) else v
     private fun moves(p: Preset, midi: Boolean) = p.controllers.filter { (it.source == Preset.MIDI_CC) == midi }
-        .map { c -> c.copy(index = 0) to (if (midi) emptyList() else (0 until p.snapshots.size).map { p.snapshotValue(it, c.index) }) }.sortedBy { it.first.toString() }
+        .map { c -> c.copy(index = 0, min = plain(c.min), max = plain(c.max)) to
+            (if (midi) emptyList() else (0 until p.snapshots.size).map { p.snapshotValue(it, c.index)?.let { (v, lit) -> plain(v) to lit } }) }.sortedBy { it.first.toString() }
 
     /**
      * Whether a preset the unit stores is the file's in everything the file says: the blocks in their places with their models,
