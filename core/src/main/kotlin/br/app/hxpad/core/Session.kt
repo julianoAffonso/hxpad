@@ -998,7 +998,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun overSlot(followed: Boolean = false, loaded: Preset? = null): String? {
         if (banks?.more == true && !followed) return "snapshots after the third, not followed"
         val at = current()
-        val slot = stored(at.preset, at.setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() } ?: return "the slot was not read"
+        // a preset the firmware opened empty has nothing of its slot's: what it opened as is what an edit would be over
+        val slot = stored(at.preset, at.setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
         val now = preset()
         // the unit's own word for which one plays: the document's need not follow a recall
         val n = currentRaw()[92]?.long?.toInt() ?: return "which snapshot plays was not said"

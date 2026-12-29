@@ -460,6 +460,7 @@
     <string name="install_wrong_unit">This firmware is for another unit.</string>
     <string name="install_damaged">The file is damaged. Download it again.</string>
     <string name="install_no_room">There is not enough free space on this device to copy the firmware file. Free about 50 MB and try again.</string>
+    <string name="save_opened_empty">This firmware opened the preset with no blocks: it has a block this firmware lacks, or it goes over the DSP limit. Saving would erase it, so nothing was saved.</string>
     <string name="install_dropped">the unit stopped answering on USB</string>
     <string name="install_refused">the unit did not accept it (%1$s)</string>
     <string name="install_confirm_title">Install this firmware?</string>

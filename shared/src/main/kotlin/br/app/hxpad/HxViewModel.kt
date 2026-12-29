@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import br.app.hxpad.core.emptied
 import br.app.hxpad.core.wiring
 import br.app.hxpad.core.Wiring
 import br.app.hxpad.core.Models
@@ -1905,6 +1906,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Whether it was saved; if not, the user is told why, and what is edited still counts as edited. */
     private fun saveFrom(s: Session, from: Int, slot: Int, name: String, failed: (Exception) -> Unit = {}): Boolean {
         if (s.current().preset != from) { presetChanged(); return false }
+        // a preset this firmware opened with none of its blocks (a model it lacks, over the DSP limit): saved, nothing of it would be left
+        if (asLoaded?.blocks?.isEmpty() == true && s.stored(from)?.let { runCatching { emptied(Preset.decode(it), s.preset()) }.getOrDefault(false) } == true) {
+            _state.update { it.copy(message = getApplication<Application>().getString(R.string.save_opened_empty)) }; return false
+        }
         try { s.save(slot, name) } catch (e: Exception) {
             if (e !is ProtocolException && e !is RefusedException) throw e
             failed(e)

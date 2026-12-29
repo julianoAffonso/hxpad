@@ -533,6 +533,17 @@ class PresetSafetyTest {
         vm.changePreset(8); until("asked") { st.pendingPreset == 8 }
     }
 
+    /** Seen on a unit, 28/12/2026: 13 of 126 presets open with no blocks on a build with other features, and a save would leave nothing of them. */
+    @Test fun `a preset the firmware opens empty is not asked about after a recall, and is never saved over`() {
+        ninefold(); val was = unit.stored[7]!!.copyOf()
+        unit.takes = { it.blocks.isEmpty() }
+        vm.selectPreset(9); done(); vm.selectPreset(7); done(); assertTrue(st.blocks.isEmpty())
+        vm.recallSnapshot(1); done(); vm.changePreset(9); until("left") { st.preset == 9 && st.pendingPreset < 0 }
+        for (slot in listOf(7, 9)) { vm.selectPreset(7); done(); vm.save(slot, "Nine"); done()
+            assertEquals(app.getString(R.string.save_opened_empty), st.message) }
+        assertTrue(unit.saves.isEmpty()); assertArrayEquals(was, unit.stored[7])
+    }
+
     @Test fun `a preset already edited in snapshot 5 when the app connects is asked about`() {
         ninefold()
         vm.recallSnapshot(4); done(); vm.lend()
