@@ -92,6 +92,8 @@ class AssistantToneTest {
     private val assistant: Assistant by lazy {
         lateinit var made: Assistant
         made = Assistant(app.kept("assistant"), { by, id -> AssistantTools(vm, { made }, by, callMs, askMs = askMs, who = id) }, listOf(0))
+        // no folder of these tests is in it: on Windows the temporary folder is inside the person's own, and would be told as ~
+        made.home = File("nobody").absoluteFile
         made.set(true)
         made
     }
@@ -412,9 +414,9 @@ class AssistantToneTest {
             val was = assistant.home; assistant.home = outside.parentFile
             val short = person<Ask.Folder>(false)
             refused("list_local_tones", "folder" to outside.path)
-            assertEquals("~/${outside.name}", short().folder)
+            assertEquals("~${File.separator}${outside.name}", short().folder)
             assertEquals("/Volumes/Copy${outside.path}", assistant.homely("/Volumes/Copy${outside.path}"))
-            assertEquals("in \"~/${outside.name}\"", assistant.homely("in \"${outside.path}\"")); assertEquals("~", assistant.homely(outside.parent))
+            assertEquals("in \"~${File.separator}${outside.name}\"", assistant.homely("in \"${outside.path}\"")); assertEquals("~", assistant.homely(outside.parent))
             assistant.home = was
             // turned off and on: allowed no more
             assistant.set(false); assistant.set(true)

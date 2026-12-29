@@ -37,7 +37,14 @@ function unzip(zip, to) {
 
 test("the extension starts from where it is opened and lists its tools", { timeout: 300_000 }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "hxpad-mcpb-test-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // in one place and in this order: the server lives in this folder, and Windows does not delete a folder in use. A step that
+  // fails does not keep the next from being done: a server left running would keep this program open for good
+  let child, app;
+  t.after(async () => {
+    if (child && child.exitCode === null && child.signalCode === null) { const gone = new Promise((r) => child.once("exit", r)); child.kill(); await gone; }
+    if (app) { app.closeAllConnections(); app.close(); }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
   const build = (name) => {
     execFileSync(process.execPath, [join(here, "..", "mcpb.mjs"), join(dir, name)], { stdio: ["ignore", "ignore", "inherit"] });
     return readFileSync(join(dir, name));
@@ -64,9 +71,8 @@ test("the extension starts from where it is opened and lists its tools", { timeo
   for (const f of [...published, "package.json"]) assert.ok(readFileSync(join(root, "server", f)).equals(readFileSync(join(here, "..", f))), f);
 
   // a stand-in for HXpad on a port of its own: the real one, if it is open on this computer, is never reached
-  const app = createServer((req, res) => { res.writeHead(404).end("{}"); });
+  app = createServer((req, res) => { res.writeHead(404).end("{}"); });
   await new Promise((r) => app.listen(0, "127.0.0.1", r));
-  t.after(() => app.close());
   const config = manifest.server.mcp_config;
   const fill = (s) => s.replaceAll("${__dirname}", root);
   const home = join(dir, "home");
@@ -78,8 +84,7 @@ test("the extension starts from where it is opened and lists its tools", { timeo
   };
   // the manifest's "node" is Claude Desktop's own; here it is the one running this test
   assert.equal(config.command, "node");
-  const child = spawn(process.execPath, config.args.map(fill), { env, cwd: home, stdio: ["pipe", "pipe", "inherit"] });
-  t.after(() => child.kill());
+  child = spawn(process.execPath, config.args.map(fill), { env, cwd: home, stdio: ["pipe", "pipe", "inherit"] });
   const answers = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   const send = (m) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
   const answer = async (id) => {

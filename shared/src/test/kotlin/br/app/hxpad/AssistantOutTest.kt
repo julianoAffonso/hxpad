@@ -36,6 +36,8 @@ class AssistantOutTest {
     private val assistant: Assistant by lazy {
         lateinit var made: Assistant
         made = Assistant(app.kept("assistant"), { by, id -> AssistantTools(vm, { made }, by, 10_000, askMs = askMs, who = id) }, listOf(0))
+        // no folder of these tests is in it: on Windows the temporary folder is inside the person's own, and would be told as ~
+        made.home = File("nobody").absoluteFile
         made.set(true)
         made
     }
@@ -204,7 +206,7 @@ class AssistantOutTest {
     @Test fun `the person's own folder is told as ~, and taken so`() {
         connect()
         assistant.home = dir
-        assertEquals("~/003 Stored Three.hxp", export("preset", "number" to 3).getString("file"))
+        assertEquals("~${File.separator}003 Stored Three.hxp", export("preset", "number" to 3).getString("file"))
     }
 
     @Test fun `into an empty position nothing is lost and nothing copied`() {
