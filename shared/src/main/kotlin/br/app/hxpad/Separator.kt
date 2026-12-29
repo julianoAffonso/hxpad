@@ -106,6 +106,7 @@ internal class Separator(private val folder: File, private val engine: Engine, p
             val on = c.responseCode == 206 && had in 1 until size && c.getHeaderField("Content-Range")?.startsWith("bytes $had-") == true
             if (!on && c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
             var got = if (on) had else 0L
+            val all = c.contentLengthLong.let { if (it < 0) -1 else got + it }
             c.inputStream.use { from -> java.io.FileOutputStream(to, on).use { out ->
                 val b = ByteArray(1 shl 16)
                 while (true) {
@@ -117,6 +118,8 @@ internal class Separator(private val folder: File, private val engine: Engine, p
                     if (percent != _state.value.done) _state.update { it.copy(done = percent) }
                 }
             } }
+            // a line that only ends, with no error, reads as the end of the file
+            if (!stop && got < minOf(all, size)) throw IOException("ended at $got of $all bytes")
             return !stop
         } finally { line = null; c.disconnect() }
     }

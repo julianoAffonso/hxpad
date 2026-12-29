@@ -1,4 +1,7 @@
 [versions]
+# the Java that goes in the programs for computers and runs every test: one and the same, for what one hides the other shows (the
+# workflows set up this one too)
+java = "27"
 agp = "9.5.0"
 kotlin = "2.4.21"
 composeBom = "2026.09.00"

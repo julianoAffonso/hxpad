@@ -6,7 +6,7 @@ Kotlin e Compose. `core` é o protocolo USB do HX Stomp e o formato dos presets 
 `app` o app Android, `desktop` a versão de computador, `bridge` o código do controle remoto (e a última versão do programa HXpad Bridge) e `desk` uma linha de comando que roda o
 `core` contra um aparelho ligado ao computador. O `shared` é compilado pelo `app` e pelo `desktop`, e os testes dele também; o que
 cada sistema faz do seu jeito fica num pacote `platform` com os mesmos nomes.
-`./gradlew :app:assembleDebug` compila e `./gradlew :core:test :bridge:test :desktop:test` roda esses testes (Java 21; o código é
+`./gradlew :app:assembleDebug` compila e `./gradlew :core:test :bridge:test :desktop:test` roda esses testes (Java 27; o código é
 nível Java 17).
 `./gradlew :app:testDebugUnitTest` desenha todas as telas e suas janelas nos tamanhos de um celular e de um tablet, cada um
 em pé e deitado, sem aparelho e sem o HX Stomp, em `app/build/outputs/pictures`: olhe as imagens quando mudar uma tela, e

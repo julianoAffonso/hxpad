@@ -145,8 +145,8 @@ val beside by tasks.registering(Sync::class) {
 compose.desktop {
     application {
         mainClass = "br.app.hxpad.desktop.MainKt"
-        // the Java that goes in the package, as the Bridge's: 21, which still comes with what jlink cuts it from
-        javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.get().metadata.installationPath.asFile.path
+        // the Java that goes in the package, as the Bridge's
+        javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(libs.versions.java.get())) }.get().metadata.installationPath.asFile.path
         jvmArgs("--enable-native-access=ALL-UNNAMED", "-Dhxpad.version=0.1.$commits", "-Dhxpad.tone3000=$tone3000", "-Dhxpad.errorRelay=$errorRelay")
         nativeDistributions {
             packageName = "HXpad"
