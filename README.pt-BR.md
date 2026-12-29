@@ -162,24 +162,19 @@ O app pergunta ao aparelho o que ele roda e oferece só o que aquele firmware te
 
 Testado com um HX Stomp de verdade:
 
-- No Android: editar e salvar, roteamento, backup e restauração, restaurar o backup do HX Edit, importar IR, instalar firmware
-  pela rede.
+- No Android: editar e salvar, roteamento, backup e restauração, restaurar o backup do HX Edit, importar IR e instalar um
+  firmware pelo tablet, pela rede.
+- No 3.80.0 da própria Line 6, rodado da memória: editar e salvar, roteamento, backup e restauração, importar IR e uma
+  configuração global.
 - Um tablet Android segurando o cabo do aparelho para o controle remoto.
 - Um preset exportado pelo HXpad, importado pelo HX Edit 3.82.
-- Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, o controle remoto com um tablet
-  Android e a conexão pela rede.
+- Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, um IR do TONE3000 levado
+  para o aparelho, o controle remoto com um tablet Android e a conexão pela rede.
 - O assistente de IA: ler um preset, montar um timbre, medi-lo, e mudar e devolver o volume e as configurações. Ele também salvou,
   copiou, renomeou, trocou e apagou presets em posições vazias, trouxe um de um arquivo e gravou um em arquivo.
 
-Ainda não testado:
-
-- Instalar firmware com o cabo direto no tablet ou no celular.
-- Editar um aparelho com o firmware da Line 6 instalado, em vez de rodado da memória; experimentar um firmware pelo app sem instalar.
-- Ver os comandos do Command Center chegarem a algum lugar, o MIDI Aprender com um pedal de verdade, as barras IN e OUT se
-  mexendo com uma guitarra.
-- Trazer um tone do TONE3000 para o aparelho no computador (entrar na conta e procurar foram testados).
-- Trocar arquivos de setlist e bundle com o HX Edit.
-- Windows, Linux e Mac Intel; controle remoto de um computador para outro, ou com um celular segurando o cabo.
+Falta testar com um aparelho: Windows, Linux e Mac Intel; instalar ou experimentar um firmware com o cabo direto no tablet;
+comandos MIDI e o MIDI Aprender com equipamento de verdade; e trocar arquivos de setlist com o HX Edit.
 
 O [docs/COVERAGE.md](docs/COVERAGE.md) (em inglês) lista cada recurso e como se sabe que funciona.
 

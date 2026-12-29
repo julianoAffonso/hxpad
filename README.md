@@ -159,23 +159,18 @@ The app asks the unit what it runs and offers only what that firmware has.
 
 Tried with a real HX Stomp:
 
-- On Android: editing and saving, routing, backup and restore, restoring HX Edit's backup, IR import, firmware install over
-  the network.
+- On Android: editing and saving, routing, backup and restore, restoring HX Edit's backup, IR import, and installing a
+  firmware from the tablet, over the network.
+- On Line 6's own 3.80.0, run from memory: editing and saving, routing, backup and restore, IR import and a Global Setting.
 - An Android tablet holding the unit's cable for remote control.
 - A preset exported by HXpad, imported by HX Edit 3.82.
-- On a Mac with Apple silicon: the cable, editing and saving, routing, one firmware install, remote control with an Android
-  tablet, and connecting over the network.
+- On a Mac with Apple silicon: the cable, editing and saving, routing, one firmware install, an IR from TONE3000 put into the
+  unit, remote control with an Android tablet, and connecting over the network.
 - The AI assistant: reading a preset, building a tone, measuring it, and the volume and the settings changed and put back. It also saved, copied, renamed, swapped and deleted
   presets in empty positions, took one from a file and wrote one to a file.
 
-Not tried yet:
-
-- A firmware install with the cable straight into a tablet or phone.
-- Editing a unit with Line 6's firmware installed, rather than run from memory; trying a firmware from the app without installing it.
-- Command Center commands seen arriving somewhere, MIDI Learn with a real pedal, the IN and OUT bars seen moving with a guitar.
-- Bringing a tone from TONE3000 into the unit on a computer (signing in and searching were tried).
-- Setlist and bundle files exchanged with HX Edit.
-- Windows, Linux and Intel Macs; remote control from one computer to another, or with a phone holding the cable.
+Still to be tried with a unit: Windows, Linux and Intel Macs; installing or trying out a firmware with the cable straight into
+the tablet; MIDI commands and MIDI Learn with real gear; and setlist files traded with HX Edit.
 
 [docs/COVERAGE.md](docs/COVERAGE.md) lists each capability and how it is known to work.
 
