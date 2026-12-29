@@ -120,12 +120,12 @@ O Controle remoto substitui o programa separado HXpad Bridge, que foi encerrado.
 
 ## Assistente de IA
 
-No computador, o Claude ou outro programa que use MCP pode ler o preset aberto e editá-lo enquanto você ouve: "coloque um reverb
-plate depois do amp", "menos drive no snapshot 2". Vem desligado (⋮ → **Assistente de IA**), cada mudança entra no Desfazer, e
-salvar sempre pergunta a você. Ele não ouve o som: quem julga o timbre é você. Não importa IRs nem capturas, e não mexe em
-firmware, configurações globais ou backup.
+No computador, o Claude ou outro programa que use MCP pode usar o HXpad por você enquanto você ouve: "coloque um reverb
+plate depois do amp", "menos drive no snapshot 2". Vem desligado (⋮ → **Assistente de IA**), quase tudo que ele
+muda no preset aberto entra no Desfazer, e o que é guardado no aparelho é perguntado antes, na conversa, com uma cópia do que se perde. Ele também lê uma gravação
+que você indicar como referência de timbre. Ele não ouve o som: quem julga é você. Não instala firmware nem restaura backup.
 
-A conexão é feita pelo pacote npm [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [como configurar](mcp/README.pt-BR.md).
+**Instalar no Claude**, na mesma janela, configura o aplicativo do Claude. Outros programas usam o pacote npm [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [como configurar](mcp/README.pt-BR.md).
 O app Android não tem.
 
 ## Roteamento: duas linhas, mais fácil
@@ -168,8 +168,8 @@ Testado com um HX Stomp de verdade:
 - Um preset exportado pelo HXpad, importado pelo HX Edit 3.82.
 - Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, o controle remoto com um tablet
   Android e a conexão pela rede.
-- O assistente de IA: ler um preset, montar um timbre e um pedido de salvar que a pessoa recusou. As outras ações dele só foram
-  testadas pelos testes automáticos.
+- O assistente de IA: ler um preset, montar um timbre, medi-lo, e mudar e devolver o volume e as configurações. Ele também salvou,
+  copiou, trocou e apagou presets em posições vazias.
 
 Ainda não testado:
 

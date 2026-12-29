@@ -119,12 +119,12 @@ Remote control replaces the separate program HXpad Bridge, which has ended. If y
 
 ## AI assistant
 
-On a computer, Claude or another program that speaks MCP can read the open preset and edit it while you listen: "put a plate
-reverb after the amp", "less drive on snapshot 2". It is off until you turn it on (⋮ → **AI assistant**), each change is in
-Undo, and saving always asks you. It cannot hear, so you judge the tone. It does not import IRs or captures, and does not touch
-firmware, Global Settings or backups.
+On a computer, Claude or another program that speaks MCP can use HXpad for you while you listen: "put a plate
+reverb after the amp", "less drive on snapshot 2". It is off until you turn it on (⋮ → **AI assistant**), what it changes in
+the open preset is in Undo (almost all of it), and anything stored in the unit is asked about first, in the conversation, with a copy kept of what is lost. It can also read a
+recording you name as the reference of a tone. It cannot hear, so you judge the tone. It does not install firmware or restore a backup.
 
-It connects through the npm package [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [setup](mcp/README.md). The Android
+**Install in Claude**, in the same window, sets up the Claude app. Other programs use the npm package [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [setup](mcp/README.md). The Android
 app does not have it.
 
 ## Routing: two lines, made easier
@@ -165,8 +165,8 @@ Tried with a real HX Stomp:
 - A preset exported by HXpad, imported by HX Edit 3.82.
 - On a Mac with Apple silicon: the cable, editing and saving, routing, one firmware install, remote control with an Android
   tablet, and connecting over the network.
-- The AI assistant: reading a preset, building a tone, and a save the person refused. Its other actions were tried only by
-  automated tests.
+- The AI assistant: reading a preset, building a tone, measuring it, and the volume and the settings changed and put back. It also saved, copied, swapped and deleted
+  presets in empty positions.
 
 Not tried yet:
 
