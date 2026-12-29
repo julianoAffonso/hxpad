@@ -89,6 +89,29 @@ fun main(args: Array<String>) {
                 s.setModel(cell, args[2].toInt())
                 println(s.preset().blocks.firstOrNull { it.cell == cell }?.let { "cell $cell: model ${it.model} kind ${it.kind} ${if (it.on) "on" else "off"} ${it.values.map(::show)}" } ?: "cell $cell is empty")
             }
+            "irlimit" -> {      // irlimit PRESET: which IRs and cabs the unit takes together, in an EMPTY preset; the edit buffer only, nothing is saved
+                val was = s.current().preset; val at = args[1].toInt()
+                // the edits of a preset someone is building would go when another is selected
+                check(at !in setOf(117, 118, 119, 121, 122, 124)) { "preset $at is the owner's" }
+                check((s.currentRaw()[117L] as? br.app.hxpad.core.Mp.Bool)?.value != true) { "the open preset ($was) has edits that are not saved" }
+                try {
+                    // the last ones are the owner's two cases, and one that is short of DSP and of nothing else
+                    for (row in listOf("150", "150 150", "149 149", "149 149 149", "150 149", "149 150", "708", "708 149", "708 150", "708 708", "719", "719 719", "719 719 719", "719+", "719+ 719",
+                        "719+ 719+", "719 150", "150 719", "719 149", "719 149 149", "719 719 149", "719+ 149", "719+ 150", "719 708", "50 150", "50 150 149", "6/719", "6/719 149", "6/719 150", "150 6/719", "6/50 150", "150 6/50", "6 6 6 6 6")) {
+                        s.select(at)
+                        check(s.preset().blocks.none { it.cell in 1..8 || it.cell in 11..18 }) { "preset $at is not empty" }
+                        val said = ArrayList<String>()
+                        for ((i, m) in row.split(' ').withIndex()) {
+                            val pair = m.endsWith("+"); val (model, cab) = m.removeSuffix("+").split('/').let { it[0].toInt() to (it.getOrNull(1)?.toInt() ?: -1) }
+                            said += try {
+                                if (pair) s.setModel(i + 1, WITH_PAN.getValue(model), WITH_PAN.getValue(model)) else s.setModel(i + 1, model, cab)
+                                "$m ok"
+                            } catch (e: br.app.hxpad.core.RefusedException) { "$m REFUSED ${e.error ?: e.status}" }
+                        }
+                        println(said.joinToString("; "))
+                    }
+                } finally { s.select(was); println("back on preset ${s.current().preset}") }
+            }
             "on", "off" -> {
                 s.setOn(args[1].toInt(), args[0] == "on")
                 Thread.sleep(400)
@@ -216,3 +239,6 @@ private fun show(v: br.app.hxpad.core.Mp): String = when (v) {
     is br.app.hxpad.core.Mp.F64 -> v.value.toString()
     else -> "nil"
 }
+
+/** A cab as one of two in a block is another model of the catalog. */
+private val WITH_PAN = mapOf(719 to 740)

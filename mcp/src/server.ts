@@ -25,7 +25,9 @@ export const GUIDE = `Building a guitar tone with HXpad
    amp, amp, cab or IR, EQ, modulation, delay, reverb. Keep within status: DSP limit, block count, at most 2 amps.
 4. Gain staging: set the amp's drive for the sound, then level it so that turning a block on does not jump in volume; leave
    headroom at the output.
-5. Cabinet: stock cab, or an IR instead of the cab block (not both). An IR block starts at -18 dB: leave it there and adjust
+5. Cabinet: stock cab, or an IR instead of the cab block (not both). A preset has two places for IRs, apart from the DSP: an IR
+   of 2048 or a dual one takes both, one of 1024 takes one, and so does each cab of category cab_ir_interp; one of category cab
+   takes none. An IR block starts at -18 dB: leave it there and adjust
    by ear. An IR carries speaker, microphone and EQ only, never distortion or compression.
 6. Captures: the unit plays only NAM A2 Lite, only on a firmware with NAM slots (status, nam_blocks_per_preset above 0), and
    each costs about 23% of DSP and takes a User IR slot. A full-rig or amp-and-cab capture needs no cab or IR; an amp-only

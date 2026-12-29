@@ -229,6 +229,28 @@ fun Preset.jackClash(cell: Int, model: Int, symbol: SymbolOf): Boolean {
     return blocks.any { b -> b.cell != cell && jacks(symbol(b.model)).any { it in wanted } }
 }
 
+/** The places a unit has for impulse responses in one preset, whatever DSP is left (HX Stomp, HXtra 1.3 on 3.80, 28/12/2026). */
+const val IR_PLACES = 2
+
+/**
+ * How many of [IR_PLACES] a model takes, by the catalog's name of it: an IR of 1024 one, one of 2048 or a dual one both, and
+ * each of the newer cabs one, so that two in a block take both. A classic cab takes none. Tried in 33 combinations on a unit;
+ * the one too many is answered with -306, its "no DSP", with DSP to spare.
+ */
+fun irPlaces(symbol: String?): Int = when {
+    symbol == null -> 0
+    symbol.startsWith("HD2_ImpulseResponse2048") || symbol.startsWith("HD2_ImpulseResponse1024Dual") -> 2
+    symbol.startsWith("HD2_ImpulseResponse1024") || symbol.startsWith("HD2_CabMicIr_") -> 1
+    else -> 0
+}
+
+/** Whether a block of `model`, with `second` for its cab, at `cell` would need more places for IRs than the other blocks leave. */
+fun Preset.irClash(cell: Int, model: Int, second: Int, symbol: SymbolOf): Boolean {
+    fun both(a: Int, b: Int) = irPlaces(symbol(a)) + (if (b >= 0) irPlaces(symbol(b)) else 0)
+    val wanted = both(model, second)
+    return wanted > 0 && wanted + blocks.filter { it.cell != cell }.sumOf { both(it.model, it.secondModel) } > IR_PLACES
+}
+
 /** Split Y's place in the catalogs (`HD2_AppDSPFlowSplitY`): its values are Balance A, Balance B and its own off switch. */
 private const val SPLIT_Y = 257
 /** Where the knobs stand in the lists of values, by the catalogs' own order. */

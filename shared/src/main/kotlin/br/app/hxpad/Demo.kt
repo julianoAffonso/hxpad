@@ -14,6 +14,8 @@ import br.app.hxpad.core.Mp
 object Demo {
     /** the DSP an empty preset takes on a unit, hundredths of a per cent */
     private const val BASE = 1800
+    /** the IR block that takes one of the two places for IRs; the other two take both (a unit, 28/12/2026) */
+    private const val IR_1024 = 149
 
     fun unit(catalog: Catalog, settings: List<Settings.Def>): FakeUnit {
         val unit = FakeUnit()
@@ -41,6 +43,7 @@ object Demo {
             "float" -> Mp.F32(d.default ?: d.min ?: 0f)
             else -> Mp.Int((d.default ?: d.options.firstOrNull()?.first?.toFloat() ?: d.min ?: 0f).toLong())
         }
+        unit.irTakes = { m -> when (catalog[m]?.category) { "cab_ir_interp" -> 1; "ir" -> if (m == IR_1024) 1 else 2; else -> 0 } }
         unit.cost = { p -> BASE + p.blocks.sumOf { b -> (catalog[b.model]?.cost ?: 0) + (if (b.secondModel >= 0) catalog[b.secondModel]?.cost ?: 0 else 0) } }
         // a new position of a unit holds an empty preset, not nothing
         val blank = FakeUnit.empty()
