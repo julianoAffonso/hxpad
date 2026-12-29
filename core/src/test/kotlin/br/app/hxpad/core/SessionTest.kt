@@ -869,4 +869,20 @@ class SessionTest {
         s.setValue(b.cell, at, Mp.F32(19.9f)); assertTrue(s.onlyRecalled(loaded = loaded))
         s.setValue(9, 3, Mp.F32(-6f)); assertEquals("a value at cell 9", s.overSlot(loaded = loaded))
     }
+
+    /** hxpad issue 7, 29/12/2026 (kazt81's 000, 001 and 003): a value on a footswitch, of a block and of the output, which no snapshot has a place for. */
+    @Test fun `a value on a footswitch that the snapshots do not keep is as the preset has it`() {
+        val first = FakeUnit.sample(); val b = first.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        val made = first.withController(b.cell, 0, 5, Mp.F32(0f), Mp.F32(1f), b.values[0], "").withController(9, 0, 6, Mp.F32(-20f), Mp.F32(0f), first.pathValues(9)[0], "")
+        // their place in every snapshot is as one not in use: [false, 64, nil]
+        val s10 = made.sections[10]!!.map!!; val snaps = s10[10] as Mp.Arr
+        val none = Mp.Arr(listOf(Mp.Bool(false), Mp.Int(64), Mp.Nil)); val places = made.controllers.filter { !it.bypass }.map { it.index }
+        val sent = Preset(made.magic, made.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.map { r -> val t = r.map!![2] as Mp.Arr
+            r.map!!.with(2, t.copy(items = t.items.mapIndexed { i, e -> if (i in places) none else e })) }))))
+        assertTrue(places.size >= 2 && places.all { sent.snapshotValue(0, it) == null })
+        unit.globals[14] = Mp.Int(2); unit.buffer = sent; val s = open(); s.save(7, "R"); s.select(7)
+        for (n in listOf(1, 0)) { s.recallSnapshot(n); assertEquals(null, s.overSlot()) }
+        s.setValue(b.cell, 0, Mp.F32(0.123f)); assertEquals("a value at cell ${b.cell}", s.overSlot()); s.setValue(b.cell, 0, b.values[0]); assertEquals(null, s.overSlot())
+        s.setValue(9, 0, Mp.F32(-7f)); assertEquals("a value at cell 9", s.overSlot())
+    }
 }

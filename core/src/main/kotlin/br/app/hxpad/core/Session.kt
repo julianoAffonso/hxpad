@@ -1023,7 +1023,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             else loaded?.blocks?.firstOrNull { o -> o.cell == cell && now.blocks.any { it.cell == cell && it.model == o.model && it.secondModel == o.secondModel } }?.let { if (part == 1) it.second else it.values }.orEmpty()
         fun stands(cell: Int, part: Int, a: List<Mp>, b: List<Mp>) = a.size >= b.size && a.indices.all { i ->
             val c = moved[Triple(cell, part, i)]
-            if (c != null && !c.recalled) true else a[i] == (if (c != null) slot.snapshotValue(from, c.index)?.first else b.getOrNull(i) ?: added(cell, part).getOrNull(i)) }
+            if (c != null && !c.recalled) true else
+                // one the snapshots have no place for is none's: the preset's own (kazt81's 000, 001 and 003, issue 7)
+                a[i] == (c?.let { slot.snapshotValue(from, it.index)?.first } ?: b.getOrNull(i) ?: added(cell, part).getOrNull(i)) }
         val states = slot.snapshotStates(from)
         val blocks = now.blocks.associateBy { it.cell }
         for (b in slot.blocks) {

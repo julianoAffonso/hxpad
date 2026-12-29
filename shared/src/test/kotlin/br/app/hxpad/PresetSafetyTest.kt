@@ -533,6 +533,21 @@ class PresetSafetyTest {
         vm.changePreset(8); until("asked") { st.pendingPreset == 8 }
     }
 
+    /** hxpad issue 7, 29/12/2026 (kazt81's preset 002, on 0.1.565): the same, in a preset that opens in snapshot 5. */
+    @Test fun `knobs the firmware adds are not asked about in a preset that opens in snapshot 5 either`() {
+        ninefold()
+        val b = unit.buffer.blocks.first { it.cell == knob }
+        vm.recallSnapshot(4); done(); vm.save(7, "Nine"); done()
+        unit.tails = mapOf(b.model to listOf(Mp.F32(19.9f))); unit.endsTail = listOf(Mp.F32(0f), Mp.F32(-120f))
+        fun open() { vm.selectPreset(8); done(); vm.selectPreset(7); done(); assertEquals(4, st.snapshot); assertEquals(b.values.size + 1, shown().values.size) }
+        open(); for (n in listOf(1, 4, 6, 8)) { vm.recallSnapshot(n); done() }
+        assertTrue(st.modified); vm.changePreset(8); until("left") { st.preset == 8 && st.pendingPreset < 0 }
+        for (at in listOf(0, b.values.size)) for (stay in listOf(true, false)) {
+            open(); unit.turned(knob, at, Mp.F32(0.3f)); rested(); if (!stay) { vm.recallSnapshot(1); done() }
+            vm.changePreset(8); until("asked, value $at, $stay") { st.pendingPreset == 8 }; vm.answerPending(false); done()
+        }
+    }
+
     /** Seen on a unit, 28/12/2026: 13 of 126 presets open with no blocks on a build with other features, and a save would leave nothing of them. */
     @Test fun `a preset the firmware opens empty is not asked about after a recall, and is never saved over`() {
         ninefold(); val was = unit.stored[7]!!.copyOf()

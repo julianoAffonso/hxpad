@@ -1171,7 +1171,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         // in a snapshot after the third, what the unit says with no other snapshot recalled was turned there: no document would show it later
         if (banks?.other == true && banks.current == heardIn && turned(said, preset)) clean = null
         heardIn = banks?.current ?: -1
-        if (raw[117].let { it is Mp.Bool && !it.value } && !touched && banks?.other != true) asLoaded = preset
+        if (raw[117].let { it is Mp.Bool && !it.value } && !touched) asLoaded = preset
         if (raw[117].let { it is Mp.Bool && !it.value } && !touched) clean = banks?.let { it.names to it.colours }
         val history = live?.history
         if (renumbered) history?.moved(number)
