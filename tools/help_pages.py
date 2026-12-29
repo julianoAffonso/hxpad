@@ -450,7 +450,8 @@ SECTIONS = [
             "With no HX Stomp, open the demonstration (**Try without an HX Stomp connected**): the assistant works there and says it is one.",
             "**Remove all**, in the same window, takes away the access of the programs allowed. Turning the switch off closes the door.",
             "! Your yes reaches HXpad through the assistant: allow only a program you trust, and read the question before you answer. The assistant cannot hear the sound. It does not know whether a tone came close to a song or to another amp: your ears decide. What it reads of the preset goes to the AI service you use.",
-        ]),
+        ], pc("tone_builder", "O Tone Builder na janela Assistente de IA", "Tone Builder in the AI assistant window"),
+           pc("own_playing", "A janela que grava você tocando", "The window that records you playing")),
         topic("computer-differences", "O que muda no computador", "What differs on a computer", [
             "### A janela",
             "A janela volta na próxima vez com o mesmo tamanho, na tela em que estava, também se ocupava a tela inteira.",

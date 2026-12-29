@@ -37,7 +37,7 @@ class RemoteControlTest {
 
     @After fun end() { made.forEach { it.close() }; folder.deleteRecursively() }
 
-    private fun until(what: String, done: () -> Boolean) { val end = System.currentTimeMillis() + 15_000; while (!done()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(10) } }
+    private fun until(what: String, ms: Long = 15_000, done: () -> Boolean) { val end = System.currentTimeMillis() + ms; while (!done()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(10) } }
     private fun RemoteControl.up() = also { it.set(true); until("it serves") { it.view.value.serving != null } }
     private fun RemoteControl.device(): NetLink { val s = view.value.serving!!; return NetLink("127.0.0.1", s.port, PairingCode.parse(s.code)!!, "Tablet") }
 
@@ -204,6 +204,8 @@ class RemoteControlTest {
         r.up(); val port = r.view.value.serving!!.port
         dir.setWritable(false)
         try { org.junit.Assume.assumeTrue("a system where a folder can refuse", runCatching { full.edit().putLong("x", 1).commit() }.isFailure); r.set(false); until("off") { !r.on.value && r.view.value.serving == null } } finally { dir.setWritable(true) }
-        assertThrows(java.io.IOException::class.java) { java.net.Socket("127.0.0.1", port).close() }
+        // Linux lets go of a port only once whoever listened there has woken up, a moment after it was closed. Asked by taking the
+        // port: connecting to one left open fills its queue, and it then seems closed
+        until("its port is free", 3000) { runCatching { java.net.ServerSocket(port, 1, java.net.InetAddress.getByName("127.0.0.1")).close() }.isSuccess }
     }
 }
