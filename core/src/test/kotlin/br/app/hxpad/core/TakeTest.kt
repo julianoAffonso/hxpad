@@ -11,6 +11,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TakeTest {
+    @Test fun `somebody already playing when it begins is heard all the same, and a loud hiss is not taken for playing`() {
+        fun first(level: Float, strums: Boolean): Double { val t = Take(2.0); val n = Audio.RATE / 100
+            for (p in 0 until 500) { val x = FloatArray(n) { i -> val s = (p * n + i).toDouble() / Audio.RATE; (level * kotlin.math.sin(2 * Math.PI * 220 * s) * (if (strums) kotlin.math.exp(-(s % 0.25) * 2) else 1.0)).toFloat() }
+                t.add(x, x); if (t.phase != Take.Phase.WAITING) return p / 100.0 }; return 99.0 }
+        assertTrue("${first(0.5f, true)}", first(0.5f, true) < 1.0)
+        assertEquals("-43 dBFS of hum", 99.0, first(0.01f, false), 0.0)
+    }
+
     private val rate = Audio.RATE
     private fun hiss(seconds: Double, level: Float = 1e-4f, seed: Int = 1) = Random(seed).let { r -> FloatArray((seconds * rate).toInt()) { (r.nextFloat() * 2 - 1) * level } }
     private fun tone(seconds: Double, level: Float = 0.2f) = FloatArray((seconds * rate).toInt()) { (level * sin(2 * PI * 220 * it / rate)).toFloat() }

@@ -164,7 +164,7 @@ class MeasureSessionTest {
         val one = vm.recorder.kept.keep(Audio(listOf(DrySignal.make())), br.app.hxpad.core.Instrument.ACOUSTIC_GUITAR, "Takamine", "the song")
         assertTrue("no recording" in refusal("measure_start", JSONObject().put("mode", "check").put("preset", st.preset).put("own_take", "#${one.id + 1}")))
         call("measure_start", JSONObject().put("mode", "check").put("preset", st.preset).put("own_take", "#${one.id}")); until("over") { !measure.running }
-        assertEquals("the person's own recording", measure.status().getJSONObject("result").getString("dry_signal"))
+        assertEquals("the dry recording given as the person's own", measure.status().getJSONObject("result").getString("dry_signal"))
     }
 
     private fun value() = (unit.buffer.blocks.first { it.cell == cell }.values[knob] as Mp.F32).value

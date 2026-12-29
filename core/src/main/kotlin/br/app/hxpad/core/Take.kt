@@ -14,6 +14,8 @@ class Take(val seconds: Double) {
     var phase = Phase.WAITING; private set
     /** the level of the last piece, dBFS; [NOTHING] for exact silence */
     var level = NOTHING; private set
+    /** the highest sample of the last piece, dBFS */
+    var peak = NOTHING; private set
     /** whether anything but exact zeros came at all */
     var alive = false; private set
     /** whether it touched full scale */
@@ -28,16 +30,20 @@ class Take(val seconds: Double) {
     private var earlierL = FloatArray(0); private var earlierR = FloatArray(0)
     /** the levels of the last pieces before the first note: the hiss a note has to stand out of */
     private val hiss = ArrayDeque<Double>()
+    /** for how many samples on end it has been as loud as playing is */
+    private var loud = 0
 
     /** One more piece of both channels, all of one length. False once it is done. */
     fun add(left: FloatArray, right: FloatArray): Boolean {
         if (phase == Phase.DONE) return false
         val top = maxOf(left.maxOfOrNull { abs(it) } ?: 0f, right.maxOfOrNull { abs(it) } ?: 0f)
         if (top > 0f) alive = true
-        level = maxOf(rms(left), rms(right))
+        level = maxOf(rms(left), rms(right)); peak = if (top <= 0f) NOTHING else 20 * log10(top.toDouble())
         if (phase == Phase.WAITING) {
             val floor = if (hiss.size < HISS) Double.NaN else hiss.sorted()[hiss.size / 2]
-            if (floor.isNaN() || level < LEAST || level < floor + ABOVE) {
+            loud = if (level > PLAYED) loud + left.size else 0
+            // somebody who was already playing stands out of nothing: that it is loud, and stays so, tells it
+            if (loud < STAYS && (floor.isNaN() || level < LEAST || level < floor + ABOVE)) {
                 before += left.size
                 hiss.addLast(level); if (hiss.size > 4 * HISS) hiss.removeFirst()
                 earlierL = (earlierL + left).let { it.copyOfRange(maxOf(0, it.size - LEAD), it.size) }
@@ -84,6 +90,9 @@ class Take(val seconds: Double) {
         /** a first note is at least this loud, and this far above the hiss before it (dB) */
         private const val LEAST = -60.0
         private const val ABOVE = 15.0
+        /** no hiss is this loud (dBFS): held for half a second it is playing */
+        private const val PLAYED = -35.0
+        private const val STAYS = RATE / 2
         /** pieces of hiss heard before a note is looked for */
         private const val HISS = 10
         /** kept of what came before the first note: its attack begins there */

@@ -11,6 +11,7 @@ import br.app.hxpad.core.Audio
 import br.app.hxpad.core.Reamp
 import br.app.hxpad.desktop.Drawn
 import br.app.hxpad.platform.LocalContext
+import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.testApp
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -29,13 +30,15 @@ class OwnPlayingTest {
     private val app = testApp()
     private val model = HxViewModel(app).quick()
     private val recorder get() = model.recorder
-    private val tools = AssistantOwn(model).tools.associateBy { it.name }
+    private var shown = 0
+    private val assistant = Assistant(app.kept("own-assistant").also { it.edit().clear().commit() }, { _, _ -> throw AssertionError() }, listOf(0), attention = { shown++ }).also { it.set(true) }
+    private val tools = AssistantOwn(model, { assistant }, "one").tools.associateBy { it.name }
     private var scene: Drawn? = null
     private var clock = 0L
     /** what the input gives next; an empty one: it is unplugged */
     private val input = LinkedBlockingQueue<FloatArray>()
 
-    @After fun end() { recorder.close(); scene?.close(); model.lend() }
+    @After fun end() { assistant.close(); recorder.close(); scene?.close(); model.lend() }
 
     private val random = Random(3)
     private fun hiss(seconds: Double) = FloatArray((seconds * Audio.RATE).toInt()) { (random.nextFloat() * 2 - 1) * 1e-4f }
@@ -69,7 +72,7 @@ class OwnPlayingTest {
         assertEquals("waiting", record().getString("state"))
         input.add(hiss(2.0))
         until("asks to play") { app.getString(R.string.own_acoustic) in texts() && app.getString(R.string.own_part, "Blackbird, first verse") in texts() }
-        save("own-waiting")
+        assertEquals("the app comes in front", 1, shown); save("own-waiting")
         input.add(tone(6.0))
         until("playing") { recorder.status().optInt("seconds_left") == 6 && app.getString(R.string.own_left, 6) in texts() }
         assertTrue(app.getString(R.string.own_level_ok) in texts()); save("own-playing")
@@ -106,6 +109,31 @@ class OwnPlayingTest {
         }
         input.clear(); record(); recorder.cancel(); input.add(hiss(1.0)); until("cancelled") { recorder.state.value.phase == Recorder.Phase.CANCELLED }
         assertEquals(0, recorder.kept.list().size)
+    }
+
+    @Test fun `it ends with the assistant, and a cancel of the person's is talked about before the next`() {
+        ready()
+        for (sound in listOf(hiss(1.0), hiss(1.0) + tone(3.0))) for (end in listOf({ assistant.forget() }, { assistant.set(false) })) {
+            input.clear(); input.add(sound); record(); until("heard") { input.isEmpty() }
+            end(); assertFalse(recorder.running); assertEquals("cancelled", recorder.status().getString("state"))
+            assistant.set(false); assertTrue("turned the AI assistant off" in refused { record() })
+            assistant.set(true); input.add(tone(13.0))        // what comes late is of nobody
+        }
+        input.clear(); input.add(hiss(1.0)); record(); recorder.halt()
+        assertTrue("cancelled the last" in refused { record() })
+        input.add(hiss(0.1)); Thread.sleep(50); input.clear(); input.add(hiss(1.0) + tone(13.0)); record(); until("done") { !recorder.running }
+        assertEquals("only the last was kept", 1, recorder.kept.list().size)
+    }
+
+    @Test fun `whatever fails the window is let go of, and no half of a recording stays`() {
+        ready(); val made = recorder.device
+        recorder.device = { throw OutOfMemoryError("made up") }; record(); until("failed") { !recorder.running }; assertEquals(R.string.own_failed, recorder.state.value.said)
+        recorder.device = made
+        val folder = java.io.File(app.noBackupFilesDir, "own-playing"); java.io.File(folder, "1.json").mkdirs(); java.io.File(folder, "1.json/x").writeText("in the way of the note"); java.io.File(folder, "2.json").mkdirs(); java.io.File(folder, "2.json/x").writeText("")
+        input.add(hiss(1.0) + tone(13.0)); record(); until("over") { !recorder.running }
+        assertEquals(Recorder.Phase.DONE, recorder.state.value.phase); assertEquals(3, recorder.kept.list().single().id)
+        recorder.kept.remove(3); input.add(hiss(1.0) + tone(13.0)); record(); until("over") { !recorder.running }
+        assertEquals("a number is not given twice", 4, recorder.kept.list().single().id)
     }
 
     @Test fun `where it cannot be done the assistant is told to go on without it`() {

@@ -97,7 +97,7 @@ internal class AssistantTools(
     private val book: List<Tool> by lazy {
         AssistantPlaying(this, model).tools + AssistantShaping(this, model).tools + AssistantStored(this, model).tools +
             AssistantOut(this, model, files, assistant).tools + AssistantUnit(this, model, settings, assistant).tools +
-            AssistantReference(model, assistant, who).tools + AssistantOwn(model).tools
+            AssistantReference(model, assistant, who).tools + AssistantOwn(model, assistant, who).tools
     }
     private val byName by lazy { book.associateBy { it.name }.also { check(it.size == book.size) { "two tools of one name" } } }
     private fun told() = JSONObject().put("tools", JSONArray(book.map { it.told() }))

@@ -468,7 +468,7 @@ internal class Measure(private val model: HxViewModel) {
         o.put("still_differs", JSONArray(Comparison.words(reference, last, Comparison.of(reference, last, only))))
         o.put("confidence", confidence).put("weak_because", JSONArray(why))
         if (only != null) o.put("compared_for", "${only.instrument.word}, ${only.from.toInt()} to ${only.to.toInt()} Hz" + if (only.mix) ", others playing in the recording" else "")
-        o.put("dry_signal", if (ownDi) "the person's own recording" else "HXpad's made-up plucked strings and sweep")
+        o.put("dry_signal", if (ownDi) "the dry recording given as the person's own" else "HXpad's made-up plucked strings and sweep")
         o.put("note", "Numbers only: you did not hear it. Say the tone may now be closer in these respects, never that it matches, and ask the person to listen. " +
             "Knobs cannot make up for another amp, cab or effect than the recording's; if a large difference remains, consider other blocks. " +
             if (improved) "The new values are in the edit buffer only, not saved; one undo takes them all back." else "No knob was left changed.")

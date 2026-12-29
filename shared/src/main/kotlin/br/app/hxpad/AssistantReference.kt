@@ -117,12 +117,14 @@ internal class AssistantReference(private val model: HxViewModel, private val as
     }
 
     /** The person's own dry playing, for a measurement to play in the place of the made signal: its name and its sound. */
-    fun take(path: String): Pair<String, Audio> {
+    fun take(path: String, beside: Recording): Pair<String, Audio> {
         Regex("#(\\d{1,6})").matchEntire(path.trim())?.let { m ->
             val one = model.recorder.kept.list().firstOrNull { it.id == m.groupValues[1].toInt() } ?: throw Refused("There is no recording ${path.trim()}: see list_own_playing.")
+            beside.only?.instrument?.let { if (it != one.instrument) throw Refused("Nothing was started: ${path.trim()} is of ${one.instrument.word}, and the recording was read for ${it.word}. The instrument has to be the same: see list_own_playing.") }
             return one.model to (model.recorder.kept.sound(one.id) ?: throw Refused("That recording cannot be read any more: record it again."))
         }
         val file = find(path)
+        if (file == beside.file) throw Refused("Nothing was started: own_take is the reference itself. It is the person's own dry playing, or nothing.")
         val stamp = Recording.stampOf(file) ?: throw Refused(NONE)
         return file.fileName.toString() to (soundOf(model, Recording(file, null, TAKE, stamp)) ?: throw Refused(NOT_AUDIO))
     }
