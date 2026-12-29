@@ -52,6 +52,24 @@ class ErrorWindowTest {
         assertEquals(640 to 400, image.width to image.height)
     }
 
+    /** Dictation or another program writing into a field with nothing selected: Compose 1.13 throws, and nothing closes (a Mac, 28/12/2026). */
+    @Test fun `an error in an event of the window's thread is not told as the program closed, for it goes on`() {
+        ErrorWindow.start(app, "http://127.0.0.1:${relay.address.port}/report", "0.1.9")
+        java.awt.EventQueue.invokeLater { throw IllegalArgumentException("start (0) should be less or equal to end (-1)") }
+        val text = org.json.JSONObject(got.poll(20, TimeUnit.SECONDS)!!).getString("text")
+        assertTrue(text, text.startsWith("Erro em segundo plano") && "end (-1)" in text)
+        var went = false
+        java.awt.EventQueue.invokeAndWait { went = true }
+        assertTrue("the next event", went)
+        Thread({ throw IllegalStateException("first") }, "main").start()
+        val kept = File(app.noBackupFilesDir, "error-reports"); val end = System.currentTimeMillis() + 20_000
+        // written for the next time, or sent already by the sending of the one before
+        fun closed() = got.any { org.json.JSONObject(it).getString("text").startsWith("O app fechou") } ||
+            kept.listFiles().orEmpty().any { f -> f.name.endsWith(".txt") && runCatching { f.readText() }.getOrDefault("").startsWith("O app fechou") }
+        while (!closed() && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertTrue("the first thread's does end it", closed())
+    }
+
     @Test fun `with a window open over the screen there is no picture`() {
         ErrorWindow.shot = ::picture
         val to = File(app.noBackupFilesDir, "a.jpg")

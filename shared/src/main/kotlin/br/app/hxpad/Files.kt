@@ -7,7 +7,7 @@ import java.io.IOException
 import java.io.InputStream
 
 /** The most a file the user picks may hold here: a whole backup is a few MB, a capture or an IR less. */
-private const val FILE_MAX = 32 * 1024 * 1024
+internal const val FILE_MAX = 32 * 1024 * 1024
 
 /** A file larger than anything this app reads: read whole it could end the app for want of memory. */
 class TooBig : IOException("more than ${FILE_MAX / (1024 * 1024)} MB")

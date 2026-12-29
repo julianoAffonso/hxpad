@@ -40,18 +40,30 @@ internal sealed class Ask {
         @Volatile var name = name
         @Volatile var slot = slot
     }
-    /** To bring a tone from TONE3000 into a User IR slot; [slot] and [name] as in [Save]. */
+    /** To bring a tone from TONE3000 into a User IR slot, or, with [file], one of this computer at that path; [slot] and [name] as in [Save]. */
     class Import(val by: String, val title: String, val maker: String, val gear: String, val license: String, val model: String,
-                 val capture: Boolean, val choices: List<Choice>, slot: Int, name: String, val asked: String = "") : Ask() {
+                 val capture: Boolean, val choices: List<Choice>, slot: Int, name: String, val asked: String = "", val file: String = "") : Ask() {
         @Volatile var name = name
         @Volatile var slot = slot
     }
+    /** For the person to pick a file of this computer, an IR or a [capture]; which one it was stays here. */
+    class Pick(val by: String, val capture: Boolean) : Ask() { @Volatile var file: br.app.hxpad.platform.Uri? = null }
+    /** To see which IRs and captures [folder] of this computer has, for as long as the app is open. */
+    class Folder(val by: String, val folder: String) : Ask()
     /**
      * The second yes, asked only for a slot that holds something, naming what will be lost. [ir]: a User IR slot, else a
      * preset's; [holds]: the blocks of that preset, and [commands] how many commands it sends; [copy]: the folder the old one is kept in first.
      */
     class Replace(val by: String, val ir: Boolean, val slot: Int, val there: String, val holds: List<String>, val newName: String, val copy: String,
                   val commands: Int = 0) : Ask()
+    /**
+     * To change what holding a footswitch does, for the whole unit: [hold], and each of the settings it takes ([changes]) with what
+     * it is and what it becomes, in the unit's words. [functions]: the footswitches (3..10) whose function
+     * changes for every preset, which other presets may count on.
+     */
+    class Settings(val by: String, val changes: List<Holds.Change>, val hold: Hold, val functions: List<Int> = emptyList()) : Ask()
+    /** Holding [n] does [before] and will do [after], by acting as [via] when not by itself; [shared] and [stops] as in [Holds.Plan]. */
+    class Hold(val n: Int, val before: String, val after: String, val via: Int?, val perPreset: Boolean, val shared: List<Int>, val stops: List<Int>)
     /** TONE3000 was asked for and nobody is signed in: the app offers it, and the assistant has no part in it. */
     class SignIn(val by: String) : Ask()
 }
@@ -60,7 +72,7 @@ internal sealed class Ask {
  * What takes longer than one call of an assistant: asked of the person, then done. It is read with job_status. [again]: what the
  * same call is told a while after it was done, as things are by then; null: it is to be done anew.
  */
-internal class Job(val id: String, /** "save" or "import" */ val action: String, val key: String, val again: ((Job) -> org.json.JSONObject?)? = null) {
+internal class Job(val id: String, /** the program that asked: what came of it is told to no other */ val who: String, /** "save", "import", "folder", or the tool that changes a hold */ val action: String, val key: String, val again: ((Job) -> org.json.JSONObject?)? = null) {
     @Volatile var state = WAITING
     /** what was done, once [state] is [DONE] */
     @Volatile var result: org.json.JSONObject? = null
@@ -74,6 +86,8 @@ internal class Job(val id: String, /** "save" or "import" */ val action: String,
     var endedAt = 0L
     val done = CountDownLatch(1)
     val active get() = done.count > 0
+    /** what HXpad is still doing, for whoever asks for something else meanwhile */
+    val doing get() = when (action) { "save" -> "saving"; "import" -> "importing"; "folder" -> "asking about a folder"; else -> "asking about what a footswitch does, or changing it" }
 
     /** The write begins, unless it was called off first. */
     @Synchronized fun write() { if (cancelled) throw Refused("Cancelled: nothing was written."); writing = true; state = WRITING }
@@ -111,8 +125,8 @@ internal data class AssistantState(
  */
 internal class Assistant(
     private val kept: Store,
-    /** what a program allowed in may ask for */
-    private val tools: (by: String) -> AssistantTools,
+    /** what a program allowed in may ask for: by the name it gave, which another may give too, and its own id */
+    private val tools: (by: String, id: String) -> AssistantTools,
     private val ports: List<Int> = PORTS,
     /** how long a request to come in waits for the person */
     private val pairMs: Long = 120_000,
@@ -151,6 +165,7 @@ internal class Assistant(
     /** Every program allowed in is forgotten: each has to be allowed again. */
     @Synchronized fun forget() {
         kept.edit().remove(PROGRAMS).apply()
+        folders.clear()
         _state.update { it.copy(programs = emptyList()) }
     }
 
@@ -179,19 +194,24 @@ internal class Assistant(
         _state.update { if (it.asks === ask) it.copy(asks = null) else it }
     }
 
+    /** the folders of this computer the person let each program look into, until the app closes or the assistant is turned off */
+    private val folders = HashMap<String, MutableSet<java.nio.file.Path>>()        // under this object's lock
+    @Synchronized fun mayLook(who: String, folder: java.nio.file.Path) = folders[who].orEmpty().any { folder.startsWith(it) }
+    @Synchronized fun letLook(who: String, folder: java.nio.file.Path) { if (_state.value.on) folders.getOrPut(who) { HashSet() }.add(folder) }
+
     /** the one long thing under way, or the last one */
     private var job: Job? = null        // under this object's lock
 
     val running: Job? @Synchronized get() = job?.takeIf { it.active }
-    @Synchronized fun job(id: String): Job? = job?.takeIf { id.isEmpty() || it.id == id }
+    @Synchronized fun job(who: String, id: String): Job? = job?.takeIf { it.who == who }?.takeIf { id.isEmpty() || it.id == id }
     /** The one already doing what [key] says, so asking again does not do it twice: under way, or one done a while ago that can say how it is now. */
-    @Synchronized fun same(key: String): Job? = job?.takeIf { it.key == key && (it.active || it.again != null && it.state == Job.DONE && System.currentTimeMillis() - it.endedAt < REPEAT_MS) }
+    @Synchronized fun same(who: String, key: String): Job? = job?.takeIf { it.who == who && it.key == key && (it.active || it.again != null && it.state == Job.DONE && System.currentTimeMillis() - it.endedAt < REPEAT_MS) }
 
-    @Synchronized fun begin(action: String, key: String, again: ((Job) -> org.json.JSONObject?)? = null, work: (Job) -> org.json.JSONObject): Job {
-        running?.takeIf { it.key == key }?.let { return it }
-        if (running != null) throw Refused("HXpad is still ${if (running?.action == "save") "saving" else "importing"}: see job_status, or job_cancel.")
+    @Synchronized fun begin(who: String, action: String, key: String, again: ((Job) -> org.json.JSONObject?)? = null, work: (Job) -> org.json.JSONObject): Job {
+        running?.takeIf { it.who == who && it.key == key }?.let { return it }
+        if (running != null) throw Refused("HXpad is still ${running?.doing}: see job_status, or job_cancel.")
         if (!_state.value.on) throw Refused("The person turned the AI assistant off.")
-        val made = Job(hex(4), action, key, again)
+        val made = Job(hex(4), who, action, key, again)
         job = made
         thread(name = "hx-assistant-job") {
             try {
@@ -256,6 +276,7 @@ internal class Assistant(
         workers?.shutdown(); workers = null
         pairing = null
         job?.cancel()
+        folders.clear()
         question?.let { question = null; it.answered.countDown() }
         _state.update { it.copy(on = false, port = null, failed = false, asks = null) }
     }
@@ -407,7 +428,7 @@ internal class Assistant(
         val p = programs().firstOrNull { it.id == client }
         if (p == null || !MessageDigest.isEqual(p.digest.toByteArray(), digest(key).toByteArray())) throw Bad(401, "not allowed in")
         val args = json(r)
-        return try { 200 to JSONObject().put("result", tools(p.name).call(tool, args)) }
+        return try { 200 to JSONObject().put("result", tools(p.name, p.id).call(tool, args)) }
         catch (e: Refused) { 409 to JSONObject().put("error", e.message) }
         catch (e: org.json.JSONException) { 409 to JSONObject().put("error", "A value is missing or of the wrong kind: ${e.message}") }
         // a fault of the app's own: said as one, and reported as any other, not taken for HXpad being gone
@@ -423,8 +444,8 @@ internal class Assistant(
         const val HOST = "127.0.0.1"
         /** the first of these that is free; hxpad-mcp looks in the same three */
         val PORTS = listOf(47831, 47832, 47833)
-        /** 2: a save chooses its slot, and tones can be brought from TONE3000 */
-        const val API = 2
+        /** 2: a save chooses its slot, and tones can be brought from TONE3000; 3: what holding a footswitch does, asked about each time */
+        const val API = 3
         private const val ON = "on"
         private const val PROGRAMS = "programs"
         private const val PROGRAMS_MAX = 10

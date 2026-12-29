@@ -22,8 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import br.app.hxpad.platform.LocalResources
+import br.app.hxpad.platform.rememberFilePicker
 import br.app.hxpad.platform.stringResource
 
 /** The window of the AI assistant's door (Assistant.kt): whether it is open, and who was let in. */
@@ -58,9 +61,11 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
     key(ask) {
         var slot by remember { mutableStateOf(when (ask) { is Ask.Save -> ask.slot; is Ask.Import -> ask.slot; else -> 0 }) }
         var name by remember { mutableStateOf(when (ask) { is Ask.Save -> ask.name; is Ask.Import -> ask.name; else -> "" }) }
+        // the window closed with nothing picked leaves the question where it was
+        val picker = rememberFilePicker { uri -> if (ask is Ask.Pick && uri != null) { ask.file = uri; assistant.answer(ask, true) } }
         AppDialog(onDismissRequest = {}, dismissOnClickOutside = false,
             title = { Text(stringResource(when (ask) { is Ask.Pair -> R.string.assistant_pair_title; is Ask.Save -> R.string.assistant_save_title
-                is Ask.Import -> R.string.assistant_import_title; else -> R.string.assistant_replace_title })) },
+                is Ask.Import -> R.string.assistant_import_title; is Ask.Settings -> R.string.hold_confirm_title; is Ask.Folder -> R.string.assistant_folder_title; is Ask.Pick -> R.string.assistant_pick_title; else -> R.string.assistant_replace_title })) },
             text = {
                 Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (ask) {
@@ -85,9 +90,12 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
                             else Text(stringResource(R.string.assistant_asks_again))
                         }
                         is Ask.Import -> {
-                            Text(stringResource(if (ask.capture) R.string.assistant_import_capture else R.string.assistant_import_ir, ask.by))
+                            val local = ask.file.isNotEmpty()
+                            Text(stringResource(if (ask.capture) { if (local) R.string.assistant_import_capture_file else R.string.assistant_import_capture }
+                                else if (local) R.string.assistant_import_ir_file else R.string.assistant_import_ir, ask.by))
                             Text(ask.title + if (ask.model.isNotEmpty() && ask.model != ask.title) " · " + ask.model else "", style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.assistant_import_from, ask.maker, ask.gear.ifEmpty { "?" }, ask.license.ifEmpty { "?" }))
+                            if (local) Text(ask.file, style = MaterialTheme.typography.bodySmall)
+                            else Text(stringResource(R.string.assistant_import_from, ask.maker, ask.gear.ifEmpty { "?" }, ask.license.ifEmpty { "?" }))
                             NameCut(ask.asked, ask.name, HxViewModel.IR_NAME_MAX)
                             SlotChoice(ask.choices, slot, ir = true) { slot = it }
                             OutlinedTextField(name, { name = it.filter { c -> c.code in 32..126 }.take(HxViewModel.IR_NAME_MAX) }, singleLine = true,
@@ -102,26 +110,58 @@ internal fun AssistantAsks(assistant: Assistant, model: HxViewModel) {
                             Commands(ask.commands)
                             Text(stringResource(R.string.assistant_replace_copy, ask.copy))
                         }
+                        is Ask.Settings -> SettingsAsked(ask, model)
+                        is Ask.Pick -> {
+                            Text(stringResource(if (ask.capture) R.string.assistant_pick_capture else R.string.assistant_pick_ir, ask.by))
+                            Text(stringResource(R.string.assistant_pick_note), style = MaterialTheme.typography.bodySmall)
+                        }
+                        is Ask.Folder -> {
+                            Text(stringResource(R.string.assistant_folder, ask.by))
+                            Text(ask.folder, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.assistant_folder_note), style = MaterialTheme.typography.bodySmall)
+                        }
                         is Ask.SignIn -> Unit
                     }
                 }
             },
             dismissButton = { TextButton(onClick = { assistant.answer(ask, false) }) { Text(stringResource(if (ask is Ask.Replace) R.string.assistant_keep else R.string.assistant_deny)) } },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank() || ask is Ask.Pair || ask is Ask.Replace, onClick = {
+                TextButton(enabled = name.isNotBlank() || ask is Ask.Pair || ask is Ask.Replace || ask is Ask.Settings || ask is Ask.Folder || ask is Ask.Pick, onClick = {
+                    if (ask is Ask.Pick) return@TextButton picker()
                     if (ask is Ask.Save) { ask.slot = slot; ask.name = name }
                     if (ask is Ask.Import) { ask.slot = slot; ask.name = name }
                     assistant.answer(ask, true)
                 }) {
                     Text(when (ask) {
-                        is Ask.Pair -> stringResource(R.string.assistant_let_in)
+                        is Ask.Pair, is Ask.Folder -> stringResource(R.string.assistant_let_in)
+                        is Ask.Pick -> stringResource(R.string.assistant_pick_go)
                         is Ask.Import -> stringResource(R.string.assistant_import_go)
+                        is Ask.Settings -> stringResource(R.string.hold_apply)
                         is Ask.Replace -> stringResource(R.string.assistant_replace_go, (if (ask.ir) "%d".format(ask.slot + 1) else "%03d".format(ask.slot)) + " " + ask.there)
                         else -> stringResource(R.string.save)
                     })
                 }
             })
     }
+}
+
+/** What holding a footswitch will do in every preset: who asks, what it is and becomes, and what else the change reaches. */
+@Composable
+private fun SettingsAsked(ask: Ask.Settings, model: HxViewModel) {
+    val labels = model.labels
+    Text(stringResource(R.string.assistant_settings, ask.by))
+    val h = ask.hold
+    Text(stringResource(R.string.assistant_hold, "FS${h.n}", labels(h.before), labels(h.after)), style = MaterialTheme.typography.titleMedium)
+    if (h.perPreset) Text(stringResource(R.string.assistant_hold_per_preset, "FS${h.via}"))
+    // one setting that is the hold itself was just said
+    if (ask.changes.size > 1 || h.via != null) for (c in ask.changes)
+        Text("•  " + stringResource(R.string.hold_change, labels(c.name), c.before?.let { labels(it) } ?: "…", labels(c.after)), fontWeight = FontWeight.SemiBold)
+    for (m in h.shared) Text(stringResource(R.string.hold_shared, "FS$m", "FS${h.via}"), color = MaterialTheme.colorScheme.error)
+    val res = LocalResources.current
+    val stops = remember(ask) { if (h.stops.isEmpty()) "" else cellNames(res, h.stops, blockRefs(model.state.value, model.catalog)) }
+    if (stops.isNotEmpty()) Text(stringResource(R.string.hold_stops, "FS${h.via}", stops), color = MaterialTheme.colorScheme.error)
+    for (k in ask.functions) Text(stringResource(R.string.assistant_settings_others, "FS$k"), color = MaterialTheme.colorScheme.error)
+    Text(stringResource(R.string.assistant_settings_undo), style = MaterialTheme.typography.bodySmall)
 }
 
 /** The name asked for was not one the unit writes: which one is offered in its place. */
@@ -155,6 +195,8 @@ private fun AssistantSignIn(assistant: Assistant, model: HxViewModel, ask: Ask.S
     val st by model.state.collectAsState()
     var asked by remember { mutableStateOf(false) }
     // signed in: the question has nothing left to ask
+    // started by the assistant for the person, or here: either way there is a code on its way
+    LaunchedEffect(st.toneCode) { if (st.toneCode.isNotEmpty()) asked = true }
     LaunchedEffect(st.toneSigned, asked) { if (asked && model.tone3000.signedIn) assistant.answer(ask, true) }
     AppDialog(onDismissRequest = {}, dismissOnClickOutside = false,
         title = { Text(stringResource(R.string.assistant_signin_title)) },
@@ -163,8 +205,9 @@ private fun AssistantSignIn(assistant: Assistant, model: HxViewModel, ask: Ask.S
                 Text(stringResource(R.string.assistant_signin, ask.by))
                 if (st.toneCode.isNotEmpty()) {
                     Text(stringResource(R.string.tone_step_open))
+                    ToneOpen(st.toneAddress)
                     Text(stringResource(R.string.tone_step_code))
-                    Text(st.toneCode, Modifier.fillMaxWidth(), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+                    ToneCode(st.toneCode)
                 }
                 if (st.message.isNotEmpty() && asked) Text(st.message)
             }

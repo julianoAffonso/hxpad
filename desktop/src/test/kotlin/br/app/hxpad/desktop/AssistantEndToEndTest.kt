@@ -64,6 +64,8 @@ class AssistantEndToEndTest {
                     is Ask.Pair -> assistant.answer(ask, true)
                     // the first save is allowed, the second denied, the one that ends the scenario allowed
                     is Ask.Save -> assistant.answer(ask, ++saves != 2)
+                    is Ask.Folder -> assistant.answer(ask, true)
+                    is Ask.Pick -> assistant.answer(ask, false)
                     is Ask.Import -> assistant.answer(ask, true).also { imports++ }
                     else -> assistant.answer(ask, false).also { replaces++ }
                 }
@@ -71,7 +73,7 @@ class AssistantEndToEndTest {
             node.destroy()
             assertEquals(log.readText(), 0, node.waitFor())
             assertEquals("the person was asked for each save", 3, saves)
-            assertEquals("and for the import; nothing that holds something was to be replaced", listOf(1, 0), listOf(imports, replaces))
+            assertEquals("and for each import; nothing that holds something was to be replaced", listOf(2, 0), listOf(imports, replaces))
         } finally {
             assistant.close()
             vm.lend()

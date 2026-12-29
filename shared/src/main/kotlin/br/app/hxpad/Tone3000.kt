@@ -215,5 +215,10 @@ class Tone3000(context: Context, /** where the API answers; a test's own server 
         private const val BASE = "https://www.tone3000.com/api/v1"
         private const val NOT_ASKED = "the answer is not to this app's request"
         const val REDIRECT = "hxpad://tone3000"
+        private const val ACTIVATE = "https://www.tone3000.com/activate"
+
+        /** The page a device's code is typed at, as TONE3000 told it; one that is not a page of its own site is not opened. */
+        fun page(told: String): String = told.takeIf { t -> runCatching { java.net.URI(t) }.getOrNull()?.let { u ->
+            u.scheme == "https" && u.userInfo == null && (u.host == "tone3000.com" || u.host.orEmpty().endsWith(".tone3000.com")) } == true } ?: ACTIVATE
     }
 }

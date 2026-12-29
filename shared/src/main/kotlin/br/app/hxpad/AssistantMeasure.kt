@@ -11,7 +11,7 @@ internal fun measureTool(model: HxViewModel, assistant: Assistant, by: String, t
     val measure = model.measure
     return when (tool) {
         "measure_start" -> {
-            assistant.running?.let { throw Refused("Nothing was started: HXpad is still ${if (it.action == "save") "saving" else "importing"} (see job_status, or job_cancel).") }
+            assistant.running?.let { throw Refused("Nothing was started: HXpad is still ${it.doing} (see job_status, or job_cancel).") }
             val refine = when (a.optString("mode")) { "check" -> false; "refine" -> true; else -> throw Refused("mode is \"check\" or \"refine\".") }
             val preset = (a.opt("preset") as? Number)?.toInt() ?: throw Refused("\"preset\" is missing: the number get_preset gave.")
             val given = a.optJSONArray("knobs") ?: JSONArray()

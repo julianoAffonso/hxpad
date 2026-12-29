@@ -26,7 +26,7 @@ import org.junit.Test
 class AssistantAskTest {
     private val app = testApp()
     private val model = HxViewModel(app).quick()
-    private val assistant = Assistant(app.kept("assistant-ask"), { throw AssertionError() }, listOf(0)).also { it.set(true) }
+    private val assistant = Assistant(app.kept("assistant-ask"), { _, _ -> throw AssertionError() }, listOf(0)).also { it.set(true) }
     private val scene = Drawn(900, 900, Density(1f)) { MaterialTheme(darkColorScheme()) { CompositionLocalProvider(LocalContext provides app) { Surface { AssistantAsks(assistant, model) } } } }
     private var clock = 0L
 

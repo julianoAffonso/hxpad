@@ -183,7 +183,7 @@ internal fun remoteOf(app: Application, model: HxViewModel) = RemoteControl(app.
 /** The door an AI assistant on this computer comes in by (Assistant.kt). */
 internal fun assistantOf(app: Application, model: HxViewModel, ports: List<Int> = Assistant.PORTS): Assistant {
     lateinit var made: Assistant
-    made = Assistant(app.kept("assistant"), { by -> AssistantTools(model, { made }, by) }, ports)
+    made = Assistant(app.kept("assistant"), { by, id -> AssistantTools(model, { made }, by, who = id) }, ports)
     return made
 }
 

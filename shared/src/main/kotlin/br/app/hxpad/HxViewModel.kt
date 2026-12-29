@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import br.app.hxpad.core.emptied
 import br.app.hxpad.core.wiring
 import br.app.hxpad.core.Wiring
 import br.app.hxpad.core.Models
@@ -197,6 +198,8 @@ data class UiState(
     /** what the footswitches do in this preset */
     val switches: List<Preset.Switch> = emptyList(),
     val toneCode: String = "",
+    /** the page where that code is typed */
+    val toneAddress: String = "",
     val toneSigned: Boolean = false,
     val toneSearching: Boolean = false,
     /** the user's favourite and downloaded tones at TONE3000, of the kind the open list takes */
@@ -619,7 +622,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         var unitBack = false                // and that is for a unit that left the other device
         try {
             if (live !== run) return
-            extras = true; touched = false; clean = null
+            extras = true; touched = false; clean = null; asLoaded = null
             meter.reset()
             link = open()
             session = newSession(link)
@@ -1159,10 +1162,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             waiting?.keys?.removeAll { it.first >= 0 }
             if (_state.value.pendingPreset >= 0) { _state.update { it.copy(pendingPreset = -1) }; presetChanged() }
         }
-        if (another) clean = null
+        if (another) { clean = null; asLoaded = null }
         // in a snapshot after the third, what the unit says with no other snapshot recalled was turned there: no document would show it later
         if (banks?.other == true && banks.current == heardIn && turned(said, preset)) clean = null
         heardIn = banks?.current ?: -1
+        if (raw[117].let { it is Mp.Bool && !it.value } && !touched && banks?.other != true) asLoaded = preset
         if (raw[117].let { it is Mp.Bool && !it.value } && !touched) clean = banks?.let { it.names to it.colours }
         val history = live?.history
         if (renumbered) history?.moved(number)
@@ -1344,6 +1348,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      */
     @Volatile private var touched = false
     /** the names and colours of the snapshots 1 to 9 when the unit last called the preset in use not edited; null: it has not, in this session */
+    /** the edit buffer as it was read when the unit called it not edited: see [Session.overSlot] */
+    private var asLoaded: Preset? = null
     private var clean: Pair<List<String>, List<Int>>? = null
     /** the snapshot, 0..8, that played at the last reading */
     private var heardIn = -1
@@ -1901,6 +1907,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Whether it was saved; if not, the user is told why, and what is edited still counts as edited. */
     private fun saveFrom(s: Session, from: Int, slot: Int, name: String, failed: (Exception) -> Unit = {}): Boolean {
         if (s.current().preset != from) { presetChanged(); return false }
+        // a preset this firmware opened with none of its blocks (a model it lacks, over the DSP limit): saved, nothing of it would be left
+        if (asLoaded?.blocks?.isEmpty() == true && s.stored(from)?.let { runCatching { emptied(Preset.decode(it), s.preset()) }.getOrDefault(false) } == true) {
+            _state.update { it.copy(message = getApplication<Application>().getString(R.string.save_opened_empty)) }; return false
+        }
         try { s.save(slot, name) } catch (e: Exception) {
             if (e !is ProtocolException && e !is RefusedException) throw e
             failed(e)
@@ -2916,7 +2926,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         thread(name = "tone3000") {
             try {
                 val p = tone3000.pair()
-                _state.update { it.copy(toneCode = p.userCode) }
+                _state.update { it.copy(toneCode = p.userCode, toneAddress = Tone3000.page(p.address)) }
                 if (tone3000.awaitPairing(p) { pairing }) { _state.update { it.copy(toneCode = "", toneSigned = true) }; toneList(kind, toneAsk.incrementAndGet()) }
             } catch (e: Exception) {
                 toneFailed(e)
@@ -3038,6 +3048,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
+    /** For the assistant: these settings as the unit has them now, on the screens too. One it does not have is left out. */
+    internal fun readSettings(s: Session, ids: Collection<Int>): Map<Int, Mp> {
+        val read = ids.mapNotNull { id -> s.global(id)?.let { id to it } }.toMap()
+        _state.update { it.copy(settings = it.settings + read) }
+        return read
+    }
+
     fun setSetting(id: Int, value: Mp) {
         if (unknownFirmware()) return
         val before = _state.value.settings[id]
@@ -3061,7 +3078,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         go(n) { s ->
             refresh(s, light = true); step(run, s)      // what the unit said and nobody read yet
             val seen = run.history.canUndo || run.history.canRedo || touched
-            val free = !seen && try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let { it.names to it.colours }) } catch (e: RefusedException) { false }
+            val free = !seen && try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let { it.names to it.colours }, asLoaded) } catch (e: RefusedException) { false }
             if (!free) _state.update { it.copy(pendingPreset = synchronized(run) { run.next } ?: n) }
             free
         }

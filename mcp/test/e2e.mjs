@@ -3,6 +3,9 @@
 // the first save, denies the second, and allows the import and the last save of the scenario at the end, against a TONE3000
 // of its own (HXPAD_E2E_TONES says it is there). By hand, with HXpad open in the demonstration: node test/e2e.mjs, and answer.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -70,6 +73,9 @@ assert.match(denied.body, /did not allow/);
 const wrong = await call("set_block_on", { preset: 0, block: "A1", on: true });
 assert.match(wrong.body, /open preset is now 001/);
 
+// the demonstration plays Line 6's firmware, which has no holds
+assert.match((await call("get_footswitch_holds")).body, /no hold functions/);
+
 // "I want the guitar tone of the Eruption solo": what an assistant would do with it, in the order the guide says.
 if (process.env.HXPAD_E2E_TONES) {
   const guide = (await mcp.readResource({ uri: "hxpad://guide" })).contents[0].text;
@@ -107,6 +113,21 @@ if (process.env.HXPAD_E2E_TONES) {
   assert.equal(imported.state, "done");
   assert.equal(imported.block_plays_it, true);
   assert.equal((await ok("list_irs")).used.find((u) => u.slot === imported.slot).name, imported.name);
+
+  // from a folder of this computer: a .wav of one sample, 32-bit float at 48 kHz
+  const irs = mkdtempSync(join(tmpdir(), "hxirs-"));
+  try {
+    const wav = Buffer.alloc(48);
+    wav.write("RIFF", 0); wav.writeInt32LE(40, 4); wav.write("WAVEfmt ", 8); wav.writeInt32LE(16, 16); wav.writeInt16LE(3, 20); wav.writeInt16LE(1, 22);
+    wav.writeInt32LE(48000, 24); wav.writeInt32LE(192000, 28); wav.writeInt16LE(4, 32); wav.writeInt16LE(32, 34); wav.write("data", 36); wav.writeInt32LE(4, 40); wav.writeFloatLE(0.5, 44);
+    writeFileSync(join(irs, "Cab one.wav"), wav); writeFileSync(join(irs, "notes.txt"), "x");
+    const local = await ok("list_local_tones", { folder: irs });
+    assert.deepEqual(local.files.map((f) => f.file), ["Cab one.wav"]);
+    const own = await ok("import_file", { preset: open, block: "A3", path: `${local.folder}/${local.files[0].file}` });
+    assert.equal(own.name, "Cab one"); assert.equal(own.block_plays_it, true);
+    assert.match((await call("import_file", { preset: open, block: "A3" })).body, /picked no file/);
+    await ok("set_values", { preset: open, block: "A3", values: { "IR Select": imported.slot } });
+  } finally { rmSync(irs, { recursive: true }); }
   assert.equal((await ok("get_preset")).path_a[2].values.find((v) => v.name === "IR Select").ir, imported.name);
 
   const drive = (await ok("get_preset")).path_a[1].values.find((v) => v.name === "Drive");

@@ -18,8 +18,33 @@ internal class AssistantTones(private val model: HxViewModel, private val assist
         if (!tone3000.available) throw Refused("This build of HXpad has no TONE3000.")
         if (tone3000.signedIn) return
         assistant().offer(Ask.SignIn(by))
-        throw Refused("Nobody is signed in to TONE3000 in HXpad. It is offering the sign-in on its screen now: ask the person to do it there, then try again. " +
-            "Never ask them for a password or a code.")
+        throw Refused("Nobody is signed in to TONE3000 in HXpad. It is offering the sign-in on its screen now: ask the person to do it there, or call tone3000_sign_in " +
+            "and pass them its link and code; then try again. Never ask them for a password or a code.")
+    }
+
+    /**
+     * The page and the code by which the person signs in, for the assistant to pass on; the same the app shows meanwhile. They
+     * only let this app in to the account of whoever types the code: what TONE3000 gives for it comes to the app and stays here.
+     */
+    fun signIn(waitMs: Long): JSONObject {
+        if (!tone3000.available) throw Refused("This build of HXpad has no TONE3000.")
+        if (tone3000.signedIn) return JSONObject().put("signed_in", true)
+        val said = model.takeSaid()
+        try {
+            if (model.state.value.toneCode.isEmpty()) model.tonePair("ir")
+            val until = System.currentTimeMillis() + waitMs
+            while (model.state.value.toneCode.isEmpty()) {
+                val s = model.state.value
+                if (s.message.isNotEmpty()) throw Refused("TONE3000 gave no code: ${told(s.message, 160)}")
+                if (System.currentTimeMillis() > until) throw Refused("TONE3000 is taking too long to give a code. Try again in a moment.")
+                Thread.sleep(30)
+            }
+        } finally { model.giveBack(said) }
+        assistant().offer(Ask.SignIn(by))
+        val s = model.state.value
+        return JSONObject().put("signed_in", false).put("open", Tone3000.page(s.toneAddress)).put("code", s.toneCode)
+            .put("note", "Give the person the link and the code: they open the page, sign in to their own account and type it. HXpad shows the same code. " +
+                "It lasts a few minutes. Never ask for their password, nor for a code the site e-mails them. When they say it is done, hxpad_status tells tone3000.signed_in.")
     }
 
     private fun format(a: JSONObject) = a.optString("kind").let { if (it == "ir" || it == "nam") it else throw Refused("kind is \"ir\" or \"nam\".") }

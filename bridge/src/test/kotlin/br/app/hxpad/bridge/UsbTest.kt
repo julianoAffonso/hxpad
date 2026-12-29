@@ -20,6 +20,9 @@ class UsbTest {
     private class FakeUsb(val devices: List<Pair<Int, Int>>, val open: Int = 0, val claim: Int = 0, val listing: Long? = null) : LibUsb {
         val calls = ArrayList<String>()
         val sent = ArrayList<ByteArray>()
+        /** what a transfer answers from now on, 0 for well; and how many more times the bus's list shows the devices */
+        var fails = 0
+        var listings = Int.MAX_VALUE
         private val pointers = devices.indices.map { Pointer(0x1000L + it) }
         private val vid = HashMap<Long, Pair<Int, Int>>().also { m -> devices.forEachIndexed { i, d -> m[0x1000L + i] = d } }
 
@@ -29,6 +32,7 @@ class UsbTest {
         override fun libusb_get_device_list(ctx: Pointer?, list: PointerByReference): Long {
             calls += "list"
             listing?.let { return it }
+            if (listings-- <= 0) { list.value = Memory(Native.POINTER_SIZE.toLong()).also { it.clear() }; return 0 }
             val m = Memory(Native.POINTER_SIZE * (devices.size + 1L)).also { it.clear() }
             pointers.forEachIndexed { i, p -> m.setPointer(i * Native.POINTER_SIZE.toLong(), p) }
             list.value = m
@@ -49,6 +53,7 @@ class UsbTest {
         override fun libusb_claim_interface(dev: Pointer, iface: Int): Int { calls += "claim"; return claim }
         override fun libusb_release_interface(dev: Pointer, iface: Int): Int { calls += "release"; return 0 }
         override fun libusb_bulk_transfer(dev: Pointer, endpoint: Byte, data: ByteArray, length: Int, transferred: IntByReference, timeout: Int): Int {
+            if (fails != 0) { transferred.value = 0; return fails }
             if (endpoint == 0x01.toByte()) { sent += data.copyOf(length); transferred.value = length; return 0 }
             transferred.value = 0
             Thread.sleep(minOf(timeout, 20).toLong())
@@ -75,6 +80,25 @@ class UsbTest {
             assertEquals("$os $code: $said", expected, NoUnit.of(said))
         }
         assertEquals(NoUnit.ABSENT, NoUnit.of("no HX Stomp on USB")); assertEquals(NoUnit.OTHER, NoUnit.of(""))
+    }
+
+    private fun failing(code: Int, seen: Int, what: (UsbLink) -> Unit): ProtocolException.Limit {
+        val usb = FakeUsb(listOf(stomp)); val link = UsbLink(usb = usb)
+        usb.fails = code; usb.listings = seen
+        try { what(link) } catch (e: ProtocolException) { assertTrue(e.message, "($code" in e.message!!); return e.limit } finally { link.close() }
+        fail("it did not fail"); throw AssertionError()
+    }
+
+    @Test fun `a transfer that fails with the unit off the bus is the unit gone, at once or a moment later`() {
+        for (what in listOf<(UsbLink) -> Unit>({ it.read(10) }, { it.write(ByteArray(8)) })) {
+            for (code in listOf(-1, -4, -9)) assertEquals("$code", ProtocolException.Limit.GONE, failing(code, 0, what))
+            assertEquals("still listed a moment", ProtocolException.Limit.GONE, failing(-1, 4, what))
+            assertEquals("said by libusb itself", ProtocolException.Limit.GONE, failing(-4, Int.MAX_VALUE, what))
+        }
+    }
+
+    @Test fun `one that fails with the unit still there did not answer`() {
+        assertEquals(ProtocolException.Limit.SILENT, failing(-1, Int.MAX_VALUE) { it.read(10) })
     }
 
     // --- where libusb is

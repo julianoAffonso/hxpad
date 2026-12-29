@@ -18,7 +18,8 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 ## Do que precisa
 
 - [**HXpad para computadores**](https://hxpad.app.br/download/) (Mac, Windows ou Linux), numa versão que tenha
-  **⋮ → Assistente de IA**, aberto. O app Android ainda não tem. [A ajuda traz os mesmos passos](https://hxpad.app.br/ajuda/#computer-assistant).
+  **⋮ → Assistente de IA**, aberto. As ferramentas de segurar, as dos seus arquivos e o `tone3000_sign_in` precisam da mais nova: um HXpad antigo avisa
+  que precisa ser atualizado. O app Android ainda não tem. [A ajuda traz os mesmos passos](https://hxpad.app.br/ajuda/#computer-assistant).
 - [Node.js](https://nodejs.org) 20 ou mais novo.
 - Um HX Stomp nesse computador, ou nenhum: a demonstração do HXpad ("Experimentar sem HX Stomp conectado") também
   responde, e avisa que é uma demonstração.
@@ -31,7 +32,9 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 | Leitura | `list_presets`, `get_preset` (blocos das duas linhas, valores como o aparelho escreve e seus limites, split e mixer, snapshots, footswitches, pedais, MIDI CC, DSP), `search_models`, `get_model` |
 | Edição do preset aberto | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `set_routing`, `set_snapshot_values`, `rename_snapshot`, `choose_snapshot`, `undo`, `redo` |
 | Presets e posições | `open_preset`, `save_preset`, `find_empty_slots`, `list_irs` |
-| TONE3000 | `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
+| Segurar um footswitch | `get_footswitch_holds`, `set_footswitch_hold` (o que acontece ao segurar FS1 a FS5, em todos os presets) |
+| IRs e capturas do seu computador | `list_local_tones` (uma pasta que você informa), `import_file` (um deles, ou um que você escolhe na janela de arquivos) |
+| TONE3000 | `tone3000_sign_in` (um link e um código para você entrar), `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
 | Medição (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop` |
 
 `search_models` diz em que equipamento real cada modelo é baseado (ou "unknown") e se é mono ou estéreo, então "Marshall",
@@ -40,7 +43,8 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 Há também **recursos** (`hxpad://preset`, `hxpad://presets`, `hxpad://guide`: como se monta um timbre) e um **prompt**
 (`build_tone`).
 
-O TONE3000 é usado com o seu próprio login no HXpad; o assistente nunca o vê. A busca por texto de lá é literal: procure pelo
+O TONE3000 é usado com o seu próprio login no HXpad; o assistente nunca o vê: só repassa o link e o código com que
+você entra. A busca por texto de lá é literal: procure pelo
 equipamento, não pela música. Capturas NAM precisam de um firmware com slots NAM; no da Line 6, use um IR e os amps de fábrica.
 
 ## O que não dá
@@ -54,7 +58,15 @@ Os limites estão no app, não só neste pacote.
 - Uma posição que tem algo é mostrada a você (o nome e, num preset, os blocos) e perguntada **uma segunda vez**, lida de novo
   logo antes de gravar, e copiada antes para a pasta `replaced` dos dados do HXpad, de onde você pode importá-la de volta.
   Outros presets podem usar um IR que você substituir. Uma posição que não se consegue ler nunca é gravada.
-- Nada de firmware, configurações globais, backup ou restauração, apagar ou reordenar presets ou IRs; e o código de
+- **O que acontece ao segurar um footswitch vale para todos os presets, então cada mudança é perguntada na tela do HXpad, todas as
+  vezes**, com o que ele faz hoje, o que vai fazer e o que mais isso afeta. Sem resposta, ou com Negar, nada é gravado. Se mudou
+  enquanto você era perguntado, é recusada. Depois de gravar, é lida de volta do aparelho. O Desfazer não a traz de volta.
+  Precisa de um firmware customizado (HXtra) com funções de segurar. **Nenhuma outra configuração global pode ser lida ou mudada.**
+- **Arquivos do seu computador:** o assistente só vê uma pasta depois que você permite na tela do HXpad, até o HXpad ser fechado, e só
+  os nomes e tamanhos dos `.wav` e `.nam`. A pasta e esses nomes vão para o serviço de IA que você usa. Se preferir que ele não
+  saiba, peça para você mesmo escolher: o HXpad abre a janela de arquivos, e o assistente não recebe o lugar do arquivo,
+  só o nome com que você o guardou (o do próprio arquivo, se você não trocar). Nada no seu computador é alterado.
+- Nada de firmware, backup ou restauração, apagar ou reordenar presets ou IRs; e o código de
   pareamento do controle remoto nunca é entregue.
 - Num firmware que o HXpad não conhece, nada é editado.
 - O assistente **não ouve** o aparelho. A medição (no Mac e no Linux: `measure_start`, `measure_status`, `measure_stop`)

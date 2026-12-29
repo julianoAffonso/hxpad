@@ -22,8 +22,9 @@ import org.json.JSONObject
  *
  * The limits are here, not in the program that asks: edits go to the open preset, named by number so one the person changed
  * meanwhile is not written; another preset is not opened over unsaved edits unless the person answers on the app; what is
- * written into the unit's storage is asked of the person each time, where it goes included ([AssistantStore]); and there is
- * nothing here for firmware, Global Settings, backups, deleting or moving presets or IRs, or the remote control.
+ * written into the unit's storage is asked of the person each time, where it goes included ([AssistantStore]); so is each
+ * change of a setting of the whole unit, one the app's own screen offers ([AssistantSettings]); and there is nothing here for
+ * firmware, backups, deleting or moving presets or IRs, or the remote control.
  */
 internal class AssistantTools(
     private val model: HxViewModel,
@@ -35,10 +36,14 @@ internal class AssistantTools(
     private val unitMs: Long = 20_000,
     /** how long a question that a call does not wait out stays on the screen ([Job]) */
     private val askMs: Long = 180_000,
+    /** the program itself, for two may give the same name */
+    private val who: String = by,
 ) {
     private val st get() = model.state.value
-    private val store = AssistantStore(model, assistant, by, personMs, askMs, unitMs)
+    private val store = AssistantStore(model, assistant, by, who, personMs, askMs, unitMs)
+    private val settings = AssistantSettings(model, store, assistant, by)
     private val tones = AssistantTones(model, assistant, by)
+    private val files = AssistantFiles(model, store, assistant, by, askMs)
 
     fun call(tool: String, a: JSONObject): JSONObject {
         // what follows a job is asked while it waits for the person, not after
@@ -70,8 +75,13 @@ internal class AssistantTools(
                 "set_snapshot_values" -> setSnapshotValues(a)
                 "rename_snapshot" -> renameSnapshot(a)
                 "search_tones" -> { ready(); tones.search(a) }
+                "tone3000_sign_in" -> tones.signIn(unitMs)
                 "get_tone" -> { ready(); tones.tone(a) }
                 "import_tone" -> importTone(a)
+                "list_local_tones" -> files.list(a)
+                "import_file" -> importFile(a)
+                "get_footswitch_holds" -> { ready(); settle(); settings.footswitchHolds() }
+                "set_footswitch_hold" -> ofTheUnit(tool, a, settings::setHold)
                 "measure_start", "measure_status", "measure_stop" -> measureTool(model, assistant(), by, tool, a)
                 // a tool built elsewhere is added to [more]
                 else -> more[tool]?.invoke(a) ?: throw Refused("HXpad has no tool named $tool. Update HXpad or hxpad-mcp.")
@@ -120,7 +130,7 @@ internal class AssistantTools(
         if (edit) {
             busy(s)?.let { throw Refused("Nothing was done: $it.") }
             // what the person was asked about stays as it was until they have answered
-            assistant().running?.let { throw Refused("Nothing was done: HXpad is still ${if (it.action == "save") "saving" else "importing"} (see job_status, or job_cancel).") }
+            assistant().running?.let { throw Refused("Nothing was done: HXpad is still ${it.doing} (see job_status, or job_cancel).") }
             if (!s.runs.known) throw Refused("Nothing was done: this unit runs a firmware HXpad does not know, so it only shows and selects presets.")
         }
         return s
@@ -346,7 +356,7 @@ internal class AssistantTools(
     private fun openPreset(a: JSONObject): JSONObject {
         var s = ready()
         busy(s)?.let { throw Refused("Nothing was done: $it.") }
-        assistant().running?.let { throw Refused("Nothing was done: HXpad is still ${if (it.action == "save") "saving" else "importing"} (see job_status, or job_cancel).") }
+        assistant().running?.let { throw Refused("Nothing was done: HXpad is still ${it.doing} (see job_status, or job_cancel).") }
         val n = whole(a, "number")
         if (n !in s.names.indices) throw Refused("The presets are numbered 0 to ${s.names.lastIndex}.")
         settle()
@@ -392,6 +402,14 @@ internal class AssistantTools(
         return store.save(a, number, s.name)
     }
 
+    /** A change of settings of the whole unit; the same one asked again while it waits is the same one. */
+    private fun ofTheUnit(tool: String, a: JSONObject, what: (JSONObject, AssistantStore.At) -> JSONObject): JSONObject {
+        store.already(tool, a)?.let { return it }
+        ready(edit = true)
+        settle()
+        return what(a, store.now())
+    }
+
     private fun importTone(a: JSONObject): JSONObject {
         store.already("import", a)?.let { return it }
         openAs(a, ready(edit = true))
@@ -400,6 +418,18 @@ internal class AssistantTools(
         val number = openAs(a, s)
         tones.signedIn()
         return store.importTone(a, number, cellOf(a.getString("block")), model.tone3000)
+    }
+
+    private fun importFile(given: JSONObject): JSONObject {
+        // the same file changed since is another import, not one done already
+        val file = if (given.has("path")) files.local(given.getString("path")) else null
+        val a = JSONObject(given.toString()).put("stamp", file?.stamp ?: "picked")
+        store.already("import", a)?.let { return it }
+        openAs(a, ready(edit = true))
+        settle()
+        val s = st
+        val number = openAs(a, s)
+        return store.importFile(a, number, cellOf(a.getString("block")), file)
     }
 
     // ---- the routing and the snapshots
