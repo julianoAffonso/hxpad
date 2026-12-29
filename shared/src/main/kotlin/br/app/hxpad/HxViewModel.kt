@@ -41,6 +41,7 @@ import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.onMain
 import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.warn
+import java.lang.ref.WeakReference
 import java.util.concurrent.LinkedBlockingQueue
 import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3140,7 +3141,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         // it may not have noticed yet that the last session is over, nor the Wi-Fi be back: tried for a while, as after a silence
         if (last != null && cable.find() == null) connectBridge(last, System.currentTimeMillis() + AGAIN_MS) else connect()
         // a screen made while an install ran in another's name has waited for its end
-        viewModelScope.launch { UnitWork.firmware.drop(1).collect { if (it == 0 && _state.value.link == Link.NoUnit) connect() } }
+        // what is heard there outlives every model: held weakly, one nobody has any more goes, its catalogs with it (the tests make hundreds)
+        val me = WeakReference(this)
+        viewModelScope.launch { UnitWork.firmware.drop(1).collect { n -> me.get()?.run { if (n == 0 && _state.value.link == Link.NoUnit) connect() } } }
     }
 
     /** After [onCleared]: waits for the session to let the unit go. For a program about to end, which would otherwise cut it short. */
