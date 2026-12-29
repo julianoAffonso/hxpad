@@ -1,7 +1,7 @@
-What the HXpad Bridge package carries, and under what terms
-===========================================================
+What the packages of HXpad for computers and of HXpad Bridge carry, and under what terms
+========================================================================================
 
-HXpad Bridge itself is GPL-3.0-or-later (LICENSE, NOTICE).
+HXpad and HXpad Bridge themselves are GPL-3.0-or-later (LICENSE, NOTICE).
 
 libusb (libusb-1.0 shared library: libusb-1.0.dylib on macOS, libusb-1.0.dll on Windows; on Linux it is the system's own,
 installed as the package libusb-1.0-0)
@@ -13,6 +13,15 @@ installed as the package libusb-1.0-0)
 
 JNA (Java Native Access) 5.14: LGPL-2.1-or-later or Apache-2.0, at your choice. https://github.com/java-native-access/jna
 Kotlin standard library: Apache-2.0. https://github.com/JetBrains/kotlin
+
+HXpad for computers alone:
+Compose Multiplatform and Skiko: Apache-2.0. https://github.com/JetBrains/compose-multiplatform https://github.com/JetBrains/skiko
+Skia, inside Skiko: BSD-3-Clause. https://skia.org
+AndroidX: Apache-2.0. https://github.com/androidx/androidx
+kotlinx.coroutines: Apache-2.0. https://github.com/Kotlin/kotlinx.coroutines
+JSON-java: public domain. https://github.com/stleary/JSON-java
+In hxpad.mcpb: the MCP TypeScript SDK (MIT, https://github.com/modelcontextprotocol/typescript-sdk) and Zod (MIT, https://github.com/colinhacks/zod)
+
 The Java runtime in the package: OpenJDK (Eclipse Temurin build), GPL-2.0 with the Classpath Exception. https://adoptium.net
 
 The pieces of the HXtra project that HXpad follows are in NOTICE.

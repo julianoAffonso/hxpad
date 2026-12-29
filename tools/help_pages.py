@@ -959,7 +959,25 @@ SECTIONS = [
         "The computer version sends the same report when it fails, with the computer's system (name, version and processor type) in place of the model, and a picture of HXpad's own window. Your user name, the computer's name and folder paths are taken out of the text.",
         "To send no reports, turn off **Send a report when HXpad fails** in About, under Privacy. Any that were waiting are deleted.",
         "To check where a downloaded file came from, use GitHub's attestation with the [gh program](https://cli.github.com): `gh attestation verify hxpad.apk -R julianoAffonso/hxpad`. It covers the app, the computer programs and the Bridge, in versions published from December 28, 2026.",
-    ], figs=[fig("about", "A tela Sobre", "The About screen")]),
+    ], figs=[fig("about", "A tela Sobre", "The About screen")], subs=[
+        topic("credits", "Créditos", "Credits", [
+            "O HXpad se apoia no trabalho de outras pessoas. A mesma lista está em Sobre, no quadro Créditos.",
+            "- **Testes:** [Kazuki Terada (kazt81)](https://github.com/kazt81), que testou versão após versão num HX Stomp de verdade e relatou com cuidado o que estava errado.",
+            "- **Projetos:** [HXtra](https://github.com/wisemandenny/hxtra), de Denny Wiseman; [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), de Derek Bui, em que o HXtra se baseia; e [HX Effects NAM Lite](https://github.com/scottlynn73/hx-effects-nam-lite), de scottlynn73. Todos sob a GPL-3.0 ou posterior.",
+            "- **Serviços e dados:** [TONE3000](https://www.tone3000.com), a equipe e os músicos que compartilham capturas e IRs; [Neural Amp Modeler](https://www.neuralampmodeler.com), de Steven Atkinson (MIT), o formato das capturas; [HelixHelp](https://helixhelp.com), de Jason Shimmy, para o equipamento real de cada modelo; GitHub, Cloudflare e ntfy.sh, para versões novas e relatórios de erro.",
+            "- **Bibliotecas do app Android:** Kotlin, Jetpack Compose, AndroidX, CameraX e ZXing (Apache 2.0).",
+            "- **Bibliotecas do computador:** Kotlin, Compose Multiplatform, Skiko e AndroidX (Apache 2.0), Skia (BSD), libusb (LGPL 2.1), JNA (Apache 2.0 ou LGPL 2.1), JSON-java (domínio público) e OpenJDK (GPL 2 com a Classpath Exception). O assistente de IA usa o MCP TypeScript SDK e o Zod (MIT).",
+            "O HXpad é software livre, GPL-3.0 ou posterior.",
+        ], [
+            "HXpad stands on the work of other people. The same list is in About, under Credits.",
+            "- **Testing:** [Kazuki Terada (kazt81)](https://github.com/kazt81), who tried version after version on a real HX Stomp and reported with care what was wrong.",
+            "- **Projects:** [HXtra](https://github.com/wisemandenny/hxtra), by Denny Wiseman; [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), by Derek Bui, which HXtra is built on; and [HX Effects NAM Lite](https://github.com/scottlynn73/hx-effects-nam-lite), by scottlynn73. All under GPL-3.0 or later.",
+            "- **Services and data:** [TONE3000](https://www.tone3000.com), its team and the musicians who share captures and IRs; [Neural Amp Modeler](https://www.neuralampmodeler.com), by Steven Atkinson (MIT), the format of the captures; [HelixHelp](https://helixhelp.com), by Jason Shimmy, for the real gear of each model; GitHub, Cloudflare and ntfy.sh, for new versions and error reports.",
+            "- **The Android app's libraries:** Kotlin, Jetpack Compose, AndroidX, CameraX and ZXing (Apache 2.0).",
+            "- **The computer version's libraries:** Kotlin, Compose Multiplatform, Skiko and AndroidX (Apache 2.0), Skia (BSD), libusb (LGPL 2.1), JNA (Apache 2.0 or LGPL 2.1), JSON-java (public domain) and OpenJDK (GPL 2 with the Classpath Exception). The AI assistant uses the MCP TypeScript SDK and Zod (MIT).",
+            "HXpad is free software, GPL-3.0 or later.",
+        ]),
+    ]),
     section("problems", "Quando algo não funciona", "When something does not work", [
         "- **O HX Stomp não aparece:** use um cabo de dados, ligado direto, sem hub, e confira se o HX Stomp terminou de iniciar. Alguns celulares não têm USB host.",
         "- **O app pede permissão e nada acontece:** tire o cabo, ligue de novo e permita.",

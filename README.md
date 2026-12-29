@@ -146,7 +146,7 @@ The app asks the unit what it runs and offers only what that firmware has.
 
 - **Line 6's own 3.80.0** works. Editing, backup, restore, an IR import and a Global Setting were tried on a real HX Stomp with
   that firmware run from its memory, not installed. Nothing that needs a customised firmware is offered there.
-- **[HXtra](https://github.com/wisemandenny/hxtra)**, Derek Bui's customised firmware, adds NAM captures, more blocks, extra
+- **[HXtra](https://github.com/wisemandenny/hxtra)**, Denny Wiseman's customised firmware, adds NAM captures, more blocks, extra
   snapshots, hold functions and more. HXpad shows what the build says it has, and for a build it does not know it can read the
   names from your own firmware file. [HXtra + HXpad](https://github.com/julianoAffonso/hxtra)
   is this project's own version of it, with a Bassist block and a few other things.
@@ -226,6 +226,21 @@ Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 [GPL-3.0-or-later](LICENSE): free to use, study, change and share; what is shared, changed or not, stays under the same
 licence, with its source. HXpad builds on [HXtra](https://github.com/wisemandenny/hxtra), which is under it too: see [NOTICE](NOTICE).
+
+## Credits
+
+HXpad stands on the work of other people. Thank you.
+
+- **Testing:** [Kazuki Terada (kazt81)](https://github.com/kazt81), who tried version after version on a real HX Stomp and reported with care what was wrong.
+- **Projects:** [HXtra](https://github.com/wisemandenny/hxtra), by Denny Wiseman; [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), by Derek Bui, which HXtra is
+  built on; and [HX Effects NAM Lite](https://github.com/scottlynn73/hx-effects-nam-lite), by scottlynn73. All GPL-3.0-or-later. What follows them, file by file, is in [NOTICE](NOTICE).
+- **Services and data:** [TONE3000](https://www.tone3000.com) (its team, and the musicians who share captures and IRs), [Neural Amp Modeler](https://www.neuralampmodeler.com),
+  by Steven Atkinson (MIT, the format of the captures), [HelixHelp](https://helixhelp.com), by Jason Shimmy (the real gear behind each model), GitHub, Cloudflare
+  and ntfy.sh (new versions and error reports).
+- **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX and ZXing (Apache-2.0).
+- **Computers:** Kotlin, Compose Multiplatform, Skiko and AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 or LGPL-2.1-or-later),
+  JSON-java (public domain) and OpenJDK (GPL-2.0 with the Classpath Exception).
+- **AI assistant:** the MCP TypeScript SDK and Zod (MIT).
 
 ## Also for the stage
 

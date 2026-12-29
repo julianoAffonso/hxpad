@@ -745,6 +745,8 @@
     <string name="about_unit">Aparelho</string>
     <string name="about_app">Sobre o app</string>
     <string name="about_privacy_title">Privacidade</string>
+    <string name="about_credits">Créditos</string>
+    <string name="about_credits_text">O HXpad se apoia no trabalho de outras pessoas. Obrigado a todas elas.\n\nTestes:\n• Kazuki Terada (kazt81), que testou versão após versão num HX Stomp de verdade e relatou com cuidado o que estava errado\n\nProjetos:\n• HXtra, de Denny Wiseman (GPL-3.0 ou posterior): o firmware customizado cujos recursos extras o HXpad edita\n• hx-stomp-nam-lite, de Derek Bui (GPL-3.0 ou posterior), em que o HXtra se baseia: como conversar com o aparelho, as capturas NAM e rodar um firmware da memória\n• HX Effects NAM Lite, de scottlynn73 (GPL-3.0 ou posterior): como se instala um firmware\n\nServiços e dados:\n• TONE3000: a equipe e os músicos que compartilham as capturas e os IRs que você procura\n• Neural Amp Modeler, de Steven Atkinson (MIT): o formato das capturas\n• HelixHelp, de Jason Shimmy: em que equipamento real cada modelo é baseado\n• GitHub, Cloudflare e ntfy.sh: versões novas e relatórios de erro\n\nBibliotecas:\n• Kotlin, da JetBrains (Apache 2.0)\n• Jetpack Compose, AndroidX e CameraX, do Google (Apache 2.0)\n• ZXing, que lê o QR code (Apache 2.0)\n\nO próprio HXpad é software livre, GPL-3.0 ou posterior. As licenças estão na página dele no GitHub.</string>
     <string name="reports_on">Enviar um relatório quando o HXpad falha</string>
     <string name="reports_what">Ajuda a corrigir defeitos. Desligado, nada sobre falhas é guardado nem enviado.</string>
     <string name="about_extras">Recursos do firmware</string>

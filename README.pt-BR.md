@@ -149,7 +149,7 @@ O app pergunta ao aparelho o que ele roda e oferece só o que aquele firmware te
 - **O 3.80.0 original da Line 6** funciona. Editar, fazer backup, restaurar, importar um IR e mudar uma configuração global
   foram testados num HX Stomp de verdade com esse firmware rodado da memória, sem instalar. Ali não aparece nada que dependa de
   firmware customizado.
-- **[HXtra](https://github.com/wisemandenny/hxtra)**, o firmware customizado de Derek Bui, acrescenta capturas NAM, mais blocos,
+- **[HXtra](https://github.com/wisemandenny/hxtra)**, o firmware customizado de Denny Wiseman, acrescenta capturas NAM, mais blocos,
   snapshots extras, funções ao segurar o footswitch e outras coisas. O HXpad mostra o que o firmware diz que tem e, num que ele
   não conhece, pode ler os nomes do seu próprio arquivo de firmware.
   O [HXtra + HXpad](https://github.com/julianoAffonso/hxtra) é a versão deste projeto, com um bloco Bassist e mais algumas coisas.
@@ -231,6 +231,21 @@ verificações por que passam: [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md). T
 [GPL-3.0-or-later](LICENSE): livre para usar, estudar, mudar e compartilhar; o que for compartilhado, mudado ou não,
 continua sob a mesma licença, com o código. O HXpad se apoia no [HXtra](https://github.com/wisemandenny/hxtra), que também
 está sob ela: veja o [NOTICE](NOTICE).
+
+## Créditos
+
+O HXpad se apoia no trabalho de outras pessoas. Obrigado.
+
+- **Testes:** [Kazuki Terada (kazt81)](https://github.com/kazt81), que testou versão após versão num HX Stomp de verdade e relatou com cuidado o que estava errado.
+- **Projetos:** [HXtra](https://github.com/wisemandenny/hxtra), de Denny Wiseman; [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), de Derek Bui, em que o HXtra
+  se baseia; e [HX Effects NAM Lite](https://github.com/scottlynn73/hx-effects-nam-lite), de scottlynn73. Todos sob a GPL-3.0 ou posterior. O que segue cada um, arquivo por arquivo, está em [NOTICE](NOTICE).
+- **Serviços e dados:** [TONE3000](https://www.tone3000.com) (a equipe e os músicos que compartilham capturas e IRs), [Neural Amp Modeler](https://www.neuralampmodeler.com),
+  de Steven Atkinson (MIT, o formato das capturas), [HelixHelp](https://helixhelp.com), de Jason Shimmy (o equipamento real de cada modelo), GitHub, Cloudflare
+  e ntfy.sh (versões novas e relatórios de erro).
+- **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX e ZXing (Apache-2.0).
+- **Computadores:** Kotlin, Compose Multiplatform, Skiko e AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 ou LGPL-2.1 ou posterior),
+  JSON-java (domínio público) e OpenJDK (GPL-2.0 com a Classpath Exception).
+- **Assistente de IA:** o MCP TypeScript SDK e o Zod (MIT).
 
 ## Também para o palco
 

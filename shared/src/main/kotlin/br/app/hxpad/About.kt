@@ -93,6 +93,7 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
                     Switch(checked = on, onCheckedChange = null)
                 }
             }
+            Part(stringResource(R.string.about_credits)) { SaidBody(Said.of(stringResource(R.string.about_credits_text))) }
             Text(stringResource(R.string.about_disclaimer), Modifier.widthIn(max = 720.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             // for who builds a firmware of their own: asked about before it opens
