@@ -207,6 +207,7 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
                 if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
                 if (assistant != null) { if (assistantOpen) AssistantDialog(assistant, claude) { assistantOpen = false }; AssistantAsks(assistant, model) }
                 br.app.hxpad.MeasureDialog(model.measure)
+                br.app.hxpad.OwnPlayingDialog(model.recorder)
                 if (onWindows) WindowsOffer()
                 if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },
                     confirmButton = { TextButton(onClick = onRefusedSeen) { Text(stringResource(R.string.close)) } })

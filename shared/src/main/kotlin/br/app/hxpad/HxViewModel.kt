@@ -312,6 +312,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     val meter = Meter(app)
     /** measuring a preset's sound against a recording, for the AI assistant */
     internal val measure = Measure(this)
+    /** the person's own playing, recorded for it */
+    internal val recorder = Recorder(this)
     /**
      * The DSP's measured load in per cent, from a customised firmware; -1 without one. Out of [UiState], like the meters' levels: it
      * changes several times a second, and only its own number on the screen is to be made again for that.
@@ -3210,6 +3212,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal fun awaitEnd(ms: Long = 5000) { worker?.join(ms) }
 
     override fun onCleared() {
+        recorder.close()
         measure.close()      // while the session is still there to put the input back
         synchronized(turn) { live = null; gone = true }
         meter.stop()

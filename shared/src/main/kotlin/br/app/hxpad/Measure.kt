@@ -90,6 +90,7 @@ internal class Measure(private val model: HxViewModel) {
         val s = model.state.value
         return when {
             s.demo -> "This is HXpad's demonstration: there is no HX Stomp and nothing makes sound, so there is nothing to measure."
+            model.recorder.running -> "HXpad is recording the person's playing: own_playing_status."
             notHere() != null -> "Measuring is not offered here: " + app.getString(notHere()!!)
             s.link != Link.Connected || s.target >= 0 -> "HXpad has no HX Stomp ready right now."
             !s.runs.known -> "This unit runs a firmware HXpad does not know, so nothing on it is changed."
@@ -108,6 +109,10 @@ internal class Measure(private val model: HxViewModel) {
         if (preset != s.preset) throw Refused("Nothing was done: the open preset is now %03d \"%s\". Call get_preset and look again.".format(s.preset, s.name))
         val found = resolve(knobs)
         fits(reference, "The recording"); own?.let { fits(it, "The dry take") }
+        // a made-up signal has notes of its own, and they lead the knobs further off than leaving them alone (measured on real playing)
+        if (refine && own == null) throw Refused("Nothing was started: turning knobs by measurement needs the person's own playing, for other notes than the reference's lead them the wrong way. " +
+            "It is their choice: offer record_own_playing once (see list_own_playing first). Without it, set the knobs yourself from what you know of the gear and the song and what read_reference said, " +
+            "ask the person to listen, and use mode check if a comparison helps.")
         val dry = own?.let(::take)
         wanted = knobs; result = null; problem = ""; stopAsked = false; begun++
         _state.value = State(Phase.RUNNING, by, preset, refine, found.map { it.label }, of = if (refine) tries.coerceIn(MIN_TRIES, MOST_TRIES) else 1,

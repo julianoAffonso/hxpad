@@ -110,6 +110,10 @@ internal class AssistantReference(private val model: HxViewModel, private val as
 
     /** The person's own dry playing, for a measurement to play in the place of the made signal: its name and its sound. */
     fun take(path: String): Pair<String, Audio> {
+        Regex("#(\\d{1,6})").matchEntire(path.trim())?.let { m ->
+            val one = model.recorder.kept.list().firstOrNull { it.id == m.groupValues[1].toInt() } ?: throw Refused("There is no recording ${path.trim()}: see list_own_playing.")
+            return one.model to (model.recorder.kept.sound(one.id) ?: throw Refused("That recording cannot be read any more: record it again."))
+        }
         val file = find(path)
         val stamp = Recording.stampOf(file) ?: throw Refused(NONE)
         return file.fileName.toString() to (soundOf(model, Recording(file, null, TAKE, stamp)) ?: throw Refused(NOT_AUDIO))
@@ -305,7 +309,9 @@ internal class AssistantReference(private val model: HxViewModel, private val as
                say what you changed for it: a weaker pickup than the reference's wants more drive, a hotter one less; a brighter one less treble, a darker
                one more. An acoustic guitar usually takes no guitar amp or cab: EQ, an IR of an acoustic body if there is one, light compression, a reverb.
                A bass keeps its low end: a bass amp and cab, compression, and drive mixed with the clean sound. Read status and get_preset.
-               Adjusting an existing preset, change as little as does it, and say what you changed.
+               Improving a preset they already have: read it with get_preset, ask what bothers them in it and where they hear it, and say what
+               you would change and why before you change it. Keep its idea: its amp, its snapshots and its footswitches stay unless they agree. Change as
+               little as does it, one thing at a time, and say what you changed; undo takes it back. Saving over it is asked of them like any other.
             2. Reference in words (a song, an artist, "warmer"): say which gear is documented (and where you know it from) and which is your guess.
                "Warmer", "brighter", "less muddy" are tone controls and EQ first; "heavier" is drive first.
             3. Reference in audio: ask the person, in this conversation, for the file's path or name (do not send them to HXpad for it) and call
@@ -329,8 +335,12 @@ internal class AssistantReference(private val model: HxViewModel, private val as
                d. Only then time and space: delay (the echo's ms; set_tempo only with a tempo the person confirmed), reverb (the tail), modulation by ear.
             5. Find models with search_models by the real gear; keep within status's DSP limit. Level the preset so switching it on does not jump.
             6. The numbers do not say which amp, pedals or pickups were used, nor tell distortion from compression, nor reverb from sustain.
-            7. measure_start plays sound out of the unit at once: say so here, and that they may turn it down, before every call.
-            8. You cannot hear the unit. Say the preset approaches the reference, never that it matches; ask the person to listen and say what to change,
+            7. The tone is built without any recording of the person: from what is known of the gear, what they tell and what read_reference says. Only when it is
+               built and there is a reference in audio, offer once to bring it closer with their own playing (list_own_playing, record_own_playing); no is a fine answer.
+               They play the same part of the song as the reference. Then measure_start, mode refine, with that own_take, turns the tone knobs. Without it no knob
+               is turned by measurement: other notes than the reference's lead them the wrong way.
+            8. measure_start plays sound out of the unit at once: say so here, and that they may turn it down, before every call.
+            9. You cannot hear the unit. Say the preset approaches the reference, never that it matches; ask the person to listen and say what to change,
                and change one thing at a time. Save only when they ask.
         """.trimIndent()
     }
