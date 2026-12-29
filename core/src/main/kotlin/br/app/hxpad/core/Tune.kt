@@ -105,6 +105,9 @@ object Tune {
     /** What keeps a tone control from the ends of its travel unless that really pays: nothing in the middle 70 %, up to about 1 dB of score at the very end. */
     fun extreme(position: Double): Double = (abs(position - 0.5) * 2 - 0.7).coerceAtLeast(0.0).let { it * it * 12 }
 
+    /** What a move costs where the playing compared is not the same: the notes ask for some of it, so only what pays well is gone far for (up to 1 dB for half a knob's reach). */
+    fun away(at: DoubleArray, start: DoubleArray): Double = at.indices.sumOf { (at[it] - start[it]).let { d -> 4 * d * d } }
+
     /** [extreme], of a knob that began at [start]: only going further out costs, for coming back in is no gain of the sound's. */
     fun further(position: Double, start: Double): Double = (extreme(position) - extreme(start)).coerceAtLeast(0.0)
 }

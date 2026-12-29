@@ -44,6 +44,25 @@ class Audio(val channels: List<FloatArray>) {
             val step = rate.toDouble() / RATE
             val cut = minOf(1.0, 1 / step)
             val half = 16 / cut
+            var g = rate; var r = RATE; while (r != 0) { val n = g % r; g = r; r = n }
+            val up = RATE / g; val down = rate / g
+            // the same few places between two samples come again and again: their weights are worked out once
+            if (up <= 1000) {
+                val first = IntArray(up); val at = Array(up) { p ->
+                    val f = p.toDouble() / up
+                    first[p] = ceil(f - half).toInt()
+                    val h = DoubleArray(floor(f + half).toInt() - first[p] + 1) { n -> val d = f - (first[p] + n)
+                        (if (d == 0.0) 1.0 else sin(PI * cut * d) / (PI * cut * d)) * (0.5 + 0.5 * kotlin.math.cos(PI * d / half)) }
+                    val all = h.sum(); for (n in h.indices) h[n] /= all
+                    h
+                }
+                return FloatArray((x.size / step).toInt()) { i ->
+                    val t = i.toLong() * down; val p = (t % up).toInt(); val from = (t / up).toInt() + first[p]; val h = at[p]
+                    var sum = 0.0
+                    for (n in h.indices) { val k = from + n; if (k in x.indices) sum += h[n] * x[k] }
+                    sum.toFloat()
+                }
+            }
             return FloatArray((x.size / step).toInt()) { i ->
                 val t = i * step
                 var sum = 0.0; var weights = 0.0

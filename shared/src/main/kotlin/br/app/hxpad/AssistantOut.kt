@@ -19,6 +19,8 @@ import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
+import br.app.hxpad.core.NotAppliedException
+import br.app.hxpad.core.NotTakenException
 
 /**
  * Files in and out, for an assistant: what the app's screen exports (a preset, the setlist, an IR, a backup) to a new file, and a
@@ -136,11 +138,11 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
             out.write(Uri.fromFile(target.toFile()))
             await()
             val bytes = if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) Files.readAllBytes(target) else ByteArray(0)
-            if (bytes.isEmpty() || out.wrong(bytes)) throw Refused("Not written: ${st.notice.ifEmpty { st.backupResult.ifEmpty { "the file did not come out as it should." } }}")
+            if (bytes.isEmpty() || out.wrong(bytes)) throw Refused("Not written: ${assistant().homely(st.notice.ifEmpty { st.backupResult.ifEmpty { "the file did not come out as it should." } })}")
             good = true
-            val o = JSONObject().put("written", true).put("file", target.toString()).put("bytes", bytes.size)
+            val o = JSONObject().put("written", true).put("file", assistant().homely(target.toString())).put("bytes", bytes.size)
             if (out.type == "zip") st.backupResult.substringAfter('\n', "").takeIf { it.isNotEmpty() }?.let { o.put("missed", it).put("warning", "Some things could not be read and are not in the backup.") }
-            else if (st.notice.isNotEmpty()) o.put("app_says", st.notice)
+            else if (st.notice.isNotEmpty()) o.put("app_says", assistant().homely(st.notice))
             return o
         } finally {
             // only the file made here, when it did not come out
@@ -192,7 +194,7 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
         } finally { copy.delete() }
     }
 
-    private data class There(val name: String, val doc: List<Byte>)
+    private data class There(val name: String, val doc: List<Byte>, /** the open preset's, which the write drops; null: none */ val edits: List<Byte>?)
 
     private fun intoSlot(a: JSONObject, slot: Int, bytes: ByteArray, preset: Preset, file: AssistantFiles.Local): JSONObject {
         on.ready(edit = true)
@@ -202,14 +204,14 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
         try { st.runs.require(preset) } catch (e: Exception) { throw Refused("This unit cannot hold that preset: ${e.message}. Nothing was written.") }
         val asked = if (a.has("name")) a.getString("name") else null
         val name = plain(asked ?: file.name.replace(Regex("^\\d{3} "), ""), AssistantStore.PRESET_NAME).ifEmpty { if (asked != null) throw Refused("A preset's name is 1 to ${AssistantStore.PRESET_NAME} plain characters.") else "Preset" }
-        val modified = st.modified
+        val own = st.preset
         val open = "${label(st.preset)} ${told(st.name, 40)}"
         fun empty(t: There) = (t.name.isBlank() || t.name.trim() == HxbRestore.NEW) &&
             runCatching { Preset.decode(t.doc.toByteArray()).let { p -> p.blocks.isEmpty() && p.controllers.isEmpty() && p.commands.all { it.type == 0 } && p.switches.all { it.custom.isBlank() } } }.getOrDefault(false)
         return store.plan("import_preset", a,
             shown = { s ->
                 val there = s.stored(slot) ?: throw Refused("Position ${label(slot)} could not be read, so it counts as taken. Nothing was written.")
-                There(s.presetNames()[slot], there.toList())
+                There(s.presetNames()[slot], there.toList(), store.edits(s)?.toList())
             },
             ask = { t ->
                 val loses = ArrayList<String>()
@@ -217,23 +219,32 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
                     val blocks = runCatching { Preset.decode(t.doc.toByteArray()).blocks.sortedBy { it.cell }.joinToString { "${AssistantStore.place(it.cell)} ${on.name(it.model)}" } }.getOrDefault("")
                     loses += app.getString(R.string.assistant_put_holds, "${label(slot)} \"${told(t.name, 40)}\"", blocks.ifEmpty { app.getString(R.string.assistant_no_blocks) })
                 }
-                if (modified) loses += app.getString(R.string.assistant_put_unsaved, open)
+                if (t.edits != null) loses += app.getString(R.string.assistant_put_unsaved, open)
                 Ask.Plan(app.getString(R.string.assistant_put_title),
                     listOf(app.getString(R.string.assistant_put_step, file.shown, label(slot), name), app.getString(R.string.assistant_put_stays, label(slot))),
-                    loses, !empty(t))
+                    loses, loses.isNotEmpty())
             },
         ) { _, at, t ->
             val copy = if (empty(t)) null else store.keep("preset-${label(slot)}-${store.safe(t.name)}", "hxp", t.doc.toByteArray())
-            val kept = copy?.let { " What position ${label(slot)} held is kept in replaced/${it.name}." }.orEmpty()
-            val arrived = store.onUnit(true, WRITE_MS, at) { s ->
-                store.mayWrite(s, at)
-                if (s.stored(slot)?.toList() != t.doc) throw Refused("Nothing was written: position ${label(slot)} changed meanwhile.")
-                model.putPreset(s, slot, name, bytes)
-            }
-            if (!arrived || st.names.getOrNull(slot) != name) throw Refused("The unit did not confirm it: position ${label(slot)} may hold what it had or the file's preset. " +
-                "Tell the person to look at it.$kept")
+            val edits = t.edits?.let { store.keep("edits-${label(own)}-${store.safe(st.name)}", "hxp", it.toByteArray()) }
+            val kept = copy?.let { " What position ${label(slot)} held is kept in replaced/${it.name}." }.orEmpty() +
+                edits?.let { " The edits of the open preset are kept in replaced/${it.name}." }.orEmpty()
+            val unsure = "position ${label(slot)} may hold what it had or the file's preset. Tell the person to look at it."
+            // however it ends, where the copies are is told
+            val arrived = try {
+                store.onUnit(true, WRITE_MS, at) { s ->
+                    store.mayWrite(s, at)
+                    if (s.stored(slot)?.toList() != t.doc) throw Refused("Nothing was written: position ${label(slot)} changed meanwhile.")
+                    if (store.edits(s)?.toList() != t.edits) throw Refused("Nothing was written: the open preset was edited meanwhile, and that would be lost.")
+                    model.putPreset(s, slot, name, bytes)
+                }
+            } catch (e: Refused) { throw Refused(e.message + kept)
+            } catch (e: NotTakenException) { throw Refused("The unit did not take it: $unsure$kept")
+            } catch (e: NotAppliedException) { throw Refused("The unit did not take it: $unsure$kept") }
+            if (!arrived || st.names.getOrNull(slot) != name) throw Refused("The unit did not confirm it: $unsure$kept")
             JSONObject().put("imported", true).put("preset", slot).put("label", label(slot)).put("name", name).put("open_preset", st.preset)
                 .also { o -> if (copy != null) o.put("replaced", JSONObject().put("name", t.name).put("copy", "replaced/${copy.name}")) }
+                .also { o -> if (edits != null) o.put("edits_kept", "replaced/${edits.name}") }
                 .also { o -> if (asked != null && name != asked.trim()) o.put("name_note", "The unit takes ${AssistantStore.PRESET_NAME} plain characters: the name is \"$name\".") }
         }
     }

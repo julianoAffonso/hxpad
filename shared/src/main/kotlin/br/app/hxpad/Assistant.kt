@@ -229,6 +229,10 @@ internal class Assistant(
 
     /** the person's home folder, where a recording they name is looked for; a test gives one of its own */
     var home = java.io.File(System.getProperty("user.home").orEmpty())
+    /** [text] with the person's own folder written as ~, which is taken back too: its name is their account's, and what is told goes to the AI service */
+    fun homely(text: String): String = setOf(home.path, runCatching { home.canonicalPath }.getOrDefault(home.path)).filter { it.length > 1 }
+        // only where a path begins: another disk may hold a copy of the folder (/Volumes/Backup/Users/me)
+        .fold(text) { t, h -> if (t == h) "~" else t.replace(Regex("(?<![\\w.~/\\\\-])" + Regex.escape(h + java.io.File.separator)), Regex.escapeReplacement("~" + java.io.File.separator)) }
     /** what each program had read last (read_reference), until the app closes or the assistant is turned off */
     private val recordings = HashMap<String, Recording>()        // under this object's lock
     @Synchronized fun remember(who: String, r: Recording?) { if (r == null) recordings.remove(who) else recordings[who] = r }
@@ -502,7 +506,7 @@ internal class Assistant(
          * The oldest hxpad-mcp that does all of this HXpad. One that is older, or says no version, still comes in, and is told to
          * update. Raise it when the package has to change with the app; never past mcp/package.json (AssistantTest holds it there).
          */
-        const val PACKAGE = "0.4.1"
+        const val PACKAGE = "0.4.2"
         private const val UPDATE = "Your connection to HXpad (hxpad-mcp, or HXpad's extension in Claude) is older than this HXpad, so some things may not work. " +
             "Tell the person once, in this conversation and in their language, how to update it. Claude app: in HXpad, the \u22ee menu, AI assistant, " +
             "Install in Claude, then a new conversation. Set up with npx: close the assistant program and open it again; if this note still " +

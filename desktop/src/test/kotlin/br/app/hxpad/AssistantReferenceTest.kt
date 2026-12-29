@@ -103,12 +103,27 @@ class AssistantReferenceTest {
         assertEquals("nothing is made beside it", listOf("riff.wav"), f.parentFile.list()!!.toList())
     }
 
+    @Test fun `in a mix only the instrument's own range is told, and nothing that is of everyone playing`() {
+        sound("Music/riff.wav")
+        fun ranges(o: JSONObject) = o.getJSONArray("balance").let { l -> (0 until l.length()).map { l.getJSONObject(it).getString("range") } }
+        assertEquals(5, ranges(ok("read_reference", "path" to "riff.wav")).size)
+        val alone = ok("read_reference", "path" to "riff.wav", "instrument" to "electric_guitar")
+        assertTrue(alone.has("peaks") && ranges(alone).size == 5)
+        val mix = ok("read_reference", "path" to "riff.wav", "instrument" to "electric_guitar", "others_play" to true)
+        for (key in listOf("peaks", "stereo", "echo", "tail", "top_end_reaches_hz")) assertFalse(key, mix.has(key))
+        assertEquals("low", mix.getString("confidence")); assertTrue(mix.has("tempo") && "alone" in mix.getString("remember"))
+        assertTrue("which instrument" in refused("read_reference", "path" to "riff.wav", "others_play" to true))
+        assertTrue("is one of" in refused("read_reference", "path" to "riff.wav", "instrument" to "drums"))
+    }
+
     @Test fun `an AIFF is read, and only the stretch asked`() {
         sound("Desktop/take.aiff", picked(50.0), type = AudioFileFormat.Type.AIFF)
         val out = ok("read_reference", "path" to "take.aiff", "start_seconds" to 4, "end_seconds" to 12)
         assertEquals(4.0, out.getJSONObject("read").getDouble("from_seconds"), 0.01)
         assertEquals(8.0, out.getJSONObject("read").getDouble("seconds"), 0.01)
         assertTrue(out.getJSONObject("read").getBoolean("file_goes_on_after"))
+        assertEquals("what is measured with is what was read", 8.0, assistant.recording("test")!!.most!!, 0.0)
+        ok("read_reference", "path" to "take.aiff"); assertEquals(30.0, assistant.recording("test")!!.most!!, 0.0)
         val long = ok("read_reference", "path" to "take.aiff", "end_seconds" to 45)
         assertEquals(30.0, long.getJSONObject("read").getDouble("seconds"), 0.01)
         assertTrue("Only 30 seconds" in long.getString("note"))

@@ -258,6 +258,17 @@ class AssistantStoredTest {
         assertEquals(listOf(9, 2), st.irs.map { it.slot }.sortedDescending())
     }
 
+    @Test fun `an edit made during the first steps stops the one that would load another preset over it`() {
+        connect()
+        val was = unit.stored[3]!!.copyOf()
+        // turned on the unit itself, as soon as the name was written
+        unit.after = { service, command -> if (service == FakeUnit.LIBRARIAN && command == 0x06) { unit.buffer = unit.buffer.withoutBlock(unit.buffer.blocks.first().cell); unit.modified = true } }
+        val asked = person()
+        val said = refused("arrange_presets", steps("rename 1 Seven", "delete 3")); asked(); unit.after = null
+        assertTrue(said, "edited meanwhile" in said)
+        assertEquals("Seven", unit.names[1]); assertArrayEquals(was, unit.stored[3]); assertTrue(unit.modified); assertEquals(0, unit.current)
+    }
+
     @Test fun `IRs are left as they were on a no, a change meanwhile or what cannot be done`() {
         connect()
         val no = person(false); refused("arrange_irs", irSteps("delete 1")); no()

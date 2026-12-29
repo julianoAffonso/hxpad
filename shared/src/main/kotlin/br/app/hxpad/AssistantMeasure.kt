@@ -1,5 +1,6 @@
 package br.app.hxpad
 
+import br.app.hxpad.core.Instrument
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,12 +32,14 @@ internal fun measureTool(model: HxViewModel, assistant: Assistant, by: String, t
             val from = assistant.recording(who)
             val reference = from?.let { soundOf(model, it) } ?: throw Refused("Nothing was started: there is no recording to compare with (none was read, or the file is gone or " +
                 "changed since). Ask the person, here, for its path or name and call read_reference, then measure_start again.")
+            if (refine && from.only?.mix == true && from.only.instrument == Instrument.BASS) throw Refused("Nothing was started: with others playing in the recording, the numbers of a bass " +
+                "lead its knobs the wrong way. Ask the person for a stretch where the bass plays alone, or its own track; mode check may still be used.")
             val own = if (a.has("own_take")) AssistantReference(model, { assistant }, who).take(a.getString("own_take")) else null
             assistant.plays(measure)
             measure.halted = { assistant.halted(who) }
-            if (!assistant.whileLet(let) { measure.begin(by, preset, refine, knobs, a.optInt("max_tries", Measure.TRIES), from.file.fileName.toString(), reference, own?.first.orEmpty(), own?.second) })
+            if (!assistant.whileLet(let) { measure.begin(by, preset, refine, knobs, a.optInt("max_tries", Measure.TRIES), from.file.fileName.toString(), reference, own?.first.orEmpty(), own?.second, from.only) })
                 throw Refused("Nothing was started: the person turned the AI assistant off, or removed it.")
-            measure.status().put("note", "Started: sound is coming out of the unit's outputs now. HXpad shows it with a Stop button. Compared with the recording read last. Call measure_status now and then.")
+            measure.status().put("note", "Started: sound is coming out of the unit's outputs now. To stop it: the Stop button in HXpad's window, or measure_stop as soon as the person says so here (tell them both). Compared with the recording read last. Call measure_status now and then.")
         }
         "measure_status" -> measure.status()
         else -> { measure.stop(); measure.status() }

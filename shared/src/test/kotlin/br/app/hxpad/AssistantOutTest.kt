@@ -160,6 +160,53 @@ class AssistantOutTest {
         assertArrayEquals(was, File(app.filesDir, o.getJSONObject("replaced").getString("copy")).readBytes())
     }
 
+    @Test fun `the open preset's edits, dropped by an import into a position, are in the question and kept`() {
+        connect()
+        vm.remove(st.blocks.first().cell); until("edited") { st.modified && !st.busy }
+        val edits = unit.buffer
+        val asked = person<Ask.Plan>()
+        val o = ok("import_preset", "preset" to 0, "path" to presetFile().path, "slot" to 9)
+        val q = asked()
+        assertTrue(q.loses.toString(), q.loses.single().contains("unsaved")); assertTrue(q.copy)
+        same(edits, Preset.decode(File(app.filesDir, o.getString("edits_kept")).readBytes()))
+    }
+
+    @Test fun `edits made while the question waits are not written over`() {
+        connect()
+        val was = unit.stored[3]!!.copyOf()
+        val asked = person<Ask.Plan> { vm.remove(st.blocks.first().cell); until("edited") { st.modified && !st.busy } }
+        refused("import_preset", "preset" to 0, "path" to presetFile().path, "slot" to 3)
+        assertEquals("nothing was lost when it was asked but the position", 1, asked().loses.size)
+        assertArrayEquals(was, unit.stored[3]); assertTrue(st.modified)
+        assertEquals(FakeUnit.sample().blocks.size - 1, unit.buffer.blocks.size)
+    }
+
+    @Test fun `edits that a file has no place for are not dropped`() {
+        unit.moreSnapshots = true; unit.secondBank = true
+        connect()
+        vm.remove(st.blocks.first().cell); until("edited") { st.modified && !st.busy }
+        val was = unit.stored[3]!!.copyOf()
+        val said = refused("import_preset", "preset" to 0, "path" to presetFile().path, "slot" to 3)
+        assertTrue(said, "snapshots after the third" in said)
+        assertArrayEquals(was, unit.stored[3]); assertNull(assistant.asked)
+    }
+
+    @Test fun `a write that the unit does not take tells where the copy is`() {
+        connect()
+        // the cable goes as soon as the copy is there
+        unit.after = { _, _ -> if (File(app.filesDir, "replaced").list().orEmpty().isNotEmpty()) unit.pulled = true }
+        val asked = person<Ask.Plan>()
+        val said = refused("import_preset", "preset" to 0, "path" to presetFile().path, "slot" to 3); asked()
+        unit.after = null; unit.pulled = false
+        assertTrue(said, "kept in replaced/preset-003 Stored Three.hxp" in said || "kept in replaced/preset-003-Stored Three.hxp" in said)
+    }
+
+    @Test fun `the person's own folder is told as ~, and taken so`() {
+        connect()
+        assistant.home = dir
+        assertEquals("~/003 Stored Three.hxp", export("preset", "number" to 3).getString("file"))
+    }
+
     @Test fun `into an empty position nothing is lost and nothing copied`() {
         connect()
         val asked = person<Ask.Plan>()

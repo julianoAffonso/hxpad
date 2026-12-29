@@ -408,6 +408,14 @@ class AssistantToneTest {
             val other = person<Ask.Folder>(false)
             refused("list_local_tones", "folder" to "${home.path}/link")
             assertEquals(outside.path, other().folder)
+            // the name of the person's account is not told; a folder of the same path on another disk is not theirs
+            val was = assistant.home; assistant.home = outside.parentFile
+            val short = person<Ask.Folder>(false)
+            refused("list_local_tones", "folder" to outside.path)
+            assertEquals("~/${outside.name}", short().folder)
+            assertEquals("/Volumes/Copy${outside.path}", assistant.homely("/Volumes/Copy${outside.path}"))
+            assertEquals("in \"~/${outside.name}\"", assistant.homely("in \"${outside.path}\"")); assertEquals("~", assistant.homely(outside.parent))
+            assistant.home = was
             // turned off and on: allowed no more
             assistant.set(false); assistant.set(true)
             val again = person<Ask.Folder>(false)

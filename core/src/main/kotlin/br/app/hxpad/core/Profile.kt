@@ -49,7 +49,7 @@ class Profile(
         val CENTRES = DoubleArray(23) { 1000 * 2.0.pow((it - 12) / 3.0) }
         private const val RATE = Audio.RATE
         private val WINDOWS = intArrayOf(512, 2048, 8192)
-        private val SPREAD_EDGES = doubleArrayOf(80.0, 160.0, 315.0, 630.0, 1250.0, 2500.0, 5000.0, 10000.0)
+        val SPREAD_EDGES = doubleArrayOf(80.0, 160.0, 315.0, 630.0, 1250.0, 2500.0, 5000.0, 10000.0)
 
         fun of(audio: Audio): Profile {
             val loud = loudness(audio)
@@ -260,6 +260,16 @@ class Profile(
 
 /** The radix-2 Fourier transform, in place; [re] and [im] hold a power of two of samples. */
 object Fft {
+    /** the cosines and sines of each size, made once: one recording takes tens of thousands of transforms of a few sizes */
+    private val turns = java.util.concurrent.atomic.AtomicReferenceArray<Pair<DoubleArray, DoubleArray>>(32)
+    private fun turns(size: Int): Pair<DoubleArray, DoubleArray> {
+        val at = Integer.numberOfTrailingZeros(size)
+        // one of the echo's lengths would keep megabytes for good
+        if (at > 13) return made(size)
+        return turns[at] ?: made(size).also { turns[at] = it }
+    }
+    private fun made(size: Int): Pair<DoubleArray, DoubleArray> { val angle = -2 * PI / size; return DoubleArray(size / 2) { cos(angle * it) } to DoubleArray(size / 2) { sin(angle * it) } }
+
     fun run(re: DoubleArray, im: DoubleArray) {
         val n = re.size
         require(n and (n - 1) == 0 && im.size == n)
@@ -273,8 +283,7 @@ object Fft {
         var size = 2
         while (size <= n) {
             val half = size / 2
-            val angle = -2 * PI / size
-            val cs = DoubleArray(half) { cos(angle * it) }; val sn = DoubleArray(half) { sin(angle * it) }
+            val (cs, sn) = turns(size)
             var start = 0
             while (start < n) {
                 for (k in 0 until half) {

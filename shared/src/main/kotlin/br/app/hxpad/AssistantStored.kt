@@ -221,7 +221,7 @@ internal class AssistantStored(private val on: AssistantTools, private val model
             if (touched.last() >= names.size) throw Refused("The presets are numbered 0 to ${names.lastIndex}.")
             val spots = touched.associateWith { spot(s, it, names) }
             val open = s.current().preset
-            val buffer = if (loads && on.st.modified) s.preset().encode() else null
+            val buffer = if (loads) store.edits(s) else null
             return Presets(spots, open, names[open], buffer, spots.filterValues { x -> x.preset?.let { Backup.lacks(s, it) } == true }.keys)
         }
 
@@ -305,7 +305,11 @@ internal class AssistantStored(private val on: AssistantTools, private val model
                     else -> Reorder.plan(x.at, x.to, x.op == "swap").mapValues { (_, from) -> spots.getValue(from).let { it.name.trim() to it.doc } }
                 }
                 said()
-                if (x.op != "rename") loaded = true
+                if (x.op != "rename" && !loaded) {
+                    // this step loads another preset: what was edited since the question is in no copy
+                    if (store.onUnit(false) { s -> store.edits(s)?.toList() } != read.buffer?.toList()) throw Refused("the open preset was edited meanwhile, and that would be lost")
+                    loaded = true
+                }
                 when (x.op) {
                     "rename" -> model.renamePresetAt(x.at, x.name)
                     "delete" -> model.erasePreset(x.at)
@@ -349,9 +353,11 @@ internal class AssistantStored(private val on: AssistantTools, private val model
             }
 
             // back to the preset that was open, wherever it is now
-            if (loads) { session(); reopen() }
+            // all was done by now: a session that ends here does not make it undone
+            val back = !loads || runCatching { session(); reopen() }.isSuccess
             JSONObject().put("done", JSONArray(steps.map(::told))).put("open_preset", JSONObject().put("number", on.st.preset).put("name", on.st.name))
                 .also { o ->
+                    if (!back) o.put("warning", "All of it was done. Then the session with the unit ended, before the preset that was open was opened again.")
                     if (copies.isNotEmpty()) o.put("copies", JSONArray(copies.map { "replaced/$it" }))
                         .put("restore", "In HXpad: open the position to restore into, then Import preset and pick the file from its data folder, and save.")
                     steps.filter { it.op == "rename" && it.name != it.asked.trim() }.takeIf { it.isNotEmpty() }?.let { l ->
@@ -393,7 +399,11 @@ internal class AssistantStored(private val on: AssistantTools, private val model
             return names to now
         }
         /** the slots that will not play what they played */
-        fun changed(read: Map<Int, Ir?>, end: Map<Int, Sim?>) = read.keys.filter { n -> end[n]?.of?.let { read.getValue(it)?.sum } != read[n]?.sum }.sorted()
+        fun changed(read: Map<Int, Ir?>, end: Map<Int, Sim?>) = read.keys.filter { n ->
+            val here = read[n]; val then = end[n]
+            // a sum the unit did not give counts as another
+            if (then?.of == n) false else if (here == null || then == null) (here == null) != (then == null) else here.sum == null || read.getValue(then.of)?.sum != here.sum
+        }.sorted()
 
         fun ask(read: Map<Int, Ir?>): Ask.Plan {
             val (names, end) = ahead(read)

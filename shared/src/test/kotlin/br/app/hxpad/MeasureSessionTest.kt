@@ -35,8 +35,8 @@ class MeasureSessionTest {
 
     private val door by lazy { Assistant(app.kept("assistant"), { _, _ -> error("no door here") }, listOf(0)).also { it.set(true) } }
     /** The recording the person named, as read_reference leaves it. */
-    private fun named(bytes: ByteArray, name: String = "solo.wav"): java.io.File = java.io.File(app.cacheDir, name).canonicalFile.also { f ->
-        f.writeBytes(bytes); door.remember("Claude", Recording(f.toPath(), null, null, Recording.stampOf(f.toPath())!!)) }
+    private fun named(bytes: ByteArray, name: String = "solo.wav", only: br.app.hxpad.core.Wanted? = null): java.io.File = java.io.File(app.cacheDir, name).canonicalFile.also { f ->
+        f.writeBytes(bytes); door.remember("Claude", Recording(f.toPath(), null, null, Recording.stampOf(f.toPath())!!, only)) }
 
     /** the block and the knob searched */
     private var cell = 0
@@ -131,6 +131,26 @@ class MeasureSessionTest {
         named(reference)
         assertTrue("sound is coming out" in start(mode, tries, dry).getString("note"))
         until("over") { !measure.running }
+    }
+
+    @Test fun `a recording read for an instrument is compared in its range, and it is said`() {
+        connect()
+        fun of(it: br.app.hxpad.core.Instrument, mix: Boolean) = br.app.hxpad.core.Wanted(it, mix)
+        fun check(only: br.app.hxpad.core.Wanted?): JSONObject {
+            named(reference, only = only); start("check"); until("over") { !measure.running }
+            return measure.status().getJSONObject("result")
+        }
+        val guitar = br.app.hxpad.core.Instrument.ELECTRIC_GUITAR
+        val whole = check(null); val alone = check(of(guitar, false)); val mix = check(of(guitar, true))
+        assertFalse(whole.has("compared_for"))
+        assertTrue("145 to 5600 Hz" in alone.getString("compared_for")); assertFalse("others" in alone.getString("compared_for")); assertTrue("others" in mix.getString("compared_for"))
+        assertEquals("low", mix.getString("confidence"))
+        assertTrue(whole.toString(), "the lows" in whole.getJSONArray("still_differs").toString())
+        for (o in listOf(alone, mix)) assertNotEquals(whole.getJSONObject("difference_score").getDouble("before"), o.getJSONObject("difference_score").getDouble("before"), 0.0)
+        // a bass among others is heard and told, but its knobs are not led by it
+        named(reference, only = of(br.app.hxpad.core.Instrument.BASS, true))
+        val said = refusal("measure_start", JSONObject().put("mode", "refine").put("preset", st.preset).put("knobs", knobs()))
+        assertTrue(said, "bass plays alone" in said)
     }
 
     private fun value() = (unit.buffer.blocks.first { it.cell == cell }.values[knob] as Mp.F32).value
@@ -313,6 +333,35 @@ class MeasureSessionTest {
         vm.connectTo { unit.also { it.again() } }
         until("the input put back") { unit.buffer.inputSource == input }
         until("and said") { measure.state.value.left == 0 }
+    }
+
+    @Test fun `lost again while what is owed is put back, it is still owed, and nothing is measured meanwhile`() {
+        connect()
+        val input = unit.buffer.inputSource
+        onHear = { if (it == 2) { unit.pulled = true; throw Reamp.Failed(Reamp.Problem.LOST) } }
+        go("check")
+        until("the session over") { st.link != Link.Connected }
+        // back, and gone once more at the first thing written
+        unit.after = { _, command -> if (command == 0x16 && st.link == Link.Connected) unit.pulled = true }
+        unit.pulled = false; vm.connectTo { unit.also { it.again() } }
+        until("back") { st.link == Link.Connected }
+        until("gone again") { unit.pulled && st.link != Link.Connected }
+        assertEquals("not put back yet", 6, unit.buffer.inputSource)
+        unit.after = null; unit.pulled = false
+        onHear = {}
+        vm.connectTo { unit.also { it.again() } }
+        until("back for good") { st.link == Link.Connected && st.blocks.isNotEmpty() }
+        if (unit.buffer.inputSource != input) assertTrue("putting back" in measure.barred().orEmpty() || unit.buffer.inputSource == input)
+        until("the input put back") { unit.buffer.inputSource == input }
+        until("and another may be made") { measure.barred() == null }
+    }
+
+    @Test fun `a move is counted by the knob's whole travel, whatever range it was allowed`() {
+        assertEquals(0.2, Measure.moved(5.0, 7.0, 0.0 to 10.0, false), 1e-9)
+        assertEquals(-0.3, Measure.moved(5.0, 2.0, 0.0 to 10.0, false), 1e-9)
+        // a frequency by octaves: one of ten
+        assertEquals(0.1, Measure.moved(1000.0, 2000.0, 20.0 to 20480.0, true), 1e-9)
+        assertEquals(0.0, Measure.moved(1.0, 2.0, 3.0 to 3.0, false), 0.0)
     }
 
     @Test fun `another snapshot in the middle says that a tried value may have stayed in the last one`() {

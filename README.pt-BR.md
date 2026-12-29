@@ -169,7 +169,7 @@ Testado com um HX Stomp de verdade:
 - Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, o controle remoto com um tablet
   Android e a conexão pela rede.
 - O assistente de IA: ler um preset, montar um timbre, medi-lo, e mudar e devolver o volume e as configurações. Ele também salvou,
-  copiou, trocou e apagou presets em posições vazias.
+  copiou, renomeou, trocou e apagou presets em posições vazias, trouxe um de um arquivo e gravou um em arquivo.
 
 Ainda não testado:
 

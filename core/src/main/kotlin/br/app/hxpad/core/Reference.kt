@@ -5,6 +5,22 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
+ * The instrument a tone is for, and the part of the spectrum in Hz it is compared in. A guitar's own playing is under and over it
+ * too, but what is there is more of the notes, the kick, the bass and the cymbals than of the tone: compared in it alone the knobs
+ * found sound closer, with the guitar alone and more so with others playing (MeasureTest). A bass alone does best with all of it.
+ */
+enum class Instrument(val word: String, val from: Double, val to: Double) {
+    ELECTRIC_GUITAR("electric_guitar", 145.0, 5600.0),
+    ACOUSTIC_GUITAR("acoustic_guitar", 145.0, 7100.0),
+    BASS("bass", 55.0, 11000.0);
+
+    fun has(hz: Double) = hz >= from && hz < to
+}
+
+/** [mix]: others play in the recording too. */
+class Wanted(val instrument: Instrument, val mix: Boolean)
+
+/**
  * What a recording someone wants a tone like can tell to whoever cannot hear it: its [Profile] read in a musician's terms.
  * These are rough readings of the recording, not settings of an amp.
  */
@@ -15,13 +31,15 @@ object Reference {
         Range("presence", "2-4 kHz", 1800.0, 4500.0), Range("brilliance", "5-10 kHz", 4500.0, 11000.0))
 
     /** Each range's level per third octave, dB under the strongest range (which is 0). Noise of equal power per octave reads even. */
-    fun balance(p: Profile): List<Pair<Range, Double>> {
-        val levels = RANGES.map { r ->
-            val inside = Profile.CENTRES.indices.filter { Profile.CENTRES[it] >= r.from && Profile.CENTRES[it] < r.to }
+    fun balance(p: Profile, only: Instrument? = null): List<Pair<Range, Double>> {
+        fun inside(r: Range) = Profile.CENTRES.indices.filter { Profile.CENTRES[it] >= r.from && Profile.CENTRES[it] < r.to && only?.has(Profile.CENTRES[it]) != false }
+        val ranges = RANGES.filter { inside(it).isNotEmpty() }
+        val levels = ranges.map { r ->
+            val inside = inside(r)
             10 * log10(inside.sumOf { 10.0.pow(p.thirds[it] / 10) } / inside.size + 1e-20)
         }
         val top = levels.max()
-        return RANGES.indices.map { RANGES[it] to maxOf(levels[it] - top, -60.0) }
+        return ranges.indices.map { ranges[it] to maxOf(levels[it] - top, -60.0) }
     }
 
     /** The centre of the highest third octave within 30 dB of the strongest one: where the top end gives out. */

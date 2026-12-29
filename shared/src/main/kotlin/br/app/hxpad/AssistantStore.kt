@@ -429,6 +429,9 @@ internal class AssistantStore(
             ?: throw Refused("That question is over: nothing was answered. Call job_status to see how it stands; if it asks something now, tell the person that one.")
         val slot = if (a.has("slot")) whole(a, "slot") else null
         val name = if (a.has("name")) a.getString("name") else null
+        // looked at and changed as one: an answer that comes too late changes nothing of the one that was taken
+        synchronized(q) {
+        if (q.answered.count == 0L) throw Refused("That question was answered already: call job_status.")
         if (slot != null || name != null) {
             if (!yes) throw Refused("slot and name go with a yes: they are where, or under what name, the person said instead.")
             when (val ask = q.ask) {
@@ -445,7 +448,8 @@ internal class AssistantStore(
                 else -> throw Refused("This question takes only a yes or a no. If the person wants it otherwise, answer no and ask for it anew.")
             }
         }
-        synchronized(q) { if (q.answered.count == 0L) throw Refused("That question was answered already: call job_status."); q.yes = yes; q.answered.countDown() }
+        q.yes = yes; q.answered.countDown()
+        }
         follow(job, callMs)
         return status(a)
     }
@@ -510,6 +514,14 @@ internal class AssistantStore(
             "in a file would not have. Ask the person, here: save it first (save_preset), or drop those edits (open_preset again with drop_edits true, only if they said so).")
         val number = s.current().preset
         keep("edits-${label(number)}-${safe(s.presetNames().getOrElse(number) { "" })}", "hxp", s.preset().encode())
+    }
+
+    /** The open preset's edits not saved, as a file would keep them, for what is about to load another over them; null: none to lose. */
+    fun edits(s: Session): ByteArray? {
+        if (!edited(s) || model.onlyRecalled(s)) return null
+        if (s.banks?.let { it.more || it.other } == true) throw Refused("Nothing was done: the open preset has edits not saved and uses snapshots after the third, whose edits a copy " +
+            "in a file would not have. Ask the person, here, to save it first (save_preset) or to undo those edits.")
+        return s.preset().encode()
     }
 
     fun safe(name: String) = name.replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().take(31).ifEmpty { "unnamed" }

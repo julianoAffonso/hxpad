@@ -165,8 +165,8 @@ Tried with a real HX Stomp:
 - A preset exported by HXpad, imported by HX Edit 3.82.
 - On a Mac with Apple silicon: the cable, editing and saving, routing, one firmware install, remote control with an Android
   tablet, and connecting over the network.
-- The AI assistant: reading a preset, building a tone, measuring it, and the volume and the settings changed and put back. It also saved, copied, swapped and deleted
-  presets in empty positions.
+- The AI assistant: reading a preset, building a tone, measuring it, and the volume and the settings changed and put back. It also saved, copied, renamed, swapped and deleted
+  presets in empty positions, took one from a file and wrote one to a file.
 
 Not tried yet:
 
