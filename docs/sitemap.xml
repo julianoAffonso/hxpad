@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://hxpad.app.br/</loc></url>
+  <url><loc>https://hxpad.app.br/download/</loc></url>
+  <url><loc>https://hxpad.app.br/help/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hxpad.app.br/help/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://hxpad.app.br/ajuda/"/>
+  </url>
+  <url><loc>https://hxpad.app.br/ajuda/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://hxpad.app.br/help/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://hxpad.app.br/ajuda/"/>
+  </url>
+</urlset>
