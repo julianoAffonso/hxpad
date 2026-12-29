@@ -361,6 +361,8 @@ class FakeUnit(slots: Int = 126) : Link {
     val refuse = HashMap<Pair<Int, Int>, Pair<Long, Long>>()
     /** the Global Settings it tells and refuses to have written */
     val keeps = HashSet<Int>()
+    /** the slots whose stored preset it refuses to give */
+    val unreadable = HashSet<Int>()
     /** a save (0x47) is answered "pending" (status 1) and nothing more, as a unit that reports its end on the notify stream */
     var savePending = false
     /** with [savePending]: the save's last answer comes on the same stream this long after the acknowledgement; null: never */
@@ -929,7 +931,7 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun librarian(command: Int, params: Mp): Mp = when (command) {
         0x00 -> Mp.Arr(listOf(Mp.map(0L to Mp.map(NAME to text("FACTORY")))))
         0x01 -> Mp.Arr(names.mapIndexed { i, n -> Mp.map(i.toLong() to Mp.map(NAME to text(n))) }, 0xdc)
-        0x04 -> stored.getOrNull(int(params, PRESET))?.let(::doc) ?: Mp.Nil
+        0x04 -> if (int(params, PRESET) in unreadable) no() else stored.getOrNull(int(params, PRESET))?.let(::doc) ?: Mp.Nil
         0x05 -> { violations += "the librarian's slot write (0x05) was sent: it has emptied a unit's slots"; no() }
         0x06 -> { val slot = int(params, PRESET); names[slot] = name(params.map?.get(NAME)); if (slot == current) bufferName = names[slot]; Mp.Nil }
         0x09 -> {

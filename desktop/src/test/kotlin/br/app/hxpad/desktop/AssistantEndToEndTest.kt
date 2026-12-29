@@ -56,24 +56,16 @@ class AssistantEndToEndTest {
             assistant.set(true)
             val node = ProcessBuilder("node", "test/e2e.mjs").directory(mcp).redirectErrorStream(true).redirectOutput(log)
                 .apply { environment()["HXPAD_URL"] = "http://127.0.0.1:${assistant.state.value.port}"; environment()["HXPAD_CONFIG"] = config.path; environment()["HXPAD_E2E_TONES"] = "1" }.start()
-            var saves = 0; var imports = 0; var replaces = 0
+            val screen = ArrayList<Ask>()
             val end = System.currentTimeMillis() + 90_000
             while (!node.waitFor(20, TimeUnit.MILLISECONDS) && System.currentTimeMillis() < end) {
                 val ask = assistant.state.value.asks ?: continue
-                when (ask) {
-                    is Ask.Pair -> assistant.answer(ask, true)
-                    // the first save is allowed, the second denied, the one that ends the scenario allowed
-                    is Ask.Save -> assistant.answer(ask, ++saves != 2)
-                    is Ask.Folder -> assistant.answer(ask, true)
-                    is Ask.Pick -> assistant.answer(ask, false)
-                    is Ask.Import -> assistant.answer(ask, true).also { imports++ }
-                    else -> assistant.answer(ask, false).also { replaces++ }
-                }
+                screen += ask
+                assistant.answer(ask, ask is Ask.Pair)
             }
             node.destroy()
             assertEquals(log.readText(), 0, node.waitFor())
-            assertEquals("the person was asked for each save", 3, saves)
-            assertEquals("and for each import; nothing that holds something was to be replaced", listOf(2, 0), listOf(imports, replaces))
+            assertEquals("the app's screen asks once, to let it in", listOf(Ask.Pair::class), screen.map { it::class })
         } finally {
             assistant.close()
             vm.lend()

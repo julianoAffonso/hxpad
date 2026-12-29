@@ -8,7 +8,6 @@ import br.app.hxpad.core.Preset
 import br.app.hxpad.core.Profile
 import br.app.hxpad.core.Reamp
 import br.app.hxpad.core.Tune
-import br.app.hxpad.core.Wav
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.warn
 import java.util.concurrent.CountDownLatch
@@ -25,9 +24,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The open preset heard over USB and set beside a recording the person chose; with knobs named, a search refines them.
+ * The open preset heard over USB and set beside a recording the person named; with knobs named, a search refines them.
  *
- * Nothing starts without the person: an assistant only proposes, and the app's screen asks. While it runs the input block takes
+ * An assistant starts it (AssistantMeasure.kt), after saying in the conversation that sound comes out; the app's screen shows it
+ * and stops it at a touch. While it runs the input block takes
  * USB 5/6, and it is put back on every way out. The tries are no undo steps; what stays changed at the end is one. Nothing is
  * ever saved. The recordings are held in memory while this runs and go nowhere: the assistant gets numbers in words.
  */
@@ -35,7 +35,7 @@ internal class Measure(private val model: HxViewModel) {
     /** a knob as an assistant names it; [min] and [max] in the units the screen writes */
     class Wanted(val block: String, val cab: Boolean, val name: String, val min: Double?, val max: Double?)
 
-    enum class Phase(val word: String) { IDLE("idle"), ASKING("waiting_for_person"), RUNNING("measuring"), DONE("done"), STOPPED("stopped"), FAILED("failed") }
+    enum class Phase(val word: String) { IDLE("idle"), RUNNING("measuring"), DONE("done"), STOPPED("stopped"), FAILED("failed") }
 
     data class State(
         val phase: Phase = Phase.IDLE,
@@ -46,7 +46,7 @@ internal class Measure(private val model: HxViewModel) {
         val knobs: List<String> = emptyList(),
         val tries: Int = 0,
         val of: Int = 0,
-        /** the files the person chose, by name */
+        /** the files the person named */
         val reference: String = "",
         val di: String = "",
         /** about how long one try takes: the signal, the tail and the unit taking the values */
@@ -74,20 +74,17 @@ internal class Measure(private val model: HxViewModel) {
     internal var notHere: () -> Int? = { noReamp(app) }
     /** how long the unit is given to take a value before it is heard */
     internal var settleMs = 300L
-    internal var askMs = 5 * 60_000L
-    var attention: () -> Unit = {}
 
     private var wanted: List<Wanted> = emptyList()
-    private var reference: Audio? = null
-    private var di: FloatArray? = null
+    /** how many were started: a newer one takes over from what an older one still owes */
+    @Volatile private var begun = 0
     private var result: JSONObject? = null
     private var problem = ""
     @Volatile private var stopAsked = false
     private var worker: Thread? = null
-    private var proposals = 0
 
     /** What of this app keeps a measurement from being made at all, in words; null: it can be. */
-    private fun barred(): String? {
+    fun barred(): String? {
         val s = model.state.value
         return when {
             s.demo -> "This is HXpad's demonstration: there is no HX Stomp and nothing makes sound, so there is nothing to measure."
@@ -100,67 +97,47 @@ internal class Measure(private val model: HxViewModel) {
         }
     }
 
-    /** An assistant's request, put to the person. Everything about the knobs is checked now, so a wrong one is said at once. */
-    @Synchronized fun propose(by: String, preset: Int, refine: Boolean, knobs: List<Wanted>, tries: Int) {
-        val now = _state.value.phase
-        if (now == Phase.ASKING || now == Phase.RUNNING) throw Refused("A measurement is already ${if (now == Phase.ASKING) "waiting for the person" else "running"}: measure_status, or measure_stop.")
+    /** Hears the open preset beside [reference], named [name]; with [own] the person's own dry take plays in the place of the made one. What cannot be is said at once. */
+    @Synchronized fun begin(by: String, preset: Int, refine: Boolean, knobs: List<Wanted>, tries: Int, name: String, reference: Audio, ownName: String = "", own: Audio? = null) {
+        if (running) throw Refused("A measurement is already running: measure_status, or measure_stop first.")
         barred()?.let { throw Refused(it) }
         val s = model.state.value
         if (preset != s.preset) throw Refused("Nothing was done: the open preset is now %03d \"%s\". Call get_preset and look again.".format(s.preset, s.name))
         val found = resolve(knobs)
-        wanted = knobs; reference = null; di = null; result = null; problem = ""; stopAsked = false
-        _state.value = State(Phase.ASKING, by, preset, refine, found.map { it.label }, of = if (refine) tries.coerceIn(MIN_TRIES, MOST_TRIES) else 1)
-        val mine = ++proposals
-        thread(name = "hx-measure-ask", isDaemon = true) {
-            Thread.sleep(askMs)
-            synchronized(this) { if (proposals == mine && _state.value.phase == Phase.ASKING) end(Phase.STOPPED, "Nobody answered on the app's screen.") }
-        }
-        attention()
+        fits(reference, "The recording"); own?.let { fits(it, "The dry take") }
+        val dry = own?.let(::take)
+        wanted = knobs; result = null; problem = ""; stopAsked = false; begun++
+        _state.value = State(Phase.RUNNING, by, preset, refine, found.map { it.label }, of = if (refine) tries.coerceIn(MIN_TRIES, MOST_TRIES) else 1,
+            reference = name, di = ownName).let { if (dry != null) it.copy(trySeconds = seconds(dry)) else it }
+        worker = thread(name = "hx-measure") { run(reference, dry) }
     }
 
-    /** A file the person chose: the recording to compare with, or with [dry] their own dry signal in the place of the made one. Takes a second or two. */
-    fun choose(name: String, file: ByteArray, dry: Boolean = false) {
-        val asked = proposals
-        fun chosen(take: () -> Unit, told: (State) -> State) = synchronized(this) { if (proposals == asked && _state.value.phase == Phase.ASKING) { take(); _state.update(told) } }
-        try {
-            val audio = Audio.wav(file)
-            // one that says nothing is refused now, not after the sound was made
-            if (Profile.loudness(audio).isNaN()) throw Profile.Silent()
-            if (audio.seconds < LEAST_SECONDS) return chosen({}) { it.copy(said = R.string.measure_short_file) }
-            if (dry) {
-                val cut = DrySignal.leveled(audio.mono().let { it.copyOf(minOf(it.size, (DI_SECONDS * Audio.RATE).toInt())) }, turnUp = false)
-                chosen({ di = cut }) { it.copy(di = name, said = 0, trySeconds = Math.ceil(cut.size.toDouble() / Audio.RATE + TAIL + 0.5).toInt()) }
-            } else chosen({ reference = audio }) { it.copy(reference = name, said = 0) }
-        } catch (e: Profile.Silent) { chosen({}) { it.copy(said = R.string.measure_silent_file) }
-        } catch (e: Wav.Refused) { chosen({}) { it.copy(said = R.string.measure_bad_file) }
-        // whatever else a file made badly does, the person is told
-        } catch (e: RuntimeException) { warn("measure: a .wav not understood: $e"); chosen({}) { it.copy(said = R.string.measure_bad_file) } }
+    /** one that says nothing is refused now, not after the sound was made */
+    private fun fits(audio: Audio, what: String) {
+        if (audio.seconds < LEAST_SECONDS) throw Refused("$what is too short: at least $LEAST_SECONDS second of sound is needed.")
+        if (Profile.loudness(audio).isNaN()) throw Refused("$what is silent.")
     }
 
-    /** A file that could not even be read. */
-    fun unread() = _state.update { it.copy(said = R.string.measure_bad_file) }
+    private fun take(audio: Audio) = DrySignal.leveled(audio.mono().let { it.copyOf(minOf(it.size, (DI_SECONDS * Audio.RATE).toInt())) }, turnUp = false)
+    private fun seconds(di: FloatArray) = Math.ceil(di.size.toDouble() / Audio.RATE + TAIL + 0.5).toInt()
 
-    @Synchronized fun start() {
-        if (_state.value.phase != Phase.ASKING || reference == null) return
-        _state.update { it.copy(phase = Phase.RUNNING, said = 0) }
-        val ref = reference!!; val own = di
-        worker = thread(name = "hx-measure") { run(ref, own) }
-    }
+    /** Stop: the sound fades and everything is put back as it was. */
+    @Synchronized fun stop() { if (running) stopAsked = true }
 
-    /** Stop: of a question, it is withdrawn; of a run, the sound fades and everything is put back as it was. */
-    @Synchronized fun stop() {
-        if (_state.value.phase == Phase.ASKING) end(Phase.STOPPED, "Stopped before it began.")
-        else if (running) stopAsked = true
-    }
+    /** whom to tell that the person stopped one on the screen */
+    @Volatile internal var halted: () -> Unit = {}
+
+    /** Stop, pressed by the person: the assistant's next one is talked about first. */
+    fun halt() { stop(); halted() }
 
     /** The dialog is closed. */
-    fun dismiss() = _state.update { if (it.phase == Phase.ASKING || it.phase == Phase.RUNNING) it else it.copy(seen = true) }
+    fun dismiss() = _state.update { if (it.phase == Phase.RUNNING) it else it.copy(seen = true) }
 
     fun close() { stop(); worker?.join(10_000) }
 
     private fun end(phase: Phase, why: String, said: Int = 0) {
-        problem = why; reference = null; di = null      // nothing of the person's files is kept
-        _state.update { it.copy(phase = phase, said = said, seen = it.phase == Phase.ASKING && phase == Phase.STOPPED) }
+        problem = why
+        _state.update { it.copy(phase = phase, said = said) }
     }
 
     @Synchronized fun status(): JSONObject {
@@ -439,10 +416,10 @@ internal class Measure(private val model: HxViewModel) {
 
     /** The unit was lost with the input on USB 5/6 (it keeps its edit buffer): put back when it is there again. */
     private fun owe(preset: Int, snapshot: Int, demo: Boolean, original: Int, inputTaken: Boolean, knobs: List<Knob>, sent: Map<Knob, Mp>, keep: Boolean) {
-        val mine = proposals
+        val mine = begun
         thread(name = "hx-measure-owed", isDaemon = true) {
             val until = System.currentTimeMillis() + 30 * 60_000
-            while (System.currentTimeMillis() < until && proposals == mine) {
+            while (System.currentTimeMillis() < until && begun == mine) {
                 Thread.sleep(500)
                 val s = model.state.value
                 if (s.link != Link.Connected || s.demo != demo || s.target >= 0) continue

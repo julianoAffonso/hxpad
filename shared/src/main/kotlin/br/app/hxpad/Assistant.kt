@@ -23,7 +23,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 
-/** What the app asks the person on behalf of an assistant; answered on the app's screen and nowhere else. */
+/**
+ * What the person is asked on behalf of an assistant. Only two are the app's own screen's: a program let in ([Pair]) and the sign-in to
+ * TONE3000 ([SignIn]). All the others are asked where the person is, in their conversation with the assistant: it is given the
+ * question ([told]), tells it, and brings the answer back with answer_question.
+ */
 internal sealed class Ask {
     /** a program on this computer wants to come in; [code] is the one it showed to whoever asked it to connect */
     class Pair(val name: String, val code: String) : Ask()
@@ -32,38 +36,40 @@ internal sealed class Ask {
     /**
      * To save the open preset ([number], named [was]). Where and under what name are the person's to change before they
      * answer: [slot] and [name] hold the choice. [ownHolds]: the blocks stored in the open preset's own slot, null when they
-     * were not read, with [ownCommands] as in [Replace]; [ownAgain]: that slot too takes the second question, for what is open
-     * is no longer what it holds. [asked]: the name asked for, when the unit cannot write it as it is.
+     * were not read, with [ownCommands] as in [Replace]. [asked]: the name asked for, when the unit cannot write it as it is.
      */
-    class Save(val by: String, val number: Int, val was: String, name: String, val choices: List<Choice>, slot: Int,
-               val ownHolds: List<String>?, val ownCommands: Int = 0, val ownAgain: Boolean = false, val asked: String = "") : Ask() {
+    class Save(val number: Int, val was: String, name: String, val choices: List<Choice>, slot: Int,
+               val ownHolds: List<String>?, val ownCommands: Int = 0, val asked: String = "") : Ask() {
         @Volatile var name = name
         @Volatile var slot = slot
     }
     /** To bring a tone from TONE3000 into a User IR slot, or, with [file], one of this computer at that path; [slot] and [name] as in [Save]. */
-    class Import(val by: String, val title: String, val maker: String, val gear: String, val license: String, val model: String,
+    class Import(val title: String, val maker: String, val gear: String, val license: String, val model: String,
                  val capture: Boolean, val choices: List<Choice>, slot: Int, name: String, val asked: String = "", val file: String = "") : Ask() {
         @Volatile var name = name
         @Volatile var slot = slot
     }
-    /** For the person to pick a file of this computer, an IR or a [capture]; which one it was stays here. */
-    class Pick(val by: String, val capture: Boolean) : Ask() { @Volatile var file: br.app.hxpad.platform.Uri? = null }
     /** To see which IRs and captures [folder] of this computer has, for as long as the app is open. */
-    class Folder(val by: String, val folder: String) : Ask()
+    class Folder(val folder: String) : Ask()
     /**
-     * The second yes, asked only for a slot that holds something, naming what will be lost. [ir]: a User IR slot, else a
-     * preset's; [holds]: the blocks of that preset, and [commands] how many commands it sends; [copy]: the folder the old one is kept in first.
+     * Asked in place of the others for a slot that holds something else, naming what will be lost. [ir]: a User IR slot, else a
+     * preset's; [holds]: the blocks of that preset, and [commands] how many commands it sends; [copy]: whether the old one is kept in a file first.
      */
-    class Replace(val by: String, val ir: Boolean, val slot: Int, val there: String, val holds: List<String>, val newName: String, val copy: String,
-                  val commands: Int = 0) : Ask()
+    class Replace(val ir: Boolean, val slot: Int, val there: String, val holds: List<String>, val newName: String, val copy: Boolean,
+                  val commands: Int = 0, /** what is brought in, for an IR slot */ val from: Import? = null) : Ask()
     /**
-     * To change what holding a footswitch does, for the whole unit: [hold], and each of the settings it takes ([changes]) with what
-     * it is and what it becomes, in the unit's words. [functions]: the footswitches (3..10) whose function
+     * To change settings of the whole unit: each of them ([changes]) with what it is and what it becomes, in the unit's words.
+     * [hold]: what holding a footswitch will do, when that is what was asked. [functions]: the footswitches (3..10) whose function
      * changes for every preset, which other presets may count on.
      */
-    class Settings(val by: String, val changes: List<Holds.Change>, val hold: Hold, val functions: List<Int> = emptyList()) : Ask()
+    class Settings(val changes: List<Holds.Change>, val hold: Hold?, val functions: List<Int> = emptyList()) : Ask()
     /** Holding [n] does [before] and will do [after], by acting as [via] when not by itself; [shared] and [stops] as in [Holds.Plan]. */
     class Hold(val n: Int, val before: String, val after: String, val via: Int?, val perPreset: Boolean, val shared: List<Int>, val stops: List<Int>)
+    /**
+     * To do several things to what the unit keeps, as one: [title], every step in the order it is done, and what is lost by it, all in the
+     * person's language. One yes is for exactly what is written here.
+     */
+    class Plan(val title: String, val steps: List<String>, val loses: List<String>, /** whether what is lost is kept in files first */ val copy: Boolean = false) : Ask()
     /** TONE3000 was asked for and nobody is signed in: the app offers it, and the assistant has no part in it. */
     class SignIn(val by: String) : Ask()
 }
@@ -82,12 +88,16 @@ internal class Job(val id: String, /** the program that asked: what came of it i
     /** the unit is being written: it is not given up half way */
     @Volatile var writing = false
         private set
-    @Volatile var asks: Ask? = null
+    /** what the person is being asked in the conversation, by an id of its own: a yes is for this one alone */
+    class Question(val id: String, val ask: Ask) { val answered = CountDownLatch(1); @Volatile var yes = false }
+    @Volatile var question: Question? = null
     var endedAt = 0L
     val done = CountDownLatch(1)
     val active get() = done.count > 0
     /** what HXpad is still doing, for whoever asks for something else meanwhile */
-    val doing get() = when (action) { "save" -> "saving"; "import" -> "importing"; "folder" -> "asking about a folder"; else -> "asking about what a footswitch does, or changing it" }
+    val doing get() = when (action) { "save" -> "saving"; "import" -> "importing"; "folder" -> "asking about a folder"; "set_footswitch_hold" -> "asking about what a footswitch does, or changing it"
+        else -> "asking the person about ${action.replace('_', ' ')}, or doing it" } +
+        if (question != null) ", and waits for the person's answer to its question: bring it with answer_question, or job_cancel if they want something else" else ""
 
     /** The write begins, unless it was called off first. */
     @Synchronized fun write() { if (cancelled) throw Refused("Cancelled: nothing was written."); writing = true; state = WRITING }
@@ -95,6 +105,7 @@ internal class Job(val id: String, /** the program that asked: what came of it i
 
     companion object {
         const val WAITING = "waiting_for_person"
+        const val WORKING = "working"
         const val DOWNLOADING = "downloading"
         const val WRITING = "writing"
         const val DONE = "done"
@@ -112,6 +123,21 @@ internal data class AssistantState(
     val programs: List<String> = emptyList(),
     val asks: Ask? = null,
 )
+
+/** What sets Claude up with HXpad, on a computer (desktop's ClaudeInstall.kt). */
+internal interface ClaudeSetup {
+    /** whether the extension came with this HXpad: a build of one's own may have none */
+    val came: Boolean
+    /** hands the extension to the system's program for it, which asks the person; false: nothing took it */
+    fun install(): Boolean
+    /** the page Claude is downloaded from */
+    fun download()
+
+    companion object {
+        /** for Claude Code, which runs the package from npm and needs Node */
+        const val COMMAND = "claude mcp add --scope user hxpad -- npx -y hxpad-mcp"
+    }
+}
 
 /**
  * The door an AI assistant comes in by (the npm package hxpad-mcp): a small HTTP API on this computer's own address,
@@ -145,10 +171,8 @@ internal class Assistant(
 
     private class Program(val id: String, val digest: String, val name: String)
     private class Pairing(val id: String, val ask: Ask.Pair, var answer: Boolean? = null)
-    private class Question(val ask: Ask) { val answered = CountDownLatch(1); @Volatile var yes = false }
 
     private var pairing: Pairing? = null          // under this object's lock
-    private var question: Question? = null        // under this object's lock
     private var quietUntil = 0L                   // under this object's lock
     /** how many requests may come at once, and how many a second after that */
     private var tokens = BURST.toDouble()
@@ -162,21 +186,30 @@ internal class Assistant(
         if (on) start() else stop()
     }
 
+    init { kept.edit().remove("programs").apply() }        // those let in under the former words are forgotten
+
     /** Every program allowed in is forgotten: each has to be allowed again. */
     @Synchronized fun forget() {
         kept.edit().remove(PROGRAMS).apply()
+        job?.cancel()
         folders.clear()
+        silence()
         _state.update { it.copy(programs = emptyList()) }
     }
 
-    /** The person's answer to what is on the screen. */
+    /** What was read and who may measure are forgotten, and what sounds for an assistant stops. */
+    private fun silence() {
+        recordings.clear(); stopped.clear(); lets++
+        measure?.stop()
+    }
+
+    /** The person's answer on the app's screen. */
     @Synchronized fun answer(ask: Ask, yes: Boolean) {
         if (ask !== _state.value.asks) return      // an answer to a question that is gone is no answer to the next
         pairing?.takeIf { it.ask === ask }?.let { p ->
             p.answer = yes
             if (!yes) quietUntil = System.currentTimeMillis() + quietMs
         }
-        question?.takeIf { it.ask === ask }?.let { it.yes = yes; it.answered.countDown() }
         _state.update { it.copy(asks = null) }
     }
 
@@ -187,17 +220,30 @@ internal class Assistant(
         attention()
     }
 
-    /** Takes a question back: nothing answered is nothing allowed. */
-    @Synchronized fun withdraw(ask: Ask?) {
-        if (ask == null) return
-        question?.takeIf { it.ask === ask }?.let { it.answered.countDown(); question = null }
-        _state.update { if (it.asks === ask) it.copy(asks = null) else it }
-    }
-
     /** the folders of this computer the person let each program look into, until the app closes or the assistant is turned off */
     private val folders = HashMap<String, MutableSet<java.nio.file.Path>>()        // under this object's lock
     @Synchronized fun mayLook(who: String, folder: java.nio.file.Path) = folders[who].orEmpty().any { folder.startsWith(it) }
     @Synchronized fun letLook(who: String, folder: java.nio.file.Path) { if (_state.value.on) folders.getOrPut(who) { HashSet() }.add(folder) }
+
+    /** the person's home folder, where a recording they name is looked for; a test gives one of its own */
+    var home = java.io.File(System.getProperty("user.home").orEmpty())
+    /** what each program had read last (read_reference), until the app closes or the assistant is turned off */
+    private val recordings = HashMap<String, Recording>()        // under this object's lock
+    @Synchronized fun remember(who: String, r: Recording?) { if (r == null) recordings.remove(who) else recordings[who] = r }
+    @Synchronized fun recording(who: String) = recordings[who]
+
+    private var measure: Measure? = null        // under this object's lock
+    /** what plays for an assistant, to be stopped when the assistant is let go of */
+    @Synchronized fun plays(m: Measure) { measure = m }
+    /** the programs whose measurement the person stopped on the screen: the next is refused once, so that it is talked about first */
+    private val stopped = HashSet<String>()        // under this object's lock
+    @Synchronized fun halted(who: String) { stopped.add(who) }
+    @Synchronized fun wasHalted(who: String) = stopped.remove(who)
+    /** changes when the assistant is turned off or every program is removed: what was let before is let no more */
+    private var lets = 0        // under this object's lock
+    @Synchronized fun let() = lets
+    /** [work] only while what was let at [let] still is. False: it was not done. */
+    @Synchronized fun whileLet(let: Int, work: () -> Unit) = (_state.value.on && lets == let).also { if (it) work() }
 
     /** the one long thing under way, or the last one */
     private var job: Job? = null        // under this object's lock
@@ -226,7 +272,7 @@ internal class Assistant(
                 made.error = "HXpad failed while doing this." + if (made.writing) " Something may have been written: check the app's screen." else " Nothing was written."
                 made.state = Job.NOT_DONE
             } finally {
-                made.asks = null
+                made.question = null
                 made.endedAt = System.currentTimeMillis()
                 made.done.countDown()
             }
@@ -234,24 +280,19 @@ internal class Assistant(
         return made
     }
 
-    /** Puts [ask] on the screen and waits for the person; false: they said no, said nothing in [ms], or it no longer [holds] and was taken back. */
-    fun ask(ask: Ask, ms: Long, holds: () -> Boolean = { true }): Boolean {
-        val q = Question(ask)
-        synchronized(this) {
-            if (!_state.value.on) return false
-            // an offer to sign in waits for nobody: a question that does takes its place
-            if (_state.value.asks != null && _state.value.asks !is Ask.SignIn) throw Refused("The person is already being asked something on the app's screen. Wait for them to answer it.")
-            question = q
-            _state.update { it.copy(asks = ask) }
-        }
-        attention()
+    /**
+     * Gives [ask] to the conversation and waits for the answer brought back; false: they said no, said nothing in [ms], or it no longer
+     * [holds] and was taken back.
+     */
+    fun ask(job: Job, ask: Ask, ms: Long, holds: () -> Boolean = { true }): Boolean {
+        val q = Job.Question(hex(4), ask)
+        job.state = Job.WAITING
+        job.question = q
         val until = System.currentTimeMillis() + ms
-        while (holds()) { val left = until - System.currentTimeMillis(); if (left <= 0 || q.answered.await(minOf(left, HOLDS_MS), TimeUnit.MILLISECONDS)) break }
-        synchronized(this) {
-            if (question === q) question = null
-            _state.update { if (it.asks === ask) it.copy(asks = null) else it }
-        }
-        return q.yes
+        while (!job.cancelled && holds()) { val left = until - System.currentTimeMillis(); if (left <= 0 || q.answered.await(minOf(left, HOLDS_MS), TimeUnit.MILLISECONDS)) break }
+        job.state = Job.WORKING
+        job.question = null
+        return q.yes && !job.cancelled
     }
 
     @Synchronized private fun start() {
@@ -277,7 +318,7 @@ internal class Assistant(
         pairing = null
         job?.cancel()
         folders.clear()
-        question?.let { question = null; it.answered.countDown() }
+        silence()
         _state.update { it.copy(on = false, port = null, failed = false, asks = null) }
     }
 
@@ -444,10 +485,12 @@ internal class Assistant(
         const val HOST = "127.0.0.1"
         /** the first of these that is free; hxpad-mcp looks in the same three */
         val PORTS = listOf(47831, 47832, 47833)
-        /** 2: a save chooses its slot, and tones can be brought from TONE3000; 3: what holding a footswitch does, asked about each time */
-        const val API = 3
+        /** 2: a save chooses its slot, and tones can be brought from TONE3000; 3: what holding a footswitch does, asked about each time;
+         *  4: the app tells what there is to ask for ([Tool]); 5: what is stored is confirmed in the conversation (answer_question) */
+        const val API = 5
         private const val ON = "on"
-        private const val PROGRAMS = "programs"
+        /** the programs let in to be answered through in the conversation. Those of before ("programs") were let in to ask on the screen each time: they ask again */
+        private const val PROGRAMS = "programs_conversation"
         private const val PROGRAMS_MAX = 10
         private const val CONNECTIONS = 8
         private const val HEAD_MAX = 8 * 1024
@@ -455,7 +498,7 @@ internal class Assistant(
         private const val READ_MS = 5000
         /** how long the same import asked again is answered with the one done, not done twice */
         private const val REPEAT_MS = 2 * 60_000L
-        /** how often it is looked whether what a question on the screen is about is still there */
+        /** how often it is looked whether what a question is about is still there */
         private const val HOLDS_MS = 250L
         private const val BURST = 40
         private const val PER_SECOND = 10

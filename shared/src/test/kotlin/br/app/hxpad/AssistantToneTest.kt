@@ -113,11 +113,11 @@ class AssistantToneTest {
 
     private fun until(what: String, ms: Long = 20000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + ms
-        while (!condition()) { if (System.currentTimeMillis() > end) fail("never happened: $what (message \"${st.message}\", notice \"${st.notice}\", asks ${assistant.state.value.asks})"); Thread.sleep(10) }
+        while (!condition()) { if (System.currentTimeMillis() > end) fail("never happened: $what (message \"${st.message}\", notice \"${st.notice}\", asks ${assistant.asked})"); Thread.sleep(10) }
     }
     private fun connect() { vm.connectTo { unit.also { it.again() } }; until("connected") { st.link == Link.Connected && st.blocks.isNotEmpty() } }
     private fun json(vararg pairs: Pair<String, Any>) = JSONObject().also { o -> pairs.forEach { o.put(it.first, it.second) } }
-    private fun ok(tool: String, vararg args: Pair<String, Any>): JSONObject = AssistantTools(vm, { assistant }, "test", callMs, askMs = askMs).call(tool, json(*args))
+    private fun ok(tool: String, vararg args: Pair<String, Any>): JSONObject = AssistantTools(vm, { assistant }, "test", callMs, askMs = askMs).let { if (callMs < 1000 || tool.startsWith("job_")) it.call(tool, json(*args)) else it.through(tool, json(*args)) }
     private fun refused(tool: String, vararg args: Pair<String, Any>): String =
         try { fail("$tool was not refused: ${ok(tool, *args)}"); "" } catch (e: Refused) { e.message.orEmpty() }
 
@@ -126,8 +126,8 @@ class AssistantToneTest {
         var seen: A? = null
         val t = thread {
             val end = System.currentTimeMillis() + 20_000
-            while (assistant.state.value.asks !is A && System.currentTimeMillis() < end) Thread.sleep(10)
-            (assistant.state.value.asks as? A)?.let { seen = it; change(it); assistant.answer(it, yes) }
+            while (assistant.asked !is A && System.currentTimeMillis() < end) Thread.sleep(10)
+            (assistant.asked as? A)?.let { seen = it; change(it); assistant.reply(vm, it, yes) }
         }
         return { t.join(); checkNotNull(seen) { "nothing of that kind was asked" } }
     }
@@ -226,13 +226,13 @@ class AssistantToneTest {
         assertArrayEquals("the old one is kept", before, kept().single().readBytes())
     }
 
-    @Test fun `another tone built over a preset is offered an empty slot, and its own takes a second yes`() {
+    @Test fun `another tone built over a preset is offered an empty slot, and its own is asked about by what it holds`() {
         connect()
         val before = unit.stored[0]!!.copyOf()
         for (b in st.blocks) ok("remove_block", "preset" to 0, "block" to AssistantStore.place(b.cell))
         ok("add_block", "preset" to 0, "block" to "A1", "model_id" to model("HD2_AmpBritPlexiBrt"))
         val first = person<Ask.Save>(false)
-        assertTrue("did not allow" in refused("save_preset", "preset" to 0))
+        assertTrue("did not say yes" in refused("save_preset", "preset" to 0))
         assertEquals("an empty one is suggested", 1, first().slot)
         // the person picks the open preset's own slot: told what is lost, and may keep it
         val keep = where<Ask.Save>(false, { it.slot = 0 })
@@ -246,14 +246,14 @@ class AssistantToneTest {
         assertArrayEquals(before, kept().single().readBytes())
     }
 
-    @Test fun `a slot that holds something is shown and asked about twice, and no leaves it`() {
+    @Test fun `a slot that holds something is asked about once, by what would be lost, and no leaves it`() {
         unit.store(7, "Solo", FakeUnit.sample())
         connect(); irBlock()
-        val no = where<Ask.Save>(false)
+        val no = person<Ask.Replace>(false)
         assertTrue("kept it" in refused("save_preset", "preset" to 1, "slot" to 7, "name" to "Eruption"))
-        assertEquals("Solo", no()!!.there)
+        assertEquals("Solo", no().there)
         assertTrue(unit.saves.isEmpty())
-        val yes = where<Ask.Save>(true)
+        val yes = person<Ask.Replace>()
         val out = ok("save_preset", "preset" to 1, "slot" to 7, "name" to "Eruption")
         yes()
         assertEquals(7, out.getInt("preset")); assertEquals("Solo", out.getJSONObject("replaced").getString("name"))
@@ -277,7 +277,6 @@ class AssistantToneTest {
         unit.store(5, "Old", FakeUnit.sample())
         connect(); irBlock()
         val t = thread {
-            person<Ask.Save>()()
             person<Ask.Replace> { unit.store(5, "Newer", FakeUnit.sample()) }()
             val again = person<Ask.Replace>(false)()
             assertEquals("Newer", again.there)
@@ -290,12 +289,10 @@ class AssistantToneTest {
     @Test fun `an unreadable slot is never written, and with no empty slot nothing is suggested`() {
         connect(); irBlock()
         unit.stored[9] = null
-        val yes = person<Ask.Save>()
         assertTrue("could not be read" in refused("save_preset", "preset" to 1, "slot" to 9))
-        yes()
         for (i in unit.stored.indices) unit.store(i, "Full $i", FakeUnit.sample())
         assertTrue("no preset slot is empty" in refused("save_preset", "preset" to 1))
-        assertTrue(assistant.state.value.asks == null)
+        assertTrue(assistant.asked == null)
         assertTrue(unit.saves.isEmpty())
     }
 
@@ -316,7 +313,7 @@ class AssistantToneTest {
         assertEquals("the same call is the same job", out.getString("job"), ok("save_preset", "preset" to 1).getString("job"))
         assertTrue("still saving" in refused("set_block_on", "preset" to 1, "block" to "A1", "on" to false))
         assertTrue(ok("job_cancel").getBoolean("cancelled"))
-        assertTrue(assistant.state.value.asks == null)
+        assertTrue(assistant.asked == null)
         assertEquals("cancelled", ok("job_status").getString("state"))
         assertTrue(unit.saves.isEmpty())
         val again = ok("save_preset", "preset" to 1)
@@ -333,7 +330,7 @@ class AssistantToneTest {
         app.kept("tone3000").edit().clear().commit()
         connect()
         assertTrue("Nobody is signed in" in refused("search_tones", "kind" to "ir", "text" to "greenback"))
-        assertTrue(assistant.state.value.asks is Ask.SignIn)
+        assertTrue(assistant.asked is Ask.SignIn)
         // the offer does not stand in the way of a question that waits
         irBlock()
         val yes = person<Ask.Save>()
@@ -346,7 +343,7 @@ class AssistantToneTest {
         connect()
         val o = ok("tone3000_sign_in")
         assertEquals(listOf("https://www.tone3000.com/activate", "ABCD-1234"), listOf(o.getString("open"), o.getString("code")))
-        assertTrue("the app shows the same", assistant.state.value.asks is Ask.SignIn && st.toneCode == "ABCD-1234")
+        assertTrue("the app shows the same", assistant.asked is Ask.SignIn && st.toneCode == "ABCD-1234")
         assertFalse("$o", "secret-device" in o.toString() || "token" in o.toString())
         assertEquals("asked again, the same code", "ABCD-1234", ok("tone3000_sign_in").getString("code"))
         typed.countDown()
@@ -388,7 +385,6 @@ class AssistantToneTest {
     private val home = java.nio.file.Files.createTempDirectory("hxpad-irs").toFile().canonicalFile
     @After fun tidy() { home.deleteRecursively() }
     private fun file(name: String, bytes: ByteArray = br.app.hxpad.core.Wav.file(ir(0.5f))) = File(home, name).also { it.parentFile.mkdirs(); it.writeBytes(bytes) }
-    private fun allow() { val yes = person<Ask.Folder>(); ok("list_local_tones", "folder" to home.path); yes() }
     private fun names(o: JSONObject) = o.getJSONArray("files").let { l -> (0 until l.length()).map { l.getJSONObject(it).getString("file") } }
 
     @Test fun `a folder of the computer is looked into once the person allows it, and only IRs and captures are told`() {
@@ -421,7 +417,7 @@ class AssistantToneTest {
 
     @Test fun `what one program was allowed or asked for is not another's, whatever name it gives`() {
         file("a.wav")
-        fun other(tool: String, vararg args: Pair<String, Any>) = try { AssistantTools(vm, { assistant }, "test", 300, askMs = askMs, who = "another").call(tool, json(*args)).toString() } catch (e: Refused) { "refused: ${e.message}" }
+        fun other(tool: String, vararg args: Pair<String, Any>) = try { AssistantTools(vm, { assistant }, "test", 300, askMs = askMs, who = "another").through(tool, json(*args)).toString() } catch (e: Refused) { "refused: ${e.message}" }
         callMs = 300
         val job = ok("list_local_tones", "folder" to home.path)
         assertEquals(Job.WAITING, job.getString("state"))
@@ -435,18 +431,18 @@ class AssistantToneTest {
     }
 
     @Test fun `a path that is no folder to look into asks nothing`() {
-        for (bad in listOf("", "irs", "//server/share", "\\\\server\\share", "/", "~", home.path + "/none", file("a.wav").path)) { refused("list_local_tones", "folder" to bad); assertNull(bad, assistant.state.value.asks) }
+        for (bad in listOf("", "irs", "//server/share", "\\\\server\\share", "/", "~", home.path + "/none", file("a.wav").path)) { refused("list_local_tones", "folder" to bad); assertNull(bad, assistant.asked) }
     }
 
     @Test fun `an IR of the computer goes to the slot the person agreed to, with its path in the question`() {
         connect(); irBlock()
         val path = file("Greenback/V30  57.wav").path
-        // before the folder is allowed, a file there and one that is not are answered alike
-        val before = refused("import_file", "preset" to 1, "block" to "A1", "path" to path)
-        assertEquals(before, refused("import_file", "preset" to 1, "block" to "A1", "path" to "${home.path}/none.wav"))
-        assertTrue(before, "not allowed" in before); assertNull(assistant.state.value.asks)
-        assertEquals(refused("import_file", "preset" to 1, "block" to "A1", "path" to "${home.path}/none.txt"), refused("import_file", "preset" to 1, "block" to "A1", "path" to file("notes.txt").path))
-        allow()
+        // one file the person named is read with no question of its folder: the question of the write is the only one
+        assertTrue("nothing there" in refused("import_file", "preset" to 1, "block" to "A1", "path" to "${home.path}/none.wav"))
+        assertTrue("not a .wav" in refused("import_file", "preset" to 1, "block" to "A1", "path" to file("notes.txt").path))
+        val link = File(home, "link.wav").also { java.nio.file.Files.createSymbolicLink(it.toPath(), File(path).toPath()) }
+        assertTrue("is a link" in refused("import_file", "preset" to 1, "block" to "A1", "path" to link.path))
+        assertNull(assistant.asked); link.delete(); File(home, "notes.txt").delete()
         val no = person<Ask.Import>(false)
         refused("import_file", "preset" to 1, "block" to "A1", "path" to path); no()
         assertTrue(unit.irs.isEmpty())
@@ -457,31 +453,21 @@ class AssistantToneTest {
         assertEquals("V30 57", unit.irs[0]!!.first); assertArrayEquals(ir(0.5f), unit.irs[0]!!.second)
         assertTrue(out.getBoolean("block_plays_it"))
         assertTrue("the same again is not done twice", ok("import_file", "preset" to 1, "block" to "A1", "path" to path).getBoolean("repeated"))
-        assertEquals("the person's files are as they were", 2, home.walk().count { it.isFile })
+        assertEquals("the person's files are as they were", 1, home.walk().count { it.isFile })
     }
 
-    @Test fun `with no path the person picks the file, and the assistant is never told which`() {
+    @Test fun `with no path nothing is asked on a screen, the person is to be asked for it in the conversation`() {
         connect(); irBlock()
-        val no = person<Ask.Pick>(false)
-        assertTrue("picked no file" in refused("import_file", "preset" to 1, "block" to "A1")); no()
-        val picked = file("Private folder/V30 57.wav")
-        val yes = thread { person<Ask.Pick> { assertFalse(it.capture); it.file = br.app.hxpad.platform.Uri.fromFile(picked) }(); person<Ask.Import> { it.name = "Mine" }() }
-        val out = ok("import_file", "preset" to 1, "block" to "A1")
-        yes.join()
-        assertEquals("Mine", unit.irs[0]!!.first); assertTrue(out.getBoolean("block_plays_it"))
-        assertFalse("$out", "Private" in out.toString() || "V30" in out.toString() || home.name in out.toString())
-        // asked again it is another file, not the one before
-        val again = person<Ask.Pick>(false)
-        refused("import_file", "preset" to 1, "block" to "A1"); again()
+        assertTrue("ask the person" in refused("import_file", "preset" to 1, "block" to "A1"))
+        assertNull(assistant.asked); assertNull(assistant.running); assertTrue(unit.irs.isEmpty())
     }
 
     @Test fun `a file that is no IR the block can play asks nothing and writes nothing`() {
         connect(); irBlock()
-        allow()
         val song = br.app.hxpad.core.Wav.file(ByteArray(48000 * 4 * 21))
         for ((f, why) in listOf(file("broken.wav", "RIFF".toByteArray()) to "cannot be made", file("song.wav", song) to "recording", file("a.nam", "{}".toByteArray()) to "capture", file("notes.txt") to "not a .wav")) {
             val said = refused("import_file", "preset" to 1, "block" to "A1", "path" to f.path)
-            assertTrue("$f: $said", why in said); assertNull(assistant.state.value.asks)
+            assertTrue("$f: $said", why in said); assertNull(assistant.asked)
         }
         assertTrue(unit.irs.isEmpty())
     }
@@ -517,12 +503,12 @@ class AssistantToneTest {
     @Test fun `an IR slot in use is named and asked about, kept when the answer is no, and copied before it is replaced`() {
         unit.irs[4] = "Greenback" to ir(3f)
         connect(); irBlock()
-        val no = where<Ask.Import>(false)
+        val no = person<Ask.Replace>(false)
         assertTrue("kept it" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001", "slot" to 5))
-        val replace = no()!!
+        val replace = no()
         assertTrue(replace.ir); assertEquals("Greenback", replace.there)
         assertEquals("Greenback", unit.irs[4]!!.first); assertArrayEquals(ir(3f), unit.irs[4]!!.second)
-        val yes = where<Ask.Import>(true)
+        val yes = person<Ask.Replace>()
         val out = ok("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001", "name" to "greenback")
         yes()
         assertEquals("the name given found the IR", 5, out.getInt("slot"))
@@ -552,12 +538,12 @@ class AssistantToneTest {
     @Test fun `a no, or no answer, writes nothing`() {
         connect(); irBlock()
         val no = person<Ask.Import>(false)
-        assertTrue("did not allow" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001"))
+        assertTrue("did not say yes" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001"))
         no()
         askMs = 200
-        assertTrue("did not allow" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1002"))
+        assertTrue("did not say yes" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1002"))
         assertTrue(unit.irs.isEmpty())
-        assertTrue(assistant.state.value.asks == null)
+        assertTrue(assistant.asked == null)
     }
 
     @Test fun `a capture the unit cannot play is refused before anything is asked`() {
@@ -567,7 +553,7 @@ class AssistantToneTest {
         assertTrue("only NAM A2 Lite" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "200", "model" to "2003"))
         fileSays = """{"architecture": "LSTM"}""".toByteArray()
         assertTrue("cannot play this capture" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "200", "model" to "2002"))
-        assertTrue(assistant.state.value.asks == null)
+        assertTrue(assistant.asked == null)
         assertTrue(unit.irs.isEmpty())
     }
 
@@ -608,7 +594,7 @@ class AssistantToneTest {
         assertTrue(ok("job_cancel").getBoolean("cancelled"))
         until("ended") { assistant.running == null }
         assertEquals("cancelled", ok("job_status").getString("state"))
-        assertTrue(assistant.state.value.asks == null && unit.irs.isEmpty())
+        assertTrue(assistant.asked == null && unit.irs.isEmpty())
     }
 
     @Test fun `the session lost in the middle of the write says what may be on the unit`() {
@@ -690,7 +676,7 @@ class AssistantToneTest {
         val said = refused("save_preset", "preset" to 1, "slot" to 5, "name" to "Eruption")
         yes()
         assertTrue(said, "Nothing was written" in said)
-        assertTrue(unit.saves.isEmpty()); assertTrue(assistant.state.value.asks == null)
+        assertTrue(unit.saves.isEmpty()); assertTrue(assistant.asked == null)
         irBlock(); unit.store(1, "Mine", unit.buffer)
         val import = person<Ask.Import> { blink() }
         assertTrue("Nothing was written" in refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001"))
@@ -716,9 +702,9 @@ class AssistantToneTest {
         connect(); irBlock()
         callMs = 200
         ok("save_preset", "preset" to 1)
-        until("asked") { assistant.state.value.asks is Ask.Save }
+        until("asked") { assistant.asked is Ask.Save }
         vm.lend()
-        until("withdrawn", 5000) { assistant.state.value.asks == null }
+        until("withdrawn", 5000) { assistant.asked == null }
         until("ended", 5000) { assistant.running == null }
         val out = ok("job_status")
         assertEquals("not_done", out.getString("state")); assertTrue("Nothing was written" in out.getString("message"))
@@ -750,7 +736,7 @@ class AssistantToneTest {
         ok("replace_block", "preset" to 3, "block" to "A3", "model_id" to model("HD2_AmpBritPlexiBrt"))
         val one = person<Ask.Save>()
         assertEquals(3, ok("save_preset", "preset" to 3).getInt("preset"))
-        assertFalse("one question, which named what it replaces", one().ownAgain)
+        assertTrue("one question, which named what it replaces", one().ownHolds!!.isNotEmpty())
     }
 
     @Test fun `an import asked again after it was undone says that nothing was done now`() {
@@ -777,7 +763,7 @@ class AssistantToneTest {
         connect(); irBlock()
         assertEquals(1, st.irs.size)
         unit.refuse[2 to 0x09] = 2L to -3L
-        val yes = where<Ask.Import>(true)
+        val yes = person<Ask.Replace>()
         val said = refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001", "slot" to 5)
         yes()
         assertTrue(unit.irs.isEmpty())
@@ -788,7 +774,7 @@ class AssistantToneTest {
     @Test fun `an IR that cannot be copied is not replaced, and the session goes on`() {
         unit.irs[4] = "Odd" to ByteArray(100)
         connect(); irBlock()
-        val yes = where<Ask.Import>(true)
+        val yes = person<Ask.Replace>()
         val said = refused("import_tone", "preset" to 1, "block" to "A1", "tone" to "100", "model" to "1001", "slot" to 5)
         yes()
         assertTrue(said, "could not be read to be kept" in said)
@@ -801,7 +787,7 @@ class AssistantToneTest {
         unit.store(5, "Old", FakeUnit.sample())
         connect(); irBlock()
         unit.savePending = true; unit.savesKept = 0
-        val yes = where<Ask.Save>(true)
+        val yes = person<Ask.Replace>()
         val said = refused("save_preset", "preset" to 1, "slot" to 5, "name" to "New")
         yes()
         assertFalse(said, "Not saved" in said)

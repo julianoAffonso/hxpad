@@ -52,7 +52,7 @@ class AssistantSettingsTest {
         while (!condition()) { if (System.currentTimeMillis() > end) fail("never happened: $what (${st.message} ${st.notice})"); Thread.sleep(10) }
     }
     private fun connect() { vm.connectTo { unit.also { it.again() } }; until("connected") { st.link == Link.Connected && st.blocks.isNotEmpty() }; until("its own settings") { stock || st.writesOwnSettings == takes }; unit.globalWrites.clear() }
-    private fun ok(tool: String, vararg args: Pair<String, Any>): JSONObject = AssistantTools(vm, { assistant }, "Claude", 5000, askMs = askMs).call(tool, JSONObject().also { o -> args.forEach { o.put(it.first, it.second) } })
+    private fun ok(tool: String, vararg args: Pair<String, Any>): JSONObject = AssistantTools(vm, { assistant }, "Claude", 5000, askMs = askMs).through(tool, JSONObject().also { o -> args.forEach { o.put(it.first, it.second) } })
     private fun refused(tool: String, vararg args: Pair<String, Any>): String = try { fail("$tool was not refused: ${ok(tool, *args)}"); "" } catch (e: Refused) { e.message.orEmpty() }
     private fun hold(n: Int, f: String) = arrayOf<Pair<String, Any>>("footswitch" to n, "function" to f)
     private fun settings(vararg s: Pair<String, Any>) = "settings" to JSONObject().also { o -> s.forEach { o.put(it.first, it.second) } }
@@ -60,8 +60,8 @@ class AssistantSettingsTest {
         var seen: Ask.Settings? = null
         val t = thread {
             val end = System.currentTimeMillis() + 20_000
-            while (assistant.state.value.asks !is Ask.Settings && System.currentTimeMillis() < end) Thread.sleep(5)
-            (assistant.state.value.asks as? Ask.Settings)?.let { seen = it; before(it); assistant.answer(it, yes) }
+            while (assistant.asked !is Ask.Settings && System.currentTimeMillis() < end) Thread.sleep(5)
+            (assistant.asked as? Ask.Settings)?.let { seen = it; before(it); assistant.reply(vm, it, yes) }
         }
         return { t.join(); checkNotNull(seen) { "nothing was asked" } }
     }
@@ -88,7 +88,7 @@ class AssistantSettingsTest {
         val asked = person { nothingWritten() }
         val o = ok("set_footswitch_hold", *hold(2, "Preset down"))
         val q = asked()
-        assertEquals(listOf("Claude", 2, "FS7", "PresetDn"), listOf(q.by, q.hold.n, q.hold.before, q.hold.after))
+        assertEquals(listOf(2, "FS7", "PresetDn"), listOf(q.hold!!.n, q.hold!!.before, q.hold!!.after))
         assertEquals(listOf(211), unit.globalWrites.map { it.first })
         assertEquals("PresetDn", says(211))
         assertEquals(listOf("PresetDn", "per preset"), listOf(o.getString("hold"), o.getJSONObject("before").getString("hold")))
@@ -109,7 +109,7 @@ class AssistantSettingsTest {
     @Test fun `a no writes nothing, and it is said`() {
         connect()
         val asked = person(false); val said = refused("set_footswitch_hold", *hold(1, "PresetDn")); asked()
-        assertTrue(said, "did not allow" in said && "Nothing was written" in said)
+        assertTrue(said, "did not say yes" in said && "Nothing was written" in said)
         nothingWritten()
     }
 
@@ -117,13 +117,13 @@ class AssistantSettingsTest {
         askMs = 300; connect()
         val said = refused("set_footswitch_hold", *hold(1, "PresetDn"))
         assertTrue(said, "did not answer" in said)
-        assertEquals(null, assistant.state.value.asks); nothingWritten()
+        assertEquals(null, assistant.asked); nothingWritten()
     }
 
     @Test fun `what it does already is neither asked nor written, also when it does it as another footswitch`() {
         connect(); hold(unit, 1, "PresetDn"); hold(unit, 2, "FS8"); function(unit, 8, "PresetDn"); hold(unit, 3, "FS9")
         for ((n, f) in listOf(1 to "PresetDn", 2 to "Preset down", 3 to "per preset", 4 to "nothing")) assertFalse("$n", ok("set_footswitch_hold", *hold(n, f)).getBoolean("changed"))
-        assertEquals(null, assistant.state.value.asks); nothingWritten()
+        assertEquals(null, assistant.asked); nothingWritten()
     }
 
     @Test fun `changed while the question was up, it is not written over`() {
@@ -140,14 +140,14 @@ class AssistantSettingsTest {
         vm.setBypassCc(st.blocks.first().cell, 20)
         until("the block answers to FS6") { st.controllers.any { it.bypass && it.number == 20 } }
         val asked = person(false); refused("set_footswitch_hold", *hold(1, "Bank Up")); val q = asked()
-        assertEquals(listOf(6, listOf(2), listOf(st.blocks.first().cell), listOf(6)), listOf(q.hold.via, q.hold.shared, q.hold.stops, q.functions))
+        assertEquals(listOf(6, listOf(2), listOf(st.blocks.first().cell), listOf(6)), listOf(q.hold!!.via, q.hold!!.shared, q.hold!!.stops, q.functions))
         nothingWritten()
     }
 
     @Test fun `back to what each preset says, by a footswitch the question names`() {
         connect(); hold(unit, 2, "PresetDn")
         val asked = person(); val o = ok("set_footswitch_hold", *hold(2, "per preset")); val q = asked()
-        assertTrue(q.hold.perPreset); assertEquals("FS${q.hold.via}", says(211)); assertEquals("per_preset", o.getString("scope"))
+        assertTrue(q.hold!!.perPreset); assertEquals("FS${q.hold!!.via}", says(211)); assertEquals("per_preset", o.getString("scope"))
     }
 
     @Test fun `of two settings the second refused, the first is put back`() {
@@ -179,7 +179,7 @@ class AssistantSettingsTest {
 
     @Test fun `a preset gone to while the question was up takes it back`() {
         connect()
-        val t = thread { until("asked") { assistant.state.value.asks is Ask.Settings }; vm.selectPreset(1) }
+        val t = thread { until("asked") { assistant.asked is Ask.Settings }; vm.selectPreset(1) }
         val said = refused("set_footswitch_hold", *hold(1, "Tuner")); t.join()
         assertTrue(said, "Nothing was written" in said); nothingWritten()
     }

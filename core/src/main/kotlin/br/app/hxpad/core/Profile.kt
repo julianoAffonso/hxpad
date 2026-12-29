@@ -9,8 +9,11 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A repeat heard in a recording: how long after, how much quieter (dB, below 0), and how far above chance it stood. */
-class Echo(val seconds: Double, val db: Double, val certainty: Double) {
+/**
+ * A repeat heard in a recording: how long after, how much quieter (dB, below 0), and how far above chance it stood.
+ * [more]: whether it goes on repeating (feedback); null where that could not be told.
+ */
+class Echo(val seconds: Double, val db: Double, val certainty: Double, val more: Boolean? = null) {
     val gain get() = 10.0.pow(db / 20)
 }
 
@@ -175,7 +178,9 @@ class Profile(
             var piece = 1 shl 17
             while (piece > mono.size && piece > 1 shl 14) piece /= 2
             val n = piece * 2
-            val sum = DoubleArray(to + 1)
+            // twice as far as the times looked at, to see whether a repeat has one of its own
+            val far = minOf(to * 2, piece * 3 / 4)
+            val sum = DoubleArray(far + 1)
             var count = 0; var weight = 0.0
             var at = 0
             while (at == 0 || at + piece / 2 < mono.size) {
@@ -189,7 +194,7 @@ class Profile(
                     for (k in 0 until n) re[k] = ln(re[k] + floor)
                     im.fill(0.0)
                     Fft.run(re, im)      // the log spectrum is even, so this is its inverse but for the 1/n
-                    for (q in 0..to) sum[q] += re[q] / n * total
+                    for (q in 0..far) sum[q] += re[q] / n * total
                     count++; weight += total
                 }
                 at += piece / 2
@@ -204,7 +209,24 @@ class Profile(
             // a chance peak among some 70,000 times stands about 5 usual spreads high; under a tenth a repeat is not heard as one
             // of a piece, only what is that much short of its end has its repeat inside the same piece: the peak is that much low
             val level = gain / (1 - best.toDouble() / piece).coerceAtLeast(0.4)
-            return if (certainty < 7 || gain < 0.08) null else Echo(best.toDouble() / RATE, 20 * log10(level.coerceAtMost(1.0)), certainty)
+            return if (certainty < 7 || gain < 0.08) null else Echo(best.toDouble() / RATE, 20 * log10(level.coerceAtMost(1.0)), certainty,
+                again(sum, best, far, weight, level, usual, piece))
+        }
+
+        /**
+         * What stands at twice the repeat's time. A repeat of a repeat (feedback) stands there above zero; a single one stands
+         * below it, by half its own level squared. Between the two, or too far to be seen, it is not told.
+         */
+        private fun again(sum: DoubleArray, best: Int, far: Int, weight: Double, level: Double, usual: Double, piece: Int): Boolean? {
+            val at = best * 2
+            if (at + 2 > far) return null
+            val there = (at - 2..at + 2).map { sum[it] / weight }.maxBy { abs(it) } / (1 - at.toDouble() / piece).coerceAtLeast(0.4)
+            val alone = -level * level / 2
+            return when {
+                there > 4 * usual -> true
+                there < -4 * usual && there > alone * 2 -> false
+                else -> null
+            }
         }
 
         /** Runs where the level only falls, at least 20 dB of them: a line through each, and the middle one of their times to -60 dB. */

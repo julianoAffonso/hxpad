@@ -17,19 +17,15 @@ import br.app.hxpad.R
 import br.app.hxpad.core.Audio
 import br.app.hxpad.core.DrySignal
 import br.app.hxpad.core.Reamp
-import br.app.hxpad.core.Wav
 import br.app.hxpad.platform.LocalContext
-import br.app.hxpad.platform.Uri
 import br.app.hxpad.platform.testApp
 import br.app.hxpad.quick
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The measurement's window: what the person is asked, the file chosen through it, start and stop. */
+/** The measurement's window: what it says while it plays, and its Stop button. */
 class MeasureScreenTest {
     private val app = testApp()
     private val model = HxViewModel(app).quick()
@@ -52,7 +48,7 @@ class MeasureScreenTest {
     private fun says(id: Int) = app.getString(id) in texts()
     private fun save(name: String) = System.getProperty("pictures.dir")?.let { d -> java.io.File(d).mkdirs(); scene!!.render(clock).encodeToData()?.let { java.io.File(d, "$name.png").writeBytes(it.bytes) } }
 
-    @Test fun `asked, a file chosen, started and stopped, all on the screen`() {
+    @Test fun `what plays is shown, stopped by its button, and everything is put back`() {
         var played = 0
         model.measure.notHere = { null }      // the window is the same on Windows, where measuring is not offered
         // plays for a while, so the Stop button can be tapped
@@ -62,23 +58,12 @@ class MeasureScreenTest {
             while (System.currentTimeMillis() < until) { if (stopped()) throw Reamp.Failed(Reamp.Problem.STOPPED); Thread.sleep(10) }
             val out = dry.copyOf(); return Audio(listOf(out, out))
         } } }
-        val wav = java.io.File(app.cacheDir, "reference.wav").apply {
-            val x = DrySignal.make()
-            writeBytes(Wav.file(ByteBuffer.allocate(4 * x.size).order(ByteOrder.LITTLE_ENDIAN).also { b -> x.forEach { b.putFloat(it) } }.array()))
-        }
-        scene = Drawn(900, 800, Density(1f)) { MaterialTheme(darkColorScheme()) { CompositionLocalProvider(LocalContext provides app) { Surface { MeasureDialog(model.measure, pick = { Uri.fromFile(wav) }) } } } }
+        val x = DrySignal.make()
+        scene = Drawn(900, 800, Density(1f)) { MaterialTheme(darkColorScheme()) { CompositionLocalProvider(LocalContext provides app) { Surface { MeasureDialog(model.measure) } } } }
         model.connectTo { unit.also { it.again() } }
         until { model.state.value.link == Link.Connected && model.state.value.blocks.isNotEmpty() }
         val input = unit.buffer.inputSource
-        model.measure.propose("Claude", model.state.value.preset, false, emptyList(), 1)
-        draw()
-        assertTrue("${texts()}", says(R.string.measure_volume))
-        save("measure-ask")
-        // without a recording Start does nothing
-        tap(app.getString(R.string.measure_start)); assertEquals("waiting_for_person", model.measure.status().getString("state"))
-        tap(app.getString(R.string.measure_reference))
-        until { "reference.wav" in texts() }
-        tap(app.getString(R.string.measure_start))
+        model.measure.begin("Claude", model.state.value.preset, false, emptyList(), 1, "reference.wav", Audio(listOf(x)))
         until { played > 1 }
         draw()
         save("measure-running")

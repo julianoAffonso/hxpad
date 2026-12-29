@@ -45,14 +45,20 @@ object Wav {
         val d = data ?: throw Refused("the .wav has no audio")
         if (channels < 1 || rate < 8000) throw Refused("the .wav's format is not understood")
         val width = bits / 8
-        val read: (Int) -> Float = when {
+        val read = sample(format, bits, file)
+        return Opened(channels, rate, width, d, read)
+    }
+
+    /** How the sample at an offset of [file] is read, in the formats this app reads. */
+    internal fun sample(format: Int, bits: Int, file: ByteArray): (Int) -> Float {
+        val b = ByteBuffer.wrap(file).order(ByteOrder.LITTLE_ENDIAN)
+        return when {
             format == 3 && bits == 32 -> { o -> b.getFloat(o) }
             format == 1 && bits == 16 -> { o -> b.getShort(o) / 32768f }
             format == 1 && bits == 24 -> { o -> (((file[o].toInt() and 0xff) or ((file[o + 1].toInt() and 0xff) shl 8) or (file[o + 2].toInt() shl 16))) / 8388608f }
             format == 1 && bits == 32 -> { o -> b.getInt(o) / 2147483648f }
             else -> throw Refused("a .wav of $bits bits (format $format): 16, 24 or 32-bit PCM or 32-bit float is read")
         }
-        return Opened(channels, rate, width, d, read)
     }
 
     /** How long a .wav plays. */
