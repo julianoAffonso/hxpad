@@ -34,6 +34,7 @@ Demucs, whose way of computing is in separate.onnx: MIT, Copyright (c) Meta Plat
     NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
     WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
     OTHER DEALINGS IN THE SOFTWARE.
+On Windows, msvcp140_1.dll of the Microsoft Visual C++ Redistributable, unchanged, under Microsoft's terms for redistributable files.
 
 The Java runtime in the package: OpenJDK (Eclipse Temurin build), GPL-2.0 with the Classpath Exception. https://adoptium.net
 

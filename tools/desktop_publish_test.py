@@ -139,6 +139,12 @@ class DesktopPublishTest(unittest.TestCase):
         self.assertEqual({30}, {self.code(d.own(s)) for s in d.SYSTEMS})
         self.assertFalse([n for n in self.release.log if n.startswith('hxpad-desktop')])
 
+    def test_one_with_nothing_new_to_tell_holds_back_none_of_the_others(self):
+        self.run_(20, NO_MAC)
+        self.commit('internal\n\nRelease-Note: none')
+        self.run_(30, ENDS)
+        self.assertEqual((30, 20), (self.code(d.own('mac-arm64')), self.code(d.own('linux-x64'))))
+
     def test_without_the_proof_or_a_note_nothing_of_it_is_there(self):
         self.release.unproven = {'windows-x64'}
         with self.assertRaises(subprocess.CalledProcessError):

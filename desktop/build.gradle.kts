@@ -86,6 +86,8 @@ val engineHere by tasks.registering(Jar::class) {
         exclude { val path = it.relativePath.pathString; path.startsWith("ai/onnxruntime/native/") && !it.isDirectory && !path.startsWith("ai/onnxruntime/native/$os-$arch/") }
         includeEmptyDirs = false
     }
+    // of Microsoft's Visual C++ files the one the library needs and Java does not bring
+    if (os == "win") from(File(System.getenv("SystemRoot") ?: "C:/Windows", "System32/msvcp140_1.dll")) { into("ai/onnxruntime/native/win-x64") }
 }
 
 sourceSets.main {
@@ -155,7 +157,7 @@ compose.desktop {
                 layout.projectDirectory.file("package/entitlements.plist").let { entitlementsFile.set(it); runtimeEntitlementsFile.set(it) }
                 // the links TONE3000's page and a bridge's QR code answer with
                 infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" +
-                    "<key>NSMicrophoneUsageDescription</key><string>To measure a preset's sound from the HX Stomp's USB audio, when you ask for it. Para medir o som de um preset pelo áudio USB do HX Stomp, quando você pede.</string>" +
+                    "<key>NSMicrophoneUsageDescription</key><string>To measure a preset's sound, and record you playing, from the HX Stomp's USB audio, when you agree. Para medir o som de um preset e gravar você tocando, pelo áudio USB do HX Stomp, quando você concorda.</string>" +
                     "<key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array><key>NSBonjourServices</key><array><string>_hxpad._tcp</string></array>" +
                     "<key>NSLocalNetworkUsageDescription</key><string>To edit an HX Stomp that is on another device of your network. Para editar um HX Stomp que está em outro aparelho da sua rede.</string>" }
             }

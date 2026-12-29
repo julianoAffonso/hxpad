@@ -94,6 +94,8 @@ internal class AssistantReference(private val model: HxViewModel, private val as
     )
 
     private fun read(a: JSONObject): JSONObject {
+        val began = System.nanoTime()
+        val let = assistant().let()
         fun seconds(key: String) = if (!a.has(key)) null else a.getDouble(key).also { if (it < 0 || it > FURTHEST) throw Refused("\"$key\" goes from 0 to ${FURTHEST.toInt()}.") }
         val start = seconds("start_seconds")
         val end = seconds("end_seconds")
@@ -107,12 +109,18 @@ internal class AssistantReference(private val model: HxViewModel, private val as
         val only = if (a.has("instrument")) Wanted(Instrument.entries.first { it.word == a.getString("instrument") }, mix) else null
         val separator = model.separator
         var alone: Audio? = null
-        val out = listen(file, from, most ?: MOST, only) { audio -> if (only?.mix != true || separator?.ready != true) null else separator.alone(audio, only.instrument, SEPARATE_MS)?.also { alone = it } }
-        if (only?.mix == true && alone == null && separator != null) out.put("could_be_better", if (separator.ready) "HXpad could not take the instrument out of the song this time (it took too long, or there was not the memory): a shorter stretch may do."
-            else "HXpad can take the instrument out of the song itself, which makes this far more exact, but the person has not turned it on: tell them, once, that it is in HXpad, AI assistant, Tone Builder, " +
-                "a download of 55 MB. Without it, comparing sounds is limited and errs more. If they do not want it, go on with this.")
+        val out = listen(file, from, most ?: MOST, only) { audio -> if (only?.mix != true || separator?.ready != true) null else (CALL_MS - (System.nanoTime() - began) / 1_000_000).let { left -> if (left < 3000) null else separator.alone(audio, only.instrument, left) }?.also { alone = it } }
+        if (only?.mix == true && alone == null && separator != null) when {
+            separator.ready -> "HXpad could not take the instrument out of the song this time (it took too long, or there was not the memory): a shorter stretch may do."
+            separator.state.value.phase == Separator.Phase.FETCHING -> "HXpad is still downloading what takes the instrument out of the song: call read_reference again when the person says it is done."
+            // nothing to offer: it would refuse
+            separator.small -> null
+            else -> "HXpad can take the instrument out of the song itself, which makes this more exact, but the person has not turned it on: tell them, once, that it is in HXpad, AI assistant, Tone Builder, " +
+                "a download of 55 MB. Without it, comparing sounds is limited and errs more. " + (if (only.instrument == Instrument.BASS) "For a bass it only helps to read the sound: knobs are not turned by it. " else "") +
+                "Once it is on, call read_reference again. If they do not want it, go on with this."
+        }?.let { out.put("could_be_better", it) }
         if (end != null && end - from!! > MOST) out.put("note", "Only ${MOST.toInt()} seconds of the stretch asked were read.")
-        assistant().remember(who, Recording(file, from, most ?: MOST, stamp, only, alone))
+        assistant().run { whileLet(let) { remember(who, Recording(file, from, most ?: MOST, stamp, only, alone)) } }
         return out.put("file", shown(file))
     }
 
@@ -225,7 +233,7 @@ internal class AssistantReference(private val model: HxViewModel, private val as
         val alone = separate(audio)
         if (alone == null) told(audio, cut, only)
         else if (Profile.loudness(alone).let { it.isNaN() || it < Profile.loudness(audio) - FAINT }) throw Refused("HXpad took the song apart and found next to no ${only!!.instrument.word.replace('_', ' ')} in that stretch: ask the person where it plays.")
-        else told(alone, cut, Wanted(only!!.instrument, false)).put("taken_out_of_the_song", "This is the ${only.instrument.word.replace('_', ' ')} alone, as HXpad took it out of the song on this computer: a little of the others may be left in it, and " +
+        else told(alone, cut, Wanted(only!!.instrument, false, separated = true)).put("taken_out_of_the_song", "This is the ${only.instrument.word.replace('_', ' ')} alone, as HXpad took it out of the song on this computer: a little of the others may be left in it, and " +
             "two of the same instrument are not told apart. Its echo, tail and stereo are less sure than its tone.")
     } catch (e: Refused) { throw e
     } catch (e: Profile.Silent) { throw Refused("That stretch holds nothing but silence.")
@@ -276,7 +284,8 @@ internal class AssistantReference(private val model: HxViewModel, private val as
         val (confidence, doubts) = Comparison.confidence(p, only)
         // the first of them is about setting a tone of one's own beside it
         o.put("confidence", confidence).put("doubts", JSONArray(doubts.drop(1)))
-        return o.put("remember", "These describe the whole stretch: drums, bass and voice are in it if they were playing. Ask for a stretch with the instrument alone; if there is none, read it again with others_play. " +
+        return o.put("remember", (if (only?.separated == true) "These describe the instrument as HXpad took it out of the song: there is no need to read it again. "
+            else "These describe the whole stretch: drums, bass and voice are in it if they were playing. Ask for a stretch with the instrument alone; if there is none, read it again with others_play. ") +
             "They depend on the notes, the guitar and the pickups as much as on the rig, and they are not settings. Never say a preset sounds the same or matches: " +
             "ask the person to listen.")
     }
@@ -291,8 +300,8 @@ internal class AssistantReference(private val model: HxViewModel, private val as
         private const val TAKE = Measure.DI_SECONDS
         private const val FURTHEST = 3600.0
         private const val READ_MS = 30_000L
-        /** the call as a whole ends inside the minute an assistant gives one */
-        private const val SEPARATE_MS = 25_000L
+        /** the call as a whole ends inside the minute an assistant gives one: what is left of this is the separation's */
+        private const val CALL_MS = 48_000L
         /** this much under the whole song (dB) it is what is left over, not an instrument that plays */
         private const val FAINT = 30.0
         private const val LARGEST = 500L * 1024 * 1024

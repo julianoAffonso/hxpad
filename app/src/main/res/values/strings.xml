@@ -965,9 +965,9 @@
     <string name="own_gaps">Most of it was silence. Keep playing until the window closes.</string>
     <string name="own_failed">The recording did not work.</string>
     <string name="builder">Tone Builder</string>
-    <string name="builder_what">Ask your assistant for a sound, by a song, a player or a description, or ask it to improve a preset you have. It builds it from what is known of the gear. The two things below are optional and make it more exact.</string>
+    <string name="builder_what">Ask your assistant for a sound, by a song, a player or a description, or ask it to improve a preset you have. It builds it from what is known of the gear. What is below is optional and helps it get closer.</string>
     <string name="separate_title">Take one instrument out of a song</string>
-    <string name="separate_without">Without this, comparing with a whole song is limited and errs more: the other instruments get in the way. With it, HXpad takes the guitar or the bass out of the song first, on this computer. The song is sent nowhere.</string>
+    <string name="separate_without">Without this, comparing with a whole song is limited and errs more: the other instruments get in the way. With it, HXpad takes the guitar or the bass out of the song first, on this computer. For a bass it only helps to read the sound: its knobs are not set by it. The song is sent nowhere.</string>
     <string name="separate_terms">Downloads the Demucs model from Meta: 55 MB, once. It needs a computer with 8 GB of memory. The model is offered for personal and research use.</string>
     <string name="separate_enable">Download and turn on</string>
     <string name="separate_fetching">Downloading: %1$d%%</string>
@@ -976,6 +976,7 @@
     <string name="separate_memory">This computer does not have the 8 GB of memory it needs.</string>
     <string name="separate_space">There is not enough free space on the disk.</string>
     <string name="separate_wrong">What was downloaded is not the file expected, so it was deleted. Try again later.</string>
+    <string name="separate_engine">This computer could not start what separates the instruments, so nothing was downloaded.</string>
     <string name="separate_failed">The download did not finish. Check the internet connection and try again.</string>
     <string name="own_kept">Recordings of you playing</string>
     <string name="own_delete">Delete</string>

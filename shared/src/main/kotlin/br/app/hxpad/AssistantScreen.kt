@@ -130,10 +130,13 @@ private fun Recordings(recorder: Recorder) {
     if (kept.isEmpty()) return
     Text(stringResource(R.string.own_kept), fontWeight = FontWeight.SemiBold)
     for (o in kept) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("${o.model} · ${o.part}", Modifier.weight(1f))
-        TextButton(onClick = { if (asks == o.id) { recorder.kept.remove(o.id); asks = null; changed++ } else asks = o.id }) {
-            Text(stringResource(if (asks == o.id) R.string.own_delete_sure else R.string.own_delete), color = if (asks == o.id) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-        }
+        val day = remember(o.at) { java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(java.util.Date(o.at)) }
+        Text("#${o.id} · ${o.model} · ${o.part} · $day", Modifier.weight(1f))
+        // the yes is not where the first click was: two in a row delete nothing
+        if (asks == o.id) {
+            TextButton(onClick = { recorder.kept.remove(o.id); asks = null; changed++ }) { Text(stringResource(R.string.own_delete_sure), color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = { asks = null }) { Text(stringResource(R.string.cancel)) }
+        } else TextButton(onClick = { asks = o.id }) { Text(stringResource(R.string.own_delete)) }
     }
 }
 

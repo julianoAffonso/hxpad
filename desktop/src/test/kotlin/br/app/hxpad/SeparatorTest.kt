@@ -59,18 +59,21 @@ class SeparatorTest {
     }
     private var memory: Long? = 16_000_000_000
     private var opened = 0; private var closed = 0
-    private var breaks = false
+    private var breaks = false; private var hangs = false; private var dead = false
+    private val ended = CountDownLatch(1)
     /** gives back what it is given: the instrument is all there is */
     private val engine = object : Separator.Engine {
         override fun graph() = "graph".byteInputStream()
         override fun open(graph: File): Separator.Opened {
             assertEquals("graph", graph.readText()); opened++
             return object : Separator.Opened {
-                override fun run(spectrum: FloatArray, wave: FloatArray, source: Int): Pair<FloatArray, FloatArray> { if (breaks) throw IllegalStateException("no memory"); return FloatArray(spectrum.size) to wave }
+                override fun run(spectrum: FloatArray, wave: FloatArray, source: Int): Pair<FloatArray, FloatArray> { if (breaks) throw IllegalStateException("no memory"); if (hangs) { ended.await(20, TimeUnit.SECONDS); throw IllegalStateException("stopped") }; return FloatArray(spectrum.size) to wave }
+                override fun stop() { ended.countDown() }
                 override fun close() { closed++ }
             }
         }
         override fun memory() = memory
+        override fun check() { if (dead) throw UnsatisfiedLinkError("made up") }
     }
     private val sha = MessageDigest.getInstance("SHA-256").digest(model).joinToString("") { "%02x".format(it) }
     private fun made(size: Long = model.size.toLong()) = Separator(folder, engine, "http://127.0.0.1:${server.address.port}/model", size, sha)
@@ -117,8 +120,25 @@ class SeparatorTest {
         assertEquals(song.seconds, out.seconds, 0.01); assertEquals(0.3, out.mono().copyOfRange(48_000, 96_000).max().toDouble(), 0.03)
         assertNull("no time", s.alone(song, Instrument.BASS, 0))
         breaks = true; assertNull(s.alone(song, Instrument.BASS, 60_000))
-        assertEquals(3, opened); assertEquals(3, closed)
-        s.remove(); assertFalse(s.ready); until("deleted") { files().isEmpty() }
+        breaks = false; hangs = true
+        val t = System.nanoTime(); assertNull(s.alone(song, Instrument.BASS, 300)); assertTrue("a stretch under way is ended too", System.nanoTime() - t < 5_000_000_000)
+        assertEquals(4, opened); assertEquals(4, closed)
+        s.remove(); assertFalse(s.ready); until("deleted") { files() == listOf("off") }
+    }
+
+    @Test fun `one damaged after it was fetched is not run, and one turned off does not come back`() {
+        val s = made(); s.enable(); s.settled()
+        val file = File(folder, Separator.MODEL); file.writeBytes(ByteArray(model.size))
+        assertNull(s.alone(song(), Instrument.BASS, 60_000)); assertEquals(0, opened)
+        assertEquals(Separator.State(said = R.string.separate_wrong), s.state.value); assertFalse(file.exists())
+        s.enable(); s.settled(); assertTrue(s.ready)
+        s.remove(); until("deleted") { !file.exists() }; file.writeBytes(model)      // as if the program had ended before it could
+        assertFalse(made().ready); assertFalse(file.exists())
+    }
+
+    @Test fun `where what runs it does not load nothing is fetched`() {
+        dead = true; val s = made(); s.enable(); s.settled()
+        assertEquals(Separator.State(said = R.string.separate_engine), s.state.value); assertEquals(emptyList<String>(), files())
     }
 
     private fun wav(audio: Audio) = File(app.cacheDir, "song.wav").canonicalFile.apply {
@@ -132,7 +152,7 @@ class SeparatorTest {
             val s = made(); vm.separator = s
             read().let { assertTrue("Tone Builder" in it.getString("could_be_better")); assertFalse(it.has("taken_out_of_the_song")) }
             s.enable(); s.settled()
-            read().let { assertFalse(it.has("could_be_better")); assertTrue("acoustic guitar alone" in it.getString("taken_out_of_the_song")) }
+            read().let { assertFalse(it.has("could_be_better")); assertTrue("acoustic guitar alone" in it.getString("taken_out_of_the_song")); assertFalse("others_play" in it.getString("remember")); assertEquals("low", it.getString("confidence")) }
             breaks = true
             read().let { assertTrue("this time" in it.getString("could_be_better")); assertFalse("read all the same", it.has("taken_out_of_the_song")) }
             vm.separator = null
@@ -153,7 +173,7 @@ class SeparatorTest {
         vm.recorder.kept.keep(song(2.0), Instrument.ACOUSTIC_GUITAR, "Takamine", "Blackbird, first verse")
         try {
             scene = Drawn(800, 1500, Density(1f)) { MaterialTheme(darkColorScheme()) { CompositionLocalProvider(LocalContext provides app) { Surface { AssistantDialog(assistant, null, s, vm.recorder) {} } } } }
-            until("offered") { said(R.string.separate_without) && said(R.string.separate_terms) && "Takamine · Blackbird, first verse" in texts() }; save("builder-off")
+            until("offered") { said(R.string.separate_without) && said(R.string.separate_terms) && texts().any { "#1 · Takamine · Blackbird, first verse" in it } }; save("builder-off")
             press(R.string.separate_enable); until("fetching") { said(R.string.separate_fetching, 50) }; half!!.countDown()
             until("ready") { said(R.string.separate_ready) }; save("builder-on"); assertFalse(said(R.string.separate_terms))
             press(R.string.separate_remove); until("off again") { said(R.string.separate_without) }

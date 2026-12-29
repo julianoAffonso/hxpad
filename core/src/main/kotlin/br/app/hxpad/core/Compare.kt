@@ -51,7 +51,7 @@ class Comparison(
             val dynamics = reference.dynamicsDb - own.dynamicsDb
             // where the notes weigh so much, everything else that goes by them leads the knobs away: only the bands are scored
             if (only?.instrument?.uneven == true) return Comparison(spectrum, spectrum, spread, bands, crest, dynamics, only)
-            if (only?.mix == true) return Comparison(spectrum + 0.5 * spread, spectrum, spread, bands, crest, dynamics, only)
+            if (only?.mix == true || only?.separated == true) return Comparison(spectrum + 0.5 * spread, spectrum, spread, bands, crest, dynamics, only)
             var score = spectrum + 0.5 * spread + 0.15 * abs(crest) + 0.15 * abs(dynamics)
             val a = reference.echo; val b = own.echo
             score += when {
@@ -81,7 +81,7 @@ class Comparison(
                 val d = inside.sumOf { c.bands[it] } / inside.size
                 if (abs(d) >= 1.5) out += abs(d) to "The recording has ${tenth(abs(d))} dB ${if (d > 0) "more" else "less"} than your tone in ${r.name}."
             }
-            if (c.only?.mix == true) return out.sortedByDescending { it.first }.map { it.second }
+            if (c.only?.mix == true || c.only?.separated == true) return out.sortedByDescending { it.first }.map { it.second }
             if (abs(c.crestDb) >= 2) out += abs(c.crestDb) / 2 to if (c.crestDb > 0) "Your tone is more compressed or distorted: its peaks stand ${tenth(c.crestDb)} dB less above the average than the recording's."
                 else "Your tone is more open: its peaks stand ${tenth(-c.crestDb)} dB more above the average than the recording's (more gain or compression would close that)."
             val a = reference.echo; val b = own.echo
@@ -102,6 +102,11 @@ class Comparison(
             fun doubt(s: String) { why += s; doubts++ }
             if (only?.mix == true) {
                 doubt("Others play in it: voice, drums and keys are still in the ${only.instrument.word.replace('_', ' ')}'s own range, and peaks, echo, tails and stereo were not compared. Where they are louder than it, the numbers lead the wrong way.")
+                if (reference.seconds < 4) doubt("The recording is short (${tenth(reference.seconds)} s).")
+                return "low" to why
+            }
+            if (only?.separated == true) {
+                doubt("It was taken out of a song: a little of the others is left in it, and peaks, echo, tails and stereo were not compared." + if (only.instrument == Instrument.BASS) " A bass taken out so is still far off (about 3 dB, measured): do not set knobs by these numbers." else "")
                 if (reference.seconds < 4) doubt("The recording is short (${tenth(reference.seconds)} s).")
                 return "low" to why
             }

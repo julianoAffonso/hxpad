@@ -964,9 +964,9 @@
     <string name="own_gaps">A maior parte ficou em silêncio. Continue tocando até a janela fechar.</string>
     <string name="own_failed">A gravação não funcionou.</string>
     <string name="builder">Tone Builder</string>
-    <string name="builder_what">Peça um som ao assistente, por uma música, um músico ou uma descrição, ou peça para melhorar um preset seu. Ele monta com o que se sabe do equipamento. As duas coisas abaixo são opcionais e deixam o resultado mais exato.</string>
+    <string name="builder_what">Peça um som ao assistente, por uma música, um músico ou uma descrição, ou peça para melhorar um preset seu. Ele monta com o que se sabe do equipamento. O que está abaixo é opcional e ajuda a chegar mais perto.</string>
     <string name="separate_title">Separar um instrumento da música</string>
-    <string name="separate_without">Sem isto, a comparação com uma música inteira é limitada e erra mais, porque os outros instrumentos atrapalham. Com isto, o HXpad separa antes a guitarra, o violão ou o baixo, neste computador. A música não é enviada para lugar nenhum.</string>
+    <string name="separate_without">Sem isto, a comparação com uma música inteira é limitada e erra mais, porque os outros instrumentos atrapalham. Com isto, o HXpad separa antes a guitarra, o violão ou o baixo, neste computador. No baixo, isso só ajuda a ler o som: os botões não são ajustados por aí. A música não é enviada para lugar nenhum.</string>
     <string name="separate_terms">Baixa o modelo Demucs, da Meta: 55 MB, uma vez. Precisa de um computador com 8 GB de memória. O modelo é oferecido para uso pessoal e de pesquisa.</string>
     <string name="separate_enable">Baixar e ligar</string>
     <string name="separate_fetching">Baixando: %1$d%%</string>
@@ -975,6 +975,7 @@
     <string name="separate_memory">Este computador não tem os 8 GB de memória necessários.</string>
     <string name="separate_space">Não há espaço livre suficiente no disco.</string>
     <string name="separate_wrong">O arquivo baixado não é o esperado e foi apagado. Tente mais tarde.</string>
+    <string name="separate_engine">Este computador não conseguiu iniciar o que separa os instrumentos, então nada foi baixado.</string>
     <string name="separate_failed">O download não terminou. Confira a internet e tente de novo.</string>
     <string name="own_kept">Gravações de você tocando</string>
     <string name="own_delete">Apagar</string>

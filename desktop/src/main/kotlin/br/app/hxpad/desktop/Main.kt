@@ -71,6 +71,7 @@ fun main(given: Array<String>) {
     System.setProperty("apple.awt.enableTemplateImages", "true")      // a Mac paints the icon for its bar; read once, before the screen
     // the package's own libusb is with what came beside the program
     System.getProperty("compose.application.resources.dir")?.let { if (System.getProperty("hxpad.libdir") == null) System.setProperty("hxpad.libdir", it) }
+    if ("--check-separator" in args) kotlin.system.exitProcess(br.app.hxpad.SeparateEngine.check(System.out))
     if ("--check-libusb" in args) kotlin.system.exitProcess(br.app.hxpad.bridge.LibUsbLocator.check(System.out))
     if (NoScreen.OPTION in args) {
         if (onWindows) javax.swing.JOptionPane.showMessageDialog(null, NoScreen.onlyLinux, "HXpad", javax.swing.JOptionPane.INFORMATION_MESSAGE)       // it has no console to say it in

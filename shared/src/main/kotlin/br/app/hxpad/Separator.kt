@@ -25,47 +25,60 @@ internal class Separator(private val folder: File, private val engine: Engine, p
     interface Engine {
         fun graph(): InputStream
         fun open(graph: File): Opened
+        /** loads what runs it; throws where this computer cannot */
+        fun check() {}
         /** bytes of memory this computer has; null: not known */
         fun memory(): Long?
     }
-    interface Opened : Separate.Net, AutoCloseable
+    interface Opened : Separate.Net, AutoCloseable {
+        /** ends a run under way, from another thread */
+        fun stop() {}
+    }
 
     enum class Phase { OFF, FETCHING, READY }
     data class State(val phase: Phase = Phase.OFF, /** per cent fetched */ val done: Int = 0, /** what went wrong last: a text of the app's */ val said: Int = 0)
 
+    private val running = Any()
     private val model = File(folder, MODEL)
     private val graph = File(folder, "separate.onnx")
-    private val _state = MutableStateFlow(State(if (model.length() == size) Phase.READY else Phase.OFF))
+    private val part = File(folder, "$MODEL.part")
+    /** there from the moment it is turned off until it is fetched again: a model still in use then is deleted later, and never comes back by itself */
+    private val off = File(folder, "off")
+    private val _state = MutableStateFlow(State(if (model.length() == size && !off.exists()) Phase.READY else Phase.OFF))
     val state: StateFlow<State> = _state.asStateFlow()
     val ready get() = _state.value.phase == Phase.READY
     /** too little memory for the model to run beside everything else */
     val small get() = engine.memory()?.let { it < LEAST_MEMORY } ?: false
     @Volatile private var stop = false
+    @Volatile private var line: HttpURLConnection? = null
+
+    init { part.delete(); if (!ready) model.delete() }
 
     @Synchronized fun enable() {
         if (_state.value.phase != Phase.OFF) return
         if (small) { _state.value = State(said = R.string.separate_memory); return }
         stop = false; _state.value = State(Phase.FETCHING)
         thread(name = "hx-separator", isDaemon = true) {
-            val part = File(folder, "$MODEL.part")
             val said = try {
                 folder.mkdirs()
-                if (folder.usableSpace in 1 until size * 2) R.string.separate_space
+                if (runCatching { engine.check() }.onFailure { warn("separator: does not run here: $it") }.isFailure) R.string.separate_engine
+                else if (folder.usableSpace in 1 until size * 2) R.string.separate_space
                 else if (!fetch(part)) 0
                 // another file than the one the graph was made for is never run
                 else if (part.length() != size || hash(part) != sha) { warn("separator: not the file expected, ${part.length()} bytes"); R.string.separate_wrong }
-                else { model.delete(); if (!part.renameTo(model)) throw IOException("not renamed"); -1 }
+                else synchronized(running) { model.delete(); if (!part.renameTo(model)) throw IOException("not renamed"); off.delete(); -1 }
             } catch (e: Exception) { warn("separator: not fetched: $e"); if (stop) 0 else R.string.separate_failed }
-            part.delete()
+            part.delete(); if (said != -1) synchronized(running) { model.delete() }
             _state.value = if (said == -1) State(Phase.READY) else State(said = said)
         }
     }
 
     /** Stops the fetching; what came of it is dropped. */
-    fun cancel() { stop = true }
+    fun cancel() { stop = true; line?.let { l -> thread(isDaemon = true) { runCatching { l.disconnect() } } } }
     /** The model is erased from this computer. */
     @Synchronized fun remove() {
         if (_state.value.phase != Phase.READY) return
+        runCatching { off.writeText("") }
         _state.value = State()
         // a song may be being taken apart with it: that ends first, and the window does not wait for it
         thread(name = "hx-separator-remove", isDaemon = true) { synchronized(running) { if (_state.value.phase == Phase.OFF) { model.delete(); graph.delete() } } }
@@ -73,7 +86,7 @@ internal class Separator(private val folder: File, private val engine: Engine, p
 
     private fun fetch(to: File): Boolean {
         val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000; c.readTimeout = 20_000
+        c.connectTimeout = 10_000; c.readTimeout = 20_000; line = c
         try {
             if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
             var got = 0L
@@ -89,24 +102,27 @@ internal class Separator(private val folder: File, private val engine: Engine, p
                 }
             } }
             return !stop
-        } finally { c.disconnect() }
+        } finally { line = null; c.disconnect() }
     }
 
     private fun hash(f: File) = MessageDigest.getInstance("SHA-256").let { d -> f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }; d.digest().joinToString("") { "%02x".format(it) } }
 
-    private val running = Any()
-
     /** [audio] with [instrument] alone; null: it took longer than [mostMs], or could not be done here. The model is in memory only meanwhile. */
     fun alone(audio: Audio, instrument: Instrument, mostMs: Long): Audio? = synchronized(running) {
         val until = System.nanoTime() + mostMs * 1_000_000
+        if (!ready) return null
+        // damaged since it was fetched it would still run, and give another sound
+        if (runCatching { model.length() != size || hash(model) != sha }.getOrDefault(true)) { warn("separator: the model is damaged"); model.delete(); _state.value = State(said = R.string.separate_wrong); return null }
+        val clock = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-separator-clock").apply { isDaemon = true } }
         try {
             // written anew each time: it is of this version of the app, and costs nothing beside the rest
             engine.graph().use { i -> graph.outputStream().use { i.copyTo(it) } }
-            engine.open(graph).use { net -> Separate(net).of(audio, instrument) { _, _ -> System.nanoTime() < until } }
+            engine.open(graph).use { net -> clock.schedule({ runCatching { net.stop() } }, maxOf(0, until - System.nanoTime()), java.util.concurrent.TimeUnit.NANOSECONDS); Separate(net).of(audio, instrument) { _, _ -> System.nanoTime() < until } }
         } catch (e: Separate.Stopped) { null
         } catch (e: Exception) { warn("separator: $e"); null
         } catch (e: LinkageError) { warn("separator: $e"); null
-        } catch (e: OutOfMemoryError) { null }
+        } catch (e: OutOfMemoryError) { null
+        } finally { clock.shutdownNow() }
     }
 
     companion object {

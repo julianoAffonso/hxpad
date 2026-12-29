@@ -33,8 +33,8 @@ enum class Instrument(val word: String, val from: Double, val to: Double) {
     }
 }
 
-/** [mix]: others play in the recording too. */
-class Wanted(val instrument: Instrument, val mix: Boolean) {
+/** [mix]: others play in the recording too. [separated]: they did, and it was taken out of them: a little of them is left, and what is of a whole recording is not sure. */
+class Wanted(val instrument: Instrument, val mix: Boolean, val separated: Boolean = false) {
     /** Alone, an acoustic guitar is heard down to its lowest strings, at the little those count for ([Instrument.counts]); among others that is the bass's and the kick's. */
     val from get() = if (instrument.uneven && !mix) 90.0 else instrument.from
     val to get() = instrument.to

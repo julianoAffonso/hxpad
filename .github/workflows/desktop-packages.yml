@@ -118,6 +118,7 @@ jobs:
           loaded=$("$contents/MacOS/HXpad" --check-libusb)
           echo "$loaded"
           grep -qF 'HXpad.app/Contents/app/resources/libusb-1.0.dylib' <<<"$loaded"
+          "$contents/MacOS/HXpad" --check-separator
           test -f "$contents/app/resources/licenses/libusb-COPYING.txt"
           test -f "$contents/app/resources/licenses/libusb-VERSION.txt"
           test -f "$contents/app/resources/hxpad.mcpb"
@@ -192,6 +193,7 @@ jobs:
           dir="$RUNNER_TEMP/try/hxpad-desktop-linux-${{ matrix.arch }}"
           [ "$("$dir/hxpad/bin/HXpad" --version)" = "0.1.$(git rev-list --count HEAD)" ]
           "$dir/hxpad/bin/HXpad" --check-libusb
+          "$dir/hxpad/bin/HXpad" --check-separator
           test -f "$dir/60-hxpad-bridge.rules"
           test -f "$dir/hxpad/lib/app/resources/licenses/libusb-COPYING.txt"
           test -f "$dir/hxpad/lib/app/resources/hxpad.mcpb"
@@ -271,6 +273,12 @@ jobs:
           loaded=$("$dir/HXpad.exe" --check-libusb)
           echo "$loaded"
           grep -qF 'libusb-1.0.dll' <<<"$loaded"
+          # as on a Windows without the Visual C++ package, which this machine has: its file is put aside meanwhile
+          dll='C:\Windows\System32\msvcp140_1.dll'
+          powershell -Command "takeown /f $dll | Out-Null; icacls $dll /grant 'Administrators:F' | Out-Null; Rename-Item $dll msvcp140_1.aside -ErrorAction Stop"
+          ended=0; "$dir/HXpad.exe" --check-separator || ended=$?
+          powershell -Command "Rename-Item C:\Windows\System32\msvcp140_1.aside msvcp140_1.dll"
+          [ $ended = 0 ]
           test -f "$dir/app/resources/licenses/libusb-COPYING.txt"
           test -f "$dir/app/resources/licenses/libusb-VERSION.txt"
           test -f "$dir/app/resources/hxpad.mcpb"

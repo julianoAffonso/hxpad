@@ -112,7 +112,7 @@ def put(release, run, system, code, root=desktop_release.ROOT):
     before = json.loads(text or release.read(ALL) or '{}')
     if text and before.get('versionCode', 0) >= code:
         return False
-    content, _ = desktop_release.following(before, code, root)      # before anything is uploaded: nothing to tell stops here
+    content, _ = desktop_release.following(before, code, root)      # before anything is uploaded
     paths = release.fetch(run, system)
     release.upload(*paths)
     release.write(SUMS, merged(release.read(SUMS) or '', {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}))
@@ -141,20 +141,29 @@ def settle(release, intro):
 def follow(release, run, code, intro, wait=time.sleep, limit=300, root=desktop_release.ROOT, say=print):
     """Until every job has ended: each that passed is published at once. Gives the systems that are not."""
     left = dict.fromkeys(SYSTEMS)
+    quiet = []
     for _ in range(limit):
         ends = release.jobs(run)
         for system in [s for s, end in left.items() if end is None]:
             end = ends.get(SYSTEMS[system][0])
             if end == 'success':
-                new = put(release, run, system, code, root)
+                del left[system]
+                # one that has all there is to tell already holds back none of the others
+                try:
+                    new = put(release, run, system, code, root)
+                except desktop_release.NothingToTell as e:
+                    quiet.append(e)
+                    say(f"{SYSTEMS[system][2]}: nothing new to tell, left as it is", flush=True)
+                    continue
                 settle(release, intro)
                 say(f"{SYSTEMS[system][2]}: 0.1.{code} {'published' if new else 'was there, or a newer one'}", flush=True)
-                del left[system]
             elif end:
                 left[system] = end
         if all(left.values()):
             break
         wait(30)
+    if len(quiet) == len(SYSTEMS):
+        raise quiet[0]
     return {s: end or 'not ended' for s, end in left.items()}
 
 
