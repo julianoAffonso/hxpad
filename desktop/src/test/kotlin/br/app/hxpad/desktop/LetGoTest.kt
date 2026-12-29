@@ -1,14 +1,14 @@
-package br.app.hxpad
+package br.app.hxpad.desktop
 
+import br.app.hxpad.HxViewModel
+import br.app.hxpad.Link
 import br.app.hxpad.core.FakeUnit
-import br.app.hxpad.platform.SystemRunner
 import br.app.hxpad.platform.testApp
 import java.lang.ref.WeakReference
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
 
-@RunWith(SystemRunner::class)
+/** Here only: Robolectric, which stands in for Android, holds them itself until each test ends. */
 class LetGoTest {
     private fun until(what: String, done: () -> Boolean) { val end = System.currentTimeMillis() + 30_000; while (!done()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(20) } }
 
