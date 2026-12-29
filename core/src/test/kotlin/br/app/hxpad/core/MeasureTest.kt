@@ -309,4 +309,17 @@ class MeasureTest {
         assertTrue(alone < whole && alone < untouched)
         assertTrue(mix < mixWhole && mix < untouched)
     }
+
+    @Test fun `for an acoustic guitar a band the notes move counts for less than one they leave alone`() {
+        fun profile(vararg up: Pair<Int, Double>) = Profile(9.0, -20.0, -6.0, DoubleArray(Profile.CENTRES.size) { b -> -20.0 + (up.toMap()[b] ?: 0.0) },
+            List(3) { Array(Profile.SPREAD_EDGES.size - 1) { doubleArrayOf(-30.0, -25.0, -20.0) } }, 15.0, 20.0, null, null, null, null)
+        val flat = profile(); val acoustic = Wanted(Instrument.ACOUSTIC_GUITAR, false); val electric = Wanted(Instrument.ELECTRIC_GUITAR, false)
+        val low = profile(5 to 6.0); val mid = profile(9 to 6.0)      // 200 Hz and 500 Hz
+        assertEquals(Comparison.of(flat, low, electric).score, Comparison.of(flat, mid, electric).score, 1e-9)
+        assertTrue(Comparison.of(flat, mid, acoustic).score > 2 * Comparison.of(flat, low, acoustic).score)
+        // its lowest strings are heard where it is alone, and left to the bass where others play
+        val lowest = profile(2 to 6.0)
+        assertTrue(Comparison.of(flat, lowest, acoustic).score > 0.1)
+        assertEquals(0.0, Comparison.of(flat, lowest, Wanted(Instrument.ACOUSTIC_GUITAR, true)).score, 1e-9)
+    }
 }

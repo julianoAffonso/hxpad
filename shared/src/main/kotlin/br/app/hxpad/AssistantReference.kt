@@ -228,7 +228,7 @@ internal class AssistantReference(private val model: HxViewModel, private val as
             ?: "not told: no beat stood out clearly enough"
         if (only?.mix == true) {
             val (confidence, doubts) = Comparison.confidence(p, only)
-            return o.put("only_the_range_of", JSONObject().put("instrument", only.instrument.word).put("from_hz", only.instrument.from.roundToInt()).put("to_hz", only.instrument.to.roundToInt()))
+            return o.put("only_the_range_of", JSONObject().put("instrument", only.instrument.word).put("from_hz", only.from.roundToInt()).put("to_hz", only.to.roundToInt()))
                 .put("not_told", "peaks, stereo, echo, tail and where the top end gives out: in a mix they are of everyone playing, not of this instrument")
                 .put("tempo", beat).put("confidence", confidence).put("doubts", JSONArray(doubts.drop(1)))
                 .put("remember", "What shares that range with it is still in these numbers: they are a hint for EQ and cab, no more. A stretch where it plays alone, or its own track " +

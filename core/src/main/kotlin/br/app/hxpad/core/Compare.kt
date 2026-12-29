@@ -30,25 +30,27 @@ class Comparison(
          * the recording as a whole and not of a band (peaks, echo, tails, width) says nothing of it and is left out.
          */
         fun of(reference: Profile, own: Profile, only: Wanted? = null): Comparison {
-            val its = Profile.CENTRES.indices.filter { only?.instrument?.has(Profile.CENTRES[it]) != false }
+            val its = Profile.CENTRES.indices.filter { only?.has(Profile.CENTRES[it]) != false }
             val top = maxOf(its.maxOf { reference.thirds[it] }, its.maxOf { own.thirds[it] })
             val raw = DoubleArray(reference.thirds.size) {
                 if (it !in its || maxOf(reference.thirds[it], own.thirds[it]) < top - FLOOR_DB) Double.NaN
                 // one that has nothing there differs by no more than the floor allows
                 else maxOf(reference.thirds[it], top - FLOOR_DB) - maxOf(own.thirds[it], top - FLOOR_DB)
             }
-            val there = raw.filter { !it.isNaN() }
-            val mean = there.average()      // loudness is matched already; what is left of the level is not the tone's shape
+            val counts = DoubleArray(raw.size) { if (raw[it].isNaN()) 0.0 else only?.instrument?.counts(it) ?: 1.0 }
+            val mean = raw.indices.sumOf { if (counts[it] > 0) counts[it] * raw[it] else 0.0 } / counts.sum()      // loudness is matched already; what is left of the level is not the tone's shape
             val bands = DoubleArray(raw.size) { raw[it] - mean }
-            val spectrum = sqrt(there.sumOf { (it - mean) * (it - mean) } / there.size)
+            val spectrum = sqrt(raw.indices.sumOf { if (counts[it] > 0) counts[it] * bands[it] * bands[it] else 0.0 } / counts.sum())
             val spreads = mutableListOf<Double>()
             for ((r, o) in reference.spreads.zip(own.spreads)) {
-                val d = r.indices.filter { only == null || only.instrument.has(sqrt(Profile.SPREAD_EDGES[it] * Profile.SPREAD_EDGES[it + 1])) }.flatMap { b -> r[b].indices.filter { maxOf(r[b][it], o[b][it]) > top - FLOOR_DB - 10 }.map { maxOf(r[b][it], top - FLOOR_DB - 10) - maxOf(o[b][it], top - FLOOR_DB - 10) } }
+                val d = r.indices.filter { only == null || only.has(sqrt(Profile.SPREAD_EDGES[it] * Profile.SPREAD_EDGES[it + 1])) }.flatMap { b -> r[b].indices.filter { maxOf(r[b][it], o[b][it]) > top - FLOOR_DB - 10 }.map { maxOf(r[b][it], top - FLOOR_DB - 10) - maxOf(o[b][it], top - FLOOR_DB - 10) } }
                 if (d.isNotEmpty()) { val m = d.average(); spreads += d.sumOf { abs(it - m) } / d.size }
             }
             val spread = if (spreads.isEmpty()) 0.0 else spreads.average()
             val crest = reference.crestDb - own.crestDb
             val dynamics = reference.dynamicsDb - own.dynamicsDb
+            // where the notes weigh so much, everything else that goes by them leads the knobs away: only the bands are scored
+            if (only?.instrument?.uneven == true) return Comparison(spectrum, spectrum, spread, bands, crest, dynamics, only)
             if (only?.mix == true) return Comparison(spectrum + 0.5 * spread, spectrum, spread, bands, crest, dynamics, only)
             var score = spectrum + 0.5 * spread + 0.15 * abs(crest) + 0.15 * abs(dynamics)
             val a = reference.echo; val b = own.echo
