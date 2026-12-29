@@ -33,7 +33,10 @@ class MeasureSessionTest {
     private val unit: FakeUnit by lazy { Demo.unit(vm.catalog, vm.settingDefs) }
     private val tools by lazy { AssistantTools(vm, { door }, "Claude") }
 
-    private val door by lazy { Assistant(app.kept("assistant"), { _, _ -> error("no door here") }, listOf(0)) }
+    private val door by lazy { Assistant(app.kept("assistant"), { _, _ -> error("no door here") }, listOf(0)).also { it.set(true) } }
+    /** The recording the person named, as read_reference leaves it. */
+    private fun named(bytes: ByteArray, name: String = "solo.wav", only: br.app.hxpad.core.Wanted? = null): java.io.File = java.io.File(app.cacheDir, name).canonicalFile.also { f ->
+        f.writeBytes(bytes); door.remember("Claude", Recording(f.toPath(), null, null, Recording.stampOf(f.toPath())!!, only)) }
 
     /** the block and the knob searched */
     private var cell = 0
@@ -120,16 +123,34 @@ class MeasureSessionTest {
     private fun knobs() = JSONArray().put(JSONObject().put("block", place()).put("name", "#${knob + 1}").put("min", 0).put("max", if (st.blocks.first { it.cell == cell }.let { vm.catalog[it.model]?.category } == "amp") 10 else 100))
     private fun call(tool: String, args: JSONObject = JSONObject()) = tools.call(tool, args)
     private fun refusal(tool: String, args: JSONObject = JSONObject()) = runCatching { call(tool, args) }.exceptionOrNull().let { (it as Refused).message!! }
-    private fun start(mode: String = "refine", tries: Int = 20) =
-        call("measure_start", JSONObject().put("mode", mode).put("preset", st.preset).put("max_tries", tries).also { if (mode == "refine") it.put("knobs", knobs()) })
+    private fun start(mode: String = "refine", tries: Int = 20, own: java.io.File? = null) =
+        call("measure_start", JSONObject().also { if (own != null) it.put("own_take", own.path) }.put("mode", mode).put("preset", st.preset).put("max_tries", tries).also { if (mode == "refine") it.put("knobs", knobs()) })
 
     private fun go(mode: String = "refine", tries: Int = 20, own: ByteArray? = null) {
-        assertEquals("waiting_for_person", start(mode, tries).getString("state"))
-        assertEquals("nothing sounds before the person says", 0, heard)
-        measure.choose("solo.wav", reference)
-        own?.let { measure.choose("dry.wav", it, dry = true) }
-        measure.start()
-        until("over") { measure.status().getString("state") !in listOf("measuring", "waiting_for_person") }
+        val dry = own?.let { b -> java.io.File(app.cacheDir, "dry.wav").canonicalFile.also { it.writeBytes(b) } }
+        named(reference)
+        assertTrue("sound is coming out" in start(mode, tries, dry).getString("note"))
+        until("over") { !measure.running }
+    }
+
+    @Test fun `a recording read for an instrument is compared in its range, and it is said`() {
+        connect()
+        fun of(it: br.app.hxpad.core.Instrument, mix: Boolean) = br.app.hxpad.core.Wanted(it, mix)
+        fun check(only: br.app.hxpad.core.Wanted?): JSONObject {
+            named(reference, only = only); start("check"); until("over") { !measure.running }
+            return measure.status().getJSONObject("result")
+        }
+        val guitar = br.app.hxpad.core.Instrument.ELECTRIC_GUITAR
+        val whole = check(null); val alone = check(of(guitar, false)); val mix = check(of(guitar, true))
+        assertFalse(whole.has("compared_for"))
+        assertTrue("145 to 5600 Hz" in alone.getString("compared_for")); assertFalse("others" in alone.getString("compared_for")); assertTrue("others" in mix.getString("compared_for"))
+        assertEquals("low", mix.getString("confidence"))
+        assertTrue(whole.toString(), "the lows" in whole.getJSONArray("still_differs").toString())
+        for (o in listOf(alone, mix)) assertNotEquals(whole.getJSONObject("difference_score").getDouble("before"), o.getJSONObject("difference_score").getDouble("before"), 0.0)
+        // a bass among others is heard and told, but its knobs are not led by it
+        named(reference, only = of(br.app.hxpad.core.Instrument.BASS, true))
+        val said = refusal("measure_start", JSONObject().put("mode", "refine").put("preset", st.preset).put("knobs", knobs()))
+        assertTrue(said, "bass plays alone" in said)
     }
 
     private fun value() = (unit.buffer.blocks.first { it.cell == cell }.values[knob] as Mp.F32).value
@@ -249,8 +270,8 @@ class MeasureSessionTest {
         assertEquals(R.string.measure_muted, measure.state.value.said)
     }
 
-    @Test fun `a knob that is not there, a choice, and too many are refused before anyone is asked`() {
-        connect()
+    @Test fun `a knob that is not there, a choice, and too many are refused before anything sounds`() {
+        connect(); named(reference)
         val preset = st.preset
         fun ask(knobs: JSONArray) = refusal("measure_start", JSONObject().put("mode", "refine").put("preset", preset).put("knobs", knobs))
         assertTrue("no knob" in ask(JSONArray().put(JSONObject().put("block", place()).put("name", "Nothing"))))
@@ -258,8 +279,8 @@ class MeasureSessionTest {
         assertEquals("idle", measure.status().getString("state"))
     }
 
-    @Test fun `a knob that only makes it louder is refused before anyone is asked`() {
-        connect()
+    @Test fun `a knob that only makes it louder is refused before anything sounds`() {
+        connect(); named(reference)
         fun ask(block: String, name: String) = refusal("measure_start", JSONObject().put("mode", "refine").put("preset", st.preset).put("knobs", JSONArray().put(JSONObject().put("block", block).put("name", name))))
         assertTrue("louder" in ask("output", "Level"))
         val amp = st.blocks.firstNotNullOf { b -> vm.catalog.knobs(b.model, b.kind, b.values).firstOrNull { it.name == "Ch Vol" || it.name == "Level" }?.let { b.takeIf { b.on }?.to(it.name) } }
@@ -274,9 +295,9 @@ class MeasureSessionTest {
         shape = { it }
         var most = 0f
         onHear = { most = maxOf(most, value()) }
+        named(wav(shade(DrySignal.make(), 0.95f)))
         call("measure_start", JSONObject().put("mode", "refine").put("preset", st.preset).put("max_tries", 20)
             .put("knobs", JSONArray().put(JSONObject().put("block", place()).put("name", "Low Gain").put("min", -12).put("max", 12))))
-        measure.choose("solo.wav", wav(shade(DrySignal.make(), 0.95f))); measure.start()
         until("over") { !measure.running }
         assertEquals(measure.status().toString(), "done", measure.status().getString("state"))
         assertTrue("$most dB", most in 3f..6.01f)
@@ -314,6 +335,35 @@ class MeasureSessionTest {
         until("and said") { measure.state.value.left == 0 }
     }
 
+    @Test fun `lost again while what is owed is put back, it is still owed, and nothing is measured meanwhile`() {
+        connect()
+        val input = unit.buffer.inputSource
+        onHear = { if (it == 2) { unit.pulled = true; throw Reamp.Failed(Reamp.Problem.LOST) } }
+        go("check")
+        until("the session over") { st.link != Link.Connected }
+        // back, and gone once more at the first thing written
+        unit.after = { _, command -> if (command == 0x16 && st.link == Link.Connected) unit.pulled = true }
+        unit.pulled = false; vm.connectTo { unit.also { it.again() } }
+        until("back") { st.link == Link.Connected }
+        until("gone again") { unit.pulled && st.link != Link.Connected }
+        assertEquals("not put back yet", 6, unit.buffer.inputSource)
+        unit.after = null; unit.pulled = false
+        onHear = {}
+        vm.connectTo { unit.also { it.again() } }
+        until("back for good") { st.link == Link.Connected && st.blocks.isNotEmpty() }
+        if (unit.buffer.inputSource != input) assertTrue("putting back" in measure.barred().orEmpty() || unit.buffer.inputSource == input)
+        until("the input put back") { unit.buffer.inputSource == input }
+        until("and another may be made") { measure.barred() == null }
+    }
+
+    @Test fun `a move is counted by the knob's whole travel, whatever range it was allowed`() {
+        assertEquals(0.2, Measure.moved(5.0, 7.0, 0.0 to 10.0, false), 1e-9)
+        assertEquals(-0.3, Measure.moved(5.0, 2.0, 0.0 to 10.0, false), 1e-9)
+        // a frequency by octaves: one of ten
+        assertEquals(0.1, Measure.moved(1000.0, 2000.0, 20.0 to 20480.0, true), 1e-9)
+        assertEquals(0.0, Measure.moved(1.0, 2.0, 3.0 to 3.0, false), 0.0)
+    }
+
     @Test fun `another snapshot in the middle says that a tried value may have stayed in the last one`() {
         connect()
         vm.setController(cell, knob, Preset.SNAPSHOT_SOURCE, Mp.F32(0f), Mp.F32(1f))
@@ -326,17 +376,37 @@ class MeasureSessionTest {
         assertEquals(R.string.measure_left_snapshot, measure.state.value.left)
     }
 
-    @Test fun `a file made badly, or too short, is said on the screen and never thrown`() {
+    @Test fun `a file made badly, too short or silent is refused in words, and nothing sounds`() {
         connect()
-        start("check")
-        for ((file, said) in listOf(reference.copyOf(24) to R.string.measure_bad_file, wav(DrySignal.make().copyOf(2000)) to R.string.measure_short_file,
-            wav(DrySignal.make().copyOf(47_000)) to R.string.measure_short_file, wav(FloatArray(48_000)) to R.string.measure_silent_file)) for (dry in listOf(false, true)) {
-            measure.choose("bad.wav", file, dry)
-            assertEquals(said, measure.state.value.said)
-            assertEquals("", measure.state.value.reference + measure.state.value.di)
+        for (file in listOf(reference.copyOf(24), wav(DrySignal.make().copyOf(2000)), wav(DrySignal.make().copyOf(47_000)), wav(FloatArray(48_000)))) {
+            named(file)
+            refusal("measure_start", JSONObject().put("mode", "check").put("preset", st.preset))
+            // the person's own take is looked at as well
+            named(reference)
+            val dry = java.io.File(app.cacheDir, "dry.wav").canonicalFile.also { it.writeBytes(file) }
+            refusal("measure_start", JSONObject().put("mode", "check").put("preset", st.preset).put("own_take", dry.path))
         }
-        measure.start()
-        assertEquals("waiting_for_person", measure.status().getString("state"))
+        assertEquals("idle", measure.status().getString("state")); assertEquals(0, heard)
+    }
+
+    @Test fun `stopped by the person, the next is refused until it was talked about, and then starts`() {
+        connect()
+        onHear = { if (it == 3) measure.halt() }
+        go()
+        endsAsItBegan("stopped")
+        val sounded = heard
+        assertTrue("pressed Stop" in refusal("measure_start", JSONObject().put("mode", "check").put("preset", st.preset)))
+        assertEquals(sounded, heard)
+        go("check")
+        assertEquals("done", measure.status().getString("state"))
+    }
+
+    @Test fun `with no recording, or the assistant turned off, nothing sounds`() {
+        connect()
+        assertTrue("read_reference" in refusal("measure_start", JSONObject().put("mode", "check").put("preset", st.preset)))
+        named(reference); door.set(false)
+        refusal("measure_start", JSONObject().put("mode", "check").put("preset", st.preset))
+        assertEquals("idle", measure.status().getString("state")); assertEquals(0, heard)
     }
 
     @Test fun `a start that clips the second time is said, not searched from`() {

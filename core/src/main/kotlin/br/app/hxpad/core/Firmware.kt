@@ -74,7 +74,10 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
      * Stops a preset with such a block before it is written to the unit. What a unit does with a model it lacks has not been
      * tried; Line 6's loader leaves the whole preset empty over a block it cannot take.
      */
-    fun require(preset: Preset) = lacking(preset).let { if (it.isNotEmpty()) throw LackingBlockException(it.map(OwnBlock::name)) }
+    fun require(preset: Preset) {
+        lacking(preset).let { if (it.isNotEmpty()) throw LackingBlockException(it.map(OwnBlock::name)) }
+        if (preset.commandsPastSnapshots.isNotEmpty()) throw SnapshotCommandException()
+    }
 
     companion object {
         const val KNOWN_VERSION = 0x03800000
@@ -258,6 +261,9 @@ data class Firmware(val kind: Kind, val features: Set<String> = emptySet(), val 
 data class OwnBlock(val id: Int, val symbol: String, val name: String, val feature: String, val hidden: Set<String> = emptySet())
 
 /** A preset was not written: it holds blocks of HXtra's that the unit's firmware does not list. */
+/** A command that calls a snapshot the firmware does not have ([Preset.Command.pastSnapshots]): not sent, for it can restart the unit. */
+class SnapshotCommandException : Exception("a Command Center command calls a snapshot past the third")
+
 class LackingBlockException(val blocks: List<String>) : Exception("the firmware on the unit does not list: " + blocks.joinToString())
 
 /**

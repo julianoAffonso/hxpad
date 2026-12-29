@@ -253,4 +253,60 @@ class MeasureTest {
             assertTrue(after < before * if (other) 0.8 else 0.5)
         }
     }
+
+    /** What a band adds: a kick and a snare, a bass guitar an octave under and cymbals. */
+    private fun band(size: Int, seed: Int, bass: Boolean, guitars: Boolean): FloatArray {
+        val r = Random(seed); val out = FloatArray(size)
+        val beat = (rate * 0.41).toInt()
+        val hiss = Biquad.shelf(6000.0, -30.0, high = false).run(FloatArray(size) { r.nextFloat() * 2 - 1 })
+        for (b in 0 until size / beat) for (i in 0 until minOf(beat, size - b * beat)) {
+            val t = i.toDouble() / rate; val at = b * beat + i
+            out[at] += (0.5 * kotlin.math.exp(-t * 14) * sin(2 * PI * (52 * t + 1.2 * (1 - kotlin.math.exp(-t * 30))))).toFloat()
+            out[at] += (0.10 * kotlin.math.exp(-(t % 0.205) * 25) * hiss[at]).toFloat()
+        }
+        if (bass) for (b in 0 until size / (beat * 2) + 1) { val f = 41.2 * 2.0.pow(r.nextInt(10) / 12.0)
+            for (i in 0 until beat * 2) { val at = b * beat * 2 + i; if (at < size) { val t = i.toDouble() / rate
+                out[at] += (0.22 * kotlin.math.exp(-t * 1.5) * (sin(2 * PI * f * t) + 0.5 * sin(4 * PI * f * t) + 0.2 * sin(6 * PI * f * t))).toFloat() } } }
+        if (guitars) { val g = unit(otherPlaying(), doubleArrayOf(0.2, 0.7, 0.6)); for (i in out.indices) out[i] += g[i % g.size] }
+        return out
+    }
+
+    /** What is heard of the difference between two settings of the knobs: the same playing through both, in third octaves. */
+    private fun heard(played: FloatArray, a: DoubleArray, b: DoubleArray): Double {
+        val x = Profile.of(mono(unit(played, a))).thirds; val y = Profile.of(mono(unit(played, b))).thirds
+        val d = Profile.CENTRES.indices.filter { Profile.CENTRES[it] in 80.0..7000.0 }.map { x[it] - y[it] }; val m = d.average()
+        return sqrt(d.sumOf { (it - m).pow(2) } / d.size)
+    }
+
+    @Test fun `a kick, a bass and cymbals beside it change nothing of a guitar's comparison, and a bass alone is no full mix`() {
+        fun sine(hz: Double, gain: Double) = FloatArray(Audio.RATE * 3) { (gain * kotlin.math.sin(2 * Math.PI * hz * it / Audio.RATE) * (0.6 + 0.4 * kotlin.math.sin(it / 9000.0))).toFloat() }
+        fun sum(vararg x: FloatArray) = FloatArray(x[0].size) { i -> x.sumOf { it[i].toDouble() }.toFloat() }
+        val guitar = sum(sine(330.0, 0.1), sine(1000.0, 0.08), sine(3000.0, 0.04))
+        val alone = Profile.of(mono(guitar)); val mix = Profile.of(mono(sum(guitar, sine(63.0, 0.2), sine(100.0, 0.1), sine(9000.0, 0.02))))
+        val only = Wanted(Instrument.ELECTRIC_GUITAR, true)
+        val c = Comparison.of(mix, alone, only)
+        println("around it: spectrum %.2f spread %.2f; all of it %.2f".format(c.spectrumDb, c.spreadDb, Comparison.of(mix, alone).score))
+        assertTrue("${c.score}", c.spreadDb < 0.5 && c.score < Comparison.of(mix, alone).score / 5)
+        val bass = Profile.of(mono(sum(sine(63.0, 0.2), sine(125.0, 0.1), sine(700.0, 0.01))))
+        assertTrue(Comparison.confidence(bass).second.any { "full mix" in it })
+        assertTrue(Comparison.confidence(bass, Wanted(Instrument.BASS, false)).second.none { "full mix" in it })
+    }
+
+    @Test fun `for a guitar its own range brings the tone closer than the whole recording does, alone and in a band`() {
+        val r = Random(41); val cases = Array(5) { DoubleArray(3) { 0.2 + 0.6 * r.nextDouble() } }
+        val dry = DrySignal.make(); val played = otherPlaying(); val start = doubleArrayOf(0.5, 0.5, 0.5)
+        val others = band(played.size, 9, bass = true, guitars = false); val loud = Profile.loudness(mono(others))
+        fun off(over: Double?, only: Wanted?) = java.util.Arrays.stream(cases).parallel().mapToDouble { target ->
+            val alone = unit(played, target); val g = if (over == null) 0f else 10.0.pow((Profile.loudness(mono(alone)) + over - loud) / 20).toFloat()
+            val reference = Profile.of(mono(FloatArray(alone.size) { alone[it] + g * others[it] }))
+            heard(played, target, Tune.search(start, 24, { k -> Comparison.of(reference, Profile.of(mono(unit(dry, k))), only).score },
+                penalty = { x -> x.sumOf { Tune.extreme(it) } + if (only == null) 0.0 else Tune.away(x, start) }).best)
+        }.sum() / cases.size
+        val untouched = cases.sumOf { heard(played, start, it) } / cases.size
+        fun guitar(mix: Boolean) = Wanted(Instrument.ELECTRIC_GUITAR, mix)
+        val alone = off(null, guitar(false)); val whole = off(null, null); val mix = off(-6.0, guitar(true)); val mixWhole = off(-6.0, null)
+        println("guitar, tone off by: untouched %.1f dB; alone %.1f (all of it %.1f); band 6 dB under %.1f (all of it %.1f)".format(untouched, alone, whole, mix, mixWhole))
+        assertTrue(alone < whole && alone < untouched)
+        assertTrue(mix < mixWhole && mix < untouched)
+    }
 }

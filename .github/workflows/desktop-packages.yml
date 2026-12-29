@@ -17,6 +17,7 @@ on:
       - settings.gradle.kts
       - tools/desktop_release*.py
       - tools/desktop_publish*.py
+      - mcp/**
       - .github/workflows/desktop-packages.yml
   workflow_dispatch:
     inputs:
@@ -89,12 +90,20 @@ jobs:
       - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:test
       # TONE3000's client id and where errors go, as the Android release gives them (release.yml); only in a run by hand, so no
       # pull request's artifact carries them
+      # the Claude Desktop extension that goes in the package: mcp/ wrapped as it is, opened and started first
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
+        with:
+          node-version: 24
+      - name: Claude extension
+        run: |
+          (cd mcp && npm ci --ignore-scripts && npm run test:mcpb)
+          node mcp/mcpb.mjs "$RUNNER_TEMP/hxpad.mcpb"
       - name: Package
         env:
           HXPAD_ERROR_RELAY: ${{ github.event_name == 'workflow_dispatch' && 'https://errors.hxpad.app.br/report' || '' }}
           HXPAD_TONE3000_CLIENT_ID: ${{ github.event_name == 'workflow_dispatch' && secrets.HXPAD_TONE3000_CLIENT_ID || '' }}
         run: |
-          ./gradlew --configure-on-demand --max-workers=4 :desktop:createDistributable "-Phxpad.libusb=$LIBUSB_FILE" "-Phxpad.libusb.notes=$LIBUSB_NOTES"
+          ./gradlew --configure-on-demand --max-workers=4 :desktop:createDistributable "-Phxpad.libusb=$LIBUSB_FILE" "-Phxpad.libusb.notes=$LIBUSB_NOTES" "-Phxpad.mcpb=$RUNNER_TEMP/hxpad.mcpb"
           desktop/package/archive.sh mac ${{ matrix.arch }}
       # the program from the archive says this version and loads the libusb it carries, not one of the machine's
       - name: Try the package
@@ -108,6 +117,7 @@ jobs:
           grep -qF 'HXpad.app/Contents/app/resources/libusb-1.0.dylib' <<<"$loaded"
           test -f "$contents/app/resources/licenses/libusb-COPYING.txt"
           test -f "$contents/app/resources/licenses/libusb-VERSION.txt"
+          test -f "$contents/app/resources/hxpad.mcpb"
       - name: It updates itself
         run: desktop/package/test-update.sh mac ${{ matrix.arch }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
@@ -157,12 +167,20 @@ jobs:
           (while sleep 20; do free -m | awk -v t="$(date +%T)" '/^Mem/ {print t, "memory left", $7, "MB of", $2}'; done) & left=$!
           trap 'kill $left' EXIT
           ./gradlew --configure-on-demand --max-workers=4 :desktop:test
+      # the Claude Desktop extension that goes in the package: mcp/ wrapped as it is, opened and started first
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
+        with:
+          node-version: 24
+      - name: Claude extension
+        run: |
+          (cd mcp && npm ci --ignore-scripts && npm run test:mcpb)
+          node mcp/mcpb.mjs "$RUNNER_TEMP/hxpad.mcpb"
       - name: Package
         env:
           HXPAD_ERROR_RELAY: ${{ github.event_name == 'workflow_dispatch' && 'https://errors.hxpad.app.br/report' || '' }}
           HXPAD_TONE3000_CLIENT_ID: ${{ github.event_name == 'workflow_dispatch' && secrets.HXPAD_TONE3000_CLIENT_ID || '' }}
         run: |
-          ./gradlew --configure-on-demand --max-workers=4 :desktop:createDistributable
+          ./gradlew --configure-on-demand --max-workers=4 :desktop:createDistributable "-Phxpad.mcpb=$RUNNER_TEMP/hxpad.mcpb"
           desktop/package/archive.sh linux ${{ matrix.arch }}
       - name: Try the package
         run: |
@@ -172,6 +190,7 @@ jobs:
           "$dir/hxpad/bin/HXpad" --check-libusb
           test -f "$dir/60-hxpad-bridge.rules"
           test -f "$dir/hxpad/lib/app/resources/licenses/libusb-COPYING.txt"
+          test -f "$dir/hxpad/lib/app/resources/hxpad.mcpb"
       # installed, opened under a screen that is not there, handed a link, removed; the .deb beside the Bridge's own
       - name: Install and remove the packages
         run: |
@@ -224,12 +243,20 @@ jobs:
           echo "LIBUSB_FILE=$(cygpath -m "$PWD/VS2022/MS64/dll/libusb-1.0.dll")" >> "$GITHUB_ENV"
           echo "LIBUSB_NOTES=$(cygpath -m "$PWD/notes.txt")" >> "$GITHUB_ENV"
       - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:test
+      # the Claude Desktop extension that goes in the package: mcp/ wrapped as it is, opened and started first
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
+        with:
+          node-version: 24
+      - name: Claude extension
+        run: |
+          (cd mcp && npm ci --ignore-scripts && npm run test:mcpb)
+          node mcp/mcpb.mjs "$RUNNER_TEMP/hxpad.mcpb"
       - name: Package
         env:
           HXPAD_ERROR_RELAY: ${{ github.event_name == 'workflow_dispatch' && 'https://errors.hxpad.app.br/report' || '' }}
           HXPAD_TONE3000_CLIENT_ID: ${{ github.event_name == 'workflow_dispatch' && secrets.HXPAD_TONE3000_CLIENT_ID || '' }}
         run: |
-          ./gradlew --configure-on-demand --max-workers=4 :desktop:createDistributable "-Phxpad.libusb=$LIBUSB_FILE" "-Phxpad.libusb.notes=$LIBUSB_NOTES"
+          ./gradlew --configure-on-demand --max-workers=4 :desktop:createDistributable "-Phxpad.libusb=$LIBUSB_FILE" "-Phxpad.libusb.notes=$LIBUSB_NOTES" "-Phxpad.mcpb=$(cygpath -m "$RUNNER_TEMP/hxpad.mcpb")"
           desktop/package/archive.sh windows x64
       - name: Try the package
         run: |
@@ -241,6 +268,7 @@ jobs:
           grep -qF 'libusb-1.0.dll' <<<"$loaded"
           test -f "$dir/app/resources/licenses/libusb-COPYING.txt"
           test -f "$dir/app/resources/licenses/libusb-VERSION.txt"
+          test -f "$dir/app/resources/hxpad.mcpb"
       - name: It updates itself
         run: desktop/package/test-update-windows.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7

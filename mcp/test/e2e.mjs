@@ -1,7 +1,7 @@
 // End to end: the server as npm ships it (dist/index.js, over stdio) against a running HXpad in its demonstration.
-// Run by the app's own test (desktop's AssistantEndToEndTest.kt), which plays the person: it allows the program in, allows
-// the first save, denies the second, and allows the import and the last save of the scenario at the end, against a TONE3000
-// of its own (HXPAD_E2E_TONES says it is there). By hand, with HXpad open in the demonstration: node test/e2e.mjs, and answer.
+// Run by the app's own test (desktop's AssistantEndToEndTest.kt), which lets the program in on HXpad's screen, against a TONE3000
+// of its own (HXPAD_E2E_TONES says it is there). Every other question comes back to this script, which answers it as the person would
+// in the conversation. By hand, with HXpad open in the demonstration: node test/e2e.mjs, and allow it.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,6 +27,13 @@ const ok = async (name, args) => {
   const r = await call(name, args);
   assert.ok(!r.error, `${name}: ${r.body}`);
   return r.json;
+};
+/** Asks for something the person has to agree to, looks at the question, and brings their answer back. */
+const asked = async (name, args, look, yes = true) => {
+  const q = await ok(name, args);
+  assert.equal(q.state, "waiting_for_person", JSON.stringify(q));
+  look(q.question);
+  return call("answer_question", { job: q.job, question_id: q.question_id, yes });
 };
 
 assert.match((await ok("hxpad_connect", { name: "e2e" })), /code \d{4}/);
@@ -64,12 +71,12 @@ await ok("choose_snapshot", { preset: 1, snapshot: 2 });
 await ok("remove_block", { preset: 1, block: "A4" });
 assert.equal((await ok("get_preset")).path_a.length, 1);
 
-assert.equal((await ok("save_preset", { preset: 1, name: "From e2e" })).saved, true);
+const first = await asked("save_preset", { preset: 1, name: "From e2e" }, (q) => assert.deepEqual([q.into_slot, q.under_the_name], [1, "From e2e"]));
+assert.equal(first.json.saved, true, first.body);
 assert.equal((await ok("list_presets")).presets[1].name, "From e2e");
 await ok("set_block_on", { preset: 1, block: "A1", on: false });
-const denied = await call("save_preset", { preset: 1 });
-assert.ok(denied.error);
-assert.match(denied.body, /did not allow/);
+const denied = await asked("save_preset", { preset: 1 }, (q) => assert.match(q.lost, /before these edits/), false);
+assert.equal(denied.json.state, "not_done"); assert.match(denied.json.message, /did not say yes/);
 const wrong = await call("set_block_on", { preset: 0, block: "A1", on: true });
 assert.match(wrong.body, /open preset is now 001/);
 
@@ -109,7 +116,7 @@ if (process.env.HXPAD_E2E_TONES) {
   await ok("add_block", { preset: open, block: "A4", model_id: echo.model_id });
   assert.equal((await ok("get_preset")).path_a[2].values.find((v) => v.name === "Level").value, -18);
 
-  const imported = await ok("import_tone", { preset: open, block: "A3", tone: tone.id, model: tone.models[0].id });
+  const imported = (await asked("import_tone", { preset: open, block: "A3", tone: tone.id, model: tone.models[0].id }, (q) => assert.equal(q.licence, "t3k"))).json;
   assert.equal(imported.state, "done");
   assert.equal(imported.block_plays_it, true);
   assert.equal((await ok("list_irs")).used.find((u) => u.slot === imported.slot).name, imported.name);
@@ -121,11 +128,11 @@ if (process.env.HXPAD_E2E_TONES) {
     wav.write("RIFF", 0); wav.writeInt32LE(40, 4); wav.write("WAVEfmt ", 8); wav.writeInt32LE(16, 16); wav.writeInt16LE(3, 20); wav.writeInt16LE(1, 22);
     wav.writeInt32LE(48000, 24); wav.writeInt32LE(192000, 28); wav.writeInt16LE(4, 32); wav.writeInt16LE(32, 34); wav.write("data", 36); wav.writeInt32LE(4, 40); wav.writeFloatLE(0.5, 44);
     writeFileSync(join(irs, "Cab one.wav"), wav); writeFileSync(join(irs, "notes.txt"), "x");
-    const local = await ok("list_local_tones", { folder: irs });
+    const local = (await asked("list_local_tones", { folder: irs }, (q) => assert.match(q.folder, /hxirs-/))).json;
     assert.deepEqual(local.files.map((f) => f.file), ["Cab one.wav"]);
-    const own = await ok("import_file", { preset: open, block: "A3", path: `${local.folder}/${local.files[0].file}` });
+    const own = (await asked("import_file", { preset: open, block: "A3", path: `${local.folder}/${local.files[0].file}` }, (q) => assert.match(q.file, /Cab one/))).json;
     assert.equal(own.name, "Cab one"); assert.equal(own.block_plays_it, true);
-    assert.match((await call("import_file", { preset: open, block: "A3" })).body, /picked no file/);
+    assert.ok((await call("import_file", { preset: open, block: "A3" })).error);
     await ok("set_values", { preset: open, block: "A3", values: { "IR Select": imported.slot } });
   } finally { rmSync(irs, { recursive: true }); }
   assert.equal((await ok("get_preset")).path_a[2].values.find((v) => v.name === "IR Select").ir, imported.name);
@@ -137,7 +144,7 @@ if (process.env.HXPAD_E2E_TONES) {
 
   const empty = await ok("find_empty_slots", { limit: 3 });
   assert.ok(empty.empty_preset_slots.length > 0);
-  const saved = await ok("save_preset", { preset: open, name: "Eruption" });
+  const saved = (await asked("save_preset", { preset: open, name: "Eruption" }, (q) => assert.equal(q.that_slot, "is empty"))).json;
   assert.equal(saved.saved, true);
   assert.equal(saved.preset, empty.empty_preset_slots[0].number, "an empty slot, not the one that holds another preset");
   assert.equal((await ok("list_presets")).presets[1].name, "From e2e");

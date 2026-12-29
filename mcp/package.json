@@ -1,7 +1,7 @@
 {
   "name": "hxpad-mcp",
-  "version": "0.3.0",
-  "description": "MCP server for HXpad: lets AI assistants (Claude Code, Claude Desktop, Cursor, VS Code, Gemini CLI, Codex…) read and edit the open preset of an HX Stomp through the HXpad app on the same computer.",
+  "version": "0.4.2",
+  "description": "MCP server for HXpad: lets AI assistants (Claude Code, Claude Desktop, Cursor, VS Code, Gemini CLI, Codex…) use an HX Stomp for you, from building a tone to arranging presets, through the HXpad app on the same computer.",
   "license": "GPL-3.0-or-later",
   "author": "Juliano Affonso",
   "mcpName": "io.github.julianoAffonso/hxpad-mcp",
@@ -38,6 +38,7 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "test:mcpb": "node --test test/mcpb.mjs",
     "start": "node dist/index.js",
     "prepack": "npm run build && cp ../LICENSE LICENSE",
     "prepublishOnly": "npm test"

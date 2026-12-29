@@ -6,6 +6,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { VERSION } from "./version.js";
 
 /** The app listens on the first of these that is free. */
 export const PORTS = [47831, 47832, 47833];
@@ -42,6 +43,11 @@ export class HxpadError extends Error {
   }
 }
 
+/** The app went away with a call under way: what was asked may be done or not, and asking again could do it twice. */
+const CUT_OFF =
+  "HXpad closed or stopped answering in the middle of this: it may have been done or not. Do not repeat it yet. Ask the person to open HXpad if it closed, " +
+  "then see what was done (get_preset, job_status, or a list) and tell them.";
+
 export const NOT_FOUND =
   "HXpad wasn't found on this computer. Ask the person to open HXpad (the computer version), then ⋮ → AI assistant → " +
   "Allow an AI assistant. It has to stay open. The Android app does not have this yet.";
@@ -68,6 +74,15 @@ export function proofFor(key: string, nonce: string, port: string): string {
 /** What HXpad has only from API 3 on. */
 const NEEDS_API_3 = new Set(["get_footswitch_holds", "set_footswitch_hold", "tone3000_sign_in", "list_local_tones", "import_file"]);
 
+/** One tool as the app tells it. */
+export interface AppTool {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: Record<string, boolean>;
+}
+
 interface Found {
   url: string;
   /** it proved it holds this computer's key */
@@ -78,6 +93,8 @@ export class HxpadClient {
   url?: string;
   /** the API of the app that was found; 1 before it could choose where a preset is saved */
   api = 1;
+  /** the version of the app that was found, for what it can do may change with it */
+  version = "";
 
   constructor(private saved: Saved = {}, private readonly fixed?: string) {}
 
@@ -93,7 +110,8 @@ export class HxpadClient {
       res = await fetch(url + path, {
         ...init,
         redirect: "error",
-        headers: { "X-HXpad": "1", ...(init.headers as Record<string, string> | undefined) },
+        // the version: the app tells the person when this package is too old for it
+        headers: { "X-HXpad": "1", "X-HXpad-Package": VERSION, ...(init.headers as Record<string, string> | undefined) },
         signal: signal ? AbortSignal.any([limit, signal]) : limit,
       });
     } catch {
@@ -125,17 +143,20 @@ export class HxpadClient {
       if (r.status === 429) throw new HxpadError("HXpad is getting too many requests: wait a moment and try again.", 429);
       if (r.json?.app !== "HXpad") continue;
       const api = typeof r.json.api === "number" ? r.json.api : 1;
+      const version = typeof r.json.version === "string" ? r.json.version : "";
       const proof = typeof r.json.proof === "string" ? r.json.proof : "";
       const wanted = this.saved.key ? proofFor(this.saved.key, nonce, new URL(url).port) : "";
       const known = !!wanted && proof.length === wanted.length && timingSafeEqual(Buffer.from(proof), Buffer.from(wanted));
       if (known) {
         this.api = api;
+        this.version = version;
         this.url = url;
         return { url, known };
       }
       if (!other) {
         other = { url, known };
         this.api = api;
+        this.version = version;
       }
     }
     if (!other) throw new HxpadError(NOT_FOUND);
@@ -151,6 +172,18 @@ export class HxpadClient {
     return other;
   }
 
+  /** What the app itself says can be asked of it (from API 4 on); null when it is not there, or does not let this computer in yet. */
+  async told(): Promise<{ version: string; tools: AppTool[] } | null> {
+    try {
+      if (!(await this.find()).known) return null;
+      if (this.api < 4) return { version: this.version, tools: [] };
+      const { tools } = await this.tool("tools");
+      return { version: this.version, tools: Array.isArray(tools) ? tools : [] };
+    } catch {
+      return null;
+    }
+  }
+
   /** One tool of the app's. */
   async tool(name: string, args: Record<string, unknown> = {}, signal?: AbortSignal): Promise<any> {
     await this.awaitApproval();
@@ -163,12 +196,22 @@ export class HxpadClient {
     if (NEEDS_API_3.has(name) && this.api < 3) {
       throw new HxpadError("This HXpad is older than hxpad-mcp and has no such tool. Ask the person to update HXpad (hxpad.app.br), then try again. Nothing was changed.");
     }
+    // an older app asks on its own screen, and has nothing to be answered
+    if (name === "answer_question" && this.api < 5) {
+      throw new HxpadError("This HXpad is older than hxpad-mcp and asks on its own screen: ask the person to answer there, and to update HXpad.");
+    }
+    // it answered a moment ago: one that cannot be reached now went away with this call
     const r = await this.request(found.url, `/api/tool/${name}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.saved.client}.${this.saved.key}` },
       body: JSON.stringify(args),
-    }, 58000, signal);
-    if (r.status === 200) return r.json.result;
+    }, 58000, signal).catch((e) => {
+      throw e instanceof HxpadError && e.message === NOT_FOUND ? new HxpadError(CUT_OFF) : e;
+    });
+    if (r.status === 200) {
+      if (!r.json) throw new HxpadError(CUT_OFF);
+      return r.json.result;
+    }
     if (r.status === 401) throw new HxpadError("HXpad no longer lets this computer in: use the hxpad_connect tool again.", 401);
     throw new HxpadError(r.json?.error ?? `HXpad answered ${r.status}.`, r.status);
   }
@@ -208,7 +251,10 @@ export class HxpadClient {
       const r = await this.request(url, `/api/pair?id=${encodeURIComponent(id)}`);
       if (r.status === 200 && r.json?.key) {
         this.saved = { client: String(r.json.client), key: String(r.json.key) };
-        await save(this.saved);
+        // what the system says of it names the person's folder: it is not told
+        await save(this.saved).catch(() => {
+          throw new HxpadError("HXpad allowed this computer, but its key could not be kept on the disk: it works now, and will be asked again the next time.");
+        });
         return;
       }
       if (r.status === 403) throw new HxpadError("The request was denied on HXpad's screen.", 403);

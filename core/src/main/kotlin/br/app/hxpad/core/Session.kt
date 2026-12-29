@@ -1086,6 +1086,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * refuses a type its slot does not offer, and makes the footswitch's own node for an FS slot.
      */
     fun setCommand(slot: Int, type: Int, values: List<Int>) {
+        if (Preset.pastSnapshots(type, values)) throw SnapshotCommandException()
         val seven = listOf(type) + values.take(6) + List(6 - minOf(6, values.size)) { 0 }
         editor.request(0x31, Mp.map(0x18L to Mp.Int(slot.toLong()), 0x4dL to Mp.Int(type.toLong()), 0x4eL to Mp.Arr(seven.map { Mp.Int(it.toLong()) })),
             maxOf(timeoutMs, 5000))

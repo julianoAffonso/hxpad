@@ -20,6 +20,7 @@ import br.app.hxpad.core.Hlx
 import br.app.hxpad.core.Hxb
 import br.app.hxpad.core.HxbRestore
 import br.app.hxpad.core.LackingBlockException
+import br.app.hxpad.core.SnapshotCommandException
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.OwnBlock
 import br.app.hxpad.core.Preset
@@ -1368,7 +1369,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     fun setBypassCc(cell: Int, cc: Int) { here { s -> s.setBypassCc(cell, cc); touched = true; refresh(s) } }
 
-    fun setCommand(slot: Int, type: Int, values: List<Int>) { here { s -> s.setCommand(slot, type, values); touched = true; refresh(s) } }
+    fun setCommand(slot: Int, type: Int, values: List<Int>) {
+        if (Preset.pastSnapshots(type, values)) return _state.update { it.copy(message = why(SnapshotCommandException())) }
+        here { s -> s.setCommand(slot, type, values); touched = true; refresh(s) }
+    }
     fun copyCommand(slot: Int) {
         val c = _state.value.commands.getOrNull(slot)?.takeIf { it.type != 0 } ?: return
         _state.update { it.copy(commandClip = listOf(c)) }
@@ -1386,7 +1390,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun pasteCommands() { _state.value.commandClip.takeIf { it.size > 1 }?.let { slots(it) } }
     fun clearCommands() = slots(_state.value.commands.map { Preset.Command(it.slot, 0, emptyList()) })
 
-    private fun slots(wanted: List<Preset.Command>) = here { s ->
+    private fun slots(all: List<Preset.Command>) = here { s ->
+        val wanted = all.filter { !it.pastSnapshots }
+        if (wanted.size < all.size) _state.update { it.copy(message = why(SnapshotCommandException())) }
         try {
             val now = s.preset().commands.associateBy { it.slot }
             for (c in wanted) if (now[c.slot]?.let { it.type == c.type && (c.type == 0 || it.values == c.values) } != true) { s.setCommand(c.slot, c.type, c.values); touched = true }
@@ -2034,6 +2040,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun withoutRows(slots: List<Int>): String = if (slots.isEmpty()) "" else "\n\n" + getApplication<Application>().getString(R.string.export_no_rows, slots.joinToString { "%03d".format(it) })
     private val Preset.playsInSeries get() = rows != Preset.PARALLEL && blocks.any { it.row == 1 }
 
+    /** For the assistant: what the save window is followed by, at a file already made for it, empty. */
+    internal fun exportPresetAt(uri: Uri, slot: Int, hlx: Boolean) = presetTo(uri, slot, hlx)
+    internal fun exportSetlistAt(uri: Uri, bundle: Boolean) { if (!unknownFirmware()) setlistTo(uri, bundle) }
+    internal fun exportIrAt(uri: Uri, slot: Int, name: String) = irTo(uri, Export(IR_FILE, name, ir = slot, run = live))
+
     fun exportTo(uri: Uri?) {
         val e = exporting
         exporting = null; saved[EXPORT] = null
@@ -2130,7 +2141,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         fun tried(what: () -> Unit) { try { what() } catch (e: Exception) { if (bare) throw e } }
         val plan = Hlx.plan(file, hlxModels)
         val left = (file.left + plan.left).toMutableList()
-        var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels) else it }
+        var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels).withoutCommandSwitches() else it }
         for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { it.cell == c }) p = p.withoutBlock(c)
         p = p.withRows(Preset.PARALLEL)         // what such a file means, whatever the preset before it had
         ours = emptySet()
@@ -2235,6 +2246,24 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         var left = emptyList<Hlx.Left>()
         inPlace(s) { left = build(s, file) }
         return imported(left)
+    }
+
+    /**
+     * For the assistant, on the session's thread: a preset document of the app's own into a position, the way a restore writes
+     * one, the unit staying on it. True when what the position then holds is what was written.
+     */
+    internal fun putPreset(s: Session, slot: Int, name: String, doc: ByteArray): Boolean {
+        val wanted = taken(Preset.decode(doc)).encode()
+        try {
+            s.restore(slot, name, wanted)
+            return Backup.arrived(s, slot, wanted)
+        } finally {
+            touched = false
+            val names = s.presetNames()
+            _state.update { it.copy(names = names, selected = 0, end = 0) }
+            live?.history?.clear()      // the buffer was taken elsewhere: its steps are gone
+            refresh(s)
+        }
     }
 
     /** A preset file into the edit buffer: it sounds at once and is not saved anywhere until the user saves it. */
@@ -3052,6 +3081,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal fun readSettings(s: Session, ids: Collection<Int>): Map<Int, Mp> {
         val read = ids.mapNotNull { id -> s.global(id)?.let { id to it } }.toMap()
         _state.update { it.copy(settings = it.settings + read) }
+        // the top bar's level and what the knob moves, how many blocks there may be and whose tempo plays come from settings too
+        if (read.keys.any { it == VOLUME || it == VOLUME_CONTROLS || it == VOLUME_CONTROLS_CUSTOM || it == MORE_BLOCKS || it == TEMPO_SELECT }) volume(s)
         return read
     }
 
@@ -3078,11 +3109,14 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         go(n) { s ->
             refresh(s, light = true); step(run, s)      // what the unit said and nobody read yet
             val seen = run.history.canUndo || run.history.canRedo || touched
-            val free = !seen && try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let { it.names to it.colours }, asLoaded) } catch (e: RefusedException) { false }
+            val free = !seen && onlyRecalled(s)
             if (!free) _state.update { it.copy(pendingPreset = synchronized(run) { run.next } ?: n) }
             free
         }
     }
+
+    /** Whether the unit's "edited" is no more than a snapshot recalled: the edit buffer has nothing the slot does not. */
+    internal fun onlyRecalled(s: Session) = try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let { it.names to it.colours }, asLoaded) } catch (e: RefusedException) { false }
 
     /** So many presets on or back, counted from the one on its way when there is one: two quick taps go two presets. */
     fun stepPreset(by: Int) {
@@ -3212,7 +3246,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         /** what the unit says that a screen can follow without reading the edit buffer: a block on or off, a value, the preset's line, the snapshot, a snapshot's colour (read with the banks) */
         private val FOLLOWED = setOf(0x31, 0x1e, 0x17, 0x2e, 0x30)
         private const val ON = 3000
-        private const val VOLUME = 157
+        internal const val VOLUME = 157
         /** where the unit takes the tempo from: 0 the snapshot, 1 the preset, 2 one for all */
         private const val TEMPO_SELECT = 14
         private const val TEMPO_GLOBAL = 15

@@ -12,6 +12,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -72,9 +73,9 @@ class AssistantTest {
         var asked: Ask? = null
         val t = thread {
             val end = System.currentTimeMillis() + 20_000
-            while (assistant.state.value.asks == null && System.currentTimeMillis() < end) Thread.sleep(10)
-            asked = assistant.state.value.asks
-            asked?.let { assistant.answer(it, yes) }
+            while (assistant.asked == null && System.currentTimeMillis() < end) Thread.sleep(10)
+            asked = assistant.asked
+            asked?.let { assistant.reply(vm, it, yes) }
         }
         return { t.join(); checkNotNull(asked) { "nothing was asked" } }
     }
@@ -96,7 +97,15 @@ class AssistantTest {
 
     private fun call(tool: String, args: JSONObject = JSONObject()): Answer {
         Thread.sleep(100)        // under the rate the door takes
-        return request("POST", "/api/tool/$tool", args.toString(), key)
+        var got = request("POST", "/api/tool/$tool", args.toString(), key)
+        // followed to its end, as an assistant does
+        val end = System.currentTimeMillis() + 40_000
+        fun out() = got.body.optJSONObject("result")?.takeIf { got.status == 200 && it.has("job") && tool != "job_status" }
+        while (out()?.optString("state") in listOf(Job.WAITING, Job.WORKING, Job.WRITING) && System.currentTimeMillis() < end) {
+            Thread.sleep(100)
+            got = request("POST", "/api/tool/job_status", json("job" to out()!!.getString("job")).toString(), key)
+        }
+        return out()?.takeIf { it.optString("state") == Job.NOT_DONE }?.let { Answer(409, json("error" to it.getString("message"))) } ?: got
     }
 
     private fun json(vararg pairs: Pair<String, Any>) = JSONObject().also { o -> pairs.forEach { o.put(it.first, it.second) } }
@@ -113,6 +122,36 @@ class AssistantTest {
     private fun empty() { ok("open_preset", "number" to 1); assertEquals(1, st.preset) }
 
     // ---- the door
+
+    @Test fun `a package older than the app needs still comes in, and status tells it how to update`() {
+        pair()
+        fun says(version: String?, tool: String = "status") = request("POST", "/api/tool/$tool", "{}", key, extra = version?.let { "X-HXpad-Package: $it\r\n" }.orEmpty())
+            .let { assertEquals("$version: ${it.body}", 200, it.status); Thread.sleep(100); it.body.getJSONObject("result") }
+        fun told(version: String?) = says(version).optString("update_your_connection")
+        for (old in listOf(null, "0.3.0", "0.4.0", "0.0.999", "", "latest", "9", "9.9", "9.9.9-beta", "9.9.99999", "99999999999.0.0", "-1.9.9", "9.9.9; rm", "9".repeat(2000))) {
+            val note = told(old)
+            assertTrue("$old: $note", "Install in Claude" in note && "npx" in note)
+            assertTrue("$old", assistant.state.value.outdated)
+            assertFalse("what it said is not passed on", "rm" in note.split(' ') || "9999" in note)
+        }
+        for (new in listOf(Assistant.PACKAGE, "0.4.2", "0.5.0", "0.10.0", "1.0.0")) {
+            assertEquals(new, "", told(new))
+            assertFalse(new, assistant.state.value.outdated)
+        }
+        assertFalse("status alone says it", says("0.3.0", "tools").has("update_your_connection"))
+        assertTrue(assistant.state.value.outdated)
+        // a program not let in cannot put the line on the screen, nor take it off
+        assertEquals(401, request("POST", "/api/tool/status", "{}", "no.key", extra = "X-HXpad-Package: 9.0.0\r\n").status)
+        assertTrue(assistant.state.value.outdated)
+        assistant.forget()
+        assertFalse(assistant.state.value.outdated)
+    }
+
+    @Test fun `the version the app needs is one the package has reached`() {
+        // both builds run their tests from a folder of the repository's own
+        val has = JSONObject(java.io.File("../mcp/package.json").readText()).getString("version")
+        assertTrue("Assistant.PACKAGE ${Assistant.PACKAGE} is past mcp/package.json's $has: nobody could be up to date", Assistant.current(has))
+    }
 
     @Test fun `it is off until turned on, listens on this computer alone, and closes when turned off`() {
         val off = Assistant(app.kept("assistant"), { _, _ -> error("nobody") }, listOf(0))
@@ -191,6 +230,7 @@ class AssistantTest {
         vm.connectDemo()
         until("connected") { st.link == Link.Connected && st.blocks.isNotEmpty() }
         val s = ok("status")
+        assertTrue("told to ask first where every assistant looks", s.getString("asked_for_a_tone").let { "wait for the answer" in it && "make and model" in it && "IRs or NAM captures of their own" in it })
         assertTrue(s.getBoolean("demo"))
         assertTrue("demonstration" in s.getString("note"))
         assertTrue(ok("get_preset").getBoolean("demo"))
@@ -317,13 +357,13 @@ class AssistantTest {
         connect(); pair(); empty()
         ok("add_block", "preset" to 1, "block" to "A1", "model_id" to models("amp").first())
         val no = person(false)
-        assertTrue("did not allow" in refused("save_preset", "preset" to 1))
+        assertTrue("did not say yes" in refused("save_preset", "preset" to 1))
         val asked = no() as Ask.Save
         assertEquals(1, asked.number)
         assertTrue(unit.saves.isEmpty())
         askMs = 300
-        assertTrue("did not allow" in refused("save_preset", "preset" to 1))
-        assertTrue("the question is withdrawn", assistant.state.value.asks == null)
+        assertTrue("did not say yes" in refused("save_preset", "preset" to 1))
+        assertTrue("the question is withdrawn", assistant.asked == null)
         assertTrue(unit.saves.isEmpty())
         askMs = 20_000
         val yes = person(true)
@@ -335,28 +375,23 @@ class AssistantTest {
         assertTrue("characters" in refused("save_preset", "preset" to 1, "name" to "\u00e7\u00e7\u00e7".replace('\u00e7', '\u2603')))
     }
 
-    @Test fun `another preset is not opened over unsaved edits unless the person answers on the app`() {
+    @Test fun `another preset is opened at once, and edits not saved are kept in a file`() {
         connect(); pair(); empty()
         ok("add_block", "preset" to 1, "block" to "A1", "model_id" to models("amp").first())
         assertTrue("already open" in ok("open_preset", "number" to 1).getString("note"))
         assertEquals("and was not loaded again", 1, st.blocks.size)
-        personMs = 500
-        val said = refused("open_preset", "number" to 2)
-        assertTrue(said, "unsaved edits" in said)
-        assertEquals(1, st.preset)
-        assertEquals("the question is withdrawn", -1, st.pendingPreset)
-        assertEquals(1, st.blocks.size)
-        personMs = 10_000
-        fun answer(save: Boolean?) = thread { until("asked") { st.pendingPreset >= 0 }; vm.answerPending(save) }
-        val stay = answer(null)
-        assertTrue("chose to stay" in refused("open_preset", "number" to 2))
-        stay.join()
-        assertEquals(1, st.preset)
-        val drop = answer(false)
-        ok("open_preset", "number" to 2)
-        drop.join()
-        assertEquals(2, st.preset)
+        val edited = unit.buffer.encode()
+        val out = ok("open_preset", "number" to 2)
+        assertEquals(2, st.preset); assertEquals("nobody was asked", -1, st.pendingPreset); assertNull(assistant.asked)
+        val copy = java.io.File(app.filesDir, out.getJSONObject("unsaved_edits_kept").getString("copy"))
+        assertTrue("the edits are in it", edited.contentEquals(copy.readBytes()))
+        assertTrue(out.getString("note"), "tell the person" in out.getString("note"))
         assertTrue(unit.saves.isEmpty())
+        // all undone again there is nothing to keep, and nothing is said of it
+        ok("add_block", "preset" to 2, "block" to "A1", "model_id" to models("amp").first())
+        ok("undo", "preset" to 2)
+        assertFalse(ok("open_preset", "number" to 1).has("unsaved_edits_kept"))
+        assertEquals(listOf(copy.name), copy.parentFile!!.list()!!.toList())
     }
 
     @Test fun `nothing is edited on a firmware the app does not know, or while the unit is at work`() {
@@ -373,5 +408,23 @@ class AssistantTest {
         for (no in listOf("install_firmware", "set_setting", "backup", "restore", "erase_preset", "move_preset", "rename_preset", "import_ir", "delete_ir", "pairing_code")) {
             assertTrue(no, "no tool" in refused(no))
         }
+    }
+
+    @Test fun `the app tells what there is to ask for, and takes nothing else`() {
+        connect(); pair()
+        val told = ok("tools").getJSONArray("tools").let { l -> (0 until l.length()).map { l.getJSONObject(it) } }
+        assertEquals(told.size, told.map { it.getString("name") }.toSet().size)
+        for (t in told) {
+            assertTrue(t.getString("name"), t.getString("name").matches(Regex("[a-z][a-z0-9_]{1,63}")) && t.getString("description").length in 20..1200)
+            assertEquals("object", t.getJSONObject("inputSchema").getString("type"))
+            // one that changes something is not told as one that only reads
+            assertTrue(t.getJSONObject("annotations").has("destructiveHint"))
+        }
+        assertTrue("missing" in refused("set_tempo", "preset" to 0))
+        assertTrue("is a number" in refused("set_tempo", "preset" to 0, "bpm" to "fast"))
+        assertTrue("no \"speed\"" in refused("set_tempo", "preset" to 0, "bpm" to 100, "speed" to 1))
+        assertEquals(97.5, ok("set_tempo", "preset" to 0, "bpm" to 97.5).getDouble("bpm"), 0.0)
+        assertEquals(97.5f, st.tempo!!, 0.01f)
+        assertTrue("goes from" in refused("set_tempo", "preset" to 0, "bpm" to 5000))
     }
 }

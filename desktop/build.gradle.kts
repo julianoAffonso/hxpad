@@ -111,12 +111,15 @@ val tone3000: String = local.getProperty("tone3000.clientId")
     ?: System.getenv("HXPAD_TONE3000_CLIENT_ID") ?: ""
 val commits = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }.standardOutput.asText.get().trim()
 
-// what goes in the package beside the program: the licences and, where no system has one, libusb as it came from its project
+// what goes in the package beside the program: the licences, where no system has one libusb as it came from its project, and the
+// Claude Desktop extension the program hands over (ClaudeInstall.kt)
+//   -Phxpad.mcpb=/path/to/hxpad.mcpb          (node mcp/mcpb.mjs; without it the program offers no installation)
 //   -Phxpad.libusb=/path/to/libusb-1.0.dylib   -Phxpad.libusb.notes=/path/to/notes.txt      (as the Bridge's package takes them)
 val beside by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("beside"))
     into("common/licenses") { from(rootProject.file("LICENSE"), rootProject.file("NOTICE"), rootProject.file("bridge/package/licenses")) }
     (findProperty("hxpad.libusb") as String?)?.let { path -> into("common") { from(file(path)) { rename { if (it.endsWith(".dll")) "libusb-1.0.dll" else "libusb-1.0.dylib" } } } }
+    (findProperty("hxpad.mcpb") as String?)?.let { path -> into("common") { from(file(path).also { check(it.isFile) { "hxpad.mcpb: no file at $it" } }) { rename { "hxpad.mcpb" } } } }
     (findProperty("hxpad.libusb.notes") as String?)?.let { path -> into("common/licenses") { from(file(path)) { rename { "libusb-VERSION.txt" } } } }
 }
 

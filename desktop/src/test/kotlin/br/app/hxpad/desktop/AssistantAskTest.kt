@@ -16,13 +16,13 @@ import br.app.hxpad.platform.LocalContext
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.testApp
 import br.app.hxpad.quick
-import kotlin.concurrent.thread
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The windows in which the person says where a tone goes: what they are told of what would be lost, in the app's own language. */
+/** The one window an assistant puts before the person: who asks to come in, its code, and that the questions after it are in the conversation. */
 class AssistantAskTest {
     private val app = testApp()
     private val model = HxViewModel(app).quick()
@@ -32,29 +32,26 @@ class AssistantAskTest {
 
     @After fun end() { assistant.close(); scene.close(); model.lend() }
 
-    private fun shown(ask: Ask): List<String> {
-        val asked = thread { assistant.ask(ask, 20_000) }
-        while (assistant.state.value.asks !== ask) Thread.sleep(5)
+    private fun texts(): List<String> {
         repeat(20) { clock += 16_000_000L; scene.render(clock) }
         fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
-        val texts = scene.looked { owners -> owners.flatMap { all(it.unmergedRootSemanticsNode) }.flatMap { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } } }
-        assistant.answer(ask, false); asked.join()
-        return texts
+        return scene.looked { owners -> owners.flatMap { all(it.unmergedRootSemanticsNode) }.flatMap { n -> n.config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text } } }
     }
 
-    @Test fun `a stored preset's commands are told where it is said what is lost`() {
-        val places = List(3) { Ask.Choice(it, "P$it", false) }
-        val told = app.getString(R.string.assistant_commands, 2)
-        val own = shown(Ask.Save("Claude", 1, "Midi", "New", places, 1, emptyList(), 2, ownAgain = true))
-        assertTrue("$own", told in own); assertTrue("and that it is asked again", app.getString(R.string.assistant_asks_again) in own)
-        val second = shown(Ask.Replace("Claude", false, 2, "Midi", emptyList(), "New", "/x", 2))
-        assertTrue("$second", told in second)
-        val none = shown(Ask.Replace("Claude", false, 2, "Midi", listOf("A1 Amp"), "New", "/x"))
-        assertFalse("$none", none.any { "Command Center" in it })
+    @Test fun `who asks, the code and how it asks from then on are all there to read`() {
+        val ask = Ask.Pair("Claude", "4711")
+        assistant.offer(ask)
+        val said = texts()
+        for (line in listOf(app.getString(R.string.assistant_pair, "Claude"), "4711", app.getString(R.string.assistant_pair_check), app.getString(R.string.assistant_pair_asks),
+            app.getString(R.string.assistant_let_in), app.getString(R.string.assistant_deny))) assertTrue("$line in $said", line in said)
+        assistant.answer(ask, false)
+        assertFalse("answered, it is gone", "4711" in texts())
     }
 
-    @Test fun `a name cut short is told in the app's language`() {
-        val said = shown(Ask.Save("Claude", 1, "Old", "Erupcao do Van H", List(3) { Ask.Choice(it, "", true) }, 2, null, asked = "Erupção do Van Halen"))
-        assertTrue("$said", app.getString(R.string.assistant_name_cut, 16, "Erupção do Van Halen", "Erupcao do Van H") in said)
+    @Test fun `what waits for an answer in the conversation covers nothing of the app`() {
+        val job = assistant.begin("test", "save", "x") { j -> assistant.ask(j, Ask.Folder("/Users/me/IRs"), 20_000); throw br.app.hxpad.Refused("no") }
+        while (job.question == null) Thread.sleep(5)
+        assertEquals(emptyList<String>(), texts())
+        assistant.set(false); job.done.await()
     }
 }

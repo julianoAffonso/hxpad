@@ -17,20 +17,19 @@ import org.json.JSONObject
 
 /**
  * What an assistant may write into the unit's storage: the open preset into a slot, and a tone from TONE3000 into a User IR
- * slot. Nothing is written blindly. The person says where on the app's screen, with an empty place suggested; a place that
- * holds something is read then, shown, and asked about a second time; it is read again right before the write; and what is
+ * slot. Nothing is written blindly. The person says where in the conversation, with an empty place suggested; a place that
+ * holds something is read then, told, and asked about by what it holds; it is read again right before the write; and what is
  * about to be replaced is kept in a file on this computer first. A place that could not be read counts as taken. All of it is
  * about one stay on one preset in one session ([At]): with that over the question is taken back and nothing is written.
  */
 internal class AssistantStore(
     private val model: HxViewModel,
     private val assistant: () -> Assistant,
-    private val by: String,
     /** the program that asks, by its own id: what one started or was allowed is not another's */
     val who: String,
     /** how long a call waits before it says "still waiting", under the minute an assistant gives one */
     private val callMs: Long,
-    /** how long a question stays on the screen */
+    /** how long a question waits for its answer */
     private val askMs: Long,
     private val unitMs: Long,
     /** how long the unit is given to take a whole IR or preset */
@@ -42,7 +41,7 @@ internal class AssistantStore(
     // ---- what is in the unit
 
     /** A preset slot as it was read. */
-    private sealed class Held(val name: String) {
+    internal sealed class Held(val name: String) {
         /** read, holds nothing, and has the name an empty one has */
         class Empty(name: String) : Held(name)
         class Holds(name: String, val preset: Preset, val doc: ByteArray) : Held(name)
@@ -55,7 +54,7 @@ internal class AssistantStore(
         }
     }
 
-    private fun read(s: Session, slot: Int, name: String): Held {
+    internal fun read(s: Session, slot: Int, name: String): Held {
         val doc = try { s.stored(slot) } catch (e: ProtocolException) {
             if (lost(e)) throw e; null
         } catch (e: RefusedException) { null }
@@ -64,10 +63,10 @@ internal class AssistantStore(
     }
 
     /** the unit answers no more */
-    private fun lost(e: ProtocolException) = e.limit == ProtocolException.Limit.SILENT || e.limit == ProtocolException.Limit.GONE
+    internal fun lost(e: ProtocolException) = e.limit == ProtocolException.Limit.SILENT || e.limit == ProtocolException.Limit.GONE
 
-    private fun nothing(p: Preset) = p.blocks.isEmpty() && p.controllers.isEmpty() && commands(p) == 0 && p.switches.all { it.custom.isBlank() }
-    private fun commands(p: Preset) = p.commands.count { it.type != 0 }
+    internal fun nothing(p: Preset) = p.blocks.isEmpty() && p.controllers.isEmpty() && commands(p) == 0 && p.switches.all { it.custom.isBlank() }
+    internal fun commands(p: Preset) = p.commands.count { it.type != 0 }
 
     /** What was asked about: the stay on the preset, and whether it then had edits not saved, by the unit's own word. */
     class At(val visit: HxViewModel.Visit) { @Volatile var edited = false }
@@ -144,7 +143,7 @@ internal class AssistantStore(
         val choices = seen.names.mapIndexed { n, it -> Ask.Choice(n, it, n in seen.empty || n == number && seen.own is Held.Empty) }
         val cut = if (asked != null && name != asked.trim()) told(asked, 80) else ""
         val own = (seen.own as? Held.Holds)?.preset
-        val ask = Ask.Save(by, number, openName, name, choices, slot, own?.let(::blocks), own?.let(::commands) ?: 0, !ownsIt, cut)
+        val ask = Ask.Save(number, openName, name, choices, slot, own?.let(::blocks), own?.let(::commands) ?: 0, cut)
 
         return await(assistant().begin(who, "save", key) { job -> doSave(job, at, ask, name, seen.own) })
     }
@@ -158,23 +157,30 @@ internal class AssistantStore(
         return stored.blocks.count { b -> open.blocks.any { it.cell == b.cell && it.model == b.model } } * 2 > stored.blocks.size
     }
 
-    private fun blocks(p: Preset) = p.blocks.sortedBy { it.cell }.map { "${place(it.cell)} ${model.catalog.named(it.model)?.name ?: "model ${it.model}"}" }
+    internal fun blocks(p: Preset) = p.blocks.sortedBy { it.cell }.map { "${place(it.cell)} ${model.catalog.named(it.model)?.name ?: "model ${it.model}"}" }
 
     private fun doSave(job: Job, at: At, ask: Ask.Save, name: String, shown: Held): JSONObject {
         val number = ask.number
-        if (!put(job, ask, at)) throw Refused("Not saved: the person did not allow it on the app's screen. The edits are still there, unsaved. Do not ask again unless the person wants you to.")
-        val to = ask.slot
-        if (ask.choices.none { it.slot == to }) throw Refused("Not saved: there is no such slot.")
-        val typed = plain(ask.name, PRESET_NAME).ifEmpty { name }
-
-        repeat(TRIES) {
+        var told = -1        // the slot the first question was about
+        repeat(TRIES + 1) {
+            val to = ask.slot
+            if (ask.choices.none { it.slot == to }) throw Refused("Not saved: there is no such slot.")
+            val typed = plain(ask.name, PRESET_NAME).ifEmpty { name }
             val (there, open) = onUnit(false, unitMs, at) { s -> read(s, to, s.presetNames()[to]) to s.preset() }
             if (there is Held.Unread) throw Refused("Not saved: slot ${label(to)} could not be read, so it counts as taken. Nothing was written.")
             val old = there as? Held.Holds
             // the first question named what the preset's own slot holds: one yes, while it is that
-            val own = to == number && old != null && there.sameAs(shown) && sameTone(open, old.preset)
-            if (old != null && !own && !put(job, Ask.Replace(by, false, to, there.name, blocks(old.preset), typed, folder().absolutePath, commands(old.preset)), at))
-                throw Refused("Not saved: ${label(to)} \"${there.name}\" holds something and the person kept it. Nothing was written.")
+            val own = to == number && (told < 0 || told == number) && old != null && there.sameAs(shown) && sameTone(open, old.preset)
+            // one question for one place: over something else it is about what is lost there
+            if (old != null && !own) {
+                if (!put(job, Ask.Replace(false, to, there.name, blocks(old.preset), typed, true, commands(old.preset)), at))
+                    throw Refused("Not saved: ${label(to)} \"${there.name}\" holds something and the person kept it. Nothing was written.")
+            } else if (told < 0) {
+                told = to
+                if (!put(job, ask, at)) throw Refused("Not saved: the person did not say yes. The edits are still there, unsaved. Do not ask again unless the person wants you to.")
+                // they may have said another place or name: it is looked at anew
+                return@repeat
+            }
 
             onUnit(true, writeMs, at) { s ->
                 mayWrite(s, at)
@@ -201,7 +207,7 @@ internal class AssistantStore(
                 out
             }?.let { return it }
         }
-        throw Refused("Not saved: slot ${label(to)} kept changing while the person was asked. Nothing was written.")
+        throw Refused("Not saved: slot ${label(ask.slot)} kept changing while the person was asked. Nothing was written.")
     }
 
     // ---- a tone into a User IR slot
@@ -211,7 +217,7 @@ internal class AssistantStore(
 
     fun importTone(a: JSONObject, number: Int, cell: Int, tone3000: Tone3000): JSONObject {
         val toneId = id(a, "tone"); val modelId = id(a, "model")
-        return bring(a, number, cell) { capture, _ ->
+        return bring(a, number, cell) { capture ->
             val tone = fromTone3000 { tone3000.tone(toneId) }
             val picked = tone.models.firstOrNull { it.id == modelId } ?: throw Refused("That tone has no model $modelId. Call get_tone.")
             val format = if (capture) "nam" else "ir"
@@ -222,12 +228,8 @@ internal class AssistantStore(
         }
     }
 
-    /** The same from a file of this computer; null: one the person picks in the app's file window, which is not told. */
-    fun importFile(a: JSONObject, number: Int, cell: Int, given: AssistantFiles.Local?): JSONObject = bring(a, number, cell, late = given == null) { capture, job ->
-        val file = given ?: Ask.Pick(by, capture).let { ask ->
-            val yes = put(job!!, ask, at())
-            AssistantFiles.picked(app, ask.file?.takeIf { yes } ?: throw Refused("Not imported: the person picked no file on the app's screen. Nothing was written. Do not ask again unless the person wants you to."))
-        }
+    /** The same from a file of this computer. */
+    fun importFile(a: JSONObject, number: Int, cell: Int, file: AssistantFiles.Local): JSONObject = bring(a, number, cell) { capture ->
         if (file.capture != capture) throw Refused(if (capture) "That file is an IR, and the block plays a capture." else "That file is a capture, and the block plays an IR.")
         Source(told(file.name, 80), "", "", "", "", file.name, file.shown) {
             file.bytes().also { b ->
@@ -237,8 +239,7 @@ internal class AssistantStore(
         }
     }
 
-    /** [late]: what is brought in is found once the job is under way, for the person takes their time over it; asked again after it ended, it may be another. */
-    private fun bring(a: JSONObject, number: Int, cell: Int, late: Boolean = false, find: (capture: Boolean, job: Job?) -> Source): JSONObject {
+    private fun bring(a: JSONObject, number: Int, cell: Int, find: (capture: Boolean) -> Source): JSONObject {
         val b = st.blocks.firstOrNull { it.cell == cell } ?: throw Refused("There is no block at ${place(cell)}. Add an IR block (for an IR) or NAM A2 Lite (for a capture) first.")
         val m = model.catalog[b.model]
         val capture = m?.symbol?.contains("NAM") == true
@@ -250,11 +251,11 @@ internal class AssistantStore(
         val givenName = asked?.let { plain(it, HxViewModel.IR_NAME_MAX) }
         if (givenName != null && givenName.isEmpty()) throw Refused("An IR's name is 1 to ${HxViewModel.IR_NAME_MAX} plain characters.")
         val key = key("import", a)
-        assistant().running?.let { throw Refused("HXpad is still doing what was asked before: see job_status, or job_cancel.") }
+        assistant().running?.let { throw Refused("HXpad is still ${it.doing}: see job_status, or job_cancel.") }
 
         val at = at()
         val list = onUnit(false, unitMs, at) { s -> at.edited = edited(s); irList(s) }
-        val early = if (late) null else find(capture, null)
+        val source = find(capture)
 
         val named = if (givenName != null && givenSlot == null) list.filter { it.name.trim().equals(givenName, ignoreCase = true) } else emptyList()
         if (named.size > 1) throw Refused("Several IRs are called \"$givenName\", in slots ${named.joinToString { "${it.slot + 1}" }}. Ask the person which, and pass it as slot.")
@@ -262,8 +263,7 @@ internal class AssistantStore(
             ?: throw Refused("All ${HxViewModel.IR_SLOTS} User IR slots are taken. Ask the person which to replace, and pass it as slot.")
         val choices = (0 until HxViewModel.IR_SLOTS).map { n -> list.firstOrNull { it.slot == n }.let { Ask.Choice(n, it?.name.orEmpty(), it == null) } }
 
-        return await(assistant().begin(who, "import", key, again = if (late) null else { was -> importedBefore(was, at, number, cell, index) }) { job ->
-            val source = early ?: find(capture, job)
+        return await(assistant().begin(who, "import", key, again = { was -> importedBefore(was, at, number, cell, index) }) { job ->
             val name = givenName ?: plain(source.name, HxViewModel.IR_NAME_MAX).ifEmpty { UNNAMED }
             val cut = if (asked != null && name != asked.trim()) told(asked, 80) else ""
             // fetched and turned into what the block plays before anything is asked: one the unit cannot play asks nothing
@@ -274,8 +274,7 @@ internal class AssistantStore(
                 catch (e: Wav.Refused) { throw Refused("This file cannot be made into an IR: ${e.message}. Nothing was written.") }
                 catch (e: RuntimeException) { throw Refused("This file could not be read. Nothing was written.") }
             if (job.cancelled) throw Refused("Cancelled: nothing was written.")
-            val ask = Ask.Import(by, source.title, source.maker, source.gear, source.license, source.model, capture, choices, slot, name, cut, source.file)
-            if (!put(job, ask, at)) throw Refused("Not imported: the person did not allow it on the app's screen. Nothing was written. Do not ask again unless the person wants you to.")
+            val ask = Ask.Import(source.title, source.maker, source.gear, source.license, source.model, capture, choices, slot, name, cut, source.file)
             store(job, at, ask, name, samples, number, cell, b.model, index)
         })
     }
@@ -297,13 +296,20 @@ internal class AssistantStore(
     }
 
     private fun store(job: Job, at: At, ask: Ask.Import, suggested: String, samples: ByteArray, number: Int, cell: Int, blockModel: Int, index: Int): JSONObject {
-        val to = ask.slot
-        if (to !in 0 until HxViewModel.IR_SLOTS) throw Refused("Not imported: there is no such slot.")
-        val name = plain(ask.name, HxViewModel.IR_NAME_MAX).ifEmpty { UNNAMED }
-        repeat(TRIES) {
+        var told = false
+        repeat(TRIES + 1) {
+            val to = ask.slot
+            if (to !in 0 until HxViewModel.IR_SLOTS) throw Refused("Not imported: there is no such slot.")
+            val name = plain(ask.name, HxViewModel.IR_NAME_MAX).ifEmpty { UNNAMED }
             val there = onUnit(false, unitMs, at) { s -> irList(s).firstOrNull { it.slot == to } }
-            if (there != null && !put(job, Ask.Replace(by, true, to, there.name, emptyList(), name, folder().absolutePath), at))
-                throw Refused("Not imported: IR slot ${to + 1} holds \"${there.name}\" and the person kept it. Nothing was written.")
+            if (there != null) {
+                if (!put(job, Ask.Replace(true, to, there.name, emptyList(), name, true, from = ask), at))
+                    throw Refused("Not imported: IR slot ${to + 1} holds \"${there.name}\" and the person kept it. Nothing was written.")
+            } else if (!told) {
+                if (!put(job, ask, at)) throw Refused("Not imported: the person did not say yes. Nothing was written. Do not ask again unless the person wants you to.")
+                told = true
+                return@repeat
+            }
 
             onUnit(true, writeMs, at) { s ->
                 mayWrite(s, at)
@@ -342,7 +348,7 @@ internal class AssistantStore(
                 out
             }?.let { return it }
         }
-        throw Refused("Not imported: IR slot ${to + 1} kept changing while the person was asked. Nothing was written.")
+        throw Refused("Not imported: IR slot ${ask.slot + 1} kept changing while the person was asked. Nothing was written.")
     }
 
     /** What an IR slot holds after a write that failed, read again so that the app's own list says it too: the old one may be gone. */
@@ -366,19 +372,42 @@ internal class AssistantStore(
 
     fun put(job: Job, ask: Ask, at: At): Boolean {
         if (job.cancelled) throw Refused("Cancelled: nothing was written.")
-        job.state = Job.WAITING
-        job.asks = ask
-        val yes = assistant().ask(ask, askMs) { model.stillAt(at.visit) }
-        job.asks = null
+        val yes = assistant().ask(job, ask, askMs) { model.stillAt(at.visit) }
         if (job.cancelled) throw Refused("Cancelled: nothing was written.")
         if (!model.stillAt(at.visit)) throw Refused(LEFT)
         return yes
     }
 
     /** The job's answer to the call that started it: done, refused, or still under way. */
+    /**
+     * Several things done to what the unit keeps, asked as one ([Ask.Plan]) and then done by [work]. [shown] reads, from the unit, what the
+     * question is about; it is read again after the yes and right before the write, and with anything of it changed nothing is written.
+     */
+    fun <T> plan(action: String, a: JSONObject, shown: (Session) -> T, ask: (T) -> Ask.Plan, work: (Job, At, T) -> JSONObject): JSONObject {
+        val at = now()
+        return await(assistant().begin(who, action, key(action, a)) { job ->
+            val before = onUnit(false, at, shown)
+            if (!put(job, ask(before), at)) throw Refused("Not done: the person did not say yes, or did not answer. Nothing was written. Do not ask again unless the person wants you to.")
+            onUnit(false, at) { s ->
+                mayWrite(s, at)
+                if (shown(s) != before) throw Refused("Not done: what the person was shown changed while they were being asked. Nothing was written. Look again, tell the person, and ask only if they still want it.")
+            }
+            job.write()
+            val said = model.takeSaid()
+            try { work(job, at, before).put("ok", true).also { if (st.demo) it.put("demo", true) } } finally { model.giveBack(said) }
+        })
+    }
+
+    /** Until [job] is over or has something to ask, for [ms] at most. */
+    private fun follow(job: Job, ms: Long) {
+        val until = System.currentTimeMillis() + ms
+        while (job.active && open(job) == null && System.currentTimeMillis() < until) job.done.await(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+    private fun open(job: Job) = job.question?.takeIf { it.answered.count > 0 }
+
     fun await(job: Job): JSONObject {
         // the unit and TONE3000 were read before this: what is left of the call's minute is less than for job_status
-        job.done.await(minOf(callMs, if (job.action == "import") IMPORT_WAIT_MS else SAVE_WAIT_MS), java.util.concurrent.TimeUnit.MILLISECONDS)
+        follow(job, minOf(callMs, if (job.action == "import") IMPORT_WAIT_MS else SAVE_WAIT_MS))
         return when (job.state) {
             Job.DONE -> JSONObject(job.result.toString()).put("state", Job.DONE)
             Job.NOT_DONE, Job.CANCELLED -> throw Refused(job.error)
@@ -386,13 +415,48 @@ internal class AssistantStore(
         }
     }
 
-    private fun waiting(job: Job) = JSONObject().put("job", job.id).put("action", job.action).put("state", job.state)
-        .put("note", if (job.state == Job.WAITING) "The person is being asked on HXpad's screen. Tell them, then call job_status. Nothing is written until they answer."
-            else "Under way: call job_status. Do not start it again.")
+    private fun waiting(job: Job): JSONObject {
+        val o = JSONObject().put("job", job.id).put("action", job.action)
+        val q = open(job) ?: return o.put("state", if (job.state == Job.WAITING) Job.WORKING else job.state).put("note", "Under way: call job_status. Do not start it again.")
+        return o.put("state", Job.WAITING).put("question_id", q.id).put("question", q.ask.told(model)).put("note", ASKED)
+    }
+
+    /** What the person said in the conversation to a question of a job: a yes is for that one alone, and only while it waits. */
+    fun answer(a: JSONObject): JSONObject {
+        val job = assistant().job(who, a.optString("job")) ?: throw Refused("There is no such job.")
+        val yes = a.opt("yes") as? Boolean ?: throw Refused("\"yes\" is true or false: what the person answered.")
+        val q = open(job)?.takeIf { it.id == a.optString("question_id") }
+            ?: throw Refused("That question is over: nothing was answered. Call job_status to see how it stands; if it asks something now, tell the person that one.")
+        val slot = if (a.has("slot")) whole(a, "slot") else null
+        val name = if (a.has("name")) a.getString("name") else null
+        // looked at and changed as one: an answer that comes too late changes nothing of the one that was taken
+        synchronized(q) {
+        if (q.answered.count == 0L) throw Refused("That question was answered already: call job_status.")
+        if (slot != null || name != null) {
+            if (!yes) throw Refused("slot and name go with a yes: they are where, or under what name, the person said instead.")
+            when (val ask = q.ask) {
+                is Ask.Save -> {
+                    if (slot != null && ask.choices.none { it.slot == slot }) throw Refused("The preset slots are numbered 0 to ${ask.choices.size - 1}. The question still waits.")
+                    name?.let { ask.name = plain(it, PRESET_NAME).ifEmpty { throw Refused("A preset's name is 1 to $PRESET_NAME plain characters. The question still waits.") } }
+                    slot?.let { ask.slot = it }
+                }
+                is Ask.Import -> {
+                    if (slot != null && slot !in 1..HxViewModel.IR_SLOTS) throw Refused("The User IR slots are numbered 1 to ${HxViewModel.IR_SLOTS}. The question still waits.")
+                    name?.let { ask.name = plain(it, HxViewModel.IR_NAME_MAX).ifEmpty { throw Refused("An IR's name is 1 to ${HxViewModel.IR_NAME_MAX} plain characters. The question still waits.") } }
+                    slot?.let { ask.slot = it - 1 }
+                }
+                else -> throw Refused("This question takes only a yes or a no. If the person wants it otherwise, answer no and ask for it anew.")
+            }
+        }
+        q.yes = yes; q.answered.countDown()
+        }
+        follow(job, callMs)
+        return status(a)
+    }
 
     fun status(a: JSONObject): JSONObject {
         val job = assistant().job(who, a.optString("job")) ?: throw Refused("There is no such job.")
-        job.done.await(callMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        follow(job, callMs)
         return when (job.state) {
             Job.DONE -> JSONObject(job.result.toString()).put("job", job.id).put("action", job.action).put("state", job.state)
             Job.NOT_DONE, Job.CANCELLED -> JSONObject().put("job", job.id).put("action", job.action).put("state", job.state).put("message", job.error)
@@ -404,7 +468,6 @@ internal class AssistantStore(
         val job = assistant().job(who, a.optString("job")) ?: throw Refused("There is no such job.")
         if (!job.cancel()) return JSONObject().put("job", job.id).put("state", job.state)
             .put("cancelled", false).put("note", if (job.active) "The unit is being written already: it is not stopped half way. Call job_status." else "It had ended already.")
-        assistant().withdraw(job.asks)
         job.done.await(unitMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         return JSONObject().put("job", job.id).put("state", job.state).put("cancelled", true).put("note", "Nothing was written.")
     }
@@ -412,7 +475,7 @@ internal class AssistantStore(
     fun <T> onUnit(writes: Boolean, at: At? = null, work: (Session) -> T): T = onUnit(writes, unitMs, at, work)
 
     /** The session as it was asked, with its failures in words. */
-    private fun <T> onUnit(writes: Boolean, ms: Long, at: At? = null, work: (Session) -> T): T = try { model.onSession(writes, ms, at?.visit, work) }
+    fun <T> onUnit(writes: Boolean, ms: Long, at: At? = null, work: (Session) -> T): T = try { model.onSession(writes, ms, at?.visit, work) }
         catch (e: HxViewModel.Elsewhere) { throw Refused(LEFT) }
         catch (e: HxViewModel.NoSession) { throw Refused(if (!writes) "The session with the unit ended." else if (e.begun) "The session with the unit ended while writing: check the app's screen for what was stored."
             else "Nothing was written: the session with the unit ended, or it was too long at other work.") }
@@ -427,10 +490,10 @@ internal class AssistantStore(
         if (s.working || s.restoring || UnitWork.running.value > 1 || s.unfinishedMove > 0) throw Refused("Nothing was written: HXpad is at work on the unit.")
     }
 
-    private fun folder() = File(if (st.demo) app.cacheDir else app.filesDir, "replaced")
+    fun folder() = File(if (st.demo) app.cacheDir else app.filesDir, "replaced")
 
     /** What is about to be replaced, kept and read back before the write. */
-    private fun keep(name: String, type: String, bytes: ByteArray): File {
+    fun keep(name: String, type: String, bytes: ByteArray): File {
         val file = runCatching {
             val dir = folder().apply { mkdirs() }
             var f = File(dir, "$name.$type"); var n = 2
@@ -441,7 +504,27 @@ internal class AssistantStore(
         return file ?: throw Refused("Nothing was written: a copy of what is there could not be kept on this computer.")
     }
 
-    private fun safe(name: String) = name.replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().take(31).ifEmpty { "unnamed" }
+    /**
+     * The open preset's edits not saved, kept in a file before it is left; null: there are none, all undone again included. A file has no place for
+     * what was edited in the snapshots after the third: with those in use nobody but the person drops the edits ([drop]).
+     */
+    fun keepEdits(drop: Boolean): File? = onUnit(false) { s ->
+        if (!edited(s) || model.onlyRecalled(s)) return@onUnit null
+        if (!drop && s.banks?.let { it.more || it.other } == true) throw Refused("Nothing was done: the open preset has edits not saved and uses snapshots after the third, whose edits a copy " +
+            "in a file would not have. Ask the person, here: save it first (save_preset), or drop those edits (open_preset again with drop_edits true, only if they said so).")
+        val number = s.current().preset
+        keep("edits-${label(number)}-${safe(s.presetNames().getOrElse(number) { "" })}", "hxp", s.preset().encode())
+    }
+
+    /** The open preset's edits not saved, as a file would keep them, for what is about to load another over them; null: none to lose. */
+    fun edits(s: Session): ByteArray? {
+        if (!edited(s) || model.onlyRecalled(s)) return null
+        if (s.banks?.let { it.more || it.other } == true) throw Refused("Nothing was done: the open preset has edits not saved and uses snapshots after the third, whose edits a copy " +
+            "in a file would not have. Ask the person, here, to save it first (save_preset) or to undo those edits.")
+        return s.preset().encode()
+    }
+
+    fun safe(name: String) = name.replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().take(31).ifEmpty { "unnamed" }
 
     companion object {
         /** how many empty preset slots are read for and suggested */
@@ -452,6 +535,10 @@ internal class AssistantStore(
         private const val IMPORT_WAIT_MS = 15_000L
         private const val SAVE_WAIT_MS = 35_000L
         const val PRESET_NAME = 16
+        /** what an assistant is told with every question */
+        private const val ASKED = "Nothing is written yet. Tell the person HERE, in the conversation and in their language, all that `question` says: what will be done, where, and what " +
+            "is lost. Wait for their own answer to it, then call answer_question with this job, question_id and what they said. What they asked for before is not the answer, and you " +
+            "never answer for them. Do not send them to HXpad: there is nothing to answer there. With no answer_question among your tools, hxpad-mcp is older than HXpad: tell the person to update it."
         /** an IR whose own name has nothing the unit can write */
         private const val UNNAMED = "IR"
         /** the longest reverbs are of some seconds; what goes on for longer is music */

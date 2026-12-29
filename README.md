@@ -119,12 +119,12 @@ Remote control replaces the separate program HXpad Bridge, which has ended. If y
 
 ## AI assistant
 
-On a computer, Claude or another program that speaks MCP can read the open preset and edit it while you listen: "put a plate
-reverb after the amp", "less drive on snapshot 2". It is off until you turn it on (⋮ → **AI assistant**), each change is in
-Undo, and saving always asks you. It cannot hear, so you judge the tone. It does not import IRs or captures, and does not touch
-firmware, Global Settings or backups.
+On a computer, Claude or another program that speaks MCP can use HXpad for you while you listen: "put a plate
+reverb after the amp", "less drive on snapshot 2". It is off until you turn it on (⋮ → **AI assistant**), what it changes in
+the open preset is in Undo (almost all of it), and anything stored in the unit is asked about first, in the conversation, with a copy kept of what is lost. It can also read a
+recording you name as the reference of a tone. It cannot hear, so you judge the tone. It does not install firmware or restore a backup.
 
-It connects through the npm package [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [setup](mcp/README.md). The Android
+**Install in Claude**, in the same window, sets up the Claude app. Other programs use the npm package [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [setup](mcp/README.md). The Android
 app does not have it.
 
 ## Routing: two lines, made easier
@@ -146,7 +146,7 @@ The app asks the unit what it runs and offers only what that firmware has.
 
 - **Line 6's own 3.80.0** works. Editing, backup, restore, an IR import and a Global Setting were tried on a real HX Stomp with
   that firmware run from its memory, not installed. Nothing that needs a customised firmware is offered there.
-- **[HXtra](https://github.com/wisemandenny/hxtra)**, Derek Bui's customised firmware, adds NAM captures, more blocks, extra
+- **[HXtra](https://github.com/wisemandenny/hxtra)**, Denny Wiseman's customised firmware, adds NAM captures, more blocks, extra
   snapshots, hold functions and more. HXpad shows what the build says it has, and for a build it does not know it can read the
   names from your own firmware file. [HXtra + HXpad](https://github.com/julianoAffonso/hxtra)
   is this project's own version of it, with a Bassist block and a few other things.
@@ -165,8 +165,8 @@ Tried with a real HX Stomp:
 - A preset exported by HXpad, imported by HX Edit 3.82.
 - On a Mac with Apple silicon: the cable, editing and saving, routing, one firmware install, remote control with an Android
   tablet, and connecting over the network.
-- The AI assistant: reading a preset, building a tone, and a save the person refused. Its other actions were tried only by
-  automated tests.
+- The AI assistant: reading a preset, building a tone, measuring it, and the volume and the settings changed and put back. It also saved, copied, renamed, swapped and deleted
+  presets in empty positions, took one from a file and wrote one to a file.
 
 Not tried yet:
 
@@ -226,6 +226,21 @@ Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 [GPL-3.0-or-later](LICENSE): free to use, study, change and share; what is shared, changed or not, stays under the same
 licence, with its source. HXpad builds on [HXtra](https://github.com/wisemandenny/hxtra), which is under it too: see [NOTICE](NOTICE).
+
+## Credits
+
+HXpad stands on the work of other people. Thank you.
+
+- **Testing:** [Kazuki Terada (kazt81)](https://github.com/kazt81), who tried version after version on a real HX Stomp and reported with care what was wrong.
+- **Projects:** [HXtra](https://github.com/wisemandenny/hxtra), by Denny Wiseman; [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), by Derek Bui, which HXtra is
+  built on; and [HX Effects NAM Lite](https://github.com/scottlynn73/hx-effects-nam-lite), by scottlynn73. All GPL-3.0-or-later. What follows them, file by file, is in [NOTICE](NOTICE).
+- **Services and data:** [TONE3000](https://www.tone3000.com) (its team, and the musicians who share captures and IRs), [Neural Amp Modeler](https://www.neuralampmodeler.com),
+  by Steven Atkinson (MIT, the format of the captures), [HelixHelp](https://helixhelp.com), by Jason Shimmy (the real gear behind each model), GitHub, Cloudflare
+  and ntfy.sh (new versions and error reports).
+- **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX and ZXing (Apache-2.0).
+- **Computers:** Kotlin, Compose Multiplatform, Skiko and AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 or LGPL-2.1-or-later),
+  JSON-java (public domain) and OpenJDK (GPL-2.0 with the Classpath Exception).
+- **AI assistant:** the MCP TypeScript SDK and Zod (MIT).
 
 ## Also for the stage
 

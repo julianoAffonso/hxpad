@@ -120,12 +120,12 @@ O Controle remoto substitui o programa separado HXpad Bridge, que foi encerrado.
 
 ## Assistente de IA
 
-No computador, o Claude ou outro programa que use MCP pode ler o preset aberto e editá-lo enquanto você ouve: "coloque um reverb
-plate depois do amp", "menos drive no snapshot 2". Vem desligado (⋮ → **Assistente de IA**), cada mudança entra no Desfazer, e
-salvar sempre pergunta a você. Ele não ouve o som: quem julga o timbre é você. Não importa IRs nem capturas, e não mexe em
-firmware, configurações globais ou backup.
+No computador, o Claude ou outro programa que use MCP pode usar o HXpad por você enquanto você ouve: "coloque um reverb
+plate depois do amp", "menos drive no snapshot 2". Vem desligado (⋮ → **Assistente de IA**), quase tudo que ele
+muda no preset aberto entra no Desfazer, e o que é guardado no aparelho é perguntado antes, na conversa, com uma cópia do que se perde. Ele também lê uma gravação
+que você indicar como referência de timbre. Ele não ouve o som: quem julga é você. Não instala firmware nem restaura backup.
 
-A conexão é feita pelo pacote npm [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [como configurar](mcp/README.pt-BR.md).
+**Instalar no Claude**, na mesma janela, configura o aplicativo do Claude. Outros programas usam o pacote npm [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [como configurar](mcp/README.pt-BR.md).
 O app Android não tem.
 
 ## Roteamento: duas linhas, mais fácil
@@ -149,7 +149,7 @@ O app pergunta ao aparelho o que ele roda e oferece só o que aquele firmware te
 - **O 3.80.0 original da Line 6** funciona. Editar, fazer backup, restaurar, importar um IR e mudar uma configuração global
   foram testados num HX Stomp de verdade com esse firmware rodado da memória, sem instalar. Ali não aparece nada que dependa de
   firmware customizado.
-- **[HXtra](https://github.com/wisemandenny/hxtra)**, o firmware customizado de Derek Bui, acrescenta capturas NAM, mais blocos,
+- **[HXtra](https://github.com/wisemandenny/hxtra)**, o firmware customizado de Denny Wiseman, acrescenta capturas NAM, mais blocos,
   snapshots extras, funções ao segurar o footswitch e outras coisas. O HXpad mostra o que o firmware diz que tem e, num que ele
   não conhece, pode ler os nomes do seu próprio arquivo de firmware.
   O [HXtra + HXpad](https://github.com/julianoAffonso/hxtra) é a versão deste projeto, com um bloco Bassist e mais algumas coisas.
@@ -168,8 +168,8 @@ Testado com um HX Stomp de verdade:
 - Um preset exportado pelo HXpad, importado pelo HX Edit 3.82.
 - Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, o controle remoto com um tablet
   Android e a conexão pela rede.
-- O assistente de IA: ler um preset, montar um timbre e um pedido de salvar que a pessoa recusou. As outras ações dele só foram
-  testadas pelos testes automáticos.
+- O assistente de IA: ler um preset, montar um timbre, medi-lo, e mudar e devolver o volume e as configurações. Ele também salvou,
+  copiou, renomeou, trocou e apagou presets em posições vazias, trouxe um de um arquivo e gravou um em arquivo.
 
 Ainda não testado:
 
@@ -231,6 +231,21 @@ verificações por que passam: [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md). T
 [GPL-3.0-or-later](LICENSE): livre para usar, estudar, mudar e compartilhar; o que for compartilhado, mudado ou não,
 continua sob a mesma licença, com o código. O HXpad se apoia no [HXtra](https://github.com/wisemandenny/hxtra), que também
 está sob ela: veja o [NOTICE](NOTICE).
+
+## Créditos
+
+O HXpad se apoia no trabalho de outras pessoas. Obrigado.
+
+- **Testes:** [Kazuki Terada (kazt81)](https://github.com/kazt81), que testou versão após versão num HX Stomp de verdade e relatou com cuidado o que estava errado.
+- **Projetos:** [HXtra](https://github.com/wisemandenny/hxtra), de Denny Wiseman; [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), de Derek Bui, em que o HXtra
+  se baseia; e [HX Effects NAM Lite](https://github.com/scottlynn73/hx-effects-nam-lite), de scottlynn73. Todos sob a GPL-3.0 ou posterior. O que segue cada um, arquivo por arquivo, está em [NOTICE](NOTICE).
+- **Serviços e dados:** [TONE3000](https://www.tone3000.com) (a equipe e os músicos que compartilham capturas e IRs), [Neural Amp Modeler](https://www.neuralampmodeler.com),
+  de Steven Atkinson (MIT, o formato das capturas), [HelixHelp](https://helixhelp.com), de Jason Shimmy (o equipamento real de cada modelo), GitHub, Cloudflare
+  e ntfy.sh (versões novas e relatórios de erro).
+- **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX e ZXing (Apache-2.0).
+- **Computadores:** Kotlin, Compose Multiplatform, Skiko e AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 ou LGPL-2.1 ou posterior),
+  JSON-java (domínio público) e OpenJDK (GPL-2.0 com a Classpath Exception).
+- **Assistente de IA:** o MCP TypeScript SDK e o Zod (MIT).
 
 ## Também para o palco
 

@@ -9,8 +9,10 @@ version. It is distributed WITHOUT ANY WARRANTY; see LICENSE.
 Built on HXtra
 --------------
 Parts of HXpad follow code of the HXtra project
-(https://github.com/wisemandenny/hxtra, Copyright (C) 2026 Derek Bui,
-GPL-3.0-or-later):
+(https://github.com/wisemandenny/hxtra, by Denny Wiseman, GPL-3.0-or-later),
+which is forked from hx-stomp-nam-lite
+(https://github.com/nocaseguy/hx-stomp-nam-lite, Copyright (C) 2026 Derek Bui,
+GPL-3.0-or-later). The tools named below as HXtra's began there:
 
 - core/.../Wire.kt, Streams.kt, Session.kt: the unit's USB transport and its
   editor, librarian and notify services, learned from HXtra's tools
@@ -25,6 +27,11 @@ GPL-3.0-or-later):
   and checked against the updater app's own code.
 - tools/catalog.py, tools/settings.py: read a firmware image by importing
   HXtra's own tools from a checkout of it, with the addresses its notes give.
+
+Other data
+----------
+gear.json, the real gear each model is based on, follows the model list of
+HelixHelp (https://helixhelp.com), by Jason Shimmy.
 
 What is not here
 ----------------

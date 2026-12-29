@@ -32,6 +32,7 @@ import br.app.hxpad.AppDialog
 import br.app.hxpad.Assistant
 import br.app.hxpad.AssistantAsks
 import br.app.hxpad.AssistantDialog
+import br.app.hxpad.ClaudeSetup
 import br.app.hxpad.AssistantTools
 import br.app.hxpad.Away
 import br.app.hxpad.Bridges
@@ -98,6 +99,7 @@ fun main(given: Array<String>) {
     val model = HxViewModel(app)
     val remote = remoteOf(app, model)
     val assistant = assistantOf(app, model)
+    val claude = ClaudeInstall(app)
     val words = Words()
     val owned = ViewModelStore().apply { put("hx", model) }       // cleared as Android clears it: the session ends in order
     application(exitProcessOnExit = false) {
@@ -146,7 +148,7 @@ fun main(given: Array<String>) {
                 window.addWindowListener(back); onDispose { window.removeWindowListener(back) }
             }
             Content(app, model, remote, words, remoteOpen, { remoteOpen = it }, if (refused) ({ refused = false }) else null,
-                if (telling) ({ telling = false; windows.edit().putBoolean(TOLD, true).apply(); putAway = true }) else null, assistant)
+                if (telling) ({ telling = false; windows.edit().putBoolean(TOLD, true).apply(); putAway = true }) else null, assistant, claude)
         }
         }
     }
@@ -189,7 +191,7 @@ internal fun assistantOf(app: Application, model: HxViewModel, ports: List<Int> 
 
 @Composable
 internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl, words: Words, remoteOpen: Boolean, openRemote: (Boolean) -> Unit, /** it was asked to close over work on the unit */ onRefusedSeen: (() -> Unit)? = null,
-    /** it is closing for the first time into the bar, which is said once */ onToldStays: (() -> Unit)? = null, assistant: Assistant? = null) {
+    /** it is closing for the first time into the bar, which is said once */ onToldStays: (() -> Unit)? = null, assistant: Assistant? = null, claude: ClaudeSetup? = null) {
     var assistantOpen by remember { mutableStateOf(false) }
     remember(model) {
         model.askSave = { name -> model.exportTo(Files.save(name)) }
@@ -203,7 +205,7 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
                     onPickFile = { model.importPicked(Files.openMany()) }, onTone = { kind -> runCatching { app.openPage("${model.tone3000.selectUri(if (kind == "nam") "nam" else "ir")}") } }, onMeters = { model.meter.start() }, onRemote = { openRemote(true) }, serving = remote.view.collectAsState().value.serving != null,
                     onAssistant = assistant?.let { { assistantOpen = true } })
                 if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
-                if (assistant != null) { if (assistantOpen) AssistantDialog(assistant) { assistantOpen = false }; AssistantAsks(assistant, model) }
+                if (assistant != null) { if (assistantOpen) AssistantDialog(assistant, claude) { assistantOpen = false }; AssistantAsks(assistant, model) }
                 br.app.hxpad.MeasureDialog(model.measure)
                 if (onWindows) WindowsOffer()
                 if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },

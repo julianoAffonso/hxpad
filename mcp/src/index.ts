@@ -4,7 +4,7 @@
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { HxpadClient, HxpadError } from "./client.js";
-import { buildServer } from "./server.js";
+import { openServer } from "./server.js";
 
 // Run by hand in a terminal it just waits for an assistant, which looks frozen: say so (stderr, never the protocol)
 if (process.stdin.isTTY) {
@@ -22,5 +22,5 @@ try {
   process.stderr.write(`HXpad MCP server: ${e.message}\n`);
   process.exit(1);
 }
-const server = buildServer(client);
+const server = await openServer(client);
 await server.connect(new StdioServerTransport());
