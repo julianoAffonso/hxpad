@@ -122,6 +122,8 @@ internal data class AssistantState(
     /** the programs allowed in, by the names they gave */
     val programs: List<String> = emptyList(),
     val asks: Ask? = null,
+    /** the program that called last has an hxpad-mcp older than [Assistant.PACKAGE]: the window says to update it */
+    val outdated: Boolean = false,
 )
 
 /** What sets Claude up with HXpad, on a computer (desktop's ClaudeInstall.kt). */
@@ -135,7 +137,7 @@ internal interface ClaudeSetup {
 
     companion object {
         /** for Claude Code, which runs the package from npm and needs Node */
-        const val COMMAND = "claude mcp add --scope user hxpad -- npx -y hxpad-mcp"
+        const val COMMAND = "claude mcp add --scope user hxpad -- npx -y hxpad-mcp@latest"
     }
 }
 
@@ -194,7 +196,7 @@ internal class Assistant(
         job?.cancel()
         folders.clear()
         silence()
-        _state.update { it.copy(programs = emptyList()) }
+        _state.update { it.copy(programs = emptyList(), outdated = false) }
     }
 
     /** What was read and who may measure are forgotten, and what sounds for an assistant stops. */
@@ -319,7 +321,7 @@ internal class Assistant(
         job?.cancel()
         folders.clear()
         silence()
-        _state.update { it.copy(on = false, port = null, failed = false, asks = null) }
+        _state.update { it.copy(on = false, port = null, failed = false, asks = null, outdated = false) }
     }
 
     override fun close() { synchronized(this) { stop() }; timer.shutdownNow() }
@@ -469,7 +471,15 @@ internal class Assistant(
         val p = programs().firstOrNull { it.id == client }
         if (p == null || !MessageDigest.isEqual(p.digest.toByteArray(), digest(key).toByteArray())) throw Bad(401, "not allowed in")
         val args = json(r)
-        return try { 200 to JSONObject().put("result", tools(p.name, p.id).call(tool, args)) }
+        // only a program let in is listened to about this: the window is not for any program on the computer to write on
+        val old = !current(r.headers["x-hxpad-package"])
+        _state.update { if (it.on) it.copy(outdated = old) else it }
+        return try {
+            val result = tools(p.name, p.id).call(tool, args)
+            // in status alone, which is asked at the start of a conversation: said once is enough
+            if (old && tool == "status") result.put("update_your_connection", UPDATE)
+            200 to JSONObject().put("result", result)
+        }
         catch (e: Refused) { 409 to JSONObject().put("error", e.message) }
         catch (e: org.json.JSONException) { 409 to JSONObject().put("error", "A value is missing or of the wrong kind: ${e.message}") }
         // a fault of the app's own: said as one, and reported as any other, not taken for HXpad being gone
@@ -488,6 +498,15 @@ internal class Assistant(
         /** 2: a save chooses its slot, and tones can be brought from TONE3000; 3: what holding a footswitch does, asked about each time;
          *  4: the app tells what there is to ask for ([Tool]); 5: what is stored is confirmed in the conversation (answer_question) */
         const val API = 5
+        /**
+         * The oldest hxpad-mcp that does all of this HXpad. One that is older, or says no version, still comes in, and is told to
+         * update. Raise it when the package has to change with the app; never past mcp/package.json (AssistantTest holds it there).
+         */
+        const val PACKAGE = "0.4.1"
+        private const val UPDATE = "Your connection to HXpad (hxpad-mcp, or HXpad's extension in Claude) is older than this HXpad, so some things may not work. " +
+            "Tell the person once, in this conversation and in their language, how to update it. Claude app: in HXpad, the \u22ee menu, AI assistant, " +
+            "Install in Claude, then a new conversation. Set up with npx: close the assistant program and open it again; if this note still " +
+            "comes, write hxpad-mcp@latest where its settings say hxpad-mcp."
         private const val ON = "on"
         /** the programs let in to be answered through in the conversation. Those of before ("programs") were let in to ask on the screen each time: they ask again */
         private const val PROGRAMS = "programs_conversation"
@@ -502,6 +521,14 @@ internal class Assistant(
         private const val HOLDS_MS = 250L
         private const val BURST = 40
         private const val PER_SECOND = 10
+
+        /** What a program says of its own version is taken only as three short numbers: anything else counts as said nothing. */
+        fun current(said: String?): Boolean {
+            val given = said?.let(VERSION::matchEntire)?.groupValues?.drop(1)?.map { it.toInt() } ?: return false
+            val needed = PACKAGE.split('.').map { it.toInt() }
+            return given.indices.firstOrNull { given[it] != needed[it] }?.let { given[it] > needed[it] } ?: true
+        }
+        private val VERSION = Regex("""([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})""")
 
         fun digest(key: String): String = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
         fun proof(digest: String, said: String): String = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(digest.toByteArray(), "HmacSHA256")) }

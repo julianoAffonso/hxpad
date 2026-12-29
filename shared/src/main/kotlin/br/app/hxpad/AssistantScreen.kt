@@ -47,7 +47,7 @@ internal fun AssistantDialog(assistant: Assistant, claude: ClaudeSetup? = null, 
                 if (st.failed) Text(stringResource(R.string.assistant_failed))
                 else if (st.on && st.programs.isEmpty()) Text(stringResource(R.string.assistant_on))
                 else if (st.on) Text(stringResource(R.string.assistant_programs, st.programs.joinToString(", ")))
-                if (claude != null) Connect(assistant, claude)
+                if (claude != null) Connect(assistant, claude, st.outdated)
                 Text(stringResource(R.string.assistant_how), style = MaterialTheme.typography.bodySmall)
             }
         })
@@ -55,14 +55,17 @@ internal fun AssistantDialog(assistant: Assistant, claude: ClaudeSetup? = null, 
 
 /** The short ways in: Claude's app by its own installation screen, Claude Code by a command to paste. */
 @Composable
-private fun Connect(assistant: Assistant, claude: ClaudeSetup) {
+private fun Connect(assistant: Assistant, claude: ClaudeSetup, outdated: Boolean) {
     // what was last done here, said under the buttons
     var did by remember { mutableStateOf<Int?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
     Text(stringResource(R.string.assistant_connect), style = MaterialTheme.typography.titleMedium)
-    if (remember(claude) { claude.came }) {
+    val came = remember(claude) { claude.came }
+    // beside the button that puts it right
+    if (outdated) Text(stringResource(if (came) R.string.assistant_old else R.string.assistant_old_plain), fontWeight = FontWeight.SemiBold)
+    if (came) {
         Button(enabled = !busy, onClick = {
             busy = true; did = null
             assistant.set(true)

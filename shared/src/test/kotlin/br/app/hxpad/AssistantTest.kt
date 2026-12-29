@@ -123,6 +123,36 @@ class AssistantTest {
 
     // ---- the door
 
+    @Test fun `a package older than the app needs still comes in, and status tells it how to update`() {
+        pair()
+        fun says(version: String?, tool: String = "status") = request("POST", "/api/tool/$tool", "{}", key, extra = version?.let { "X-HXpad-Package: $it\r\n" }.orEmpty())
+            .let { assertEquals("$version: ${it.body}", 200, it.status); Thread.sleep(100); it.body.getJSONObject("result") }
+        fun told(version: String?) = says(version).optString("update_your_connection")
+        for (old in listOf(null, "0.3.0", "0.4.0", "0.0.999", "", "latest", "9", "9.9", "9.9.9-beta", "9.9.99999", "99999999999.0.0", "-1.9.9", "9.9.9; rm", "9".repeat(2000))) {
+            val note = told(old)
+            assertTrue("$old: $note", "Install in Claude" in note && "npx" in note)
+            assertTrue("$old", assistant.state.value.outdated)
+            assertFalse("what it said is not passed on", "rm" in note.split(' ') || "9999" in note)
+        }
+        for (new in listOf(Assistant.PACKAGE, "0.4.2", "0.5.0", "0.10.0", "1.0.0")) {
+            assertEquals(new, "", told(new))
+            assertFalse(new, assistant.state.value.outdated)
+        }
+        assertFalse("status alone says it", says("0.3.0", "tools").has("update_your_connection"))
+        assertTrue(assistant.state.value.outdated)
+        // a program not let in cannot put the line on the screen, nor take it off
+        assertEquals(401, request("POST", "/api/tool/status", "{}", "no.key", extra = "X-HXpad-Package: 9.0.0\r\n").status)
+        assertTrue(assistant.state.value.outdated)
+        assistant.forget()
+        assertFalse(assistant.state.value.outdated)
+    }
+
+    @Test fun `the version the app needs is one the package has reached`() {
+        // both builds run their tests from a folder of the repository's own
+        val has = JSONObject(java.io.File("../mcp/package.json").readText()).getString("version")
+        assertTrue("Assistant.PACKAGE ${Assistant.PACKAGE} is past mcp/package.json's $has: nobody could be up to date", Assistant.current(has))
+    }
+
     @Test fun `it is off until turned on, listens on this computer alone, and closes when turned off`() {
         val off = Assistant(app.kept("assistant"), { _, _ -> error("nobody") }, listOf(0))
         assertFalse(off.state.value.on)

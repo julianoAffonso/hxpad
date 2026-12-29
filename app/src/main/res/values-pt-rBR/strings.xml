@@ -887,6 +887,8 @@
     <string name="assistant_forget">Remover todos</string>
     <string name="assistant_how">O assistente não ouve o som. No Mac ou no Linux ele pode medi-lo contra uma gravação que você indicar: um som de teste sai do HX Stomp, e o HXpad mostra um botão Parar. Ele não mexe no firmware nem restaura um backup inteiro. O HXpad guarda uma cópia de cada preset e IR que ele substitui ou apaga, e das edições não salvas quando ele abre outro preset. Os arquivos que ele exporta são novos: nenhum é sobrescrito. Como configurar: Ajuda, Assistente de IA.</string>
     <string name="assistant_connect">Conectar</string>
+    <string name="assistant_old">O assistente conectado está desatualizado: clique em Instalar no Claude e comece uma conversa nova. Em outro programa, feche e abra de novo.</string>
+    <string name="assistant_old_plain">O assistente conectado está desatualizado: feche o programa dele e abra de novo.</string>
     <string name="assistant_install">Instalar no Claude</string>
     <string name="assistant_install_note">Para o aplicativo do Claude neste computador. Também liga \"Permitir um assistente de IA\". Na primeira vez, o HXpad ainda pede que você confira um código.</string>
     <string name="assistant_next">No Claude, confirme a instalação e escreva: conecte ao HXpad</string>

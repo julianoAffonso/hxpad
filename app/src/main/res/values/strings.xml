@@ -888,6 +888,8 @@
     <string name="assistant_forget">Remove all</string>
     <string name="assistant_how">The assistant cannot hear the sound. On a Mac or Linux it can measure it against a recording you name: a test sound comes out of the HX Stomp, and HXpad shows a Stop button. It cannot touch firmware or restore a whole backup. HXpad keeps a copy of every preset and IR it replaces or deletes, and of edits left unsaved when it opens another preset. The files it exports are new ones: none is written over. How to set it up: Help, AI assistant.</string>
     <string name="assistant_connect">Connect</string>
+    <string name="assistant_old">The connected assistant is out of date: click Install in Claude, then start a new conversation. In another program, close it and open it again.</string>
+    <string name="assistant_old_plain">The connected assistant is out of date: close its program and open it again.</string>
     <string name="assistant_install">Install in Claude</string>
     <string name="assistant_install_note">For the Claude app on this computer. It also turns on \"Allow an AI assistant\". The first time, HXpad still asks you to check a code.</string>
     <string name="assistant_next">In Claude, confirm the installation and write: connect to HXpad</string>
