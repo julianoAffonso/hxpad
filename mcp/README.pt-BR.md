@@ -4,10 +4,10 @@
 
 [![npm](https://img.shields.io/npm/v/hxpad-mcp)](https://www.npmjs.com/package/hxpad-mcp)
 
-Deixa assistentes de IA lerem e editarem o preset aberto do seu HX Stomp, e montarem timbres nele, pelo [HXpad](https://github.com/julianoAffonso/hxpad):
+Deixa assistentes de IA usarem o seu HX Stomp por você, de montar um timbre a organizar presets, pelo [HXpad](https://github.com/julianoAffonso/hxpad):
 "o que este preset faz?", "coloque um reverb plate depois do amp", "menos drive no snapshot 2", "quero o timbre de
 guitarra do solo de Eruption". É um servidor [Model Context Protocol](https://modelcontextprotocol.io) que conversa com o HXpad aberto no
-mesmo computador. As mudanças aparecem na tela do HXpad na hora, você as ouve, e elas entram no Desfazer do próprio app.
+mesmo computador. As mudanças no preset aberto aparecem na tela do HXpad na hora, você as ouve, e quase todas entram no Desfazer do próprio app.
 
 Funciona com o Claude Code, o Claude Desktop e qualquer assistente que rode servidores MCP locais (Cursor, VS Code com
 Copilot, Windsurf, Gemini CLI, OpenAI Codex CLI…).
@@ -18,8 +18,8 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 ## Do que precisa
 
 - [**HXpad para computadores**](https://hxpad.app.br/download/) (Mac, Windows ou Linux), numa versão que tenha
-  **⋮ → Assistente de IA**, aberto. As ferramentas de segurar, as dos seus arquivos e o `tone3000_sign_in` precisam da mais nova: um HXpad antigo avisa
-  que precisa ser atualizado. O app Android ainda não tem. [A ajuda traz os mesmos passos](https://hxpad.app.br/ajuda/#computer-assistant).
+  **⋮ → Assistente de IA**, aberto. Use a mais nova: um HXpad antigo pergunta na própria tela e tem menos
+  ferramentas. O app Android ainda não tem. [A ajuda traz os mesmos passos](https://hxpad.app.br/ajuda/#computer-assistant).
 - Mais nada para o aplicativo do Claude no computador. Os outros assistentes precisam do [Node.js](https://nodejs.org) 20 ou mais novo.
 - Um HX Stomp nesse computador, ou nenhum: a demonstração do HXpad ("Experimentar sem HX Stomp conectado") também
   responde, e avisa que é uma demonstração.
@@ -63,8 +63,9 @@ Os limites estão no app, não só neste pacote.
 - O assistente edita o preset aberto sem perguntar; o Desfazer do app volta quase tudo (não o andamento, nem o padrão guardado de um modelo).
 - **Nada é guardado no aparelho sem o seu sim, dado na conversa.** Todo salvamento, importação, mudança num preset ou IR guardado e
   mudança de uma configuração do aparelho volta como uma pergunta: o assistente diz o que vai ser feito, onde e o que se perde, e
-  leva a sua resposta ao HXpad (`answer_question`). Um sim vale só para aquela pergunta, só vindo do programa que a fez, e só
+  leva a sua resposta ao HXpad (`answer_question`). Um sim vale só para aquela pergunta, só vindo de um assistente deste computador, e só
   enquanto o preset e o aparelho estão como estavam. Sem resposta, nada é gravado.
+- **Os assistentes do seu usuário neste computador dividem uma só permissão:** permitir um é permitir todos os que usam o hxpad-mcp.
 - **O seu sim chega ao HXpad pelo assistente.** O HXpad não tem como ver quem o deu: permita só um programa em que você confia. A
   maioria dos assistentes também pode perguntar antes de cada chamada; deixe isso ligado para `answer_question` se quiser conferir de novo.
 - **A cópia vem antes.** O que é substituído ou apagado ao salvar, importar, mover ou apagar é copiado antes para a pasta `replaced`

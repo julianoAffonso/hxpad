@@ -62,8 +62,9 @@ The limits are in the app, not only in this package.
 - The assistant edits the open preset without asking; the app's Undo takes nearly all of it back (not the tempo, nor a model's saved default).
 - **Nothing is stored in the unit without your yes, given in the conversation.** Every save, import, change of a stored preset or IR
   and change of a setting of the whole unit comes back as a question: the assistant tells you what will be done, where and what is
-  lost, and brings your answer to HXpad (`answer_question`). A yes is for that one question alone, only from the program that asked
-  it, and only while the preset and the unit are as they were. Without an answer nothing is written.
+  lost, and brings your answer to HXpad (`answer_question`). A yes is for that one question alone, only from an assistant on this
+  computer, and only while the preset and the unit are as they were. Without an answer nothing is written.
+- **The assistants of your user on this computer share one permission:** allowing one allows all that use hxpad-mcp.
 - **Your yes reaches HXpad through the assistant.** HXpad cannot see who gave it: allow only a program you trust. Most assistants
   can also ask you before each call; leave that on for `answer_question` if you want a second look.
 - **Copies come first.** What a save, an import, a move or a delete replaces or erases is copied into the `replaced` folder of

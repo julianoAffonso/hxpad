@@ -11,7 +11,7 @@ export function registerMeasure(tool: Tool, preset: z.ZodTypeAny): void {
     "Measure the sound",
     "SOUND COMES OUT OF THE UNIT AT ONCE: tell the person so, in the conversation, BEFORE every call, and that they may turn it down. Has HXpad play a test signal " +
       "through the HX Stomp over USB, record its output and compare it with the person's recording. Call " +
-      "read_reference with it before: that is what it compares with. HXpad shows a Stop button; once the person presses it the next call is refused, to be talked about. mode check: measure once, turn nothing. mode refine: also search better values " +
+      "read_reference with it before: that is what it compares with (in the range of the instrument you told it). HXpad shows a Stop button; once the person presses it the next call is refused, to be talked about. mode check: measure once, turn nothing. mode refine: also search better values " +
       "for 1 to 6 numeric knobs you name, within min and max. Choose blocks and sensible starting values first: knobs cannot " +
       "make up for the wrong amp, cab or effect. Returns at once and takes " +
       "some minutes; follow with measure_status. Nothing is saved, and the new values are one undo step. Knobs that " +

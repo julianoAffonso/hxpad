@@ -6,7 +6,7 @@ import { createHash, createHmac } from "node:crypto";
 export function fakeApp({ approve = true, busy = false, impostor = false, api = 5, version = "0.1.1", told = [] } = {}) {
   const programs = new Map(); // client -> digest
   const seen = [];
-  const state = { version, told }; // what the app says of itself, which an update of it changes
+  const state = { version, told, cut: null }; // what the app says of itself, which an update of it changes
   let polls = 0;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
@@ -32,6 +32,8 @@ export function fakeApp({ approve = true, busy = false, impostor = false, api = 
     if (req.headers.authorization !== "Bearer c1.k123" || !programs.has("c1")) return send(401, {});
     const name = url.pathname.replace("/api/tool/", "");
     if (name === "tools") return send(200, { result: { tools: state.told } });
+    if (state.cut === "before") return req.socket.destroy();
+    if (state.cut === "within") { res.writeHead(200, { "Content-Type": "application/json", "Content-Length": "99" }); res.write("{"); return setTimeout(() => req.socket.destroy(), 20); }
     if (name === "remove_block") return send(409, { error: "There is no block at A3. Call get_preset." });
     return send(200, { result: { tool: name, args: JSON.parse(body) } });
   });

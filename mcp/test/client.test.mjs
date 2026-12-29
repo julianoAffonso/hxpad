@@ -133,3 +133,28 @@ test("every call tells the app the package's version", async () => {
     for (const r of app.seen) assert.equal(r.headers["x-hxpad-package"], version, `${r.method} ${r.path}`);
   } finally { app.server.close(); }
 });
+
+test("an app that goes away with a call under way is not said to be missing: what was asked may have been done", async () => {
+  const app = await fakeApp();
+  try {
+    const c = new HxpadClient({}, app.url);
+    await c.connect("test");
+    await c.tool("status");
+    for (const cut of ["before", "within"]) {
+      app.state.cut = cut;
+      await assert.rejects(c.tool("answer_question"), (e) => e instanceof HxpadError && /may have been done/.test(e.message) && !/wasn't found/.test(e.message), cut);
+    }
+  } finally { app.server.close(); }
+});
+
+test("a key that cannot be kept is told without the folder's name", async () => {
+  const app = await fakeApp();
+  const before = process.env.HXPAD_CONFIG;
+  process.env.HXPAD_CONFIG = join(before, "under-a-file", "config.json");
+  try {
+    const c = new HxpadClient({}, app.url);
+    await c.connect("test");
+    await assert.rejects(c.tool("status"), (e) => e instanceof HxpadError && /could not be kept/.test(e.message) && !e.message.includes("/"));
+    assert.deepEqual(await c.tool("status"), { tool: "status", args: {} });
+  } finally { process.env.HXPAD_CONFIG = before; app.server.close(); }
+});

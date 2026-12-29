@@ -34,6 +34,23 @@ async function open(app, saved = {}) {
   } };
 }
 
+test("one described in a way this package does not know leaves the others in place, and is still reached", async () => {
+  process.env.HXPAD_CONFIG = join(mkdtempSync(join(tmpdir(), "hxmcp-")), "config.json");
+  const odd = { ...tempo, name: "from_later", inputSchema: { type: "object", properties: { a: { type: "whatever" } } } };
+  const app = await fakeApp({ api: 5, told: [null, { ...tempo, name: undefined }, odd, tempo] });
+  try {
+    const { names, call } = await open(app);
+    await call("hxpad_connect");
+    assert.equal((await call("hxpad_status")).error, false);
+    assert.ok((await names()).includes("set_tempo"));
+    assert.ok(!(await names()).includes("from_later"));
+    assert.match((await call("hxpad_do", { tool: "from_later", arguments: { a: 1 } })).body, /from_later/);
+    // and one that starts beside it does start
+    const later = await open(app, await loadSaved());
+    assert.ok((await later.names()).includes("set_tempo"));
+  } finally { app.server.close(); }
+});
+
 test("what the app tells is offered once it lets this computer in, and follows its version", async () => {
   process.env.HXPAD_CONFIG = join(mkdtempSync(join(tmpdir(), "hxmcp-")), "config.json");
   // one that would take the place of a tool of the package, and one with no sound name, are not offered

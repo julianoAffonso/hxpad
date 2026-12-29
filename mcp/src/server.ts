@@ -102,6 +102,8 @@ function build(client: HxpadClient): { server: McpServer; app: AppTools } {
   const server = new McpServer(
     { name: "hxpad", version: VERSION },
     {
+      // the app's tools come many at once: one word of it is enough
+      debouncedNotificationMethods: ["notifications/tools/list_changed"],
       instructions:
         "HXpad is an editor for the Line 6 HX Stomp guitar effects unit. These tools use the " +
         "HXpad app on this computer; changes to the open preset show on its screen and are heard at once, and nearly all go into the app's undo. " +
@@ -202,7 +204,7 @@ function build(client: HxpadClient): { server: McpServer; app: AppTools } {
     }),
   );
 
-  tool("list_presets", "List presets", "The unit's presets by number and name, and which is open. Read only: presets cannot be erased or moved from here. A name does not say a slot is empty: find_empty_slots reads them.", {}, READ);
+  tool("list_presets", "List presets", "The unit's presets by number and name, and which is open. Read only: arrange_presets renames, copies, moves and deletes them (through hxpad_do if it is not listed). A name does not say a slot is empty: find_empty_slots reads them.", {}, READ);
 
   tool(
     "get_preset",

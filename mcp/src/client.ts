@@ -43,6 +43,11 @@ export class HxpadError extends Error {
   }
 }
 
+/** The app went away with a call under way: what was asked may be done or not, and asking again could do it twice. */
+const CUT_OFF =
+  "HXpad closed or stopped answering in the middle of this: it may have been done or not. Do not repeat it yet. Ask the person to open HXpad if it closed, " +
+  "then see what was done (get_preset, job_status, or a list) and tell them.";
+
 export const NOT_FOUND =
   "HXpad wasn't found on this computer. Ask the person to open HXpad (the computer version), then ⋮ → AI assistant → " +
   "Allow an AI assistant. It has to stay open. The Android app does not have this yet.";
@@ -195,12 +200,18 @@ export class HxpadClient {
     if (name === "answer_question" && this.api < 5) {
       throw new HxpadError("This HXpad is older than hxpad-mcp and asks on its own screen: ask the person to answer there, and to update HXpad.");
     }
+    // it answered a moment ago: one that cannot be reached now went away with this call
     const r = await this.request(found.url, `/api/tool/${name}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${this.saved.client}.${this.saved.key}` },
       body: JSON.stringify(args),
-    }, 58000, signal);
-    if (r.status === 200) return r.json.result;
+    }, 58000, signal).catch((e) => {
+      throw e instanceof HxpadError && e.message === NOT_FOUND ? new HxpadError(CUT_OFF) : e;
+    });
+    if (r.status === 200) {
+      if (!r.json) throw new HxpadError(CUT_OFF);
+      return r.json.result;
+    }
     if (r.status === 401) throw new HxpadError("HXpad no longer lets this computer in: use the hxpad_connect tool again.", 401);
     throw new HxpadError(r.json?.error ?? `HXpad answered ${r.status}.`, r.status);
   }
@@ -240,7 +251,10 @@ export class HxpadClient {
       const r = await this.request(url, `/api/pair?id=${encodeURIComponent(id)}`);
       if (r.status === 200 && r.json?.key) {
         this.saved = { client: String(r.json.client), key: String(r.json.key) };
-        await save(this.saved);
+        // what the system says of it names the person's folder: it is not told
+        await save(this.saved).catch(() => {
+          throw new HxpadError("HXpad allowed this computer, but its key could not be kept on the disk: it works now, and will be asked again the next time.");
+        });
         return;
       }
       if (r.status === 403) throw new HxpadError("The request was denied on HXpad's screen.", 403);

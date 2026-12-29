@@ -20,7 +20,7 @@ export class AppTools {
     const told = await this.client.told();
     if (!told || (told.version === this.version && this.list.length > 0)) return this.list;
     this.version = told.version;
-    this.list = told.tools.filter((t) => /^[a-z][a-z0-9_]{1,63}$/.test(t?.name) && !this.own.has(t.name) && t.inputSchema?.type === "object");
+    this.list = told.tools.filter((t) => typeof t?.name === "string" && /^[a-z][a-z0-9_]{1,63}$/.test(t.name) && !this.own.has(t.name) && t.inputSchema?.type === "object");
     for (const [name, tool] of this.offered) {
       if (this.list.some((t) => t.name === name)) continue;
       tool.remove();
@@ -28,14 +28,19 @@ export class AppTools {
     }
     for (const t of this.list) {
       this.offered.get(t.name)?.remove();
-      this.offered.set(
-        t.name,
-        this.server.registerTool(
+      this.offered.delete(t.name);
+      try {
+        this.offered.set(
           t.name,
-          { title: t.title, description: t.description, inputSchema: z.fromJSONSchema(t.inputSchema as never) as z.ZodObject, annotations: t.annotations },
-          async (args: Record<string, unknown>, extra: { signal?: AbortSignal }) => this.run(t.name, args, extra?.signal),
-        ),
-      );
+          this.server.registerTool(
+            t.name,
+            { title: t.title, description: t.description, inputSchema: z.fromJSONSchema(t.inputSchema as never) as z.ZodObject, annotations: t.annotations },
+            async (args: Record<string, unknown>, extra: { signal?: AbortSignal }) => this.run(t.name, args, extra?.signal),
+          ),
+        );
+      } catch {
+        // a newer app may describe one in a way this package does not know: hxpad_more and hxpad_do still reach it, and the others stay
+      }
     }
     return this.list;
   }
