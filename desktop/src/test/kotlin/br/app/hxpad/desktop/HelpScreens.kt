@@ -7,6 +7,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
+import br.app.hxpad.Assistant
+import br.app.hxpad.AssistantDialog
+import br.app.hxpad.AssistantState
+import br.app.hxpad.OwnPlayingDialog
+import br.app.hxpad.Recorder
+import br.app.hxpad.Separator
+import br.app.hxpad.core.Audio
+import br.app.hxpad.core.Instrument
+import br.app.hxpad.platform.LocalContext
 import br.app.hxpad.BridgeFinder
 import br.app.hxpad.Browser
 import br.app.hxpad.HxViewModel
@@ -117,6 +127,24 @@ class HelpScreens {
         val all = m.knobs.map { k -> when (k.type) { "bool" -> Mp.Bool(k.default != 0f); "int" -> Mp.Int(k.default.toLong()); else -> Mp.F32(k.default) } }
         val kept = br.app.hxpad.core.Firmware.values(m.category, m.knobs.map { it.id }, kind)
         return Preset.Block(row, column, id, -1, kind, true, all.take(kept) + List(maxOf(0, kept - all.size)) { Mp.Bool(true) }, m.knobs.size)
+    }
+
+    /** the assistant's window with Tone Builder's section, and the one that records; nothing is downloaded, listened to or recorded */
+    @Suppress("UNCHECKED_CAST")
+    private fun toneBuilder() {
+        fun <T> put(of: Any, value: T) { (of.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(of) as MutableStateFlow<T>).value = value }
+        val pt = language != "en"
+        val assistant = Assistant(app.kept("pictures-assistant"), { _, _ -> error("nobody calls") }, listOf(0))
+        val separator = Separator(File(folder, "separator"), object : Separator.Engine {
+            override fun graph() = error("not run"); override fun open(graph: File) = error("not run"); override fun memory(): Long? = null })
+        put(assistant, AssistantState(on = true)); put(separator, Separator.State(Separator.Phase.READY))
+        model.recorder.kept.keep(Audio(listOf(FloatArray(Audio.RATE))), Instrument.ACOUSTIC_GUITAR, if (pt) "Violão de aço" else "Steel-string", if (pt) "primeiro verso" else "first verse")
+        fun dialog(name: String, height: Int, content: @Composable () -> Unit) =
+            Drawn(620 * 2, height * 2, Density(2f)) { MaterialTheme(darkColorScheme()) { CompositionLocalProvider(LocalContext provides app) { Surface { content() } } } }.let { it.save(name); it.close() }
+        dialog("tone_builder", 830) { AssistantDialog(assistant, null, separator, model.recorder) {} }
+        put(model.recorder, Recorder.State(Recorder.Phase.PLAYING, Instrument.ACOUSTIC_GUITAR, level = 0.7f, left = 7))
+        dialog("own_playing", 340) { OwnPlayingDialog(model.recorder) }
+        put(model.recorder, Recorder.State()); assistant.close()
     }
 
     /** what the remote control would be saying, without it serving anything */
@@ -257,6 +285,8 @@ class HelpScreens {
         say("_view", view.copy(device = "Tablet")); say("_away", true)
         program().let { it.save("away"); it.close() }
         say("_away", false); say("_on", false)
+
+        toneBuilder()
 
         // path B out by the Send, the mixer chosen
         HxViewModel(app).let { m ->
