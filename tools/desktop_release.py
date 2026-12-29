@@ -23,6 +23,10 @@ import release_notes  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
+class NothingToTell(ValueError):
+    """What came since is of no interest to the people who use it."""
+
+
 def git(*args, root=ROOT):
     return subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True).stdout
 
@@ -52,7 +56,7 @@ def following(previous, code, root=ROOT):
         raise ValueError(f'the published commit {since[:7]} is not behind this one')
     notes = notes_since(since, root)
     if not notes:
-        raise ValueError(f'no release notes since 0.1.{published}: nothing to tell people. {release_notes.HOW}')
+        raise NothingToTell(f'no release notes since 0.1.{published}: nothing to tell people. {release_notes.HOW}')
     return {**release_notes.with_history(code, name, notes, previous), 'commit': head}, notes
 
 

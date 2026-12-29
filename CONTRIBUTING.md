@@ -6,7 +6,7 @@ Kotlin and Compose. `core` is the HX Stomp's USB protocol and the preset format 
 session, `app` the Android app, `desktop` the computer version, `bridge` the code of remote control (and the last version of the HXpad Bridge program) and `desk` a command line that
 runs `core` against a unit from a computer. `shared` is compiled by both `app` and `desktop`, and so are its tests; what each
 system does its own way is in a `platform` package of the same names.
-`./gradlew :app:assembleDebug` builds and `./gradlew :core:test :bridge:test :desktop:test` runs those tests (Java 21; the code is
+`./gradlew :app:assembleDebug` builds and `./gradlew :core:test :bridge:test :desktop:test` runs those tests (Java 27; the code is
 Java 17 level).
 `./gradlew :app:testDebugUnitTest` draws every screen and its windows at the sizes of a phone and of a tablet, each
 standing and lying down, with no device and no unit, into `app/build/outputs/pictures`: look at them when you change a

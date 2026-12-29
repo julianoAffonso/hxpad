@@ -20,6 +20,7 @@ class CreditsTest {
         module.startsWith("com.google.zxing") -> "ZXing"
         module.startsWith("net.java.dev.jna") -> "JNA"
         module.startsWith("org.json") -> "JSON-java"
+        module.startsWith("com.microsoft.onnxruntime") -> "ONNX Runtime"
         else -> null
     }
     private val modules = Regex("(?m)^([a-z0-9-]+) = \\{ module = \"([^\"]+)\"").findAll(text("gradle/libs.versions.toml")).associate { it.groupValues[1].replace('-', '.') to it.groupValues[2] }
@@ -38,7 +39,7 @@ class CreditsTest {
     @Test fun `the Android app's`() = credited(listOf("app/build.gradle.kts", "core/build.gradle.kts"), emptyList(),
         pages + listOf("values", "values-pt-rBR").map { "app/src/main/res/$it/strings.xml" }.associateWith(::about))
 
-    @Test fun `the computer version's`() = credited(listOf("desktop/build.gradle.kts", "bridge/build.gradle.kts", "core/build.gradle.kts"), listOf("Skiko", "Skia", "libusb", "OpenJDK", "MCP TypeScript SDK", "Zod"),
+    @Test fun `the computer version's`() = credited(listOf("desktop/build.gradle.kts", "bridge/build.gradle.kts", "core/build.gradle.kts"), listOf("Demucs", "ONNX Runtime", "Skiko", "Skia", "libusb", "OpenJDK", "MCP TypeScript SDK", "Zod"),
         pages + listOf("values", "values-pt-rBR").map { "desktop/src/main/texts/$it/strings.xml" }.associateWith(::about))
 
     @Test fun `the assistant's package's`() {

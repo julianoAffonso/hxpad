@@ -73,6 +73,23 @@ val texts = tasks.register<Texts>("texts") {
     tables.set(layout.buildDirectory.dir("texts/resources"))
 }
 
+// what runs the model that takes one instrument out of a song (SeparateNet.kt): its library carries every system, and the Macs'
+// debugging files; only what this system runs goes in the program
+val engine: Configuration by configurations.creating { isTransitive = false }
+val engineHere by tasks.registering(Jar::class) {
+    val os = System.getProperty("os.name").lowercase().let { if ("mac" in it) "osx" else if ("win" in it) "win" else "linux" }
+    val arch = System.getProperty("os.arch").lowercase().let { if (it == "aarch64" || it == "arm64") "aarch64" else "x64" }
+    archiveFileName.set("onnxruntime-$os-$arch.jar"); destinationDirectory.set(layout.buildDirectory.dir("engine"))
+    isPreserveFileTimestamps = false; isReproducibleFileOrder = true
+    from({ engine.map { zipTree(it) } }) {
+        exclude("**/*.dSYM/**", "META-INF/MANIFEST.MF")
+        exclude { val path = it.relativePath.pathString; path.startsWith("ai/onnxruntime/native/") && !it.isDirectory && !path.startsWith("ai/onnxruntime/native/$os-$arch/") }
+        includeEmptyDirs = false
+    }
+    // of Microsoft's Visual C++ files the one the library needs and Java does not bring
+    if (os == "win") from(File(System.getenv("SystemRoot") ?: "C:/Windows", "System32/msvcp140_1.dll")) { into("ai/onnxruntime/native/win-x64") }
+}
+
 sourceSets.main {
     kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))      // the screens and the session, the Android app's too
     kotlin.srcDir(texts.flatMap { it.code })
@@ -99,6 +116,8 @@ dependencies {
     implementation(libs.coroutines.swing)      // the window's own thread, as Dispatchers.Main
     implementation(libs.json)
     implementation(libs.jna)
+    engine(libs.onnxruntime)
+    implementation(files(engineHere))
     testImplementation(libs.junit)
     testImplementation(libs.ui.test.desktop)
 }
@@ -126,19 +145,19 @@ val beside by tasks.registering(Sync::class) {
 compose.desktop {
     application {
         mainClass = "br.app.hxpad.desktop.MainKt"
-        // the Java that goes in the package, as the Bridge's: 21, which still comes with what jlink cuts it from
-        javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }.get().metadata.installationPath.asFile.path
+        // the Java that goes in the package, as the Bridge's
+        javaHome = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(libs.versions.java.get())) }.get().metadata.installationPath.asFile.path
         jvmArgs("--enable-native-access=ALL-UNNAMED", "-Dhxpad.version=0.1.$commits", "-Dhxpad.tone3000=$tone3000", "-Dhxpad.errorRelay=$errorRelay")
         nativeDistributions {
             packageName = "HXpad"
             appResourcesRootDir.set(layout.dir(beside.map { it.destinationDir }))
             packageVersion = "1.0.$commits"      // macOS refuses a first number of 0
-            modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
+            modules("java.base", "java.desktop", "java.logging", "java.management", "java.net.http", "jdk.management", "jdk.crypto.ec", "jdk.unsupported")
             macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(layout.projectDirectory.file("package/icons/hxpad.icns"))
                 layout.projectDirectory.file("package/entitlements.plist").let { entitlementsFile.set(it); runtimeEntitlementsFile.set(it) }
                 // the links TONE3000's page and a bridge's QR code answer with
                 infoPlist { extraKeysRawXml = "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>br.app.hxpad</string><key>CFBundleURLSchemes</key><array><string>hxpad</string></array></dict></array>" +
-                    "<key>NSMicrophoneUsageDescription</key><string>To measure a preset's sound from the HX Stomp's USB audio, when you ask for it. Para medir o som de um preset pelo áudio USB do HX Stomp, quando você pede.</string>" +
+                    "<key>NSMicrophoneUsageDescription</key><string>To measure a preset's sound, and record you playing, from the HX Stomp's USB audio, when you agree. Para medir o som de um preset e gravar você tocando, pelo áudio USB do HX Stomp, quando você concorda.</string>" +
                     "<key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array><key>NSBonjourServices</key><array><string>_hxpad._tcp</string></array>" +
                     "<key>NSLocalNetworkUsageDescription</key><string>To edit an HX Stomp that is on another device of your network. Para editar um HX Stomp que está em outro aparelho da sua rede.</string>" }
             }
@@ -180,4 +199,5 @@ tasks.test {
     // as the app's tests, which read the English words; the help's pictures (HelpScreens.kt) are also drawn with -PpicturesLanguage=pt
     systemProperty("hxpad.language", project.findProperty("picturesLanguage")?.toString() ?: "en")
     systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)
+    project.findProperty("separatorModel")?.let { systemProperty("separator.model", it.toString()) }
 }

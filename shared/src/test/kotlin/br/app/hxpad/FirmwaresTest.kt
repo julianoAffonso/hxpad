@@ -9,6 +9,7 @@ import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.Each
 import br.app.hxpad.platform.EachRunner
 import br.app.hxpad.platform.reads
+import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.testApp
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -174,6 +175,61 @@ class FirmwaresTest(private val on: On) {
         vm.undo(); done()
         assertEquals(lit, heard(plain).on); same("switched back"); othersKept("switched back")
         assertTrue("nothing is saved", unit.saves.isEmpty())
+    }
+
+    /**
+     * Whichever snapshot the preset opens in, with all that has made the app ask for nothing (hxpad issue 7): knobs the firmware
+     * adds, a value a snapshot moves, one a pedal moves, and one on a footswitch that the snapshots have no place for.
+     */
+    @Test fun `leaving after snapshots alone asks nothing whichever one it opened in, and after an edit asks`() {
+        val turn = sample.blocks.first { b -> b.cell != plain && b.cell != moved && b.values.firstOrNull() is Mp.F32 && sample.controllers.none { it.cell == b.cell } }.cell
+        fun value(cell: Int) = sample.blocks.first { it.cell == cell }.values[0]
+        val made = mine().withController(turn, 0, 5, Mp.F32(0f), Mp.F32(1f), value(turn), "").let { p ->
+            val at = p.controllers.first { it.cell == turn && !it.bypass }.index; val s10 = p.sections[10]!!.map!!; val snaps = s10[10] as Mp.Arr
+            Preset(p.magic, p.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.map { r -> val t = r.map!![2] as Mp.Arr
+                r.map!!.with(2, t.copy(items = t.items.mapIndexed { i, e -> if (i == at) Mp.Arr(listOf(Mp.Bool(false), Mp.Int(64), Mp.Nil)) else e })) })))) }
+        unit.store(7, "Mine", made); connect()
+        val adds = on != On.LINE_6
+        for (opens in 0 until on.snapshots) {
+            unit.tails = emptyMap(); unit.endsTail = emptyList()
+            vm.selectPreset(8); done(); vm.selectPreset(7); done(); vm.recallSnapshot(opens); done(); vm.save(7, "Mine"); done()
+            if (opens < 3) unit.store(7, "Mine", with(unit) { Preset.decode(stored[7]!!).withSnapshotNow(opens) })
+            if (adds) { unit.tails = mapOf(sample.blocks.first { it.cell == plain }.model to listOf(Mp.F32(19.9f))); unit.endsTail = listOf(Mp.F32(0f), Mp.F32(-120f)) }
+            fun open() { vm.selectPreset(8); done(); vm.selectPreset(7); done(); assertEquals("opens in ${opens + 1}", opens, st.snapshot) }
+            fun left(what: String) { vm.changePreset(8); until("$what, opened in ${opens + 1}: left") { st.preset == 8 && st.pendingPreset < 0 } }
+            open(); left("untouched")
+            for (to in 0 until on.snapshots) { open(); vm.recallSnapshot(to); done(); left("to ${to + 1}") }
+            open(); for (to in (0 until on.snapshots) + opens) { vm.recallSnapshot(to); done() }; left("all of them")
+            val knobs = listOf(plain to 0, turn to 0, moved to 0) + if (adds) listOf(plain to sample.blocks.first { it.cell == plain }.values.size) else emptyList()
+            for ((cell, at) in knobs) {
+                open(); unit.turned(cell, at, Mp.F32(0.123f)); Thread.sleep(60); done(); vm.recallSnapshot((opens + 1) % on.snapshots); done()
+                vm.changePreset(8); until("value $at of $cell, opened in ${opens + 1}: asked") { st.pendingPreset == 8 }; vm.answerPending(false); done()
+            }
+        }
+    }
+
+    /** What an AI assistant reads and edits, on every firmware: nothing fails, nothing is stored, and the undo gives all back. */
+    @Test fun `an assistant reads all there is, edits every snapshot and takes it back`() {
+        playing()
+        lateinit var assistant: Assistant
+        assistant = Assistant(app.kept("firmwares-assistant"), { by, id -> AssistantTools(vm, { assistant }, by, 5000, who = id) }, listOf(0))
+        try {
+            assistant.set(true)
+            val tools = AssistantTools(vm, { assistant }, "Claude", 5000)
+            fun call(name: String, vararg a: Pair<String, Any>) = tools.through(name, org.json.JSONObject().also { o -> a.forEach { (k, v) -> o.put(k, v) } })
+            for (t in tools.book) if (t.kind == Tool.Kind.READ && t.takes.schema().getJSONArray("required").length() == 0) call(t.name)
+            for (name in listOf("status", "list_presets", "find_empty_slots", "list_irs", "get_preset")) call(name)
+            call("search_models", "category" to "delay"); call("read_preset", "number" to 8)
+            assertEquals(if (on == On.LINE_6) 8 else 16, call("status").getJSONObject("limits").getInt("max_blocks"))
+            val place = AssistantStore.place(plain)
+            for (n in (0 until on.snapshots) + on.plays) {
+                call("choose_snapshot", "preset" to 7, "snapshot" to n + 1); done(); same("snapshot ${n + 1}", n)
+                val was = heard(); val lit = heard(plain).on
+                call("set_block_on", "preset" to 7, "block" to place, "on" to !lit); done(); assertEquals(!lit, heard(plain).on); same("switched in ${n + 1}", n)
+                call("undo", "preset" to 7); done(); assertEquals("back in ${n + 1}", was, heard()); same("back in ${n + 1}", n)
+            }
+            othersKept("after the assistant"); assertTrue("nothing is saved", unit.saves.isEmpty())
+        } finally { assistant.close() }
     }
 
     @Test fun `a block becomes another model, and undo brings the old one back with its values`() {

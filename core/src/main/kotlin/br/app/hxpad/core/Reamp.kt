@@ -11,6 +11,13 @@ interface Reamp {
      */
     fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio
 
+    /**
+     * Listens to what is played into the unit's own input, before any block: USB 5/6 to the computer. [heard] is given both
+     * channels a little at a time (48 kHz) until it says false. Nothing is played. With nothing plugged into the input the unit
+     * sends exact zeros there, as a system does that does not let the program listen: neither can be told from the other here.
+     */
+    fun listen(heard: (left: FloatArray, right: FloatArray) -> Boolean): Unit = throw Failed(Problem.FORMAT, "this device only plays")
+
     enum class Problem {
         /** no HX Stomp among the system's sound devices */
         NO_DEVICE,

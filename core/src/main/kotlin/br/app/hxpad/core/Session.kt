@@ -1015,7 +1015,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
     /** What keeps [now] from being [n] playing with what [slot] has for its snapshot [from]; [tempo]: the one that runs, null where it is no preset's. */
     private fun differsFrom(slot: Preset, now: Preset, n: Int, from: Int, tempo: Float?, loaded: Preset?): String? {
-        if (differs(now, slot.withPlayOf(now))) return "the blocks, the path, an assignment, a command or a snapshot's name or colour"
+        if (differs(now, slot.withCommandsOf(from).withPlayOf(now))) return "the blocks, the path, an assignment, a command or a snapshot's name or colour"
         if (now.inputImpedance != slot.inputImpedance) return "the input's impedance"
         if (now.inputPad != slot.inputPad) return "the input's pad"
         val moved = slot.controllers.filter { !it.bypass }.associateBy { key(it) }
@@ -1023,7 +1023,9 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
             else loaded?.blocks?.firstOrNull { o -> o.cell == cell && now.blocks.any { it.cell == cell && it.model == o.model && it.secondModel == o.secondModel } }?.let { if (part == 1) it.second else it.values }.orEmpty()
         fun stands(cell: Int, part: Int, a: List<Mp>, b: List<Mp>) = a.size >= b.size && a.indices.all { i ->
             val c = moved[Triple(cell, part, i)]
-            if (c != null && !c.recalled) true else a[i] == (if (c != null) slot.snapshotValue(from, c.index)?.first else b.getOrNull(i) ?: added(cell, part).getOrNull(i)) }
+            if (c != null && !c.recalled) true else
+                // one the snapshots have no place for is none's: the preset's own (kazt81's 000, 001 and 003, issue 7)
+                a[i] == (c?.let { slot.snapshotValue(from, it.index)?.first } ?: b.getOrNull(i) ?: added(cell, part).getOrNull(i)) }
         val states = slot.snapshotStates(from)
         val blocks = now.blocks.associateBy { it.cell }
         for (b in slot.blocks) {

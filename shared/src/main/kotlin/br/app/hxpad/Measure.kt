@@ -90,6 +90,7 @@ internal class Measure(private val model: HxViewModel) {
         val s = model.state.value
         return when {
             s.demo -> "This is HXpad's demonstration: there is no HX Stomp and nothing makes sound, so there is nothing to measure."
+            model.recorder.running -> "HXpad is recording the person's playing: own_playing_status."
             notHere() != null -> "Measuring is not offered here: " + app.getString(notHere()!!)
             s.link != Link.Connected || s.target >= 0 -> "HXpad has no HX Stomp ready right now."
             !s.runs.known -> "This unit runs a firmware HXpad does not know, so nothing on it is changed."
@@ -108,6 +109,10 @@ internal class Measure(private val model: HxViewModel) {
         if (preset != s.preset) throw Refused("Nothing was done: the open preset is now %03d \"%s\". Call get_preset and look again.".format(s.preset, s.name))
         val found = resolve(knobs)
         fits(reference, "The recording"); own?.let { fits(it, "The dry take") }
+        // a made-up signal has notes of its own, and they lead the knobs further off than leaving them alone (measured on real playing)
+        if (refine && own == null) throw Refused("Nothing was started: turning knobs by measurement needs the person's own playing, for other notes than the reference's lead them the wrong way. " +
+            "It is their choice: offer record_own_playing once (see list_own_playing first). Without it, set the knobs yourself from what you know of the gear and the song and what read_reference said, " +
+            "ask the person to listen, and use mode check if a comparison helps.")
         val dry = own?.let(::take)
         wanted = knobs; result = null; problem = ""; stopAsked = false; begun++
         _state.value = State(Phase.RUNNING, by, preset, refine, found.map { it.label }, of = if (refine) tries.coerceIn(MIN_TRIES, MOST_TRIES) else 1,
@@ -462,8 +467,8 @@ internal class Measure(private val model: HxViewModel) {
         }
         o.put("still_differs", JSONArray(Comparison.words(reference, last, Comparison.of(reference, last, only))))
         o.put("confidence", confidence).put("weak_because", JSONArray(why))
-        if (only != null) o.put("compared_for", "${only.instrument.word}, ${only.instrument.from.toInt()} to ${only.instrument.to.toInt()} Hz" + if (only.mix) ", others playing in the recording" else "")
-        o.put("dry_signal", if (ownDi) "the person's own recording" else "HXpad's made-up plucked strings and sweep")
+        if (only != null) o.put("compared_for", "${only.instrument.word}, ${only.from.toInt()} to ${only.to.toInt()} Hz" + if (only.mix) ", others playing in the recording" else if (only.separated) ", taken out of the song by HXpad" else "")
+        o.put("dry_signal", if (ownDi) "the dry recording given as the person's own" else "HXpad's made-up plucked strings and sweep")
         o.put("note", "Numbers only: you did not hear it. Say the tone may now be closer in these respects, never that it matches, and ask the person to listen. " +
             "Knobs cannot make up for another amp, cab or effect than the recording's; if a large difference remains, consider other blocks. " +
             if (improved) "The new values are in the edit buffer only, not saved; one undo takes them all back." else "No knob was left changed.")

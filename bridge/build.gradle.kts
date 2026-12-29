@@ -75,7 +75,7 @@ val prepareInput by tasks.registering(Sync::class) {
 val jpackageBridge by tasks.registering(Exec::class) {
     dependsOn(prepareInput)
     val type = (findProperty("hxpad.type") as String?) ?: "app-image"
-    val launcher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) }
+    val launcher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(libs.versions.java.get())) }
     val appName = if (isMac) "HXpad Bridge" else "hxpad-bridge"
     inputs.dir(packageInput)
     inputs.property("type", type)        // the same program as another kind of package is made again

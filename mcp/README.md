@@ -42,7 +42,8 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 | IRs and captures of your computer | `list_local_tones` (a folder you name), `import_file` (one you name) |
 | TONE3000 | `tone3000_sign_in` (a link and a code for you to sign in with), `search_tones`, `get_tone`, `import_tone` |
 | Your answers | `answer_question` (brings your yes or no), `job_status`, `job_cancel` |
-| Measuring (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: HXpad plays a test signal through the unit over USB and compares it with a recording of yours; HXpad shows a Stop button |
+| Measuring (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: HXpad plays a test signal, or a recording of you playing, through the unit over USB and compares it with the reference; HXpad shows a Stop button |
+| Your playing (Mac, Linux) | `list_own_playing`, `record_own_playing`, `own_playing_status`: optional; HXpad records 12 seconds of the clean input, and the knobs are only turned by measurement with it |
 
 The tools from "Playing" to "A recording as reference" come from the app itself: a newer HXpad brings its own, with no new version of this package.
 

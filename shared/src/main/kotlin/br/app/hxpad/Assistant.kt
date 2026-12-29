@@ -202,7 +202,7 @@ internal class Assistant(
     /** What was read and who may measure are forgotten, and what sounds for an assistant stops. */
     private fun silence() {
         recordings.clear(); stopped.clear(); lets++
-        measure?.stop()
+        measure?.stop(); recorder?.cancel()
     }
 
     /** The person's answer on the app's screen. */
@@ -241,6 +241,9 @@ internal class Assistant(
     private var measure: Measure? = null        // under this object's lock
     /** what plays for an assistant, to be stopped when the assistant is let go of */
     @Synchronized fun plays(m: Measure) { measure = m }
+    private var recorder: Recorder? = null        // under this object's lock
+    /** what records the person for an assistant: it ends with it too */
+    @Synchronized fun records(r: Recorder) { recorder = r }
     /** the programs whose measurement the person stopped on the screen: the next is refused once, so that it is talked about first */
     private val stopped = HashSet<String>()        // under this object's lock
     @Synchronized fun halted(who: String) { stopped.add(who) }

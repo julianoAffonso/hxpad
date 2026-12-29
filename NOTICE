@@ -33,6 +33,14 @@ Other data
 gear.json, the real gear each model is based on, follows the model list of
 HelixHelp (https://helixhelp.com), by Jason Shimmy.
 
+Demucs
+------
+desktop/src/main/resources/separate.onnx says how the model htdemucs_6s of Demucs
+(https://github.com/adefossez/demucs, MIT, Copyright (c) Meta Platforms, Inc. and
+affiliates) is computed. tools/separation_graph.py makes it from Demucs' code. What
+the model learnt is not in it: HXpad fetches that file from Meta's own address when
+the person turns the separation on.
+
 What is not here
 ----------------
 No Line 6 firmware image, code or preset is included or distributed. HXtra's RAM

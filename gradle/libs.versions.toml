@@ -1,4 +1,7 @@
 [versions]
+# the Java that goes in the programs for computers and runs every test: one and the same, for what one hides the other shows (the
+# workflows set up this one too)
+java = "27"
 agp = "9.5.0"
 kotlin = "2.4.21"
 composeBom = "2026.09.00"
@@ -15,6 +18,8 @@ kover = "0.9.11"
 composeDesktop = "1.13.0"
 json = "20250517"
 coroutines = "1.9.0"
+# the last with a Mac of Intel in it
+onnxruntime = "1.23.2"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -39,6 +44,7 @@ roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose"
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 json = { module = "org.json:json", version.ref = "json" }
 lifecycle-viewmodel-desktop = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 lifecycle-runtime-desktop = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

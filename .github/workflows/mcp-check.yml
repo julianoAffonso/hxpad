@@ -35,11 +35,24 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 27
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash
       # the package just built, started by node, against the computer's version in its demonstration
       - run: ./gradlew --build-cache :desktop:test --tests '*AssistantEndToEndTest'
+        env:
+          HXPAD_E2E: required
+      # the same through the Claude extension, opened as Claude opens it
+      - run: |
+          node mcp/mcpb.mjs "$RUNNER_TEMP/hxpad.mcpb"
+          unzip -q "$RUNNER_TEMP/hxpad.mcpb" -d "$RUNNER_TEMP/extension"
+          HXPAD_MCP_SERVER="$RUNNER_TEMP/extension/server/dist/index.js" ./gradlew --build-cache :desktop:test --rerun --tests '*AssistantEndToEndTest'
+        env:
+          HXPAD_E2E: required
+      # and the package people have today, against the app that is coming
+      - run: |
+          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/older" hxpad-mcp@latest
+          HXPAD_MCP_SERVER="$RUNNER_TEMP/older/node_modules/hxpad-mcp/dist/index.js" HXPAD_E2E_SCRIPT=test/older.mjs ./gradlew --build-cache :desktop:test --rerun --tests '*AssistantEndToEndTest'
         env:
           HXPAD_E2E: required

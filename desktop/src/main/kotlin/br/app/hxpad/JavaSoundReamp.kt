@@ -27,11 +27,33 @@ internal fun reampOf(context: Context): Reamp? = if (noReamp(context) == null) J
  * Mac it was run against a real HX Stomp on 28 December 2026; on Linux it has not been yet (`./gradlew :desktop:reampCheck`).
  */
 internal class JavaSoundReamp(private val name: String = "HX Stomp") : Reamp {
-    override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
+    private fun mixers(): List<Mixer> {
         // the tests set this: no real device is opened by them
         if (System.getProperty("hxpad.nousb") != null) throw Reamp.Failed(Reamp.Problem.NO_DEVICE, "sound devices are off in this run")
-        val mixers = AudioSystem.getMixerInfo().filter { named(it.name, it.description, name) }.map { AudioSystem.getMixer(it) }
-        if (mixers.isEmpty()) throw Reamp.Failed(Reamp.Problem.NO_DEVICE)
+        return AudioSystem.getMixerInfo().filter { named(it.name, it.description, name) }.map { AudioSystem.getMixer(it) }.ifEmpty { throw Reamp.Failed(Reamp.Problem.NO_DEVICE) }
+    }
+
+    override fun listen(heard: (FloatArray, FloatArray) -> Boolean) {
+        val (record, format) = open<TargetDataLine>(mixers(), TargetDataLine::class.java) { line, f -> line.open(f, f.frameSize * BUFFER * 4) }
+        try {
+            val bytes = ByteArray(format.frameSize * CHUNK)
+            var kept = 0
+            record.start()
+            var last = System.nanoTime()
+            while (true) {
+                // no more is asked for than is there: a unit unplugged in the middle would keep the read waiting for good
+                val there = minOf(record.available(), bytes.size - kept) / format.frameSize * format.frameSize
+                if (there <= 0) { if (System.nanoTime() - last > 2_000_000_000) throw Reamp.Failed(Reamp.Problem.LOST); Thread.sleep(2); continue }
+                kept += record.read(bytes, kept, there); last = System.nanoTime()
+                if (kept < bytes.size) continue
+                kept = 0
+                if (!heard(decode(bytes, CHUNK, format, CHANNELS_PLAYED[0]), decode(bytes, CHUNK, format, CHANNELS_PLAYED[1]))) return
+            }
+        } finally { record.stop(); record.close() }
+    }
+
+    override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
+        val mixers = mixers()
         val (play, playFormat) = open<SourceDataLine>(mixers, SourceDataLine::class.java) { line, f -> line.open(f, f.frameSize * BUFFER) }
         try {
             val (record, recordFormat) = open<TargetDataLine>(mixers, TargetDataLine::class.java) { line, f -> line.open(f, f.frameSize * BUFFER * 4) }
@@ -102,7 +124,7 @@ internal class JavaSoundReamp(private val name: String = "HX Stomp") : Reamp {
     companion object {
         private const val CHUNK = 480       // 10 ms
         private const val BUFFER = 4800
-        /** 5 and 6, counted from 0 */
+        /** 5 and 6, counted from 0: to the unit its USB input, from it the dry signal of its own */
         private val CHANNELS_PLAYED = intArrayOf(4, 5)
 
         /** 24 bits in three or four bytes, 32 and 16, on eight channels, then six: what the card and the system agree on is taken. */

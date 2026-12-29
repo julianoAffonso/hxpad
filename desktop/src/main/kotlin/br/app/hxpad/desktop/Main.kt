@@ -71,6 +71,7 @@ fun main(given: Array<String>) {
     System.setProperty("apple.awt.enableTemplateImages", "true")      // a Mac paints the icon for its bar; read once, before the screen
     // the package's own libusb is with what came beside the program
     System.getProperty("compose.application.resources.dir")?.let { if (System.getProperty("hxpad.libdir") == null) System.setProperty("hxpad.libdir", it) }
+    if ("--check-separator" in args) kotlin.system.exitProcess(br.app.hxpad.SeparateEngine.check(System.out))
     if ("--check-libusb" in args) kotlin.system.exitProcess(br.app.hxpad.bridge.LibUsbLocator.check(System.out))
     if (NoScreen.OPTION in args) {
         if (onWindows) javax.swing.JOptionPane.showMessageDialog(null, NoScreen.onlyLinux, "HXpad", javax.swing.JOptionPane.INFORMATION_MESSAGE)       // it has no console to say it in
@@ -205,8 +206,9 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
                     onPickFile = { model.importPicked(Files.openMany()) }, onTone = { kind -> runCatching { app.openPage("${model.tone3000.selectUri(if (kind == "nam") "nam" else "ir")}") } }, onMeters = { model.meter.start() }, onRemote = { openRemote(true) }, serving = remote.view.collectAsState().value.serving != null,
                     onAssistant = assistant?.let { { assistantOpen = true } })
                 if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
-                if (assistant != null) { if (assistantOpen) AssistantDialog(assistant, claude) { assistantOpen = false }; AssistantAsks(assistant, model) }
+                if (assistant != null) { if (assistantOpen) AssistantDialog(assistant, claude, model.separator, model.recorder) { assistantOpen = false }; AssistantAsks(assistant, model) }
                 br.app.hxpad.MeasureDialog(model.measure)
+                br.app.hxpad.OwnPlayingDialog(model.recorder)
                 if (onWindows) WindowsOffer()
                 if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },
                     confirmButton = { TextButton(onClick = onRefusedSeen) { Text(stringResource(R.string.close)) } })

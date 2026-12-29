@@ -15,10 +15,31 @@ enum class Instrument(val word: String, val from: Double, val to: Double) {
     BASS("bass", 55.0, 11000.0);
 
     fun has(hz: Double) = hz >= from && hz < to
+
+    /**
+     * How much a band of [Profile.CENTRES] counts when two takes are compared: less where the notes played move it more than the
+     * tone does. For an acoustic guitar that was measured (nine takes of three players, every two of them compared, 1/dB²): one
+     * song or another alone moves its spectrum by 3.6 to 3.9 dB, twice what tone knobs are asked to make up for.
+     */
+    fun counts(band: Int): Double = if (this != ACOUSTIC_GUITAR) 1.0 else MOVED.getOrNull(band - MOVED_FROM)?.let { 1 / (it * it) } ?: 0.0
+
+    /** whether the bands count unequally */
+    val uneven get() = this == ACOUSTIC_GUITAR
+
+    private companion object {
+        /** the band at 100 Hz; from there on, how far the notes alone move each, dB */
+        const val MOVED_FROM = 2
+        val MOVED = doubleArrayOf(6.8, 6.1, 3.9, 4.8, 4.7, 3.2, 2.5, 1.6, 2.5, 2.9, 2.4, 2.7, 2.9, 3.5, 4.5, 3.6, 3.8, 3.9, 3.7)
+    }
 }
 
-/** [mix]: others play in the recording too. */
-class Wanted(val instrument: Instrument, val mix: Boolean)
+/** [mix]: others play in the recording too. [separated]: they did, and it was taken out of them: a little of them is left, and what is of a whole recording is not sure. */
+class Wanted(val instrument: Instrument, val mix: Boolean, val separated: Boolean = false) {
+    /** Alone, an acoustic guitar is heard down to its lowest strings, at the little those count for ([Instrument.counts]); among others that is the bass's and the kick's. */
+    val from get() = if (instrument.uneven && !mix) 90.0 else instrument.from
+    val to get() = instrument.to
+    fun has(hz: Double) = hz >= from && hz < to
+}
 
 /**
  * What a recording someone wants a tone like can tell to whoever cannot hear it: its [Profile] read in a musician's terms.

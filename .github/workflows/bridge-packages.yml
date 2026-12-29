@@ -47,8 +47,8 @@ jobs:
           fetch-depth: 0   # the version comes from the commit count
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: microsoft   # OpenJDK 21; the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
-          java-version: 21
+          distribution: zulu   # the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
+          java-version: 27
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash
@@ -112,13 +112,20 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: microsoft   # OpenJDK 21; the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
-          java-version: 21
+          distribution: zulu   # the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
+          java-version: 27
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash
       # the system's libusb, which the package depends on and does not carry; fakeroot is what jpackage's .deb needs
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot xvfb xauth stalonetray libx11-6 libxext6 libxi6 libxrender1 libxtst6
+      # its servers once held a run for an hour (2026-12-29): each try has an end, and there are three
+      - timeout-minutes: 20
+        run: |
+          for _ in 1 2 3; do
+            sudo timeout 120 apt-get update && sudo timeout 240 apt-get install -y --no-install-recommends libusb-1.0-0 fakeroot xvfb xauth stalonetray libx11-6 libxext6 libxi6 libxrender1 libxtst6 && exit 0
+            sleep 5
+          done
+          exit 1
       - run: ./gradlew --configure-on-demand --max-workers=4 :bridge:test :bridge:jpackageBridge
       - run: bridge/package/archive.sh linux ${{ matrix.arch }}
       - name: Try the package
@@ -174,7 +181,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 27
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash

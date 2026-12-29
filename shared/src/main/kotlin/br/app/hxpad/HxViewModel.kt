@@ -312,6 +312,10 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     val meter = Meter(app)
     /** measuring a preset's sound against a recording, for the AI assistant */
     internal val measure = Measure(this)
+    /** the person's own playing, recorded for it */
+    internal val recorder = Recorder(this)
+    /** one instrument taken out of a song, where the person turned it on; null: not on this device */
+    internal var separator: Separator? = separatorOf(app)
     /**
      * The DSP's measured load in per cent, from a customised firmware; -1 without one. Out of [UiState], like the meters' levels: it
      * changes several times a second, and only its own number on the screen is to be made again for that.
@@ -1167,7 +1171,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         // in a snapshot after the third, what the unit says with no other snapshot recalled was turned there: no document would show it later
         if (banks?.other == true && banks.current == heardIn && turned(said, preset)) clean = null
         heardIn = banks?.current ?: -1
-        if (raw[117].let { it is Mp.Bool && !it.value } && !touched && banks?.other != true) asLoaded = preset
+        if (raw[117].let { it is Mp.Bool && !it.value } && !touched) asLoaded = preset
         if (raw[117].let { it is Mp.Bool && !it.value } && !touched) clean = banks?.let { it.names to it.colours }
         val history = live?.history
         if (renumbered) history?.moved(number)
@@ -3210,6 +3214,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal fun awaitEnd(ms: Long = 5000) { worker?.join(ms) }
 
     override fun onCleared() {
+        recorder.close()
         measure.close()      // while the session is still there to put the input back
         synchronized(turn) { live = null; gone = true }
         meter.stop()

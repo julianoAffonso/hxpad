@@ -54,7 +54,7 @@ class AssistantEndToEndTest {
             val until = System.currentTimeMillis() + 30_000
             while (vm.state.value.link != Link.Connected && System.currentTimeMillis() < until) Thread.sleep(20)
             assistant.set(true)
-            val node = ProcessBuilder("node", "test/e2e.mjs").directory(mcp).redirectErrorStream(true).redirectOutput(log)
+            val node = ProcessBuilder("node", System.getenv("HXPAD_E2E_SCRIPT") ?: "test/e2e.mjs").directory(mcp).redirectErrorStream(true).redirectOutput(log)
                 .apply { environment()["HXPAD_URL"] = "http://127.0.0.1:${assistant.state.value.port}"; environment()["HXPAD_CONFIG"] = config.path; environment()["HXPAD_E2E_TONES"] = "1" }.start()
             val screen = ArrayList<Ask>()
             val end = System.currentTimeMillis() + 90_000

@@ -882,7 +882,7 @@ class FakeUnit(slots: Int = 126) : Link {
         addController(entry(Preset.MIDI_CC, cc, cell, 0, true, Mp.Bool(false)))
     }
 
-    private fun Preset.withSnapshotNow(index: Int): Preset = sections[10]!!.map!!.let { Preset(magic, sections.with(10, it.with(6, Mp.Int(index.toLong())))) }
+    fun Preset.withSnapshotNow(index: Int): Preset = sections[10]!!.map!!.let { Preset(magic, sections.with(10, it.with(6, Mp.Int(index.toLong())))) }
 
     private fun snapRecord(index: Int) = buffer.sections[10]?.map?.get(10)?.list?.getOrNull(index)?.map ?: no()
 
@@ -919,6 +919,7 @@ class FakeUnit(slots: Int = 126) : Link {
         snapshot = index
         // one never saved plays on as the one before it, and is not marked as saved for that (seen on a unit, 27/12/2026)
         if (buffer.snapshots[index].valid) applyStates(index) else keepStates()
+        if (buffer.snapshots[index].valid) buffer = buffer.withCommandsOf(index)
         if (lateRecalls) late = was.entries.fold(if (left == index) buffer else buffer.withSnapshotValid(left, false)) { p, (cell, on) -> p.withOn(cell, on) }
     }
 

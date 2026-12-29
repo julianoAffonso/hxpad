@@ -123,11 +123,13 @@ class MeasureSessionTest {
     private fun knobs() = JSONArray().put(JSONObject().put("block", place()).put("name", "#${knob + 1}").put("min", 0).put("max", if (st.blocks.first { it.cell == cell }.let { vm.catalog[it.model]?.category } == "amp") 10 else 100))
     private fun call(tool: String, args: JSONObject = JSONObject()) = tools.call(tool, args)
     private fun refusal(tool: String, args: JSONObject = JSONObject()) = runCatching { call(tool, args) }.exceptionOrNull().let { (it as Refused).message!! }
-    private fun start(mode: String = "refine", tries: Int = 20, own: java.io.File? = null) =
+    /** The person's own playing, without which no knob is turned: here the same notes as the reference's. */
+    private fun playing() = java.io.File(app.cacheDir, "playing.wav").canonicalFile.also { if (!it.exists()) it.writeBytes(wav(DrySignal.make())) }
+    private fun start(mode: String = "refine", tries: Int = 20, own: java.io.File? = if (mode == "refine") playing() else null) =
         call("measure_start", JSONObject().also { if (own != null) it.put("own_take", own.path) }.put("mode", mode).put("preset", st.preset).put("max_tries", tries).also { if (mode == "refine") it.put("knobs", knobs()) })
 
     private fun go(mode: String = "refine", tries: Int = 20, own: ByteArray? = null) {
-        val dry = own?.let { b -> java.io.File(app.cacheDir, "dry.wav").canonicalFile.also { it.writeBytes(b) } }
+        val dry = own?.let { b -> java.io.File(app.cacheDir, "dry.wav").canonicalFile.also { it.writeBytes(b) } } ?: if (mode == "refine") playing() else null
         named(reference)
         assertTrue("sound is coming out" in start(mode, tries, dry).getString("note"))
         until("over") { !measure.running }
@@ -151,6 +153,18 @@ class MeasureSessionTest {
         named(reference, only = of(br.app.hxpad.core.Instrument.BASS, true))
         val said = refusal("measure_start", JSONObject().put("mode", "refine").put("preset", st.preset).put("knobs", knobs()))
         assertTrue(said, "bass plays alone" in said)
+    }
+
+    @Test fun `without the person's playing no knob is turned, and the tone is built all the same`() {
+        connect(); named(reference)
+        val said = refusal("measure_start", JSONObject().put("mode", "refine").put("preset", st.preset).put("knobs", knobs()))
+        assertTrue(said, "record_own_playing" in said && "Without it, set the knobs yourself" in said)
+        assertEquals(0, heard)
+        // one kept is named by its number, and one that is not there is told
+        val one = vm.recorder.kept.keep(Audio(listOf(DrySignal.make())), br.app.hxpad.core.Instrument.ACOUSTIC_GUITAR, "Takamine", "the song")
+        assertTrue("no recording" in refusal("measure_start", JSONObject().put("mode", "check").put("preset", st.preset).put("own_take", "#${one.id + 1}")))
+        call("measure_start", JSONObject().put("mode", "check").put("preset", st.preset).put("own_take", "#${one.id}")); until("over") { !measure.running }
+        assertEquals("the dry recording given as the person's own", measure.status().getJSONObject("result").getString("dry_signal"))
     }
 
     private fun value() = (unit.buffer.blocks.first { it.cell == cell }.values[knob] as Mp.F32).value
@@ -296,7 +310,7 @@ class MeasureSessionTest {
         var most = 0f
         onHear = { most = maxOf(most, value()) }
         named(wav(shade(DrySignal.make(), 0.95f)))
-        call("measure_start", JSONObject().put("mode", "refine").put("preset", st.preset).put("max_tries", 20)
+        call("measure_start", JSONObject().put("mode", "refine").put("preset", st.preset).put("max_tries", 20).put("own_take", playing().path)
             .put("knobs", JSONArray().put(JSONObject().put("block", place()).put("name", "Low Gain").put("min", -12).put("max", 12))))
         until("over") { !measure.running }
         assertEquals(measure.status().toString(), "done", measure.status().getString("state"))

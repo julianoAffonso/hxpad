@@ -64,8 +64,8 @@ jobs:
           fetch-depth: 0   # the version comes from the commit count
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: microsoft   # OpenJDK 21, as the Bridge's packages
-          java-version: 21
+          distribution: zulu   # Temurin has no 27 for Intel Macs
+          java-version: 27
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash
@@ -118,11 +118,20 @@ jobs:
           loaded=$("$contents/MacOS/HXpad" --check-libusb)
           echo "$loaded"
           grep -qF 'HXpad.app/Contents/app/resources/libusb-1.0.dylib' <<<"$loaded"
+          "$contents/MacOS/HXpad" --check-separator
           test -f "$contents/app/resources/licenses/libusb-COPYING.txt"
           test -f "$contents/app/resources/licenses/libusb-VERSION.txt"
           test -f "$contents/app/resources/hxpad.mcpb"
       - name: It updates itself
         run: desktop/package/test-update.sh mac ${{ matrix.arch }}
+      # the window itself, with the Java it carries: the steps before ask it things that need no window
+      - name: Its window opens
+        run: |
+          "$RUNNER_TEMP/try/hxpad-desktop-mac-${{ matrix.arch }}/HXpad.app/Contents/MacOS/HXpad" > "$RUNNER_TEMP/window.log" 2>&1 & pid=$!
+          sleep 30; cat "$RUNNER_TEMP/window.log"
+          kill -0 $pid
+          if grep -E 'Exception|Error was captured' "$RUNNER_TEMP/window.log"; then exit 1; fi
+          kill $pid
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: hxpad-desktop-mac-${{ matrix.arch }}
@@ -155,13 +164,20 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
-          distribution: microsoft
-          java-version: 21
+          distribution: zulu   # the ARM runners have to download it, and Temurin's site refused them on 2026-12-24
+          java-version: 27
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash
       # the system's libusb, which the package does not carry (as the Bridge's), and a screen that is not there
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libegl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin
+      # its servers once held a run for an hour (2026-12-29): each try has an end, and there are three
+      - timeout-minutes: 20
+        run: |
+          for _ in 1 2 3; do
+            sudo timeout 120 apt-get update && sudo timeout 240 apt-get install -y --no-install-recommends libusb-1.0-0 xvfb xauth libgl1 libegl1 libfontconfig1 libx11-6 libxext6 libxi6 libxrender1 libxtst6 x11-utils desktop-file-utils xdg-utils libglib2.0-bin && exit 0
+            sleep 5
+          done
+          exit 1
       # in two steps, the compiler's process ended between them: twice the runner was shut down in the middle of :desktop:test,
       # with no word of why. The memory left is written, to tell whether that was it
       - run: ./gradlew --configure-on-demand --max-workers=4 :core:test :bridge:test :desktop:testClasses
@@ -192,6 +208,7 @@ jobs:
           dir="$RUNNER_TEMP/try/hxpad-desktop-linux-${{ matrix.arch }}"
           [ "$("$dir/hxpad/bin/HXpad" --version)" = "0.1.$(git rev-list --count HEAD)" ]
           "$dir/hxpad/bin/HXpad" --check-libusb
+          "$dir/hxpad/bin/HXpad" --check-separator
           test -f "$dir/60-hxpad-bridge.rules"
           test -f "$dir/hxpad/lib/app/resources/licenses/libusb-COPYING.txt"
           test -f "$dir/hxpad/lib/app/resources/hxpad.mcpb"
@@ -232,7 +249,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin   # as the Bridge's Windows package
-          java-version: 21
+          java-version: 27
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
       - run: tools/gradle_ready.sh
         shell: bash
@@ -271,11 +288,26 @@ jobs:
           loaded=$("$dir/HXpad.exe" --check-libusb)
           echo "$loaded"
           grep -qF 'libusb-1.0.dll' <<<"$loaded"
+          # as on a Windows without the Visual C++ package, which this machine has: its file is put aside meanwhile
+          dll='C:\Windows\System32\msvcp140_1.dll'
+          powershell -Command "takeown /f $dll | Out-Null; icacls $dll /grant 'Administrators:F' | Out-Null; Rename-Item $dll msvcp140_1.aside -ErrorAction Stop"
+          ended=0; "$dir/HXpad.exe" --check-separator || ended=$?
+          powershell -Command "Rename-Item C:\Windows\System32\msvcp140_1.aside msvcp140_1.dll"
+          [ $ended = 0 ]
           test -f "$dir/app/resources/licenses/libusb-COPYING.txt"
           test -f "$dir/app/resources/licenses/libusb-VERSION.txt"
           test -f "$dir/app/resources/hxpad.mcpb"
       - name: It updates itself
         run: desktop/package/test-update-windows.sh
+      - name: Its window opens
+        shell: pwsh
+        run: |
+          $app = Start-Process "$env:RUNNER_TEMP/try/hxpad-desktop-windows-x64/HXpad/HXpad.exe" -PassThru
+          Start-Sleep 30
+          $open = Get-Process HXpad -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle }
+          Get-Process HXpad -ErrorAction SilentlyContinue | Format-Table Id, MainWindowTitle, WorkingSet64
+          Get-Process HXpad -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $open) { throw "HXpad opened no window" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: hxpad-desktop-windows-x64
