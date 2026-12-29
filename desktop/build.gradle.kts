@@ -73,6 +73,21 @@ val texts = tasks.register<Texts>("texts") {
     tables.set(layout.buildDirectory.dir("texts/resources"))
 }
 
+// what runs the model that takes one instrument out of a song (SeparateNet.kt): its library carries every system, and the Macs'
+// debugging files; only what this system runs goes in the program
+val engine: Configuration by configurations.creating { isTransitive = false }
+val engineHere by tasks.registering(Jar::class) {
+    val os = System.getProperty("os.name").lowercase().let { if ("mac" in it) "osx" else if ("win" in it) "win" else "linux" }
+    val arch = System.getProperty("os.arch").lowercase().let { if (it == "aarch64" || it == "arm64") "aarch64" else "x64" }
+    archiveFileName.set("onnxruntime-$os-$arch.jar"); destinationDirectory.set(layout.buildDirectory.dir("engine"))
+    isPreserveFileTimestamps = false; isReproducibleFileOrder = true
+    from({ engine.map { zipTree(it) } }) {
+        exclude("**/*.dSYM/**", "META-INF/MANIFEST.MF")
+        exclude { val path = it.relativePath.pathString; path.startsWith("ai/onnxruntime/native/") && !it.isDirectory && !path.startsWith("ai/onnxruntime/native/$os-$arch/") }
+        includeEmptyDirs = false
+    }
+}
+
 sourceSets.main {
     kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))      // the screens and the session, the Android app's too
     kotlin.srcDir(texts.flatMap { it.code })
@@ -99,6 +114,8 @@ dependencies {
     implementation(libs.coroutines.swing)      // the window's own thread, as Dispatchers.Main
     implementation(libs.json)
     implementation(libs.jna)
+    engine(libs.onnxruntime)
+    implementation(files(engineHere))
     testImplementation(libs.junit)
     testImplementation(libs.ui.test.desktop)
 }

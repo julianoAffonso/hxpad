@@ -39,13 +39,13 @@ class Audio(val channels: List<FloatArray>) {
         }
 
         /** A windowed sinc (Hann, 16 zero crossings a side): a straight line between samples would dull the highs that are being measured. */
-        fun resample(x: FloatArray, rate: Int): FloatArray {
-            if (rate == RATE) return x
-            val step = rate.toDouble() / RATE
+        fun resample(x: FloatArray, rate: Int, to: Int = RATE): FloatArray {
+            if (rate == to) return x
+            val step = rate.toDouble() / to
             val cut = minOf(1.0, 1 / step)
             val half = 16 / cut
-            var g = rate; var r = RATE; while (r != 0) { val n = g % r; g = r; r = n }
-            val up = RATE / g; val down = rate / g
+            var g = rate; var r = to; while (r != 0) { val n = g % r; g = r; r = n }
+            val up = to / g; val down = rate / g
             // the same few places between two samples come again and again: their weights are worked out once
             if (up <= 1000) {
                 val first = IntArray(up); val at = Array(up) { p ->
