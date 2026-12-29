@@ -314,6 +314,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal val measure = Measure(this)
     /** the person's own playing, recorded for it */
     internal val recorder = Recorder(this)
+    /** one instrument taken out of a song, where the person turned it on; null: not on this device */
+    internal var separator: Separator? = separatorOf(app)
     /**
      * The DSP's measured load in per cent, from a customised firmware; -1 without one. Out of [UiState], like the meters' levels: it
      * changes several times a second, and only its own number on the screen is to be made again for that.

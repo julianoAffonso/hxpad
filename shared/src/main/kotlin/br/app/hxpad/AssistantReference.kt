@@ -33,7 +33,9 @@ import org.json.JSONObject
 /** The recording an assistant had read, as it was then: the file, the stretch of it, and its size and time. */
 internal class Recording(val file: Path, val from: Double?, val most: Double?, private val stamp: String,
     /** the instrument the tone is for, and whether others play there too */
-    val only: Wanted? = null) {
+    val only: Wanted? = null,
+    /** the instrument already taken out of the song, so it is not done again */
+    val alone: Audio? = null) {
     /** still the same file that was read */
     fun unchanged() = stampOf(file) == stamp
 
@@ -62,6 +64,7 @@ private fun decode(app: Context, file: Path, from: Double?, most: Double, stoppe
 /** The sound of a recording read or chosen before; null: the file is not as it was, or cannot be read now. */
 internal fun soundOf(model: HxViewModel, r: Recording): Audio? {
     if (!r.unchanged()) return null
+    r.alone?.let { return it }
     return try { decode(model.getApplication<Application>(), r.file, r.from, r.most ?: Audio.MOST_SECONDS.toDouble()) { false }.first }
     catch (e: Exception) { warn("reference: not read again: $e"); null
     } catch (e: OutOfMemoryError) { null }
@@ -85,7 +88,7 @@ internal class AssistantReference(private val model: HxViewModel, private val as
                 .number("start_seconds", "Where the stretch begins, in seconds from the start of the file. Left out: where its sound begins.", must = false)
                 .number("end_seconds", "Where it ends, in seconds from the start of the file. Left out: ${MOST.toInt()} seconds after it begins.", must = false)
                 .one("instrument", Instrument.entries.map { it.word }, "What the person plays, which you asked: the comparison of measure_start is made in the range where that instrument's tone is.", must = false)
-                .yes("others_play", "With instrument: true when anything else plays in that stretch (a band, drums, a voice). Ask if you do not know. What is of everyone playing is not told then.", must = false), ::read),
+                .yes("others_play", "With instrument: true when anything else plays in that stretch (a band, drums, a voice). Ask if you do not know. HXpad then takes the instrument out of the song by itself where the person turned that on; else only its range is looked at.", must = false), ::read),
         Tool("tone_guide", "How to build a tone from a request or a reference", "The steps for building or adjusting a preset from what the person asks, in words or with a " +
             "recording. Read it before you begin.", Tool.Kind.READ) { JSONObject().put("guide", GUIDE) },
     )
@@ -102,9 +105,14 @@ internal class AssistantReference(private val model: HxViewModel, private val as
         val mix = a.optBoolean("others_play")
         if (mix && !a.has("instrument")) throw Refused("Say which instrument the tone is for (instrument): with others playing, only its own range is looked at.")
         val only = if (a.has("instrument")) Wanted(Instrument.entries.first { it.word == a.getString("instrument") }, mix) else null
-        val out = listen(file, from, most ?: MOST, only)
+        val separator = model.separator
+        var alone: Audio? = null
+        val out = listen(file, from, most ?: MOST, only) { audio -> if (only?.mix != true || separator?.ready != true) null else separator.alone(audio, only.instrument, SEPARATE_MS)?.also { alone = it } }
+        if (only?.mix == true && alone == null && separator != null) out.put("could_be_better", if (separator.ready) "HXpad could not take the instrument out of the song this time (it took too long, or there was not the memory): a shorter stretch may do."
+            else "HXpad can take the instrument out of the song itself, which makes this far more exact, but the person has not turned it on: tell them, once, that it is in HXpad, AI assistant, Tone Builder, " +
+                "a download of 55 MB. Without it, comparing sounds is limited and errs more. If they do not want it, go on with this.")
         if (end != null && end - from!! > MOST) out.put("note", "Only ${MOST.toInt()} seconds of the stretch asked were read.")
-        assistant().remember(who, Recording(file, from, most ?: MOST, stamp, only))
+        assistant().remember(who, Recording(file, from, most ?: MOST, stamp, only, alone))
         return out.put("file", shown(file))
     }
 
@@ -206,13 +214,17 @@ internal class AssistantReference(private val model: HxViewModel, private val as
 
     // ---- what it sounds like
 
-    private fun listen(file: Path, from: Double?, most: Double, only: Wanted?): JSONObject = try {
+    private fun listen(file: Path, from: Double?, most: Double, only: Wanted?, separate: (Audio) -> Audio?): JSONObject = try {
         val until = System.nanoTime() + READ_MS * 1_000_000
         val (audio, cut) = decode(app, file, from, most) { System.nanoTime() > until }
         if (System.nanoTime() > until) throw Refused("Reading that file takes too long: ask the person to save just the stretch as WAV.")
         if (audio == null) throw Refused(if (from != null && from > 0) "There is no sound there: the file ends before ${clock(from)}." else "That file holds nothing but silence.")
         if (audio.seconds < LEAST - 0.05) throw Refused("Too little to read: less than ${LEAST.toInt()} seconds of sound there.")
-        told(audio, cut, only)
+        val alone = separate(audio)
+        if (alone == null) told(audio, cut, only)
+        else if (Profile.loudness(alone).let { it.isNaN() || it < Profile.loudness(audio) - FAINT }) throw Refused("HXpad took the song apart and found next to no ${only!!.instrument.word.replace('_', ' ')} in that stretch: ask the person where it plays.")
+        else told(alone, cut, Wanted(only!!.instrument, false)).put("taken_out_of_the_song", "This is the ${only.instrument.word.replace('_', ' ')} alone, as HXpad took it out of the song on this computer: a little of the others may be left in it, and " +
+            "two of the same instrument are not told apart. Its echo, tail and stereo are less sure than its tone.")
     } catch (e: Refused) { throw e
     } catch (e: Profile.Silent) { throw Refused("That stretch holds nothing but silence.")
     // whatever is wrong with what the file holds is said the same way, and nothing of it is told
@@ -277,6 +289,10 @@ internal class AssistantReference(private val model: HxViewModel, private val as
         private const val TAKE = Measure.DI_SECONDS
         private const val FURTHEST = 3600.0
         private const val READ_MS = 30_000L
+        /** the call as a whole ends inside the minute an assistant gives one */
+        private const val SEPARATE_MS = 25_000L
+        /** this much under the whole song (dB) it is what is left over, not an instrument that plays */
+        private const val FAINT = 30.0
         private const val LARGEST = 500L * 1024 * 1024
         private val READ = setOf("wav", "aif", "aiff", "aifc", "au", "snd") + OPENED_BY_SYSTEM
         private val COMPRESSED = setOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wma", "mp4", "caf") - OPENED_BY_SYSTEM
@@ -320,8 +336,8 @@ internal class AssistantReference(private val model: HxViewModel, private val as
                as the rest and does not separate it. A bass in a mix is only read, not refined: ask for it alone. Always pass instrument.
                With no stretch of it alone, the person may split the song with a stem separator they already use (an app
                or a page that gives the guitar or the bass as a file of its own) and give that file, as WAV: it is read
-               as the instrument alone, without others_play. HXpad does not split songs itself; send no recording
-               anywhere on your own.
+               as the instrument alone, without others_play. HXpad can split songs itself, on this computer, where the person turned it on
+               (HXpad, AI assistant, Tone Builder): read_reference says whether it did. Send no recording anywhere on your own.
                Its numbers are of the recording: they are not knob values, and other playing on another guitar changes them.
             4. Work in this order, and tell the person the plan before you change anything:
                a. Amp and drive: peaks "pressed" points to more gain or compression, "open" to a clean amp with little.

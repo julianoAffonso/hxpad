@@ -4,12 +4,13 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import br.app.hxpad.core.Separate
+import br.app.hxpad.platform.Context
 import java.io.File
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 /** The model of [Separate], run by ONNX Runtime from [graph], which reads its numbers from the model's own file beside it. */
-internal class SeparateNet(graph: File) : Separate.Net, AutoCloseable {
+internal class SeparateNet(graph: File) : Separator.Opened {
     private val env = OrtEnvironment.getEnvironment()
     private val session: OrtSession = OrtSession.SessionOptions().use {
         // half the processor: the rest is the program's, and the person's
@@ -31,3 +32,10 @@ internal class SeparateNet(graph: File) : Separate.Net, AutoCloseable {
     private fun read(t: OnnxTensor): FloatArray = t.floatBuffer.let { b -> FloatArray(b.remaining()).also { b.get(it) } }
     override fun close() = session.close()
 }
+
+/** Taking an instrument out of a song, offered on a computer alone. */
+internal fun separatorOf(context: Context): Separator? = Separator(File(context.noBackupFilesDir, "separator"), object : Separator.Engine {
+    override fun graph() = SeparateNet::class.java.getResourceAsStream("/separate.onnx") ?: throw java.io.IOException("the graph is not in the program")
+    override fun open(graph: File) = SeparateNet(graph)
+    override fun memory() = runCatching { (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize }.getOrNull()
+})

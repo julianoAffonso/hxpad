@@ -240,7 +240,7 @@ HXpad stands on the work of other people. Thank you.
 - **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX and ZXing (Apache-2.0).
 - **Computers:** Kotlin, Compose Multiplatform, Skiko and AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 or LGPL-2.1-or-later),
   JSON-java (public domain) and OpenJDK (GPL-2.0 with the Classpath Exception).
-- **AI assistant:** the MCP TypeScript SDK and Zod (MIT).
+- **AI assistant:** the MCP TypeScript SDK and Zod (MIT); [Demucs](https://github.com/adefossez/demucs), by Alexandre Défossez and others at Meta (it takes an instrument out of a song), and ONNX Runtime, by Microsoft (both MIT).
 
 ## Also for the stage
 

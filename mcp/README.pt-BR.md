@@ -42,7 +42,8 @@ HX Stomp são marcas deles, citadas aqui só para dizer com o que o HXpad funcio
 | IRs e capturas do seu computador | `list_local_tones` (uma pasta que você informa), `import_file` (um que você indica) |
 | TONE3000 | `tone3000_sign_in` (um link e um código para você entrar), `search_tones`, `get_tone`, `import_tone` |
 | As suas respostas | `answer_question` (leva o seu sim ou não), `job_status`, `job_cancel` |
-| Medição (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: o HXpad toca um sinal de teste pelo aparelho e compara com uma gravação sua; o HXpad mostra um botão Parar |
+| Medição (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: o HXpad toca um sinal de teste, ou uma gravação de você tocando, pelo aparelho e compara com a referência; o HXpad mostra um botão Parar |
+| Você tocando (Mac, Linux) | `list_own_playing`, `record_own_playing`, `own_playing_status`: opcional; o HXpad grava 12 segundos da entrada limpa, e os botões só são girados por medição com ela |
 
 As ferramentas de "Tocar" até "Uma gravação como referência" vêm do próprio app: um HXpad mais novo traz as dele, sem versão nova deste pacote.
 

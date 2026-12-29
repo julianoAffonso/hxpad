@@ -205,7 +205,7 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
                     onPickFile = { model.importPicked(Files.openMany()) }, onTone = { kind -> runCatching { app.openPage("${model.tone3000.selectUri(if (kind == "nam") "nam" else "ir")}") } }, onMeters = { model.meter.start() }, onRemote = { openRemote(true) }, serving = remote.view.collectAsState().value.serving != null,
                     onAssistant = assistant?.let { { assistantOpen = true } })
                 if (remoteOpen) RemoteDialog(remote, words) { openRemote(false) }
-                if (assistant != null) { if (assistantOpen) AssistantDialog(assistant, claude) { assistantOpen = false }; AssistantAsks(assistant, model) }
+                if (assistant != null) { if (assistantOpen) AssistantDialog(assistant, claude, model.separator, model.recorder) { assistantOpen = false }; AssistantAsks(assistant, model) }
                 br.app.hxpad.MeasureDialog(model.measure)
                 br.app.hxpad.OwnPlayingDialog(model.recorder)
                 if (onWindows) WindowsOffer()

@@ -12,6 +12,7 @@ import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -32,7 +33,7 @@ import br.app.hxpad.platform.stringResource
 
 /** The window of the AI assistant's door (Assistant.kt): whether it is open, and who was let in. */
 @Composable
-internal fun AssistantDialog(assistant: Assistant, claude: ClaudeSetup? = null, onClose: () -> Unit) {
+internal fun AssistantDialog(assistant: Assistant, claude: ClaudeSetup? = null, separator: Separator? = null, recorder: Recorder? = null, onClose: () -> Unit) {
     val st by assistant.state.collectAsState()
     AppDialog(onDismissRequest = onClose, title = { Text(stringResource(R.string.assistant)) },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
@@ -48,6 +49,7 @@ internal fun AssistantDialog(assistant: Assistant, claude: ClaudeSetup? = null, 
                 else if (st.on && st.programs.isEmpty()) Text(stringResource(R.string.assistant_on))
                 else if (st.on) Text(stringResource(R.string.assistant_programs, st.programs.joinToString(", ")))
                 if (claude != null) Connect(assistant, claude, st.outdated)
+                ToneBuilder(separator, recorder)
                 Text(stringResource(R.string.assistant_how), style = MaterialTheme.typography.bodySmall)
             }
         })
@@ -85,6 +87,54 @@ private fun Connect(assistant: Assistant, claude: ClaudeSetup, outdated: Boolean
     OutlinedButton(onClick = { clipboard.setText(AnnotatedString(ClaudeSetup.COMMAND)); did = R.string.assistant_code_next }) { Text(stringResource(R.string.assistant_code_copy)) }
     Text(stringResource(R.string.assistant_code_note), style = MaterialTheme.typography.bodySmall)
     if (did == R.string.assistant_code_next) Text(stringResource(R.string.assistant_code_next), fontWeight = FontWeight.SemiBold)
+}
+
+/** Tone Builder: what makes the tones an assistant builds more exact, all of it the person's choice. */
+@Composable
+private fun ToneBuilder(separator: Separator?, recorder: Recorder?) {
+    if (separator == null && recorder == null) return
+    Text(stringResource(R.string.builder), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.builder_what))
+    if (separator != null) {
+        val st by separator.state.collectAsState()
+        Text(stringResource(R.string.separate_title), fontWeight = FontWeight.SemiBold)
+        when (st.phase) {
+            Separator.Phase.OFF -> {
+                Text(stringResource(R.string.separate_without))
+                Text(stringResource(R.string.separate_terms), style = MaterialTheme.typography.bodySmall)
+                if (st.said != 0) Text(stringResource(st.said), color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = separator::enable) { Text(stringResource(R.string.separate_enable)) }
+            }
+            Separator.Phase.FETCHING -> {
+                Text(stringResource(R.string.separate_fetching, st.done))
+                LinearProgressIndicator(progress = { st.done / 100f }, modifier = Modifier.fillMaxWidth())
+                TextButton(onClick = separator::cancel) { Text(stringResource(R.string.cancel)) }
+            }
+            Separator.Phase.READY -> {
+                Text(stringResource(R.string.separate_ready))
+                TextButton(onClick = separator::remove) { Text(stringResource(R.string.separate_remove)) }
+            }
+        }
+    }
+    if (recorder != null) Recordings(recorder)
+}
+
+/** The recordings of the person's playing kept here, and the one place where they are deleted. */
+@Composable
+private fun Recordings(recorder: Recorder) {
+    val st by recorder.state.collectAsState()
+    var changed by remember { mutableStateOf(0) }
+    var asks by remember { mutableStateOf<Int?>(null) }
+    var kept by remember { mutableStateOf(emptyList<Own>()) }
+    LaunchedEffect(st.phase, changed) { kept = withContext(Dispatchers.IO) { recorder.kept.list() } }
+    if (kept.isEmpty()) return
+    Text(stringResource(R.string.own_kept), fontWeight = FontWeight.SemiBold)
+    for (o in kept) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("${o.model} · ${o.part}", Modifier.weight(1f))
+        TextButton(onClick = { if (asks == o.id) { recorder.kept.remove(o.id); asks = null; changed++ } else asks = o.id }) {
+            Text(stringResource(if (asks == o.id) R.string.own_delete_sure else R.string.own_delete), color = if (asks == o.id) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }
+    }
 }
 
 /** What the app itself asks for an assistant, over whatever screen is there: to let it in, and to sign in to TONE3000. The rest is asked in the conversation. */

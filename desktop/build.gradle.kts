@@ -150,7 +150,7 @@ compose.desktop {
             packageName = "HXpad"
             appResourcesRootDir.set(layout.dir(beside.map { it.destinationDir }))
             packageVersion = "1.0.$commits"      // macOS refuses a first number of 0
-            modules("java.base", "java.desktop", "java.logging", "java.net.http", "jdk.crypto.ec", "jdk.unsupported")
+            modules("java.base", "java.desktop", "java.logging", "java.management", "java.net.http", "jdk.management", "jdk.crypto.ec", "jdk.unsupported")
             macOS { bundleID = "br.app.hxpad.desktop"; iconFile.set(layout.projectDirectory.file("package/icons/hxpad.icns"))
                 layout.projectDirectory.file("package/entitlements.plist").let { entitlementsFile.set(it); runtimeEntitlementsFile.set(it) }
                 // the links TONE3000's page and a bridge's QR code answer with
@@ -197,4 +197,5 @@ tasks.test {
     // as the app's tests, which read the English words; the help's pictures (HelpScreens.kt) are also drawn with -PpicturesLanguage=pt
     systemProperty("hxpad.language", project.findProperty("picturesLanguage")?.toString() ?: "en")
     systemProperty("pictures.dir", project.findProperty("picturesDir")?.toString() ?: layout.buildDirectory.dir("outputs/pictures").get().asFile.path)
+    project.findProperty("separatorModel")?.let { systemProperty("separator.model", it.toString()) }
 }

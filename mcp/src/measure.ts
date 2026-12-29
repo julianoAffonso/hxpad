@@ -9,9 +9,9 @@ export function registerMeasure(tool: Tool, preset: z.ZodTypeAny): void {
   tool(
     "measure_start",
     "Measure the sound",
-    "SOUND COMES OUT OF THE UNIT AT ONCE: tell the person so, in the conversation, BEFORE every call, and that they may turn it down. Has HXpad play a test signal " +
+    "SOUND COMES OUT OF THE UNIT AT ONCE: tell the person so, in the conversation, BEFORE every call, and that they may turn it down. Has HXpad play a test signal, or the person's own dry playing (own_take), " +
       "through the HX Stomp over USB, record its output and compare it with the person's recording. Call " +
-      "read_reference with it before: that is what it compares with (in the range of the instrument you told it). HXpad shows a Stop button; once the person presses it the next call is refused, to be talked about. mode check: measure once, turn nothing. mode refine: also search better values " +
+      "read_reference with it before: that is what it compares with (in the range of the instrument you told it). HXpad shows a Stop button; once the person presses it the next call is refused, to be talked about. mode check: measure once, turn nothing. mode refine: only with own_take, also search better values " +
       "for 1 to 6 numeric knobs you name, within min and max. Choose blocks and sensible starting values first: knobs cannot " +
       "make up for the wrong amp, cab or effect. Returns at once and takes " +
       "some minutes; follow with measure_status. Nothing is saved, and the new values are one undo step. Knobs that " +
@@ -33,7 +33,7 @@ export function registerMeasure(tool: Tool, preset: z.ZodTypeAny): void {
         .max(6)
         .optional()
         .describe("For refine: the knobs, fewest that matter. Leave out for check."),
-      own_take: z.string().min(1).max(4096).optional().describe("The whole path of a dry recording of the person's own playing, only if they offered one: it is played in place of the test signal."),
+      own_take: z.string().min(1).max(4096).optional().describe("The person's own dry playing, played in place of the test signal; refine needs it. A recording HXpad keeps (list_own_playing), written \"#3\", or the whole path of a dry recording they offered."),
       max_tries: z.number().int().min(8).max(60).optional().describe("How many times at most the signal is played (default 30, about 8 s each; up to 17 s with the person's own dry take)."),
     },
     { readOnlyHint: false, destructiveHint: false, openWorldHint: false },

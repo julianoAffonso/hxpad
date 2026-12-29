@@ -245,7 +245,7 @@ O HXpad se apoia no trabalho de outras pessoas. Obrigado.
 - **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX e ZXing (Apache-2.0).
 - **Computadores:** Kotlin, Compose Multiplatform, Skiko e AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 ou LGPL-2.1 ou posterior),
   JSON-java (domínio público) e OpenJDK (GPL-2.0 com a Classpath Exception).
-- **Assistente de IA:** o MCP TypeScript SDK e o Zod (MIT).
+- **Assistente de IA:** o MCP TypeScript SDK e o Zod (MIT); [Demucs](https://github.com/adefossez/demucs), de Alexandre Défossez e outros na Meta (separa um instrumento da música), e ONNX Runtime, da Microsoft (os dois MIT).
 
 ## Também para o palco
 
