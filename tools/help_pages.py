@@ -69,7 +69,7 @@ SECTIONS = [
             "- **Arquivos do HX Edit:** presets, backups e [setlists](#setlists).",
             "- **O aparelho todo:** configurações globais, EQ global, IRs, [backup](#backup) e restauração.",
             "- **Firmware:** [instalar um arquivo `.hxf`](#install-firmware) pelo cabo ou pela rede.",
-            "O setlist, a restauração dele inteiro e os IRs já foram testados num HX Stomp de verdade. Falta testar a troca de arquivos com o HX Edit.",
+            "O setlist, a restauração dele inteiro e os IRs já foram testados num HX Stomp de verdade. O HX Edit já abriu um preset do HXpad, e o HXpad já restaurou um backup do HX Edit. Falta trocar arquivos de setlist entre os dois.",
             f"Ainda falta ler os favoritos e padrões que o HX Edit guarda no aparelho. A [comparação completa]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad), em inglês, mostra item por item.",
         ], [
             "HXpad does the work of two programs: HX Edit, which edits the presets, and Line 6 Updater, which installs the firmware. The screens are the same on Android and on a computer.",
@@ -78,7 +78,7 @@ SECTIONS = [
             "- **HX Edit's files:** presets, backups and [setlists](#setlists).",
             "- **The whole unit:** Global Settings, Global EQ, IRs, [backup](#backup) and restore.",
             "- **Firmware:** [install an `.hxf` file](#install-firmware) over the cable or the network.",
-            "Setlists, restoring a whole one, and the IR tools have been tried on a real HX Stomp. Exchanging files with HX Edit has not been tried yet.",
+            "Setlists, restoring a whole one, and the IR tools have been tried on a real HX Stomp. HX Edit has opened a preset from HXpad, and HXpad has restored a backup from HX Edit. Trading setlist files between the two is still to be tried.",
             f"Still missing: reading the favourites and defaults HX Edit keeps on the unit. The [full comparison]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) goes item by item.",
         ]),
         topic("install-app", "Instalar no Android", "Installing on Android", [
@@ -276,12 +276,12 @@ SECTIONS = [
     section("computer", "No computador", "On a computer", [
         "O HXpad também roda no Mac, no Linux e no Windows, com as mesmas telas do tablet. Onde esta ajuda diz tocar, no computador é clicar. Onde diz segurar, clique e mantenha o botão do mouse apertado. A tecla Esc volta uma tela.",
         "As versões para Windows, Linux e Mac Intel foram montadas, mas nunca testadas com um HX Stomp. Nenhum dos programas é assinado, e o computador pode avisar na primeira vez.",
-        "- **Testado num Mac com Apple silicon e um HX Stomp de verdade:** o cabo, editar e salvar, o [roteamento](#routing), o controle remoto com um tablet Android, a conexão pela rede e uma instalação de firmware.",
+        "- **Testado num Mac com Apple silicon e um HX Stomp de verdade:** o cabo, editar e salvar, o [roteamento](#routing), o controle remoto com um tablet Android, a conexão pela rede, uma instalação de firmware e um IR do TONE3000 levado para o aparelho.",
         "- **Ainda não testado também:** o MIDI Aprender com um pedal de verdade, experimentar um firmware sem instalar e a conexão entre dois computadores com o controle remoto do HXpad.",
     ], [
         "HXpad also runs on a Mac, on Linux and on Windows, with the same screens as on a tablet. Where this help says tap, on a computer you click. Where it says hold, click and keep the mouse button down. The Esc key goes back one screen.",
         "The Windows, Linux and Intel Mac versions have been built but never tried with an HX Stomp. None of the programs is signed, so the computer may warn you the first time.",
-        "- **Tried on a Mac with Apple silicon and a real HX Stomp:** the cable, editing and saving, [routing](#routing), remote control with an Android tablet, connecting over the network, and one firmware install.",
+        "- **Tried on a Mac with Apple silicon and a real HX Stomp:** the cable, editing and saving, [routing](#routing), remote control with an Android tablet, connecting over the network, one firmware install, and an IR from TONE3000 put into the unit.",
         "- **Also not tried yet:** MIDI Learn with a real pedal, trying a firmware without installing it, and connecting two computers through HXpad's remote control.",
     ], figs=[pc("editor", "O HXpad no computador, com um amp escolhido", "HXpad on a computer, with an amp selected")], subs=[
         topic("computer-install", "Baixar e abrir", "Getting it and opening it", [
