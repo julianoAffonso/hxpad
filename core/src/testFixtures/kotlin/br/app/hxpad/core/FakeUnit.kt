@@ -711,12 +711,23 @@ class FakeUnit(slots: Int = 126) : Link {
     /** the edit buffer is the one before an ignored write: a save now is that gone unnoticed */
     private var ignored = false
 
+    /** values a customised firmware puts after a model's own as it loads a preset saved without them; [endsTail] after the output's */
+    var tails: Map<Int, List<Mp>> = emptyMap()
+    var endsTail: List<Mp> = emptyList()
+    private fun Preset.tailed(): Preset {
+        if (tails.isEmpty() && endsTail.isEmpty()) return this
+        val s0 = sections[0]!!.map!!; val g = s0[22] as Mp.Arr
+        fun more(m: Mp.Map, l: List<Mp>) = values(m, (m[4] as Mp.Arr).items + l)
+        return Preset(magic, sections.with(0, s0.with(22, g.copy(items = g.items.mapIndexed { c, e -> val m = e.map!!; val b = m[20]?.map
+            val tail = blocks.firstOrNull { it.cell == c }?.let { tails[it.model] }
+            if (tail != null) m.with(20, b!!.with(11, more(b[11]!!.map!!, tail))) else if (c == 9 && endsTail.isNotEmpty()) m.with(20, b!!.with(7, more(b[7]!!.map!!, endsTail))) else e }))))
+    }
     private fun load(slot: Int) {
         if (slot !in stored.indices) no()
         current = slot
         bufferName = names[slot]
         val held = stored[slot]?.let(Preset::decode)
-        buffer = held?.takeIf(takes)?.withoutOwnKeys()?.loaded() ?: empty()
+        buffer = held?.takeIf(takes)?.withoutOwnKeys()?.loaded()?.tailed() ?: empty()
         snapshot = buffer.snapshot
         liveBank = 0
         install(if (moreSnapshots) held?.takeIf(takes) else null)       // Line 6's firmware loads the preset as if it were not there
@@ -744,10 +755,14 @@ class FakeUnit(slots: Int = 126) : Link {
             val look = n.map?.get(11)?.map; if (look == null || look[0]?.long == 3L) n else n.map!!.with(11, look.moved(8)) }) }) }
         val lists = (buffer.sections[4] as Mp.Arr).let { ls -> ls.copy(items = ls.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.map { e ->
             e.map?.get(1)?.map?.let { e.map!!.with(1, it.moved(5)) } ?: e }) }) }
-        val snaps = (s10[10] as Mp.Arr).let { l -> l.copy(items = l.items.map { r -> (r.map?.get(3) as? Mp.Arr)?.let { r.map!!.with(3, it.swapped()) } ?: r }) }
+        // whether it is on goes with the block in the three snapshots of the bank that plays, and stays with the cell in the others (seen on a
+        // unit with nine, 28/12/2026)
+        val later = moreSnapshots && liveBank != 0
+        val snaps = (s10[10] as Mp.Arr).let { l -> if (later) l else l.copy(items = l.items.map { r -> (r.map?.get(3) as? Mp.Arr)?.let { r.map!!.with(3, it.swapped()) } ?: r }) }
         val flags = s10[13] as? Mp.Arr
         buffer = Preset(buffer.magic, buffer.sections.with(3, s3.with(8, nodes)).with(4, lists).with(10, s10.with(10, snaps).let { if (flags == null) it else it.with(13, flags.swapped()) }))
-        // whether it is on in the snapshots after the third is kept by the cell and does not go with it (seen on a unit, 26/12/2026)
+        if (later) buffer.blocks.firstOrNull { it.cell == to }?.let { b -> buffer = buffer.withOn(to, buffer.snapshotStates(buffer.snapshot).getOrElse(to) { b.on }) }
+        if (later) for (n in secondOn.keys.map { it.first }.filter { it / 3 == beyond / 3 }.toSet()) { val a = secondOn.remove(n to from); val b = secondOn.remove(n to to); a?.let { secondOn[n to to] = it }; b?.let { secondOn[n to from] = it } }
         for ((k, v) in secondValues.filterKeys { it.second == from }) { secondValues.remove(k); secondValues[k.copy(second = to)] = v }
     }
 

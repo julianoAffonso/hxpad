@@ -521,6 +521,18 @@ class PresetSafetyTest {
         assertTrue(unit.saves.isEmpty())
     }
 
+    /** hxpad issue 7, 29/12/2026 (kazt81): a build that adds knobs after a model's own, over a preset saved without them. */
+    @Test fun `knobs the firmware adds to a preset saved without them are not asked about, and one of them turned is`() {
+        ninefold()
+        val b = unit.buffer.blocks.first { it.cell == knob }
+        unit.tails = mapOf(b.model to listOf(Mp.F32(19.9f))); unit.endsTail = listOf(Mp.F32(0f), Mp.F32(-120f))
+        vm.selectPreset(8); done(); vm.selectPreset(7); done(); assertEquals(b.values.size + 1, shown().values.size)
+        for (n in listOf(1, 4, 6, 8, 0)) { vm.recallSnapshot(n); done() }
+        assertTrue(st.modified); vm.changePreset(8); until("left") { st.preset == 8 && st.pendingPreset < 0 }
+        vm.selectPreset(7); done(); vm.recallSnapshot(1); done(); unit.turned(knob, b.values.size, Mp.F32(300f)); rested(); vm.recallSnapshot(0); done()
+        vm.changePreset(8); until("asked") { st.pendingPreset == 8 }
+    }
+
     @Test fun `a preset already edited in snapshot 5 when the app connects is asked about`() {
         ninefold()
         vm.recallSnapshot(4); done(); vm.lend()

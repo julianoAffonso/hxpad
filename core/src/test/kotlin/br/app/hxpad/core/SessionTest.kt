@@ -857,4 +857,16 @@ class SessionTest {
             s.setValue(b.cell, 0, Mp.F32(0.123f)); assertFalse(s.onlyRecalled())
         }
     }
+
+    /** hxpad issue 7, 29/12/2026 (kazt81): a build that adds knobs after a model's own, over presets saved without them. */
+    @Test fun `the knobs a firmware adds to a preset saved without them are no edit, and one of them turned is`() {
+        val sent = FakeUnit.sample(); val b = sent.blocks.first(); val at = b.values.size
+        unit.globals[14] = Mp.Int(2); unit.globals[16] = Mp.F32(120f); unit.buffer = sent; val s = open(); s.save(7, "R")
+        unit.tails = mapOf(b.model to listOf(Mp.F32(19.9f), Mp.Int(0))); unit.endsTail = listOf(Mp.F32(0f), Mp.F32(-120f)); s.select(7)
+        val loaded = s.preset(); assertEquals(at + 2, loaded.blocks.first { it.cell == b.cell }.values.size); assertEquals(4, loaded.pathValues(9).size)
+        for (n in listOf(1, 0)) { s.recallSnapshot(n); assertEquals(null, s.overSlot(loaded = loaded)); assertFalse("with nothing to know them by", s.onlyRecalled()) }
+        s.setValue(b.cell, at, Mp.F32(300f)); assertEquals("a value at cell ${b.cell}", s.overSlot(loaded = loaded))
+        s.setValue(b.cell, at, Mp.F32(19.9f)); assertTrue(s.onlyRecalled(loaded = loaded))
+        s.setValue(9, 3, Mp.F32(-6f)); assertEquals("a value at cell 9", s.overSlot(loaded = loaded))
+    }
 }

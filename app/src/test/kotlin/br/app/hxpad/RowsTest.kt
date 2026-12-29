@@ -289,6 +289,24 @@ class RowsTest {
         assertEquals("", st.message); assertEquals(Preset.PARALLEL, st.rows); assertEquals(was, st.blocks.first { it.cell == 1 }.values[0])
     }
 
+    /**
+     * hxpad issue 7, 29/12/2026 (kazt81): undone with snapshot 5 playing, refused, for a block that is off in one of the first three. The unit takes
+     * the on and off along only in the bank that plays: all nine must be as they were, after the move and after each step.
+     */
+    @Test fun `a block off in some of the nine snapshots, moved while the fifth plays, is off in those alone, and goes back and forward`() {
+        unit.moreSnapshots = true; unit.nineSnapshots = true; unit.globals[73] = Mp.Int(1)
+        with(1, 2, 13, 14, split = 1); turned(Preset.SERIAL); unit.secondBank = true; unit.thirdBank = true
+        for (n in 0..5) unit.secondOn[n to 1] = n != 2 && n != 4      // off in 6 and in 8
+        unit.buffer = unit.buffer.withSnapshotState(1, 1, false).withSnapshotValid(1, true).withSnapshotValid(2, true)
+        fun every(cell: Int) = (0..8).map { n -> vm.recallSnapshot(n); rested(); st.blocks.first { it.cell == cell }.on }.also { vm.recallSnapshot(4); rested() }
+        val was = every(1); assertEquals(listOf(1, 5, 7), was.indices.filter { !was[it] }); unit.guardsColumns = true
+        vm.drop(1, 11); until("moved") { st.blocks.any { it.cell == 11 } }; rested(); assertEquals(was, every(11))
+        for (i in 1..2) {
+            vm.undo(); rested(); assertEquals("", st.message); assertEquals(was, every(1))
+            vm.redo(); rested(); assertEquals("", st.message); assertEquals(was, every(11))
+        }
+    }
+
     /** hxpad issue 7, 27/12/2026 (kazt81): undone while snapshot 5 played, the way forward again was refused. A block had been compared with nothing where it stood before. */
     private fun movedLater(split: Int, on: Map<Pair<Int, Int>, Boolean>) {
         unit.moreSnapshots = true; unit.nineSnapshots = true; unit.globals[73] = Mp.Int(1)

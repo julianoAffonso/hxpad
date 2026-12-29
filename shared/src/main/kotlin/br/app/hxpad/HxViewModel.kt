@@ -620,7 +620,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         var unitBack = false                // and that is for a unit that left the other device
         try {
             if (live !== run) return
-            extras = true; touched = false; clean = null
+            extras = true; touched = false; clean = null; asLoaded = null
             meter.reset()
             link = open()
             session = newSession(link)
@@ -1160,10 +1160,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             waiting?.keys?.removeAll { it.first >= 0 }
             if (_state.value.pendingPreset >= 0) { _state.update { it.copy(pendingPreset = -1) }; presetChanged() }
         }
-        if (another) clean = null
+        if (another) { clean = null; asLoaded = null }
         // in a snapshot after the third, what the unit says with no other snapshot recalled was turned there: no document would show it later
         if (banks?.other == true && banks.current == heardIn && turned(said, preset)) clean = null
         heardIn = banks?.current ?: -1
+        if (raw[117].let { it is Mp.Bool && !it.value } && !touched && banks?.other != true) asLoaded = preset
         if (raw[117].let { it is Mp.Bool && !it.value } && !touched) clean = banks?.let { it.names to it.colours }
         val history = live?.history
         if (renumbered) history?.moved(number)
@@ -1345,6 +1346,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      */
     @Volatile private var touched = false
     /** the names and colours of the snapshots 1 to 9 when the unit last called the preset in use not edited; null: it has not, in this session */
+    /** the edit buffer as it was read when the unit called it not edited: see [Session.overSlot] */
+    private var asLoaded: Preset? = null
     private var clean: Pair<List<String>, List<Int>>? = null
     /** the snapshot, 0..8, that played at the last reading */
     private var heardIn = -1
@@ -3069,7 +3072,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         go(n) { s ->
             refresh(s, light = true); step(run, s)      // what the unit said and nobody read yet
             val seen = run.history.canUndo || run.history.canRedo || touched
-            val free = !seen && try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let { it.names to it.colours }) } catch (e: RefusedException) { false }
+            val free = !seen && try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let { it.names to it.colours }, asLoaded) } catch (e: RefusedException) { false }
             if (!free) _state.update { it.copy(pendingPreset = synchronized(run) { run.next } ?: n) }
             free
         }
