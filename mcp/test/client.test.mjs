@@ -120,3 +120,16 @@ test("an app without the newest tools is told to be updated, and asked nothing",
     await assert.rejects(c.tool("answer_question", { yes: true }), /asks on its own screen/);
   } finally { app.server.close(); }
 });
+
+test("every call tells the app the package's version", async () => {
+  const app = await fakeApp();
+  try {
+    await save({});
+    const c = new HxpadClient({}, app.url);
+    await c.connect("test");
+    await c.tool("status");
+    const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+    assert.ok(app.seen.length >= 4, "hello, pairing and the tool");
+    for (const r of app.seen) assert.equal(r.headers["x-hxpad-package"], version, `${r.method} ${r.path}`);
+  } finally { app.server.close(); }
+});

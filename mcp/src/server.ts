@@ -1,15 +1,14 @@
 // The MCP side: tools, resources and a prompt over the HXpad app's local API (client.ts). The limits are the app's own
 // (AssistantTools.kt): what is written here only tells the assistant about them.
 
-import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HxpadClient, HxpadError } from "./client.js";
 import { AppTools } from "./app-tools.js";
 import { registerMeasure } from "./measure.js";
+import { VERSION } from "./version.js";
 
-// the one in package.json (it ships beside dist/), so the two never disagree
-export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+export { VERSION };
 
 const EAR =
   "You cannot hear the unit: never say a preset sounds like a song, artist or recording, or that a tone was matched by ear. " +

@@ -96,7 +96,7 @@ escreva **conecte ao HXpad**. Sem Node.js, sem terminal, sem editar arquivo. O b
 IA**; na primeira vez, o HXpad ainda pede que você confira um código.
 
 Ele instala este mesmo servidor como uma extensão do Claude Desktop (`.mcpb`) que vem dentro do HXpad. Uma extensão instalada
-assim não se atualiza sozinha: para reinstalar a partir de um HXpad mais novo, clique no mesmo botão. Se o botão não aparece,
+assim não se atualiza sozinha: quando o HXpad ou o assistente disser que está desatualizada, clique no mesmo botão e comece uma conversa nova. Se o botão não aparece,
 o seu HXpad é antigo (ou foi montado por você sem a extensão): atualize-o, ou configure à mão como abaixo. No Linux, ainda não
 foi confirmado se o Claude aceita a extensão.
 
@@ -104,17 +104,18 @@ foi confirmado se o Claude aceita a extensão.
 
 O servidor está no npm como [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp). Você não o roda à mão: o assistente o
 inicia com as configurações abaixo (o `npx` baixa na primeira vez). Rodado à mão, ele só fica esperando: Ctrl+C fecha.
+O `@latest` faz o `npx` procurar uma versão mais nova cada vez que o assistente o inicia, em vez de ficar com uma cópia que já tem.
 
 **Claude Code** (o botão **Copiar comando do Claude Code** do HXpad põe isto na área de transferência)
 
 ```sh
-claude mcp add --scope user hxpad -- npx -y hxpad-mcp
+claude mcp add --scope user hxpad -- npx -y hxpad-mcp@latest
 ```
 
 **Claude Desktop, à mão** — Settings → Developer → Edit config (`claude_desktop_config.json`):
 
 ```json
-{ "mcpServers": { "hxpad": { "command": "npx", "args": ["-y", "hxpad-mcp"] } } }
+{ "mcpServers": { "hxpad": { "command": "npx", "args": ["-y", "hxpad-mcp@latest"] } } }
 ```
 
 **Cursor** (`~/.cursor/mcp.json`) e **Windsurf** (`~/.codeium/windsurf/mcp_config.json`): o mesmo bloco `mcpServers`.
@@ -122,7 +123,7 @@ claude mcp add --scope user hxpad -- npx -y hxpad-mcp
 **VS Code** (`.vscode/mcp.json` num projeto, ou o `mcp.json` do usuário):
 
 ```json
-{ "servers": { "hxpad": { "type": "stdio", "command": "npx", "args": ["-y", "hxpad-mcp"] } } }
+{ "servers": { "hxpad": { "type": "stdio", "command": "npx", "args": ["-y", "hxpad-mcp@latest"] } } }
 ```
 
 **Gemini CLI** (`~/.gemini/settings.json`): o mesmo bloco `mcpServers` do Claude Desktop.
@@ -132,7 +133,7 @@ claude mcp add --scope user hxpad -- npx -y hxpad-mcp
 ```toml
 [mcp_servers.hxpad]
 command = "npx"
-args = ["-y", "hxpad-mcp"]
+args = ["-y", "hxpad-mcp@latest"]
 ```
 
 O app do ChatGPT só se conecta a servidores remotos (pela internet), então não alcança o HXpad.
@@ -158,7 +159,9 @@ A chave do HXpad fica como você deixou. **Remover todos**, na mesma janela, tir
 - **"HXpad wasn't found"**: abra o HXpad e ligue **⋮ → Assistente de IA**. Ele escuta em 127.0.0.1, portas 47831 a 47833.
 - **O assistente roda num contêiner, máquina virtual, WSL ou por SSH**: ele tem o próprio 127.0.0.1 e não alcança o
   HXpad. Rode-o no mesmo computador.
-- **Ele diz que não tem `answer_question`**: o hxpad-mcp é mais antigo que o HXpad. Instale de novo pelo HXpad, ou reinicie o assistente para o `npx` trazer o novo.
+- **Ele diz que está desatualizado, ou que não tem `answer_question`**: o hxpad-mcp é mais antigo que o HXpad. A janela **Assistente de IA** do HXpad também avisa.
+  Aplicativo do Claude: clique de novo em **Instalar no Claude** e comece uma conversa nova. Configurado com `npx`: feche o programa do assistente e abra de novo;
+  se continuar, escreva `hxpad-mcp@latest` onde a configuração dele diz `hxpad-mcp`.
 - **"Already asking something"**: responda o que está na tela do HXpad. Depois de Negar, ele só aceita outro pedido após
   um minuto.
 

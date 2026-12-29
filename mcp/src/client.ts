@@ -6,6 +6,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { VERSION } from "./version.js";
 
 /** The app listens on the first of these that is free. */
 export const PORTS = [47831, 47832, 47833];
@@ -104,7 +105,8 @@ export class HxpadClient {
       res = await fetch(url + path, {
         ...init,
         redirect: "error",
-        headers: { "X-HXpad": "1", ...(init.headers as Record<string, string> | undefined) },
+        // the version: the app tells the person when this package is too old for it
+        headers: { "X-HXpad": "1", "X-HXpad-Package": VERSION, ...(init.headers as Record<string, string> | undefined) },
         signal: signal ? AbortSignal.any([limit, signal]) : limit,
       });
     } catch {
