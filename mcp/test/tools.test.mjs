@@ -31,16 +31,16 @@ after(() => app.server.close());
 test("lists every tool, with what changes or destroys marked", async () => {
   const { tools } = await mcp.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
-    "add_block", "choose_snapshot", "find_empty_slots", "get_footswitch_holds", "get_model", "get_preset", "get_tone", "hxpad_connect", "hxpad_status", "import_file", "import_tone", "job_cancel", "job_status", "list_irs", "list_local_tones", "list_presets", "measure_start", "measure_status", "measure_stop", "move_block", "open_preset", "redo", "remove_block", "rename_snapshot", "replace_block", "save_preset", "search_models", "search_tones", "set_block_on", "set_footswitch_hold", "set_routing", "set_snapshot_values", "set_values", "tone3000_sign_in", "undo",
+    "add_block", "answer_question", "choose_snapshot", "find_empty_slots", "get_footswitch_holds", "get_model", "get_preset", "get_tone", "hxpad_connect", "hxpad_do", "hxpad_more", "hxpad_status", "import_file", "import_tone", "job_cancel", "job_status", "list_irs", "list_local_tones", "list_presets", "measure_start", "measure_status", "measure_stop", "move_block", "open_preset", "redo", "remove_block", "rename_snapshot", "replace_block", "save_preset", "search_models", "search_tones", "set_block_on", "set_footswitch_hold", "set_routing", "set_snapshot_values", "set_values", "tone3000_sign_in", "undo",
   ]);
   const hint = (n) => tools.find((t) => t.name === n).annotations;
   for (const n of ["hxpad_status", "list_presets", "get_preset", "search_models", "get_model", "get_footswitch_holds", "list_local_tones"]) assert.equal(hint(n).readOnlyHint, true, n);
-  for (const n of ["save_preset", "remove_block", "replace_block", "import_tone", "import_file", "set_footswitch_hold"]) assert.equal(hint(n).destructiveHint, true, n);
+  for (const n of ["save_preset", "answer_question", "remove_block", "replace_block", "import_tone", "import_file", "set_footswitch_hold"]) assert.equal(hint(n).destructiveHint, true, n);
   for (const n of ["add_block", "set_values", "undo", "set_routing", "set_snapshot_values", "job_cancel"]) assert.equal(hint(n).destructiveHint, false, n);
   assert.match(mcp.getInstructions(), /cannot hear/);
-  assert.match(tools.find((t) => t.name === "save_preset").description, /asks the person/);
-  assert.match(tools.find((t) => t.name === "set_footswitch_hold").description, /ALL presets[^]*asks the person on its screen every time/);
-  assert.match(mcp.getInstructions(), /you cannot give that yes/);
+  assert.match(tools.find((t) => t.name === "save_preset").description, /question for the person/);
+  assert.match(tools.find((t) => t.name === "set_footswitch_hold").description, /ALL presets[^]*question for the person, every time/);
+  assert.match(mcp.getInstructions(), /you never answer for them/);
 });
 
 test("before being allowed, a call says what to do", async () => {
@@ -60,7 +60,9 @@ test("connect gives the code, and then the tools reach the app with their argume
 test("a hold, a folder and a file go to the app as they were asked", async () => {
   assert.deepEqual((await call("set_footswitch_hold", { footswitch: 2, function: "Preset down" })).json, { tool: "set_footswitch_hold", args: { footswitch: 2, function: "Preset down" } });
   assert.equal((await call("get_footswitch_holds")).json.tool, "get_footswitch_holds");
-  assert.deepEqual((await call("import_file", { preset: 1, block: "A1" })).json.args, { preset: 1, block: "A1" });
+  assert.deepEqual((await call("import_file", { preset: 1, block: "A1", path: "~/a.wav" })).json.args, { preset: 1, block: "A1", path: "~/a.wav" });
+  assert.equal((await call("import_file", { preset: 1, block: "A1" })).error, true);
+  assert.deepEqual((await call("answer_question", { job: "a", question_id: "b", yes: true })).json.args, { job: "a", question_id: "b", yes: true });
   assert.deepEqual((await call("list_local_tones", { folder: "~/IRs", kind: "ir" })).json.args, { folder: "~/IRs", kind: "ir" });
   assert.equal((await call("tone3000_sign_in")).json.tool, "tone3000_sign_in");
 });
@@ -87,6 +89,11 @@ test("resources and the prompt", async () => {
   const { prompts } = await mcp.listPrompts();
   assert.deepEqual(prompts.map((p) => p.name), ["build_tone"]);
   const guide = (await mcp.readResource({ uri: "hxpad://guide" })).contents[0].text;
+  for (const said of [guide, mcp.getInstructions()]) assert.match(said.replace(/\s+/g, " "), /naming a song.*does not tell the instrument, and assuming one is not asking/);
+  // a cabinet: what the person has, then TONE3000, then what to look for; the stock cab meanwhile
+  assert.match(guide.replace(/\s+/g, " "), /What they have: read list_irs.*list_local_tones.*b\. TONE3000: .*NAM capture.*get or buy one.*never buy for them.*stock cab/);
+  // the guitar and the pickup are asked first: in the guide, and in what every program is given without asking for it
+  for (const said of [guide, mcp.getInstructions()]) assert.match(said.replace(/\s+/g, " "), /before any edit.{0,60}what the.{0,20}not said.*what they play.{0,60}acoustic guitar or bass, and its make and model.*specific.*yourself.*what they want.*where it will be heard/);
   for (const said of [/-18 dB/, /at most 2 amps/, /NAM A2 Lite/, /never that it matches/, /strangers/, /never invent/]) assert.match(guide, said);
   const prompt = await mcp.getPrompt({ name: "build_tone", arguments: { sound: "Eruption" } });
   assert.ok(prompt.messages[0].content.text.includes(guide));

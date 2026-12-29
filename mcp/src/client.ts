@@ -68,6 +68,15 @@ export function proofFor(key: string, nonce: string, port: string): string {
 /** What HXpad has only from API 3 on. */
 const NEEDS_API_3 = new Set(["get_footswitch_holds", "set_footswitch_hold", "tone3000_sign_in", "list_local_tones", "import_file"]);
 
+/** One tool as the app tells it. */
+export interface AppTool {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: Record<string, boolean>;
+}
+
 interface Found {
   url: string;
   /** it proved it holds this computer's key */
@@ -78,6 +87,8 @@ export class HxpadClient {
   url?: string;
   /** the API of the app that was found; 1 before it could choose where a preset is saved */
   api = 1;
+  /** the version of the app that was found, for what it can do may change with it */
+  version = "";
 
   constructor(private saved: Saved = {}, private readonly fixed?: string) {}
 
@@ -125,17 +136,20 @@ export class HxpadClient {
       if (r.status === 429) throw new HxpadError("HXpad is getting too many requests: wait a moment and try again.", 429);
       if (r.json?.app !== "HXpad") continue;
       const api = typeof r.json.api === "number" ? r.json.api : 1;
+      const version = typeof r.json.version === "string" ? r.json.version : "";
       const proof = typeof r.json.proof === "string" ? r.json.proof : "";
       const wanted = this.saved.key ? proofFor(this.saved.key, nonce, new URL(url).port) : "";
       const known = !!wanted && proof.length === wanted.length && timingSafeEqual(Buffer.from(proof), Buffer.from(wanted));
       if (known) {
         this.api = api;
+        this.version = version;
         this.url = url;
         return { url, known };
       }
       if (!other) {
         other = { url, known };
         this.api = api;
+        this.version = version;
       }
     }
     if (!other) throw new HxpadError(NOT_FOUND);
@@ -151,6 +165,18 @@ export class HxpadClient {
     return other;
   }
 
+  /** What the app itself says can be asked of it (from API 4 on); null when it is not there, or does not let this computer in yet. */
+  async told(): Promise<{ version: string; tools: AppTool[] } | null> {
+    try {
+      if (!(await this.find()).known) return null;
+      if (this.api < 4) return { version: this.version, tools: [] };
+      const { tools } = await this.tool("tools");
+      return { version: this.version, tools: Array.isArray(tools) ? tools : [] };
+    } catch {
+      return null;
+    }
+  }
+
   /** One tool of the app's. */
   async tool(name: string, args: Record<string, unknown> = {}, signal?: AbortSignal): Promise<any> {
     await this.awaitApproval();
@@ -162,6 +188,10 @@ export class HxpadClient {
     }
     if (NEEDS_API_3.has(name) && this.api < 3) {
       throw new HxpadError("This HXpad is older than hxpad-mcp and has no such tool. Ask the person to update HXpad (hxpad.app.br), then try again. Nothing was changed.");
+    }
+    // an older app asks on its own screen, and has nothing to be answered
+    if (name === "answer_question" && this.api < 5) {
+      throw new HxpadError("This HXpad is older than hxpad-mcp and asks on its own screen: ask the person to answer there, and to update HXpad.");
     }
     const r = await this.request(found.url, `/api/tool/${name}`, {
       method: "POST",

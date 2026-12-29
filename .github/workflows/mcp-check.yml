@@ -29,6 +29,9 @@ jobs:
         working-directory: mcp
       - run: npm test && npm pack --dry-run
         working-directory: mcp
+      # the Claude Desktop extension the computer's HXpad carries, opened and started
+      - run: npm run test:mcpb
+        working-directory: mcp
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin

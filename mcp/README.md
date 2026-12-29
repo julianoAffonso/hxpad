@@ -4,11 +4,11 @@
 
 [![npm](https://img.shields.io/npm/v/hxpad-mcp)](https://www.npmjs.com/package/hxpad-mcp)
 
-Lets AI assistants read and edit the open preset of your HX Stomp, and build tones on it, through [HXpad](https://github.com/julianoAffonso/hxpad):
+Lets AI assistants use your HX Stomp for you, from building a tone to arranging presets, through [HXpad](https://github.com/julianoAffonso/hxpad):
 "what does this preset do?", "put a plate reverb after the amp", "less drive on snapshot 2", "I want the guitar tone of the
 Eruption solo".
 It's a [Model Context Protocol](https://modelcontextprotocol.io) server that talks to the HXpad app running on the same
-computer. Changes show on HXpad's screen at once, you hear them, and they are in the app's own Undo.
+computer. Changes to the open preset show on HXpad's screen at once, you hear them, and nearly all are in the app's own Undo.
 
 Works with Claude Code, Claude Desktop and any assistant that runs local MCP servers (Cursor, VS Code with Copilot,
 Windsurf, Gemini CLI, OpenAI Codex CLI…).
@@ -19,8 +19,8 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 ## What it needs
 
 - [**HXpad for computers**](https://hxpad.app.br/download/) (Mac, Windows or Linux), a version that has **⋮ → AI assistant**,
-  open. The tools for holds, for your own files and `tone3000_sign_in` need the newest one: an older HXpad is told to be updated. The Android app does not have it yet. [The help has the same steps](https://hxpad.app.br/help/#computer-assistant).
-- [Node.js](https://nodejs.org) 20 or newer.
+  open. Use the newest one: an older HXpad asks on its own screen, and has fewer tools. The Android app does not have it yet. [The help has the same steps](https://hxpad.app.br/help/#computer-assistant).
+- Nothing else for the Claude app on your computer. The other assistants need [Node.js](https://nodejs.org) 20 or newer.
 - An HX Stomp on that computer, or none: HXpad's demonstration ("Try without an HX Stomp connected") answers too, and says
   it is one.
 
@@ -32,10 +32,19 @@ Line 6 and HX Stomp are their trademarks, named here only to say what HXpad work
 | Reading | `list_presets`, `get_preset` (blocks of both paths, values as the unit writes them with their ranges, split and mixer, snapshots, footswitches, pedals, MIDI CC, DSP), `search_models`, `get_model` |
 | Editing the open preset | `add_block`, `replace_block`, `remove_block`, `move_block`, `set_block_on`, `set_values`, `set_routing`, `set_snapshot_values`, `rename_snapshot`, `choose_snapshot`, `undo`, `redo` |
 | Presets and slots | `open_preset`, `save_preset`, `find_empty_slots`, `list_irs` |
+| Playing | `set_tempo`, `set_footswitch`, `set_controller` (pedals, MIDI CC), `set_commands` (Command Center) |
+| More on the open preset | `edit_blocks` (copy, cab, clear), `edit_snapshot`, `set_paths` |
+| Stored presets and IRs | `read_preset`, `arrange_presets`, `arrange_irs` (rename, copy, move, delete) |
+| The unit | `get_global_settings`, `set_global_settings`, `set_volume`, `app_control` |
+| Files | `export_file` (a preset, all of them, an IR, a backup), `import_preset` |
+| A recording as reference | `read_reference` (a file you name), `tone_guide` |
 | Holding a footswitch | `get_footswitch_holds`, `set_footswitch_hold` (what holding FS1 to FS5 does, in every preset) |
-| IRs and captures of your computer | `list_local_tones` (a folder you name), `import_file` (one of them, or one you pick in a file window) |
-| TONE3000 | `tone3000_sign_in` (a link and a code for you to sign in with), `search_tones`, `get_tone`, `import_tone`, `job_status`, `job_cancel` |
-| Measuring (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: HXpad plays a test signal through the unit over USB and compares it with a recording **you** choose on its screen |
+| IRs and captures of your computer | `list_local_tones` (a folder you name), `import_file` (one you name) |
+| TONE3000 | `tone3000_sign_in` (a link and a code for you to sign in with), `search_tones`, `get_tone`, `import_tone` |
+| Your answers | `answer_question` (brings your yes or no), `job_status`, `job_cancel` |
+| Measuring (Mac, Linux) | `measure_start`, `measure_status`, `measure_stop`: HXpad plays a test signal through the unit over USB and compares it with a recording of yours; HXpad shows a Stop button |
+
+The tools from "Playing" to "A recording as reference" come from the app itself: a newer HXpad brings its own, with no new version of this package.
 
 `search_models` tells the real gear each model is based on (or "unknown") and whether it is mono or stereo, so "Marshall",
 "Phase 90" or "Echoplex" find them.
@@ -50,40 +59,58 @@ not by song. NAM captures need a firmware with NAM slots; on Line 6's own, use a
 
 The limits are in the app, not only in this package.
 
-- Edits go to the open preset only, and each one can be undone.
-- Opening another preset with unsaved edits: HXpad asks **you** what to do with them. No answer, nothing changes.
-- **Nothing is stored in the unit without you**: every save and every import is asked on HXpad's screen, **where** it goes
-  included, with an empty slot suggested.
-- A slot that holds something is shown to you (its name, and a preset's blocks) and asked about **a second time**, read again
-  right before the write, and copied first into the `replaced` folder of HXpad's data, from where you can import it back.
-  Other presets may use an IR you replace. A slot that cannot be read is never written.
-- **What holding a footswitch does applies to every preset, so each change is asked on HXpad's screen, every time**, with what it
-  is and what it becomes, and what else it reaches. No answer, or Deny, and nothing is written. If it changed while you were
-  being asked, it is refused. It is read back from the unit afterwards. Undo does not bring it back. It needs a customised
-  firmware (HXtra) that has hold functions. **No other Global Setting can be read or changed.**
-- **Files of your computer:** the assistant sees a folder only after you allow it on HXpad's screen, until HXpad closes, and then only
-  the names and sizes of its `.wav` and `.nam` files. The folder and those names go to the AI service you use. If you would
-  rather it knew nothing, ask it to let you pick: HXpad opens the file window, and the assistant is not told where the file
-  is, only the name you store it under (the file's own, unless you change it). Nothing on your computer is changed.
-- No firmware, no backup or restore, no deleting or reordering presets or IRs, and the remote control's
-  pairing code is never given out.
+- The assistant edits the open preset without asking; the app's Undo takes nearly all of it back (not the tempo, nor a model's saved default).
+- **Nothing is stored in the unit without your yes, given in the conversation.** Every save, import, change of a stored preset or IR
+  and change of a setting of the whole unit comes back as a question: the assistant tells you what will be done, where and what is
+  lost, and brings your answer to HXpad (`answer_question`). A yes is for that one question alone, only from the program that asked
+  it, and only while the preset and the unit are as they were. Without an answer nothing is written.
+- **Your yes reaches HXpad through the assistant.** HXpad cannot see who gave it: allow only a program you trust. Most assistants
+  can also ask you before each call; leave that on for `answer_question` if you want a second look.
+- **Copies come first.** What a save, an import, a move or a delete replaces or erases is copied into the `replaced` folder of
+  HXpad's data before the write, from where you can import it back; without the copy nothing is written. A slot is read again right
+  before the write, and one that cannot be read is never written. Undo does not bring these back. Other presets may use an IR you replace.
+- Opening another preset with unsaved edits: the edits are kept in a file in that same folder, and the assistant tells you.
+- **Global Settings, the volume and what holding a footswitch does** apply to every preset: the question tells the value before and
+  after, and what else it reaches. If it changed while you were being asked, it is refused. The hold functions need a customised
+  firmware (HXtra).
+- **Files of your computer:** it can bring in an IR, a capture or a preset, or have a recording measured, by the path you give in the
+  conversation. A recording given by name alone is looked for in Downloads, Desktop, Music and Documents. Files it exports are
+  new ones: none is overwritten. It can list a folder only after your yes, until HXpad closes, and then only
+  the names and sizes of the IRs, captures and presets in it. The folder and those names go to the AI service you use. Nothing on
+  your computer is changed.
+- It cannot install firmware or restore a whole backup, and the remote control's pairing code is never given out.
 - On a firmware HXpad does not know, nothing is edited.
 - The assistant **cannot hear** your unit. Measuring gives it numbers about the difference from your recording, which can
-  bring a tone closer; it does not tell that it sounds the same: your ears do that. You start each measurement, and the
-  files stay on your computer.
+  bring a tone closer; it does not tell that it sounds the same: your ears do that. A measurement starts at once, **with sound**: the
+  assistant tells you before. HXpad shows a Stop button, and after it the next one is refused until you have talked about it.
+- A reference is read from WAV or AIFF and, on a Mac, also MP3, M4A, AAC and FLAC. The assistant gets numbers and words about it;
+  the recording stays on your computer.
 
 ## Install
+
+### Claude app: one click
+
+In HXpad on the computer: **⋮ → AI assistant → Install in Claude**. Claude shows its own installation screen: confirm it, then
+write **connect to HXpad**. No Node.js, no terminal, no file to edit. The button also turns on **Allow an AI assistant**;
+HXpad still asks you to check a code the first time.
+
+It installs this same server as a Claude Desktop extension (`.mcpb`) that comes inside HXpad. An extension installed this way
+does not update by itself: to reinstall it from a newer HXpad, click the same button. If the button is not there, your HXpad
+is an older one (or a build of your own without the extension): update it, or set it up by hand as below. On Linux, whether
+Claude takes the extension has not been confirmed.
+
+### Other assistants
 
 The server is on npm as [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp). You don't run it by hand: your assistant
 starts it with the settings below (`npx` downloads it the first time). Run by hand, it just waits: Ctrl+C closes it.
 
-**Claude Code**
+**Claude Code** (HXpad's **Copy the Claude Code command** puts this in the clipboard)
 
 ```sh
-claude mcp add hxpad -- npx -y hxpad-mcp
+claude mcp add --scope user hxpad -- npx -y hxpad-mcp
 ```
 
-**Claude Desktop** — Settings → Developer → Edit config (`claude_desktop_config.json`):
+**Claude Desktop, by hand** — Settings → Developer → Edit config (`claude_desktop_config.json`):
 
 ```json
 { "mcpServers": { "hxpad": { "command": "npx", "args": ["-y", "hxpad-mcp"] } } }
@@ -111,10 +138,10 @@ ChatGPT's own app only connects to remote servers (over the internet), so it can
 
 ## First use
 
-1. In HXpad on the computer: **⋮ → AI assistant → Allow an AI assistant**.
+1. In HXpad on the computer: **⋮ → AI assistant → Allow an AI assistant** (**Install in Claude** turns it on by itself).
 2. Ask your assistant to connect to HXpad. HXpad shows a request with a code.
 3. If the code matches the one the assistant gave you, tap **Allow**. The key is saved on this computer
-   (`~/.config/hxpad-mcp/config.json`, readable only by you); next time it connects without asking.
+   (`~/.config/hxpad-mcp/config.json`, readable only by you); next time it connects without asking. From then on you stay in the conversation.
 
 HXpad's switch stays as you left it. **Remove all**, in the same window, takes every assistant's access away.
 
@@ -130,6 +157,7 @@ HXpad's switch stays as you left it. **Remove all**, in the same window, takes e
 - **"HXpad wasn't found"**: open HXpad and turn on **⋮ → AI assistant**. It listens on 127.0.0.1, ports 47831 to 47833.
 - **The assistant runs in a container, a virtual machine, WSL or over SSH**: it has its own 127.0.0.1 and cannot reach
   HXpad. Run it on the same computer.
+- **It says there is no `answer_question`**: hxpad-mcp is older than HXpad. Install it again from HXpad, or restart the assistant so that `npx` brings the new one.
 - **"Already asking something"**: answer what is on HXpad's screen. After a Deny it takes no new request for a minute.
 
 ## Privacy
@@ -144,6 +172,8 @@ git clone https://github.com/julianoAffonso/hxpad.git
 cd hxpad/mcp
 npm ci
 npm test   # builds and runs the tests against a fake app
+node mcpb.mjs   # wraps the server as the Claude Desktop extension, hxpad.mcpb
+npm run test:mcpb   # makes it, opens it and asks its server for the tools
 cd .. && ./gradlew :desktop:test --tests '*AssistantEndToEndTest'   # the built package against HXpad's demonstration
 ```
 

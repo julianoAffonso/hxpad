@@ -16,3 +16,4 @@ apoio/
 # our own task list: kept on this machine, never published
 docs/tarefas.md
 .wrangler/
+*.mcpb
