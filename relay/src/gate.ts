@@ -55,6 +55,11 @@ export class Gate extends DurableObject<Env> {
     if (exp !== null) await this.sweepLater();
   }
 
+  /** Removes [key] and says whether it was there and alive: what may be used once. */
+  take(key: string): boolean {
+    return this.sql.exec("DELETE FROM kv WHERE k = ? AND exp > ? RETURNING k", key, this.now()).toArray().length > 0;
+  }
+
   kvDelete(key: string) {
     this.sql.exec("DELETE FROM kv WHERE k = ?", key);
   }

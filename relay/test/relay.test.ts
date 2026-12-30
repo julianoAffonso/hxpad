@@ -68,12 +68,12 @@ const register = (redirect = CALLBACK) =>
 const cookies = (r: Response) => r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 
 /** The browser's part of the flow up to the form. */
-async function opened() {
+async function opened(asked: Record<string, string> = {}) {
   const { client_id } = (await (await register()).json()) as { client_id: string };
   const verifier = random();
   const challenge = b64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   const q = new URLSearchParams({ response_type: "code", client_id, redirect_uri: CALLBACK, state: "s1", code_challenge: challenge, code_challenge_method: "S256", resource: `${URL_}/mcp` });
-  const r = await SELF.fetch(`${URL_}/authorize?${q}`);
+  const r = await SELF.fetch(`${URL_}/authorize?${q}`, { headers: asked });
   const html = await r.text();
   expect(r.status, html).toBe(200);
   return { client_id, verifier, html, cookie: cookies(r), ip: address() };
@@ -182,14 +182,37 @@ describe("pairing and calls", () => {
 
   it("stops an address after five wrong codes, even with the right one then", async () => {
     const app = await FakeApp.open("A");
-    let flow = await opened();
-    for (let i = 0; i < 5; i++) {
-      const r = await submit(flow, "AAAAA-AAAA" + i);
-      expect(r.status).toBe(400);
-      flow = { ...flow, html: await r.text(), cookie: cookies(r) };
-    }
-    expect((await submit(flow, await app.code())).status).toBe(429);
+    const ip = address();
+    for (let i = 0; i < 5; i++) expect((await submit({ ...(await opened()), ip }, "AAAAA-AAAA" + i)).status).toBe(400);
+    expect((await submit({ ...(await opened()), ip }, await app.code())).status).toBe(429);
     expect(app.got.some((m) => m.t === "pair")).toBe(false);
+  });
+
+  it("takes one try for each sign-in, within its three minutes", async () => {
+    const app = await FakeApp.open("A");
+    const once = await opened();
+    expect((await submit(once, "AAAAA-AAAAA")).status).toBe(400);
+    expect((await submit(once, await app.code())).status).toBe(400);
+    const late = await opened();
+    await runInDurableObject(gateObject(), (_, state) => void state.storage.sql.exec("UPDATE kv SET exp = 1 WHERE k LIKE 'page:%'"));
+    const r = await submit(late, await app.code());
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain("open for too long");
+    expect(app.got.some((m) => m.t === "pair")).toBe(false);
+  });
+
+  it("says first who gets control, in Portuguese or English as the browser asks", async () => {
+    for (const [accept, lang, warning, only] of [
+      [undefined, "en", "Whoever opened this page gets control of your HX Stomp.", "just now, in your own Claude"],
+      ["pt-BR,pt;q=0.9,en;q=0.8", "pt-BR", "Quem abriu esta página passa a controlar o seu HX Stomp.", "agora há pouco, no seu próprio Claude"],
+      ["de, en;q=0.9, pt;q=0.5", "en", "Whoever opened this page", "your own Claude"],
+    ] as const) {
+      const { html } = await opened(accept ? { "Accept-Language": accept } : {});
+      expect(html).toContain(`<html lang="${lang}">`);
+      expect(html.indexOf(warning)).toBeGreaterThan(0);
+      expect(html.indexOf(warning)).toBeLessThan(html.indexOf('name="code"'));
+      expect(html).toContain(only);
+    }
   });
 
   it("takes the form only from the browser that opened it, and from this page", async () => {
