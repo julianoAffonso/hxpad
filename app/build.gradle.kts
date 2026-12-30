@@ -30,6 +30,9 @@ val errorRelay: String = localProps.getProperty("errors.relay") ?: System.getenv
 // http://127.0.0.1:<port> reached by `adb reverse`, which alone lets this build speak without TLS.
 val relayUrl: String = providers.gradleProperty("relayUrl").getOrElse("https://ai.hxpad.app.br").trimEnd('/')
 
+// Claude's commands of a day on a phone or tablet: the relay's own number, so that the screen never says another
+val dailyCalls: Int = Regex("""DAILY_CALLS = (\d+);""").find(rootProject.file("relay/src/app-relay.ts").readText())!!.groupValues[1].toInt()
+
 android {
     namespace = "br.app.hxpad"
     compileSdk = 37
@@ -42,6 +45,7 @@ android {
         versionName = "0.1.$commits ($commit)"
         buildConfigField("String", "TONE3000_CLIENT_ID", "\"$tone3000ClientId\"")
         manifestPlaceholders["errorRelay"] = errorRelay
+        buildConfigField("int", "RELAY_DAILY_CALLS", "$dailyCalls")
         buildConfigField("String", "RELAY_URL", "\"$relayUrl\"")
         manifestPlaceholders["cleartext"] = relayUrl.startsWith("http://127.0.0.1:")
     }

@@ -102,6 +102,7 @@ class ClaudeService : Service() {
         state.trouble == Trouble.FULL -> R.string.claude_full
         state.trouble == Trouble.UNREACHABLE -> R.string.claude_unreachable
         !state.connected -> R.string.claude_connecting
+        (state.allUsed || state.used >= state.limit) && state.limitUntil > System.currentTimeMillis() -> R.string.claude_day_over
         state.linked -> R.string.claude_paired
         else -> R.string.claude_ready
     })

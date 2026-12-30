@@ -43,8 +43,11 @@ internal data class RelayState(
     val pairing: Boolean = false,
     /** the access was ended here and the relay has not heard of it yet */
     val revoking: Boolean = false,
-    /** this app used up its calls of the day ([limit] of them), until this moment */
+    /** near the end of the day's commands, or at it: [used] of [limit], until [limitUntil] renews them */
+    val used: Int = 0,
     val limit: Int = 0,
+    /** it is everybody's limit on the relay that was reached, not this device's */
+    val allUsed: Boolean = false,
     val limitUntil: Long = 0,
 )
 
@@ -184,7 +187,9 @@ internal class Relay(
             if (kept.getBoolean(REVOKE, false)) webSocket.send(JSONObject().put("t", "revoke").toString())
             val told = tools(NAME, ID).call("tools", JSONObject()).getJSONArray("tools")
             val here = JSONArray((0 until told.length()).map(told::getJSONObject).filter { it.getString("name") !in NOT_HERE })
-            webSocket.send(JSONObject().put("t", "hello").put("version", BuildConfig.VERSION_NAME).put("tools", here).toString())
+            webSocket.send(JSONObject().put("t", "hello").put("version", BuildConfig.VERSION_NAME).put("tools", here)
+                // the relay tells Claude when the day renews by this device's clock
+                .put("utcOffset", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000).toString())
             _state.update { it.copy(connected = true, trouble = null) }
         }
 
@@ -209,7 +214,7 @@ internal class Relay(
                     assistant.attention()
                 }
                 "pair_over" -> _state.update { if (it.asks?.id == m.optString("id")) it.copy(asks = null, pairing = false) else it.copy(pairing = false) }
-                "limit" -> _state.update { it.copy(limit = m.optInt("most"), limitUntil = System.currentTimeMillis() + m.optLong("seconds") * 1000) }
+                "usage" -> _state.update { it.copy(used = m.optInt("used"), limit = m.optInt("most"), allUsed = m.optBoolean("all"), limitUntil = System.currentTimeMillis() + m.optLong("seconds") * 1000) }
                 "call" -> run(webSocket, m)
             }
         }

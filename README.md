@@ -124,8 +124,18 @@ reverb after the amp", "less drive on snapshot 2". It is off until you turn it o
 the open preset is in Undo (almost all of it), and anything stored in the unit is asked about first, in the conversation, with a copy kept of what is lost. It can also read a
 recording you name as the reference of a tone. It cannot hear, so you judge the tone. It does not install firmware or restore a backup.
 
-**Install in Claude**, in the same window, sets up the Claude app. Other programs use the npm package [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [setup](mcp/README.md). The Android
-app does not have it.
+**Install in Claude**, in the same window, sets up the Claude app. Other programs use the npm package [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [setup](mcp/README.md).
+On a phone or tablet, Claude reaches HXpad through a relay, with no computer ([how](https://hxpad.app.br/help/#phone-claude)):
+
+### Claude on a phone or tablet: limitations
+
+- Works only with Claude.
+- Needs internet and HXpad open; the screen may be off.
+- Up to 2,000 commands a day on each device; many at once wait in a queue.
+- From there it cannot read files, measure sound or record.
+- On a computer there is no daily limit of HXpad's, and files work. Measuring and recording: on a Mac and Linux.
+
+Apart from this, your Claude plan has limits of its own.
 
 ## Routing: two lines, made easier
 

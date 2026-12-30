@@ -126,7 +126,17 @@ muda no preset aberto entra no Desfazer, e o que é guardado no aparelho é perg
 que você indicar como referência de timbre. Ele não ouve o som: quem julga é você. Não instala firmware nem restaura backup.
 
 **Instalar no Claude**, na mesma janela, configura o aplicativo do Claude. Outros programas usam o pacote npm [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [como configurar](mcp/README.pt-BR.md).
-O app Android não tem.
+No celular ou tablet, o Claude chega ao HXpad por uma ponte, sem computador ([como](https://hxpad.app.br/ajuda/#phone-claude)):
+
+### Claude no celular ou tablet: limitações
+
+- Funciona só com o Claude.
+- Precisa de internet e do HXpad aberto; a tela pode apagar.
+- Até 2.000 comandos por dia em cada aparelho; muitos de uma vez esperam em fila.
+- Por ali não lê arquivos, não mede o som e não grava.
+- No computador não há limite diário do HXpad, e arquivos funcionam. Medir e gravar: no Mac e no Linux.
+
+À parte disso, o seu plano do Claude tem limites próprios.
 
 ## Roteamento: duas linhas, mais fácil
 

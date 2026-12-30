@@ -53,6 +53,14 @@ class ClaudeTest {
 
     private fun text(id: Int, vararg with: Any) = app.getString(id, *with)
     private fun shows(id: Int) = compose.onNodeWithText(text(id)).assertIsDisplayed()
+    private fun number(n: Int) = java.text.NumberFormat.getIntegerInstance().format(n)
+    private fun said(line: String) = compose.onNodeWithText(line, substring = true).assertIsDisplayed()
+
+    /** Every line of what it does and does not, whole. */
+    private fun limitsShow() {
+        for (id in listOf(R.string.claude_limit_only, R.string.claude_limit_needs, R.string.claude_limit_not, R.string.claude_limit_computer, R.string.claude_limit_plan)) said(text(id))
+        said(text(R.string.claude_limit_day, number(BuildConfig.RELAY_DAILY_CALLS)))
+    }
 
     private fun until(what: String, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + 20_000
@@ -76,7 +84,7 @@ class ClaudeTest {
     /** Each state of the window, pictured, with everything of it in sight. */
     private fun states(name: String) {
         open()
-        shows(R.string.claude_what); shows(R.string.claude_not_here); shows(R.string.claude_keep_open)
+        shows(R.string.claude_what); limitsShow()
         captureScreenRoboImage("$dir/claude-$name-1-off.png")
 
         compose.onNode(isToggleable()).performClick()
@@ -104,10 +112,23 @@ class ClaudeTest {
         assertEquals(true, relay.said("pair").single().getBoolean("yes"))
         shows(R.string.claude_pairing)
         relay.say("linked") { put("linked", true) }
-        relay.say("limit") { put("most", 2000); put("seconds", 3600) }
-        until("linked") { claude.relay.state.value.linked && claude.relay.state.value.limit == 2000 }
-        shows(R.string.claude_paired); shows(R.string.claude_end); shows(R.string.claude_keep_open)
+        relay.say("usage") { put("used", 1600); put("most", 2000); put("seconds", 3600) }
+        until("linked") { claude.relay.state.value.linked && claude.relay.state.value.used == 1600 }
+        shows(R.string.claude_paired); shows(R.string.claude_end); limitsShow()
+        compose.onNodeWithText(text(R.string.claude_day_left, number(400), number(2000))).assertIsDisplayed()
         captureScreenRoboImage("$dir/claude-$name-4-paired.png")
+        relay.say("usage") { put("used", 2000); put("most", 2000); put("seconds", 3600) }
+        until("at the limit") { claude.relay.state.value.used == 2000 }
+        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(claude.relay.state.value.limitUntil))
+        compose.onNodeWithText(text(R.string.claude_day_limit, number(2000), at)).assertIsDisplayed()
+        limitsShow()
+        captureScreenRoboImage("$dir/claude-$name-5-limit.png")
+        relay.say("usage") { put("used", 10); put("most", 100); put("all", true); put("seconds", 3600) }
+        until("everybody's") { claude.relay.state.value.allUsed }
+        val renews = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(claude.relay.state.value.limitUntil))
+        compose.onNodeWithText(text(R.string.claude_all_limit, renews)).assertIsDisplayed()
+        limitsShow()
+        captureScreenRoboImage("$dir/claude-$name-6-all.png")
 
         compose.onNodeWithText(text(R.string.claude_end)).performClick()
         until("revoke") { relay.said("revoke").isNotEmpty() }

@@ -1011,7 +1011,16 @@
     <string name="claude_paired">Paired with Claude.</string>
     <string name="claude_pairing">Pairing…</string>
     <string name="claude_ending">Ending the access… Claude gets no answer meanwhile.</string>
-    <string name="claude_day_limit">Today\'s %1$d requests are used up. Claude can use HXpad again at %2$s.</string>
+    <string name="claude_limit_only">Works only with Claude.</string>
+    <string name="claude_limit_needs">Needs internet and HXpad open; the screen may be off.</string>
+    <string name="claude_limit_day">Up to %1$s commands a day on each device. Many at once wait in a queue.</string>
+    <string name="claude_limit_not">From here it cannot read files, measure sound or record.</string>
+    <string name="claude_limit_computer">On a computer there is no daily limit of HXpad\'s, and files work. Measuring and recording: on a Mac and Linux.</string>
+    <string name="claude_limit_plan">Your Claude plan has limits of its own.</string>
+    <string name="claude_day_left">%1$s of today\'s %2$s commands left.</string>
+    <string name="claude_day_limit">Today\'s limit for Claude on Android (%1$s commands) was reached. It renews at %2$s. HXpad on a computer has no such limit: Claude talks to it directly there.</string>
+    <string name="claude_all_limit">Today\'s limit of HXpad\'s relay, for everybody together, was reached. It renews at %1$s. HXpad on a computer has no such limit: Claude talks to it directly there.</string>
+    <string name="claude_day_over">Today\'s limit was reached.</string>
     <string name="claude_get_code">Get a pairing code</string>
     <string name="claude_asking_code">Asking for a code…</string>
     <string name="claude_code_left">Type it on the sign-in page. Good for %1$s.</string>
@@ -1020,8 +1029,6 @@
     <string name="claude_steps">In Claude: Settings, Connectors, Add custom connector, with this address. Then connect and type the code.</string>
     <string name="claude_copy_address">Copy the address</string>
     <string name="claude_end">End Claude\'s access</string>
-    <string name="claude_not_here">Not from here: files, and measuring and recording sound, need HXpad on a computer.</string>
-    <string name="claude_keep_open">Leave HXpad open; the screen may be off. Once closed, Claude is told it is not connected.</string>
     <string name="claude_refused">Android did not let HXpad stay on with the screen off, so Claude was turned off.</string>
     <string name="claude_ask_title">Allow Claude?</string>
     <string name="claude_ask">This gives control of your HX Stomp to whoever opened the sign-in page.</string>
