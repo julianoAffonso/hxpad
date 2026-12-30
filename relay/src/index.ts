@@ -6,6 +6,7 @@ import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/worker
 import { authorize, CALLBACK, claudeClient } from "./authorize.js";
 import { quotaSpent, refusal, spentText, untilRenewed } from "./quota.js";
 import { RETRY_SECONDS } from "./brake.js";
+import { CUT_OFF } from "../../mcp/src/client.js";
 import { addressOf, appOf, gate, sha256, type Env, type Props } from "./env.js";
 import { kvOf } from "./gate.js";
 
@@ -30,7 +31,15 @@ function provider(env: Env) {
         headers.delete("Authorization"); // the app's object has no use for the token
         headers.set("x-epoch", String(epoch)); // over anything the client sent by that name
         const call = request.method === "POST" ? request.clone() : null;
-        const answer = await stub.fetch(new Request(request, { headers }));
+        let answer: Response;
+        try {
+          answer = await stub.fetch(new Request(request, { headers }));
+        } catch (e) {
+          // the object answers itself for what it never sent; one reset or lost under a call may have sent it
+          const asked = (await call?.json().catch(() => null)) as { method?: string; id?: unknown } | null;
+          if (asked?.method !== "tools/call") throw e;
+          return refusal(asked.id, quotaSpent(e) ? spentText(undefined, true) : CUT_OFF);
+        }
         const brake = answer.headers.get("x-brake");
         const token = request.headers.get("Authorization");
         if (!brake || !token || !call) return answer;

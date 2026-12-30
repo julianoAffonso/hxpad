@@ -14,6 +14,7 @@ import { CUT_OFF, HxpadError, type AppTool } from "../../mcp/src/client.js";
 export const OFFLINE =
   "HXpad isn't connected right now, so nothing was done. Ask the person to open HXpad on the tablet or phone, turn on Claude there " +
   "and keep the device online, then try again.";
+const NOT_SENT = "The relay failed before sending this to HXpad, so it was not done. Try again in a moment.";
 const SLOW = "HXpad took too long to answer. Ask the person to check its screen, then call get_preset to see what was done.";
 const BUSY = "Too many requests are waiting for HXpad, so this one was not done. Send fewer at once and try again in a moment.";
 const NOT_DONE = "The connection to HXpad ended while this call was waiting its turn: it was not done.";
@@ -63,6 +64,7 @@ export const LIMITS: Limits = {
 /** What the socket carries through hibernation for the brake: the last call and its answer, and the calls of each minute. */
 type Run = { key: string; outcome: string; times: number };
 type Carried = { app: string; run?: Run; minutes?: [number, number][] };
+type Asked = { method?: string; id?: unknown; params?: { name?: string; arguments?: unknown } };
 type Answer = { ok: boolean; status?: number; result?: unknown; error?: string };
 /** A call that waits its turn. */
 type Queued = { socket: WebSocket; go: () => void; fail: (e: Error) => void };
@@ -255,14 +257,27 @@ export class AppRelay extends DurableObject<Env> {
   }
 
   private async answer(request: Request): Promise<Response> {
-    if (this.broken) throw new Error(this.broken);
     const url = new URL(request.url);
-    if (url.pathname === "/app/socket") return this.accept(request.headers.get("x-app")!);
-    if (request.headers.get("x-epoch") !== String((await this.state()).epoch)) {
-      const about = `${this.env.RELAY_URL}/.well-known/oauth-protected-resource/mcp`;
-      return new Response("This connection was revoked in HXpad.", { status: 401, headers: { "WWW-Authenticate": `Bearer error="invalid_token", resource_metadata="${about}"` } });
+    if (url.pathname === "/app/socket") {
+      if (this.broken) throw new Error(this.broken);
+      return this.accept(request.headers.get("x-app")!);
     }
-    return this.mcp(request);
+    const asked = request.method === "POST" ? ((await request.clone().json().catch(() => null)) as Asked | null) : null;
+    let sent = false;
+    try {
+      if (this.broken) throw new Error(this.broken);
+      if (request.headers.get("x-epoch") !== String((await this.state()).epoch)) {
+        const about = `${this.env.RELAY_URL}/.well-known/oauth-protected-resource/mcp`;
+        return new Response("This connection was revoked in HXpad.", { status: 401, headers: { "WWW-Authenticate": `Bearer error="invalid_token", resource_metadata="${about}"` } });
+      }
+      return await this.mcp(request, asked, () => (sent = true));
+    } catch (e) {
+      // a call that surely never left is answered here as not done; what else fails, the Worker says may have been done
+      if (sent || asked?.method !== "tools/call") throw e;
+      if (!quotaSpent(e)) return refusal(asked.id, NOT_SENT);
+      this.tellSpent();
+      return refusal(asked.id, spentText(await this.offset().catch(() => undefined)));
+    }
   }
 
   // ---- the app's side
@@ -446,7 +461,7 @@ export class AppRelay extends DurableObject<Env> {
       } catch (e) {
         if (!quotaSpent(e)) throw e;
         this.tellSpent();
-        throw new HxpadError(spentText(await this.offset().catch(() => undefined as unknown as number)));
+        throw new HxpadError(spentText(await this.offset().catch(() => undefined)));
       }
       if (turn.waited < this.limits.noticeMs || Date.now() - this.noted < this.limits.noteEveryMs) return result;
       if (!result || typeof result !== "object" || Array.isArray(result)) return result;
@@ -471,10 +486,9 @@ export class AppRelay extends DurableObject<Env> {
     return answer.result;
   }
 
-  private async mcp(request: Request): Promise<Response> {
+  private async mcp(request: Request, asked: Asked | null, sending: () => void): Promise<Response> {
     // no streams of its own: nothing to GET, and no session to DELETE
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-    const asked = (await request.clone().json().catch(() => null)) as { method?: string; id?: unknown; params?: { name?: string; arguments?: unknown } } | null;
     let key: string | undefined;
     if (asked?.method === "tools/call") {
       const tool = String(asked.params?.name);
@@ -490,6 +504,7 @@ export class AppRelay extends DurableObject<Env> {
     const server = await openServer(new RelayClient(this, request.signal), { without: NOT_HERE, note: NOTE });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
+    sending();
     const answer = await transport.handleRequest(request);
     if (key) {
       const said = (await answer.clone().json().catch(() => null)) as { result?: unknown; error?: unknown } | null;

@@ -734,3 +734,42 @@ describe("what the brake forgets and what it keeps", () => {
     }
   });
 });
+
+describe("a call that failed in the relay is not called undone when it may have been done", () => {
+  const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any, state: DurableObjectState) => T) => Promise<T>;
+  /** The object fails with [why] after the app has done the call. */
+  async function failsAfter(why: string) {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    app.answer = () => ({ ok: true, result: {} });
+    await run(await appObject(app), (o) => {
+      o.ran = () => {
+        throw new Error(why);
+      };
+    });
+    const got = await call(t.access_token, "set_tempo", { bpm: 1 });
+    expect(app.calls).toHaveLength(1);
+    return got;
+  }
+
+  it("says it may have been done when the object is reset under it", async () => {
+    expect(await failsAfter("Durable Object reset because its code was updated.")).toEqual({ isError: true, text: CUT_OFF });
+  });
+
+  it("says the same when the quota is what it ran into", async () => {
+    const got = await failsAfter(SPENT);
+    expect(got.text).toContain("may have been done");
+    expect(got.text).toContain("00:00 UTC");
+    expect(got.text).not.toContain("so this was not done");
+  });
+
+  it("says nothing was done when it failed before anything was sent", async () => {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    await broken(await appObject(app), "something else broke");
+    const got = await call(t.access_token, "set_tempo", { bpm: 1 });
+    expect(got.isError).toBe(true);
+    expect(got.text).toContain("it was not done");
+    expect(app.calls).toHaveLength(0);
+  });
+});

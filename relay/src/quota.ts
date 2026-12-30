@@ -11,14 +11,15 @@ export const quotaSpent = (e: unknown) => SPENT.test(String((e as Error)?.messag
 export const untilRenewed = (now = Date.now()) => Math.ceil((86_400_000 - (now % 86_400_000)) / 1000);
 
 /** What Claude is told; [offsetMinutes] of the device's clock from UTC, when it is known. */
-export function spentText(offsetMinutes?: number) {
+export function spentText(offsetMinutes?: number, maybe = false) {
   let local = "";
   if (offsetMinutes !== undefined) {
     const at = ((offsetMinutes % 1440) + 1440) % 1440;
     local = ` (${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")} on the device)`;
   }
   return (
-    `HXpad's relay used up Cloudflare's free quota for today, so this was not done. Try again after 00:00 UTC${local}. ` +
+    `HXpad's relay used up Cloudflare's free quota for today, ${maybe ? "while this was under way: it may have been done or not" : "so this was not done"}. ` +
+    `Try again after 00:00 UTC${local}. ` +
     "HXpad on a computer does not go through the relay. Tell the person, and do not try again before then."
   );
 }
