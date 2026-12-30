@@ -1034,7 +1034,7 @@
     <string name="claude_code_left">Type it on the sign-in page. Good for %1$s.</string>
     <string name="claude_copy_code">Copy the code</string>
     <string name="claude_too_many">Too many codes were asked for. Try again in an hour.</string>
-    <string name="claude_steps">In Claude: Settings, Connectors, Add custom connector, with this address. Then connect and type the code.</string>
+    <string name="claude_steps">In the Claude app or at claude.ai: Settings, Connectors, Add custom connector, with this address. Then connect and type the code.</string>
     <string name="claude_copy_address">Copy the address</string>
     <string name="claude_end">End Claude\'s access</string>
     <string name="claude_refused">Android did not let HXpad stay on with the screen off, so Claude was turned off.</string>

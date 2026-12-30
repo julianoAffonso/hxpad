@@ -1033,7 +1033,7 @@
     <string name="claude_code_left">Digite na página de entrada. Vale por %1$s.</string>
     <string name="claude_copy_code">Copiar o código</string>
     <string name="claude_too_many">Foram pedidos códigos demais. Tente de novo daqui a uma hora.</string>
-    <string name="claude_steps">No Claude: Configurações, Conectores, Adicionar conector personalizado, com este endereço. Depois conecte e digite o código.</string>
+    <string name="claude_steps">No app do Claude ou no claude.ai: Configurações, Conectores, Adicionar conector personalizado, com este endereço. Depois conecte e digite o código.</string>
     <string name="claude_copy_address">Copiar o endereço</string>
     <string name="claude_end">Encerrar o acesso do Claude</string>
     <string name="claude_refused">O Android não deixou o HXpad ficar ativo com a tela apagada, então o Claude foi desligado.</string>

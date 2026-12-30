@@ -12,7 +12,9 @@ same host. `Relay.ADDRESS` in the app says the same.
 ## What it keeps
 
 - For each paired app: the count of revocations, whether Claude is paired, and the app's own list of tools.
-- For all of them: the OAuth records (tokens and codes only as digests), the pairing codes (digests, five minutes) and how
+- For the brake, on the app's socket while it is connected: the digest of the last call and of its answer, and how many calls
+  there were in each minute of the last hour; while paused, the number it paused at.
+- For all of them: the key that signs the sign-in page, a note of each form sent (three minutes), the OAuth records (tokens and codes only as digests), the pairing codes (digests, five minutes) and how
   many attempts an address made.
 - Nothing of any call or answer, and no logs. Whoever runs the relay could still read the calls on their way through it.
 
@@ -67,6 +69,6 @@ the apex, `www` and the error relay are not touched.
 5. Check: `curl https://ai.hxpad.app.br/.well-known/oauth-authorization-server` answers with that issuer;
    `curl -i -X POST https://ai.hxpad.app.br/mcp` answers 401.
 6. In the dashboard, Worker `hxpad-relay`, Settings: Observability off, and no `workers.dev` or preview address.
-7. In claude.ai, on the web: Settings, Connectors, Add custom connector, `https://ai.hxpad.app.br/mcp`.
+7. In the Claude app or at claude.ai: Settings, Connectors, Add custom connector, `https://ai.hxpad.app.br/mcp`.
 
 To take it off: `npx wrangler delete`, then remove the certificate of `ai.hxpad.app.br` under SSL/TLS, Edge Certificates.
