@@ -25,12 +25,6 @@ PC_CAPS = CAPS if len(sys.argv) > 1 else ROOT / "desktop/build/outputs/pictures/
 INSTALL = "curl -fsSL https://hxpad.app.br/bridge.sh | sh"
 
 
-# Claude's commands of a day on a phone or tablet: the relay's own number (relay/src/app-relay.ts)
-CALLS_A_DAY = int(re.search(r"DAILY_CALLS = (\d+);", (ROOT / "relay/src/app-relay.ts").read_text())[1])
-EN_CALLS = f"{CALLS_A_DAY:,}"
-PT_CALLS = EN_CALLS.replace(",", ".")
-
-
 def fig(name, pt, en):
     """A screen: its name in HelpPictures.kt, and its caption."""
     return f"tablet_{name}", f"phone_{name}", pt, en
@@ -876,9 +870,10 @@ SECTIONS = [
         "### Limitações",
         "- Funciona só com o Claude.",
         "- Precisa de internet e do HXpad aberto; a tela pode apagar.",
-        f"- Até {PT_CALLS} comandos por dia em cada aparelho; muitos de uma vez esperam em fila.",
+        "- É grátis, com uma cota por dia dividida entre todos, renovada às 00:00 UTC. Muitos pedidos de uma vez esperam em fila.",
+        "- Se o Claude fizer pedidos demais em seguida, o HXpad o pausa e pergunta a você.",
         "- Por aqui não lê arquivos, não mede o som e não grava.",
-        "- No computador não há limite diário do HXpad, e arquivos funcionam. Medir e gravar: no Mac e no Linux.",
+        "- No computador nada disso vale; medir e gravar funcionam no Mac e no Linux.",
         "À parte disso, o seu plano do Claude tem limites próprios.",
         "### Como funciona",
         "O HXpad e o Claude não se falam direto: no meio há uma **ponte**, em `ai.hxpad.app.br` (Cloudflare). O HXpad abre a ligação até ela, e o Claude entrega a ela os pedidos.",
@@ -896,11 +891,11 @@ SECTIONS = [
         "A tela pode apagar: uma notificação mostra o estado e tem o botão **Desligar**. Outra avisa quando há uma pergunta esperando por você. Deixe o HXpad aberto: fechado, o Claude recebe o aviso de que não está conectado. Se o aparelho parar o app para economizar bateria, ponha o HXpad como sem restrições nos ajustes de bateria do Android.",
         "Mudou de rede, o HXpad reconecta sozinho.",
         "A ponte também não instala firmware nem restaura um backup.",
-        "### O limite do dia e a fila",
-        f"Cada aparelho tem {PT_CALLS} comandos por dia. Perto do fim (80 %) a janela mostra quantos restam. No limite, o Claude recebe o aviso, o comando não chega ao aparelho, e a janela mostra quando volta: à meia-noite UTC (21h em Brasília). Esse limite é da ponte: no computador ele não existe, porque lá o Claude fala direto com o HXpad.",
-        "A ponte também tem um limite para todos juntos, o que o plano grátis da Cloudflare dá num dia. Perto do fim, cada aparelho passa a ter menos, para quem chega tarde ainda usar um pouco. Se acabar, o HXpad e o Claude avisam que foi o limite de todos.",
-        "Muitos comandos de uma vez não são recusados: esperam a vez e são feitos um depois do outro, na ordem. Com espera demais (mais de um minuto e meio, ou mais de 40 na fila), o comando volta como ocupado, sem nada feito. Se a ligação cair, o que esperava não é feito.",
-        "Por ser grátis, nada é cobrado em nenhum caso. O resto do HXpad funciona igual.",
+        "### A cota do dia, a fila e a pausa",
+        "Não há limite diário do HXpad. A ponte roda no plano grátis da Cloudflare, e a cota do dia é de todos juntos. Se ela acabar, o app e o Claude dizem isso, com a hora de tentar de novo: depois das 00:00 UTC (21h em Brasília). O app espera até lá, ou até você tocar em **Tentar de novo**. Nada é cobrado.",
+        "Num caso, o próprio serviço da Cloudflare responde no lugar da ponte, e o Claude mostra só um erro de conexão: a causa e a hora aparecem no HXpad quando ele tenta conectar.",
+        "Muitos pedidos de uma vez não são recusados: esperam a vez e são feitos um depois do outro, na ordem. Com espera demais, o pedido volta como ocupado, sem nada feito.",
+        "Contra um assistente preso num laço: o mesmo pedido com a mesma resposta 10 vezes seguidas não é enviado de novo, e aos 500 pedidos em uma hora o Claude é pausado até você responder no HXpad.",
         "### Por que só o Claude",
         "Para uma ponte assim, o assistente precisa aceitar um conector que a própria pessoa adiciona, que mude coisas e que funcione no celular. Conferido em 30/12/2026:",
         "- **Claude:** aceita, também na conta grátis (um conector próprio).",
@@ -911,9 +906,10 @@ SECTIONS = [
         "### Limitations",
         "- Works only with Claude.",
         "- Needs internet and HXpad open; the screen may be off.",
-        f"- Up to {EN_CALLS} commands a day on each device; many at once wait in a queue.",
+        "- It is free, with a daily quota that everybody shares, renewed at 00:00 UTC. Many requests at once wait in a queue.",
+        "- If Claude makes too many requests in a row, HXpad pauses it and asks you.",
         "- From here it cannot read files, measure sound or record.",
-        "- On a computer there is no daily limit of HXpad's, and files work. Measuring and recording: on a Mac and Linux.",
+        "- On a computer none of this applies; measuring and recording work on a Mac and Linux.",
         "Apart from this, your Claude plan has limits of its own.",
         "### How it works",
         "HXpad and Claude don't talk to each other directly: between them is a **relay**, at `ai.hxpad.app.br` (Cloudflare). HXpad opens the connection to it, and Claude hands it the requests.",
@@ -931,11 +927,11 @@ SECTIONS = [
         "The screen may be off: a notification shows how it goes and has a **Turn off** button. Another one tells you when a question is waiting for you. Leave HXpad open: once closed, Claude is told it is not connected. If the device stops the app to save battery, set HXpad to unrestricted in Android's battery settings.",
         "When the network changes, HXpad connects again by itself.",
         "The relay also installs no firmware and restores no backup.",
-        "### The day's limit and the queue",
-        f"Each device has {EN_CALLS} commands a day. Near the end (80 %) the window shows how many are left. At the limit, Claude is told, the command does not reach the device, and the window shows when they come back: at midnight UTC. This limit is the relay's: on a computer there is none, because there Claude talks to HXpad directly.",
-        "The relay also has a limit for everybody together, what Cloudflare's free plan gives in a day. Near its end each device gets fewer, so that who comes late can still use some. If it runs out, HXpad and Claude say it was everybody's limit.",
-        "Many commands at once are not refused: they wait their turn and are done one after another, in order. With too long a wait (over a minute and a half, or more than 40 in the queue), a command comes back as busy, with nothing done. If the connection drops, what was waiting is not done.",
-        "Being on the free plan, nothing is ever charged. The rest of HXpad works as before.",
+        "### The day's quota, the queue and the pause",
+        "There is no daily limit of HXpad's. The relay runs on Cloudflare's free plan, and the day's quota is everybody's together. If it runs out, the app and Claude say so, with the time to try again: after 00:00 UTC. The app waits until then, or until you tap **Try again**. Nothing is charged.",
+        "In one case Cloudflare's own service answers in the relay's place, and Claude shows only a connection error: the reason and the time show in HXpad when it tries to connect.",
+        "Many requests at once are not refused: they wait their turn and are done one after another, in order. With too long a wait, a request comes back as busy, with nothing done.",
+        "Against an assistant stuck in a loop: the same request with the same answer 10 times in a row is not sent again, and at 500 requests in an hour Claude is paused until you answer in HXpad.",
         "### Why only Claude",
         "For a relay like this, the assistant has to take a connector the person adds themselves, one that changes things and works on a phone. Checked on December 30, 2026:",
         "- **Claude:** it does, on a free account too (one custom connector).",

@@ -131,9 +131,10 @@ On a phone or tablet, Claude reaches HXpad through a relay, with no computer ([h
 
 - Works only with Claude.
 - Needs internet and HXpad open; the screen may be off.
-- Up to 2,000 commands a day on each device; many at once wait in a queue.
+- Free, with a daily quota that everybody shares, renewed at 00:00 UTC. Many requests at once wait in a queue.
+- If Claude makes too many requests in a row, HXpad pauses it and asks you.
 - From there it cannot read files, measure sound or record.
-- On a computer there is no daily limit of HXpad's, and files work. Measuring and recording: on a Mac and Linux.
+- On a computer none of this applies; measuring and recording work on a Mac and Linux.
 
 Apart from this, your Claude plan has limits of its own.
 

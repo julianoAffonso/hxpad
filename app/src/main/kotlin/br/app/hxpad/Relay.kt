@@ -24,7 +24,13 @@ import org.json.JSONObject
 internal data class RelayAsk(val id: String, val number: String)
 
 /** Why there is no connection to the relay now; it is tried again meanwhile. */
-internal enum class Trouble { NO_INTERNET, UNREACHABLE, FULL }
+internal enum class Trouble {
+    NO_INTERNET, UNREACHABLE,
+    /** the relay answers, and does not take this connection now */
+    REFUSED,
+    /** Cloudflare's free quota for the day is spent: it is not tried again until it renews, or the person asks */
+    SPENT,
+}
 
 internal data class RelayState(
     val on: Boolean = false,
@@ -43,12 +49,11 @@ internal data class RelayState(
     val pairing: Boolean = false,
     /** the access was ended here and the relay has not heard of it yet */
     val revoking: Boolean = false,
-    /** near the end of the day's commands, or at it: [used] of [limit], until [limitUntil] renews them */
-    val used: Int = 0,
-    val limit: Int = 0,
-    /** it is everybody's limit on the relay that was reached, not this device's */
-    val allUsed: Boolean = false,
-    val limitUntil: Long = 0,
+    /** until when Cloudflare's quota is spent */
+    val spentUntil: Long = 0,
+    /** Claude is paused for having made this many requests in an hour, until the person answers */
+    val paused: Int? = null,
+
 )
 
 /**
@@ -96,6 +101,7 @@ internal class Relay(
         kept.edit().putBoolean(ON, on).apply()
         assistant.set(on)
         _state.update { it.copy(on = on) }
+        _state.update { it.copy(spentUntil = 0) }
         // on the timer's thread: the secret may be slow to open
         if (on) again = timer.schedule(::connect, 0, TimeUnit.MILLISECONDS) else disconnect()
     }
@@ -104,11 +110,28 @@ internal class Relay(
     @Synchronized fun network(up: Boolean) {
         if (timer.isShutdown) return
         internet = up
+        // no change of network brings the quota back: the wait for its renewal stands
+        if (_state.value.trouble == Trouble.SPENT) return
         socket?.cancel(); socket = null
         again?.cancel(false); again = null
         wait = retryMs
         _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, trouble = if (up) null else Trouble.NO_INTERNET) }
         if (up && _state.value.on) again = timer.schedule(::connect, 0, TimeUnit.MILLISECONDS)
+    }
+
+    /** The person asks to try the relay again, its quota spent or not. */
+    @Synchronized fun tryAgain() {
+        if (timer.isShutdown || !_state.value.on) return
+        _state.update { it.copy(spentUntil = 0, trouble = if (it.trouble == Trouble.SPENT) null else it.trouble) }
+        if (socket != null) return
+        again?.cancel(false); wait = retryMs
+        again = timer.schedule(::connect, 0, TimeUnit.MILLISECONDS)
+    }
+
+    /** The person says a paused Claude may go on ([revoke] is the other answer). */
+    fun goOn() {
+        _state.update { it.copy(paused = null) }
+        send(JSONObject().put("t", "continue"))
     }
 
     /** Asks the relay for a new pairing code, which [state] then shows; the one before it is dead. */
@@ -131,7 +154,7 @@ internal class Relay(
     fun revoke() {
         kept.edit().putBoolean(REVOKE, true).putBoolean(LINKED, false).apply()
         assistant.forget()
-        _state.update { it.copy(linked = false, asks = null, code = null, pairing = false, revoking = true) }
+        _state.update { it.copy(linked = false, asks = null, code = null, pairing = false, revoking = true, paused = null) }
         send(JSONObject().put("t", "revoke"))
     }
 
@@ -163,16 +186,19 @@ internal class Relay(
     @Synchronized private fun disconnect() {
         again?.cancel(false); again = null
         socket?.close(1000, "off"); socket = null
-        _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, trouble = null) }
+        _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, trouble = null, spentUntil = 0, paused = null) }
     }
 
-    @Synchronized private fun lost(old: WebSocket, after: Long = 0, full: Boolean = false) {
+    @Synchronized private fun lost(old: WebSocket, after: Long = 0, why: Trouble = Trouble.UNREACHABLE) {
         if (socket !== old) return
         socket = null
-        val why = if (!internet) Trouble.NO_INTERNET else if (full) Trouble.FULL else Trouble.UNREACHABLE
-        _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, trouble = why) }
+        val trouble = if (!internet) Trouble.NO_INTERNET else why
+        val renews = if (trouble == Trouble.SPENT) (System.currentTimeMillis() / DAY_MS + 1) * DAY_MS else 0
+        _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, paused = null, trouble = trouble,
+            spentUntil = if (renews > 0) renews else it.spentUntil) }
         if (!_state.value.on) return
-        val ms = maxOf(after, wait)
+        // once, when it renews: a little after, and not everybody in the same instant
+        val ms = if (renews > 0) renews - System.currentTimeMillis() + SecureRandom().nextInt(LONGEST_MS.toInt()) else maxOf(after, wait)
         wait = minOf(wait * 2, LONGEST_MS)
         again = timer.schedule(::connect, ms, TimeUnit.MILLISECONDS)
     }
@@ -190,7 +216,7 @@ internal class Relay(
             webSocket.send(JSONObject().put("t", "hello").put("version", BuildConfig.VERSION_NAME).put("tools", here)
                 // the relay tells Claude when the day renews by this device's clock
                 .put("utcOffset", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000).toString())
-            _state.update { it.copy(connected = true, trouble = null) }
+            _state.update { it.copy(connected = true, trouble = null, spentUntil = 0) }
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
@@ -214,7 +240,9 @@ internal class Relay(
                     assistant.attention()
                 }
                 "pair_over" -> _state.update { if (it.asks?.id == m.optString("id")) it.copy(asks = null, pairing = false) else it.copy(pairing = false) }
-                "usage" -> _state.update { it.copy(used = m.optInt("used"), limit = m.optInt("most"), allUsed = m.optBoolean("all"), limitUntil = System.currentTimeMillis() + m.optLong("seconds") * 1000) }
+                "quota" -> _state.update { it.copy(spentUntil = System.currentTimeMillis() + m.optLong("seconds") * 1000, askingCode = false, pairing = false) }
+                "paused" -> { _state.update { it.copy(paused = m.optInt("count")) }; assistant.attention() }
+                "resumed" -> _state.update { it.copy(paused = null) }
                 "call" -> run(webSocket, m)
             }
         }
@@ -226,9 +254,15 @@ internal class Relay(
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            // the free plan's own refusal is a 429, the Worker's a 503
-            val full = response?.code == 429 || response?.code == 503
-            lost(webSocket, if (full) LONGEST_MS else 0, full)
+            // the relay says it by a header; with the Worker's own requests spent it is Cloudflare that answers, its error 1027
+            val spent = response != null && (response.header("x-hxpad-quota") != null ||
+                runCatching { "1027" in response.peekBody(4096).string() }.getOrDefault(false))
+            when {
+                spent -> lost(webSocket, why = Trouble.SPENT)
+                // our limit on how often one address opens a connection, or Cloudflare's own
+                response?.code == 429 -> lost(webSocket, LONGEST_MS, Trouble.REFUSED)
+                else -> lost(webSocket)
+            }
         }
     }
 
@@ -266,5 +300,6 @@ internal class Relay(
         private const val MESSAGE_MAX = 512 * 1024
         private const val REPLACED = 4000
         private const val LONGEST_MS = 60_000L
+        private const val DAY_MS = 86_400_000L
     }
 }

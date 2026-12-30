@@ -52,23 +52,23 @@ internal fun ClaudeDialog(claude: PhoneClaude, onClose: () -> Unit) {
         if (on && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    ClaudeWindow(st, refused, turn, claude.relay::newCode, claude.relay::revoke, onClose)
+    ClaudeWindow(st, refused, turn, claude.relay::newCode, claude.relay::revoke, claude.relay::tryAgain, onClose)
 }
 
 /** The window as [st] has it. */
 @Composable
-internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> Unit, newCode: () -> Unit, revoke: () -> Unit, onClose: () -> Unit) {
+internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> Unit, newCode: () -> Unit, revoke: () -> Unit, tryAgain: () -> Unit, onClose: () -> Unit) {
     // a tablet lying down has no height for one column: what is done to pair goes beside the rest
     val window = windowClass()
     val beside = !window.compactWidth && window.width > window.height
     // in one column, while Claude is being paired only what pairs it is there: the rest is read before and after
-    val pairingNow = !beside && st.on && st.connected && (!st.linked || st.code != null)
+    val pairingNow = !beside && st.on && st.connected && st.spentUntil == 0L && (!st.linked || st.code != null)
     AppDialog(onDismissRequest = onClose, widest = if (beside) 840.dp else 560.dp, title = { Text(stringResource(R.string.assistant)) },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
         dismissButton = if (st.linked) ({ TextButton(onClick = revoke) { Text(stringResource(R.string.claude_end)) } }) else null,
         text = {
             val gap = Arrangement.spacedBy(if (window.compactHeight) 8.dp else 12.dp)
-            val pairs = st.on && st.connected
+            val pairs = st.on && st.connected && st.spentUntil <= System.currentTimeMillis()
             val state: @Composable () -> Unit = {
                 // read before the switch is turned on; with it on, its room is for how it goes
                 if (!st.on) Text(stringResource(R.string.claude_what))
@@ -78,7 +78,7 @@ internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> U
                 }
                 if (refused) Text(stringResource(R.string.claude_refused), color = MaterialTheme.colorScheme.error)
                 if (st.revoking) Waits(stringResource(R.string.claude_ending))
-                if (st.on) HowItGoes(st)
+                if (st.on) HowItGoes(st, tryAgain)
             }
             if (beside) Row(Modifier.rolling(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = gap) { state(); if (pairs) Limits() }
@@ -94,9 +94,8 @@ internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> U
 /** What Claude does from a phone or tablet and what it does not, in sight before the switch is turned on. */
 @Composable
 private fun Limits() = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    val most = remember { java.text.NumberFormat.getIntegerInstance().format(BuildConfig.RELAY_DAILY_CALLS) }
-    for (line in listOf(stringResource(R.string.claude_limit_only), stringResource(R.string.claude_limit_needs),
-        stringResource(R.string.claude_limit_day, most), stringResource(R.string.claude_limit_not), stringResource(R.string.claude_limit_computer)))
+    for (line in listOf(stringResource(R.string.claude_limit_only), stringResource(R.string.claude_limit_needs), stringResource(R.string.claude_limit_quota),
+        stringResource(R.string.claude_limit_loop), stringResource(R.string.claude_limit_not), stringResource(R.string.claude_limit_computer)))
         Text("• $line", style = MaterialTheme.typography.bodySmall)
     // not HXpad's to set, and said apart
     Text(stringResource(R.string.claude_limit_plan), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
@@ -111,23 +110,21 @@ private fun Waits(text: String) = Row(horizontalArrangement = Arrangement.spaced
 }
 
 @Composable
-private fun HowItGoes(st: RelayState) {
+private fun HowItGoes(st: RelayState, tryAgain: () -> Unit) {
+    if (st.spentUntil > System.currentTimeMillis()) {
+        // nothing is being waited for: it says when, and tries again if asked
+        val at = remember(st.spentUntil) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(st.spentUntil)) }
+        Text(stringResource(R.string.claude_spent, at), color = MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick = tryAgain) { Text(stringResource(R.string.claude_try_again)) }
+        return
+    }
     when {
         st.trouble == Trouble.NO_INTERNET -> Waits(stringResource(R.string.claude_no_internet))
-        st.trouble == Trouble.FULL -> Waits(stringResource(R.string.claude_full))
+        st.trouble == Trouble.REFUSED -> Waits(stringResource(R.string.claude_busy))
         st.trouble == Trouble.UNREACHABLE -> Waits(stringResource(R.string.claude_unreachable))
         !st.connected -> Waits(stringResource(R.string.claude_connecting))
         st.pairing -> Waits(stringResource(R.string.claude_pairing))
         else -> Text(stringResource(if (st.linked) R.string.claude_paired else R.string.claude_ready), style = MaterialTheme.typography.titleMedium)
-    }
-    if (st.limitUntil > System.currentTimeMillis()) {
-        val number = java.text.NumberFormat.getIntegerInstance()
-        if (!st.allUsed && st.used < st.limit) Text(stringResource(R.string.claude_day_left, number.format(st.limit - st.used), number.format(st.limit)), fontWeight = FontWeight.SemiBold)
-        else {
-            val at = remember(st.limitUntil) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(st.limitUntil)) }
-            Text(if (st.allUsed) stringResource(R.string.claude_all_limit, at) else stringResource(R.string.claude_day_limit, number.format(st.limit), at),
-                color = MaterialTheme.colorScheme.error)
-        }
     }
 }
 
@@ -163,6 +160,16 @@ internal fun ClaudeAsks(claude: PhoneClaude) {
     AssistantAsks(claude.assistant, claude.model)
     val st by claude.relay.state.collectAsState()
     st.asks?.let { ask -> ClaudeAskDialog(ask) { claude.relay.answer(ask, it) } }
+    st.paused?.let { calls -> ClaudePausedDialog(calls) { if (it) claude.relay.goOn() else claude.relay.revoke() } }
+}
+
+/** Claude made many requests in a row and was stopped: the person says whether it is still working for them. */
+@Composable
+internal fun ClaudePausedDialog(calls: Int, answer: (goOn: Boolean) -> Unit) {
+    AppDialog(onDismissRequest = {}, dismissOnClickOutside = false, title = { Text(stringResource(R.string.claude_paused_title)) },
+        text = { Text(stringResource(R.string.claude_paused, calls), Modifier.rolling()) },
+        dismissButton = { TextButton(onClick = { answer(false) }) { Text(stringResource(R.string.claude_disconnect)) } },
+        confirmButton = { TextButton(onClick = { answer(true) }) { Text(stringResource(R.string.claude_go_on)) } })
 }
 
 /** Claude showed the right code on its sign-in page: the person says whether it comes in. */

@@ -53,13 +53,12 @@ class ClaudeTest {
 
     private fun text(id: Int, vararg with: Any) = app.getString(id, *with)
     private fun shows(id: Int) = compose.onNodeWithText(text(id)).assertIsDisplayed()
-    private fun number(n: Int) = java.text.NumberFormat.getIntegerInstance().format(n)
     private fun said(line: String) = compose.onNodeWithText(line, substring = true).assertIsDisplayed()
 
     /** Every line of what it does and does not, whole. */
     private fun limitsShow() {
-        for (id in listOf(R.string.claude_limit_only, R.string.claude_limit_needs, R.string.claude_limit_not, R.string.claude_limit_computer, R.string.claude_limit_plan)) said(text(id))
-        said(text(R.string.claude_limit_day, number(BuildConfig.RELAY_DAILY_CALLS)))
+        for (id in listOf(R.string.claude_limit_only, R.string.claude_limit_needs, R.string.claude_limit_quota, R.string.claude_limit_loop, R.string.claude_limit_not,
+            R.string.claude_limit_computer, R.string.claude_limit_plan)) said(text(id))
     }
 
     private fun until(what: String, condition: () -> Boolean) {
@@ -112,23 +111,27 @@ class ClaudeTest {
         assertEquals(true, relay.said("pair").single().getBoolean("yes"))
         shows(R.string.claude_pairing)
         relay.say("linked") { put("linked", true) }
-        relay.say("usage") { put("used", 1600); put("most", 2000); put("seconds", 3600) }
-        until("linked") { claude.relay.state.value.linked && claude.relay.state.value.used == 1600 }
+        until("linked") { claude.relay.state.value.linked }
         shows(R.string.claude_paired); shows(R.string.claude_end); limitsShow()
-        compose.onNodeWithText(text(R.string.claude_day_left, number(400), number(2000))).assertIsDisplayed()
         captureScreenRoboImage("$dir/claude-$name-4-paired.png")
-        relay.say("usage") { put("used", 2000); put("most", 2000); put("seconds", 3600) }
-        until("at the limit") { claude.relay.state.value.used == 2000 }
-        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(claude.relay.state.value.limitUntil))
-        compose.onNodeWithText(text(R.string.claude_day_limit, number(2000), at)).assertIsDisplayed()
-        limitsShow()
-        captureScreenRoboImage("$dir/claude-$name-5-limit.png")
-        relay.say("usage") { put("used", 10); put("most", 100); put("all", true); put("seconds", 3600) }
-        until("everybody's") { claude.relay.state.value.allUsed }
-        val renews = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(claude.relay.state.value.limitUntil))
-        compose.onNodeWithText(text(R.string.claude_all_limit, renews)).assertIsDisplayed()
-        limitsShow()
-        captureScreenRoboImage("$dir/claude-$name-6-all.png")
+
+        relay.say("paused") { put("count", 500) }
+        until("paused") { claude.relay.state.value.paused == 500 }
+        compose.onNodeWithText(text(R.string.claude_paused, 500)).assertIsDisplayed()
+        shows(R.string.claude_paused_title); shows(R.string.claude_go_on); shows(R.string.claude_disconnect)
+        captureScreenRoboImage("$dir/claude-$name-5-paused.png")
+        compose.onNodeWithText(text(R.string.claude_go_on)).performClick()
+        until("told to go on") { relay.said("continue").isNotEmpty() }
+        assertTrue(claude.relay.state.value.paused == null)
+
+        relay.say("quota") { put("seconds", 86_400 - System.currentTimeMillis() / 1000 % 86_400) }
+        until("spent") { claude.relay.state.value.spentUntil > 0 }
+        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(claude.relay.state.value.spentUntil))
+        compose.onNodeWithText(text(R.string.claude_spent, at)).assertIsDisplayed()
+        shows(R.string.claude_try_again); limitsShow()
+        captureScreenRoboImage("$dir/claude-$name-6-spent.png")
+        compose.onNodeWithText(text(R.string.claude_try_again)).performClick()
+        until("cleared") { claude.relay.state.value.spentUntil == 0L }
 
         compose.onNodeWithText(text(R.string.claude_end)).performClick()
         until("revoke") { relay.said("revoke").isNotEmpty() }
@@ -142,12 +145,34 @@ class ClaudeTest {
     @Config(qualifiers = LYING) @Test fun lying() = states("tablet-en")
     @Config(qualifiers = "pt-rBR-$LYING") @Test fun lyingPt() = states("tablet-pt")
 
-    @Test fun `no internet, a full relay and no relay are each said`() {
+    @Test fun `a spent quota is told from no internet, and not tried again by itself`() {
+        for ((header, body) in listOf("x-hxpad-quota: spent\r\n" to "", "" to "error code: 1027")) {
+            val spent = FakeRelay().apply { refuses = if (header.isEmpty()) 429 else 503; says = header; page = body }
+            app.kept("relay").edit().clear().commit()
+            val one = Relay(app.kept("relay"), claude.assistant, { by, id -> AssistantTools(model, { claude.assistant }, by, who = id) }, spent.url, retryMs = 50, vault = PlainVault)
+            one.set(true)
+            until("spent") { one.state.value.trouble == Trouble.SPENT }
+            assertTrue(one.state.value.spentUntil > System.currentTimeMillis())
+            assertEquals(0L, one.state.value.spentUntil % 86_400_000)
+            // no hammering: neither with time nor with another network
+            Thread.sleep(400); one.network(true); Thread.sleep(200)
+            assertEquals(1, spent.tried)
+            spent.refuses = null
+            one.tryAgain()
+            until("back") { one.state.value.connected && one.state.value.spentUntil == 0L }
+            one.close(); spent.close()
+        }
+    }
+
+    @Test fun `no internet, a relay that refuses and no relay are each said`() {
         open()
         relay.refuses = 503
         claude.turn(true)
-        until("full") { claude.relay.state.value.trouble == Trouble.FULL }
-        shows(R.string.claude_full)
+        until("unreachable") { claude.relay.state.value.trouble == Trouble.UNREACHABLE }
+        relay.refuses = 429
+        claude.relay.network(true)
+        until("refused") { claude.relay.state.value.trouble == Trouble.REFUSED }
+        shows(R.string.claude_busy)
         relay.refuses = 500
         claude.relay.network(true)
         until("unreachable") { claude.relay.state.value.trouble == Trouble.UNREACHABLE }

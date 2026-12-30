@@ -132,9 +132,10 @@ No celular ou tablet, o Claude chega ao HXpad por uma ponte, sem computador ([co
 
 - Funciona só com o Claude.
 - Precisa de internet e do HXpad aberto; a tela pode apagar.
-- Até 2.000 comandos por dia em cada aparelho; muitos de uma vez esperam em fila.
+- Grátis, com uma cota por dia dividida entre todos, renovada às 00:00 UTC. Muitos pedidos de uma vez esperam em fila.
+- Se o Claude fizer pedidos demais em seguida, o HXpad o pausa e pergunta a você.
 - Por ali não lê arquivos, não mede o som e não grava.
-- No computador não há limite diário do HXpad, e arquivos funcionam. Medir e gravar: no Mac e no Linux.
+- No computador nada disso vale; medir e gravar funcionam no Mac e no Linux.
 
 À parte disso, o seu plano do Claude tem limites próprios.
 

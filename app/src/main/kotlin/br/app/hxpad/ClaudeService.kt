@@ -54,13 +54,15 @@ class ClaudeService : Service() {
         following?.cancel()
         following = scope.launch {
             launch { claude.model.state.map { it.link == Link.Connected }.distinctUntilChanged().collect { if (it) hold() else letGo() } }
-            combine(claude.relay.state, claude.assistant.state) { relay, assistant -> Triple(relay.on, line(relay), relay.asks != null || assistant.asks != null) }
-                .distinctUntilChanged().collect { (on, line, waits) ->
-                    if (!on) end() else {
-                        manager()?.notify(ID, notification(line))
-                        if (waits) tell() else manager()?.cancel(WAITS)
-                    }
+            combine(claude.relay.state, claude.assistant.state) { relay, assistant ->
+                Triple(relay.on, line(relay), relay.paused?.let { getString(R.string.claude_paused, it) }
+                    ?: getString(R.string.claude_waits).takeIf { relay.asks != null || assistant.asks != null })
+            }.distinctUntilChanged().collect { (on, line, waits) ->
+                if (!on) end() else {
+                    manager()?.notify(ID, notification(line))
+                    if (waits != null) tell(waits) else manager()?.cancel(WAITS)
                 }
+            }
         }
         return START_NOT_STICKY
     }
@@ -98,11 +100,11 @@ class ClaudeService : Service() {
 
     private fun line(state: RelayState?) = getString(when {
         state == null -> R.string.claude_connecting
+        state.spentUntil > System.currentTimeMillis() -> R.string.claude_day_over
         state.trouble == Trouble.NO_INTERNET -> R.string.claude_no_internet
-        state.trouble == Trouble.FULL -> R.string.claude_full
+        state.trouble == Trouble.REFUSED -> R.string.claude_busy
         state.trouble == Trouble.UNREACHABLE -> R.string.claude_unreachable
         !state.connected -> R.string.claude_connecting
-        (state.allUsed || state.used >= state.limit) && state.limitUntil > System.currentTimeMillis() -> R.string.claude_day_over
         state.linked -> R.string.claude_paired
         else -> R.string.claude_ready
     })
@@ -118,9 +120,8 @@ class ClaudeService : Service() {
     }
 
     /** Something on the app's screen waits for the person, who is likely in Claude, on this device or another. */
-    private fun tell() {
+    private fun tell(said: String) {
         manager()?.createNotificationChannel(NotificationChannel(ASKS, getString(R.string.claude_waits_channel), NotificationManager.IMPORTANCE_HIGH))
-        val said = getString(R.string.claude_waits)
         runCatching {
             manager()?.notify(WAITS, NotificationCompat.Builder(this, ASKS).setSmallIcon(R.drawable.ic_work).setContentTitle(getString(R.string.claude)).setContentText(said)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(said)).setContentIntent(open()).setOnlyAlertOnce(true).setAutoCancel(true).build())
