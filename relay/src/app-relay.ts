@@ -4,6 +4,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { BATCH, BUDGET, capFor } from "./budget.js";
 import { gate, sha256, type Env } from "./env.js";
 import { RelayClient } from "./relay-client.js";
 import { openServer } from "../../mcp/src/server.js";
@@ -13,7 +14,12 @@ export const OFFLINE =
   "HXpad isn't connected right now, so nothing was done. Ask the person to open HXpad on the tablet or phone, turn on Claude there " +
   "and keep the device online, then try again.";
 const SLOW = "HXpad took too long to answer. Ask the person to check its screen, then call get_preset to see what was done.";
-const BUSY = "HXpad is still answering other calls: wait a moment and try again. Nothing was done.";
+const BUSY = "Too many requests are waiting for HXpad, so this one was not done. Send fewer at once and try again in a moment.";
+const NOT_DONE = "The connection to HXpad ended while this call was waiting its turn: it was not done.";
+const GIVEN_UP = "This call was given up while it waited its turn: it was not done.";
+export const QUEUED_NOTE =
+  "Many requests came at the same time, so they are being done one after the other. Send fewer at once. " +
+  "If the person needs it faster, HXpad on a computer has no queue.";
 
 /** What needs a computer's files or its way of measuring sound: the app refuses them too. */
 export const NOT_HERE = new Set([
@@ -25,40 +31,70 @@ const NOTE =
   "\"this computer\" means that device. hxpad_connect is not needed. Files cannot be read or written and sound cannot be measured from here. ";
 
 /**
- * Calls of one app in a day (UTC, as the free plan counts): its share of what everybody has. One app at full speed would use
- * 90,000 of the day's requests in five hours; this leaves room for dozens of apps that each use all of theirs.
+ * Calls of one device in a day (UTC, as the free plan counts) while there is plenty for everybody (budget.ts). One app at full
+ * speed would use 90,000 of the day's requests in five hours. The Android app is built with this number.
  */
 export const DAILY_CALLS = 2000;
 /** The count is in memory and on the app's socket, which outlive hibernation; it is written to storage this often only. */
 const WRITE_EVERY = 50;
 const DAY_MS = 86_400_000;
-export const overDay = (most: number) =>
-  `This HXpad has used its ${most} calls for today on this relay, so nothing was done. It starts again at 00:00 UTC. ` +
-  "Tell the person; do not try again before then.";
+/** When the day turns, by the device's clock. */
+const renews = (offsetMinutes: number) => {
+  const local = ((offsetMinutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(local / 60)).padStart(2, "0")}:${String(local % 60).padStart(2, "0")} on the device (00:00 UTC)`;
+};
+const WAY_OUT =
+  "HXpad on a computer has no such limit, because there Claude talks to it directly; the person's Claude plan still has its own " +
+  "limits. Tell the person, and do not try again before then.";
+/** This device used up its [most] calls; [lowered]: fewer than usual, for everybody's budget is running low. */
+export const deviceOver = (most: number, offsetMinutes: number, lowered = false) =>
+  `Today's limit of ${most} calls for Claude on this Android device was reached, so this was not done. ` +
+  (lowered ? "It is lower than usual because HXpad's relay is near its limit for everybody. " : "") +
+  `It renews at ${renews(offsetMinutes)}. ${WAY_OUT}`;
+export const allOver = (offsetMinutes: number) =>
+  `HXpad's relay reached today's limit for everybody together, so this was not done. It renews at ${renews(offsetMinutes)}. ${WAY_OUT}`;
 /** A tools/call refused, as the answer to the request [id]. */
 export const refusal = (id: unknown, text: string, headers: Record<string, string> = {}) =>
   Response.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } }, { headers });
 
-type Day = { day: number; n: number };
+/** [n] calls of this app; [spent] of everybody's, as last heard (-1: not heard yet); [owed]: this app's not reported yet. */
+type Day = { day: number; n: number; spent: number; owed: number };
 
 export const CODE_SECONDS = 5 * 60;
 /** Crockford's 32: no I, L, O or U, so a code read aloud or copied by hand is not mistaken */
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const MESSAGE_MAX = 512 * 1024;
-const PENDING_MAX = 4;
+/** from this share of the day's calls on, the app shows what is left */
+const WARN_AT = 0.8;
 
 export interface Limits {
   callMs: number;
   confirmMs: number;
-  /** requests of Claude at once, and a second after that */
+  /** calls of Claude sent at once, and a second after that; past it they wait their turn */
   burst: number;
   perSecond: number;
   dailyCalls: number;
+  /** everybody's calls of the day, and how many are counted before they are reported (budget.ts) */
+  budget: number;
+  batch: number;
+  /** calls with the app at once */
+  pending: number;
+  queueMax: number;
+  /** the longest a call waits its turn: with [callMs] for the work, well under Claude's 240 s */
+  queueWaitMs: number;
+  /** a wait this long is worth telling Claude of, and not more often than [noteEveryMs] */
+  noticeMs: number;
+  noteEveryMs: number;
 }
 /** Under Claude's 240 s, and above what the app's own calls take (40 s). Tests shorten them. */
-export const LIMITS: Limits = { callMs: 60_000, confirmMs: 90_000, burst: 40, perSecond: 5, dailyCalls: DAILY_CALLS };
+export const LIMITS: Limits = {
+  callMs: 60_000, confirmMs: 90_000, burst: 40, perSecond: 5, dailyCalls: DAILY_CALLS, budget: BUDGET, batch: BATCH,
+  pending: 4, queueMax: 40, queueWaitMs: 90_000, noticeMs: 3000, noteEveryMs: 60_000,
+};
 
 type Answer = { ok: boolean; status?: number; result?: unknown; error?: string };
+/** A call that waits its turn. */
+type Queued = { socket: WebSocket; go: () => void; fail: (e: Error) => void };
 type Waiting = { done: (a: Answer) => void; fail: (e: Error) => void; timer: ReturnType<typeof setTimeout>; socket: WebSocket };
 
 export class AppRelay extends DurableObject<Env> {
@@ -71,24 +107,30 @@ export class AppRelay extends DurableObject<Env> {
   private heardSince = 0;
   private counted?: Day;
   private written = 0;
-  /** the day whose limit the app was told of */
-  private toldOver = 0;
+  /** the clock of the day's count; a test moves it */
+  now = () => Date.now();
+  private readonly queue: Queued[] = [];
+  private inFlight = 0;
+  /** one that left the queue is still with the app: the next of the queue waits for it, so that they are done in order */
+  private behind = false;
+  private pumping?: ReturnType<typeof setTimeout>;
+  private noted = 0;
 
   // ---- the day's share
 
   /** The calls of today: the most that memory, the app's socket or storage has. */
   private async today(socket?: WebSocket): Promise<Day> {
-    const day = Math.floor(Date.now() / DAY_MS);
+    const day = Math.floor(this.now() / DAY_MS);
     if (this.counted?.day !== day) {
       const stored = await this.ctx.storage.get<Day>("calls");
       // another call may have got here first
       if (this.counted?.day !== day) {
-        this.written = stored?.day === day ? stored.n : 0;
-        this.counted = { day, n: this.written };
+        this.counted = stored?.day === day ? { ...stored } : { day, n: 0, spent: -1, owed: 0 };
+        this.written = this.counted.n;
       }
     }
     const carried = (socket?.deserializeAttachment() as { calls?: Day } | null)?.calls;
-    if (carried?.day === day && carried.n > this.counted.n) this.counted.n = carried.n;
+    if (carried?.day === day && carried.n > this.counted.n) Object.assign(this.counted, carried);
     return this.counted;
   }
 
@@ -98,9 +140,111 @@ export class AppRelay extends DurableObject<Env> {
     await this.ctx.storage.put("calls", this.counted);
   }
 
-  private tellOver(socket: WebSocket, day: number) {
-    this.toldOver = day;
-    this.send(socket, { t: "limit", most: this.limits.dailyCalls, seconds: Math.ceil(((day + 1) * DAY_MS - Date.now()) / 1000) });
+  private keep(socket: WebSocket, today: Day) {
+    socket.serializeAttachment({ ...(socket.deserializeAttachment() as object), calls: today });
+  }
+
+  /** Tells the Gate what is owed to everybody's budget, and hears what is used of it. */
+  private async report(today: Day) {
+    const owed = today.owed;
+    today.owed = 0;
+    today.spent = await gate(this.env).spend(today.day, owed);
+  }
+
+  private cap(today: Day) {
+    return capFor(this.limits.dailyCalls, this.limits.budget, Math.max(0, today.spent + today.owed));
+  }
+
+  private allSpent(today: Day) {
+    return today.spent >= 0 && today.spent + today.owed >= this.limits.budget;
+  }
+
+  /** Why nothing more is done today, or null. */
+  private async over(today: Day): Promise<string | null> {
+    const all = this.allSpent(today);
+    if (!all && today.n < this.cap(today)) return null;
+    const kept = await this.ctx.storage.get<string>("app");
+    const offset = Number(kept ? JSON.parse(kept).utcOffset : 0) || 0;
+    return all ? allOver(offset) : deviceOver(this.cap(today), offset, this.cap(today) < this.limits.dailyCalls);
+  }
+
+  private tellUsage(socket: WebSocket, today: Day) {
+    const most = this.cap(today);
+    const all = this.allSpent(today);
+    if (!all && today.n < most * WARN_AT) return;
+    this.send(socket, { t: "usage", used: Math.min(today.n, most), most, all, seconds: Math.ceil(((today.day + 1) * DAY_MS - this.now()) / 1000) });
+  }
+
+  // ---- turns: past the rate, or with [pending] calls under way, a call waits; those that waited are done one after another
+
+  private token(): boolean {
+    const now = Date.now();
+    this.tokens = Math.min(this.limits.burst, this.tokens + ((now - this.filled) / 1000) * this.limits.perSecond);
+    this.filled = now;
+    if (this.tokens < 1) return false;
+    this.tokens -= 1;
+    return true;
+  }
+
+  /** Waits until a call may be sent; says whether it had to, and gives what is called when it is over. */
+  private async turn(socket: WebSocket, signal?: AbortSignal): Promise<{ waited: number; done: () => void }> {
+    const over = (queued: boolean) => {
+      this.inFlight--;
+      if (queued) this.behind = false;
+      this.pump();
+    };
+    if (!this.queue.length && !this.behind && this.inFlight < this.limits.pending && this.token()) {
+      this.inFlight++;
+      return { waited: 0, done: () => over(false) };
+    }
+    if (this.queue.length >= this.limits.queueMax) throw new HxpadError(BUSY);
+    const since = Date.now();
+    await new Promise<void>((go, fail) => {
+      const leave = (why: string) => {
+        const at = this.queue.indexOf(entry);
+        if (at < 0) return;
+        this.queue.splice(at, 1);
+        entry.fail(new HxpadError(why));
+      };
+      const timer = setTimeout(() => leave(BUSY), this.limits.queueWaitMs);
+      const givenUp = () => leave(GIVEN_UP);
+      const settle = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", givenUp);
+      };
+      const entry: Queued = {
+        socket,
+        go: () => (settle(), go()),
+        fail: (e) => (settle(), fail(e)),
+      };
+      this.queue.push(entry);
+      if (signal?.aborted) givenUp();
+      else signal?.addEventListener("abort", givenUp);
+      this.pump();
+    });
+    return { waited: Date.now() - since, done: () => over(true) };
+  }
+
+  private pump() {
+    if (!this.queue.length || this.behind || this.inFlight >= this.limits.pending || this.pumping) return;
+    if (!this.token()) {
+      this.pumping = setTimeout(() => {
+        this.pumping = undefined;
+        this.pump();
+      }, Math.ceil(((1 - this.tokens) / this.limits.perSecond) * 1000));
+      return;
+    }
+    this.behind = true;
+    this.inFlight++;
+    this.queue.shift()!.go();
+  }
+
+  /** Those waiting on [socket] (all of them with none) are not done. */
+  private unqueue(socket?: WebSocket) {
+    for (const entry of this.queue.filter((q) => !socket || q.socket === socket)) {
+      this.queue.splice(this.queue.indexOf(entry), 1);
+      entry.fail(new HxpadError(NOT_DONE));
+    }
   }
 
   private socket(): WebSocket | undefined {
@@ -140,12 +284,15 @@ export class AppRelay extends DurableObject<Env> {
     }
     this.lost(socket);
     // the socket takes its copy of the count with it
-    await this.today(socket);
-    await this.write();
+    const today = await this.today(socket);
+    if (today.owed > 0) await this.report(today);
+    this.written = -1;
+    if (today.n > 0) await this.write();
   }
 
   /** What was under way on [socket] is given up: it may have been done or not. */
   private lost(socket: WebSocket) {
+    this.unqueue(socket);
     for (const [id, w] of this.calls) {
       if (w.socket !== socket) continue;
       this.calls.delete(id);
@@ -181,12 +328,13 @@ export class AppRelay extends DurableObject<Env> {
       case "hello": {
         const version = String(m.version ?? "").slice(0, 100);
         const tools = Array.isArray(m.tools) ? m.tools : [];
-        const list = JSON.stringify({ version, tools });
+        const utcOffset = Math.trunc(Number(m.utcOffset) || 0) % 1440;
+        const list = JSON.stringify({ version, tools, utcOffset });
         // written only when it changed: a tablet that reconnects often costs no writes
         if ((await this.ctx.storage.get("app")) !== list) await this.ctx.storage.put("app", list);
         this.send(socket, { t: "linked", linked: (await this.state()).linked });
         const today = await this.today(socket);
-        if (today.n >= this.limits.dailyCalls) this.tellOver(socket, today.day);
+        this.tellUsage(socket, today);
         break;
       }
       case "code": {
@@ -212,6 +360,7 @@ export class AppRelay extends DurableObject<Env> {
         await this.ctx.storage.put({ epoch: (await this.state()).epoch + 1, linked: false });
         await gate(this.env).dropCode(app);
         for (const answer of this.pairs.values()) answer(false);
+        this.unqueue();
         this.send(socket, { t: "linked", linked: false });
         break;
       }
@@ -249,6 +398,7 @@ export class AppRelay extends DurableObject<Env> {
       this.send(socket, { t: "pair_over", id });
       return "no";
     }
+    this.unqueue();
     const epoch = (await this.state()).epoch + 1;
     await this.ctx.storage.put({ epoch, linked: true });
     this.send(socket, { t: "linked", linked: true });
@@ -268,16 +418,43 @@ export class AppRelay extends DurableObject<Env> {
     return { version, tools: tools.filter((t: AppTool) => !NOT_HERE.has(t?.name)) };
   }
 
-  /** One tool of the app's. */
-  async callApp(tool: string, args: Record<string, unknown>): Promise<unknown> {
-    const socket = this.socket();
+  /** One tool of the app's. [signal] aborts when whoever asked is gone: a call still waiting is then never sent. */
+  async callApp(tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+    let socket = this.socket();
     if (!socket) throw new HxpadError(OFFLINE);
-    if (this.calls.size >= PENDING_MAX) throw new HxpadError(BUSY);
-    const today = await this.today(socket);
-    if (today.n >= this.limits.dailyCalls) throw new HxpadError(overDay(this.limits.dailyCalls));
-    today.n++;
-    socket.serializeAttachment({ ...(socket.deserializeAttachment() as object), calls: today });
-    if (today.n - this.written >= WRITE_EVERY || today.n >= this.limits.dailyCalls) await this.write();
+    const before = await this.today(socket);
+    // one request to hear how everybody's budget stands, the first time of the day
+    if (before.spent < 0) await this.report(before);
+    const why = await this.over(before);
+    if (why) {
+      this.tellUsage(socket, before);
+      throw new HxpadError(why);
+    }
+    const turn = await this.turn(socket, signal);
+    try {
+      if (signal?.aborted) throw new HxpadError(GIVEN_UP);
+      if (socket !== this.socket()) throw new HxpadError(NOT_DONE);
+      const today = await this.today(socket);
+      if (today.spent < 0) await this.report(today);
+      const still = await this.over(today);
+      if (still) throw new HxpadError(still);
+      today.n++;
+      today.owed++;
+      if (today.owed >= this.limits.batch) await this.report(today);
+      this.keep(socket, today);
+      if (today.n - this.written >= WRITE_EVERY || today.n >= this.cap(today)) await this.write();
+      this.tellUsage(socket, today);
+      const result = await this.sent(socket, tool, args);
+      if (turn.waited < this.limits.noticeMs || Date.now() - this.noted < this.limits.noteEveryMs) return result;
+      if (!result || typeof result !== "object" || Array.isArray(result)) return result;
+      this.noted = Date.now();
+      return { ...result, relay_note: QUEUED_NOTE };
+    } finally {
+      turn.done();
+    }
+  }
+
+  private async sent(socket: WebSocket, tool: string, args: Record<string, unknown>): Promise<unknown> {
     const id = crypto.randomUUID();
     const answer = await new Promise<Answer>((done, fail) => {
       const timer = setTimeout(() => {
@@ -291,30 +468,21 @@ export class AppRelay extends DurableObject<Env> {
     return answer.result;
   }
 
-  private allowed() {
-    const now = Date.now();
-    this.tokens = Math.min(this.limits.burst, this.tokens + ((now - this.filled) / 1000) * this.limits.perSecond);
-    this.filled = now;
-    if (this.tokens < 1) return false;
-    this.tokens -= 1;
-    return true;
-  }
-
   private async mcp(request: Request): Promise<Response> {
-    if (!this.allowed()) return new Response("Too many requests: wait a moment.", { status: 429, headers: { "Retry-After": "2" } });
     // no streams of its own: nothing to GET, and no session to DELETE
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
     // over the day's share: answered before anything is built, and the Worker is told to answer the next ones by itself
     const socket = this.socket();
     const today = await this.today(socket);
-    if (today.n >= this.limits.dailyCalls) {
+    const why = await this.over(today);
+    if (why) {
       const asked = (await request.clone().json().catch(() => null)) as { method?: string; id?: unknown } | null;
       if (asked?.method === "tools/call") {
-        if (socket && this.toldOver !== today.day) this.tellOver(socket, today.day);
-        return refusal(asked.id, overDay(this.limits.dailyCalls), { "x-over": String(this.limits.dailyCalls) });
+        if (socket) this.tellUsage(socket, today);
+        return refusal(asked.id, why, { "x-over": encodeURIComponent(why) });
       }
     }
-    const server = await openServer(new RelayClient(this), { without: NOT_HERE, note: NOTE });
+    const server = await openServer(new RelayClient(this, request.signal), { without: NOT_HERE, note: NOTE });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     return transport.handleRequest(request);

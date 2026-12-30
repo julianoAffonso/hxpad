@@ -23,7 +23,8 @@ export class Gate extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, meta TEXT, exp INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, app TEXT NOT NULL UNIQUE, exp INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS tries (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL) WITHOUT ROWID;`);
+      CREATE TABLE IF NOT EXISTS tries (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS spent (day INTEGER PRIMARY KEY, n INTEGER NOT NULL);`);
   }
 
   private now() {
@@ -58,6 +59,12 @@ export class Gate extends DurableObject<Env> {
   /** Removes [key] and says whether it was there and alive: what may be used once. */
   take(key: string): boolean {
     return this.sql.exec("DELETE FROM kv WHERE k = ? AND exp > ? RETURNING k", key, this.now()).toArray().length > 0;
+  }
+
+  /** [calls] more of everybody's budget on [day] were used: how many have been used now. */
+  spend(day: number, calls: number): number {
+    this.sql.exec("DELETE FROM spent WHERE day < ?", day);
+    return this.sql.exec<{ n: number }>("INSERT INTO spent VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET n = n + excluded.n RETURNING n", day, calls).one().n;
   }
 
   kvDelete(key: string) {

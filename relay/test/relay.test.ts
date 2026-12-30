@@ -1,6 +1,7 @@
 // The relay in workerd, with the app played by a WebSocket here and Claude by plain requests.
 import { SELF, env, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { vi, describe, expect, it } from "vitest";
+import { BUDGET, capFor } from "../src/budget.js";
 import { addressOf, sha256, type Env } from "../src/env.js";
 import { CUT_OFF } from "../../mcp/src/client.js";
 
@@ -320,13 +321,6 @@ describe("limits", () => {
     await app.until(() => app.closed === 1009);
   });
 
-  it("slows one that asks too fast", async () => {
-    const app = await FakeApp.open("A");
-    const { access_token } = await pair(app);
-    const all = await Promise.all(Array.from({ length: 60 }, () => mcp(access_token, "ping")));
-    expect(all.some((r) => r.status === 429)).toBe(true);
-  });
-
   it("lets no web page in, and no socket without a good secret", async () => {
     expect((await mcp("x", "ping", {}, { Origin: "https://evil.example" })).status).toBe(403);
     const socket = (h: Record<string, string>, q = "") => SELF.fetch(`${URL_}/app/socket${q}`, { headers: { Upgrade: "websocket", ...h } });
@@ -400,15 +394,17 @@ describe("the day's share of one app", () => {
     for (let i = 0; i < 2; i++) {
       const refused = await call(t.access_token, "set_tempo");
       expect(refused).toMatchObject({ isError: true });
-      expect(refused.text).toContain("used its 3 calls for today");
+      expect(refused.text).toContain("Today's limit of 3 calls");
+      expect(refused.text).toContain("HXpad on a computer has no such limit");
+      expect(refused.text).toContain("Claude plan still has its own limits");
       // were the app's object still asked, it would let this through
       await most(app, 2000);
     }
     expect(app.calls).toHaveLength(3);
-    const limits = app.got.filter((m) => m.t === "limit");
-    expect(limits).toHaveLength(1);
-    expect(limits[0].most).toBe(3);
-    expect(limits[0].seconds).toBeGreaterThan(0);
+    const usage = app.got.filter((m) => m.t === "usage");
+    // from 80 % on: the third of three
+    expect(usage.at(-1)).toMatchObject({ used: 3, most: 3 });
+    expect(usage.at(-1).seconds).toBeGreaterThan(0);
     expect(await names(t.access_token)).toContain("set_tempo");
   });
 
@@ -428,6 +424,178 @@ describe("the day's share of one app", () => {
     const back = await FakeApp.open("A", app.secret);
     await most(back, 4);
     expect((await call(t.access_token, "set_tempo")).isError).toBe(true);
-    await vi.waitFor(() => expect(back.got.some((m) => m.t === "limit")).toBe(true));
+    await vi.waitFor(() => expect(back.got.some((m) => m.t === "usage")).toBe(true));
+  });
+});
+
+/** Sets the limits of [app]'s object. */
+async function limit(app: FakeApp, limits: Record<string, number>): Promise<void> {
+  const run = runInDurableObject as unknown as (stub: unknown, work: (object: any) => void) => Promise<void>;
+  await run(await appObject(app), (o) => void Object.assign(o.limits, limits));
+}
+const sent = (app: FakeApp) => app.calls.map((c) => c.args.bpm);
+const done = (app: FakeApp, i: number) => app.send({ t: "result", id: app.calls[i].id, ok: true, result: { n: i } });
+const rest = () => new Promise((ok) => setTimeout(ok, 150));
+const waiting = async (app: FakeApp) => {
+  const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any) => T) => Promise<T>;
+  return run(await appObject(app), (o) => o.queue.length as number);
+};
+/** A connected app that answers only when told to, paired, with one call at a time. */
+async function held(limits: Record<string, number> = {}) {
+  const app = await FakeApp.open("A");
+  const t = await pair(app);
+  app.answer = () => null;
+  await limit(app, { pending: 1, ...limits });
+  const ask = (bpm: number) => call(t.access_token, "set_tempo", { bpm });
+  return { app, t, ask };
+}
+
+describe("too many at once wait their turn", () => {
+  it("does them one after another, in the order they came: an edit behind another is applied second", async () => {
+    const { app, ask } = await held();
+    const answers = [ask(1)];
+    await app.until(() => app.calls.length === 1);
+    for (const [bpm, behind] of [[2, 1], [3, 2]] as const) {
+      answers.push(ask(bpm));
+      await vi.waitFor(async () => expect(await waiting(app)).toBe(behind));
+    }
+    await rest();
+    expect(sent(app)).toEqual([1]);
+    done(app, 0);
+    await app.until(() => app.calls.length === 2);
+    await rest();
+    expect(sent(app)).toEqual([1, 2]);
+    done(app, 1);
+    await app.until(() => app.calls.length === 3);
+    done(app, 2);
+    expect((await Promise.all(answers)).map((r) => [r.isError, JSON.parse(r.text).n])).toEqual([[false, 0], [false, 1], [false, 2]]);
+    expect(sent(app)).toEqual([1, 2, 3]);
+  });
+
+  it("holds what is past the rate, instead of refusing it, and says so once in a while", async () => {
+    const { app, ask } = await held({ pending: 4, burst: 1, perSecond: 20, noticeMs: 1 });
+    await (runInDurableObject as unknown as (stub: unknown, work: (object: any) => void) => Promise<void>)(await appObject(app), (o) => void (o.tokens = 1));
+    app.answer = (c) => ({ ok: true, result: { bpm: c.args.bpm } });
+    const all = await Promise.all([ask(1), ask(2), ask(3), ask(4)]);
+    expect(all.every((r) => !r.isError)).toBe(true);
+    // sent at the same moment: which arrived first is not the test's to say
+    expect(sent(app).sort()).toEqual([1, 2, 3, 4]);
+    expect(all.filter((r) => r.text.includes("HXpad on a computer has no queue"))).toHaveLength(1);
+  });
+
+  it("never sends a call whose asker gave up while it waited", async () => {
+    const { app, t, ask } = await held();
+    const first = ask(1);
+    await app.until(() => app.calls.length === 1);
+    const gone = new AbortController();
+    const second = SELF.fetch(`${URL_}/mcp`, {
+      method: "POST",
+      signal: gone.signal,
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25", Authorization: `Bearer ${t.access_token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 999, method: "tools/call", params: { name: "set_tempo", arguments: { bpm: 2 } } }),
+    }).catch(() => "gone");
+    await vi.waitFor(async () => expect(await waiting(app)).toBe(1));
+    gone.abort();
+    await second;
+    await vi.waitFor(async () => expect(await waiting(app)).toBe(0));
+    done(app, 0);
+    await first;
+    await rest();
+    expect(sent(app)).toEqual([1]);
+  });
+
+  it("says it is busy, with nothing done, when the queue is full or the wait too long", async () => {
+    const { app, ask } = await held({ queueMax: 1, queueWaitMs: 300 });
+    const first = ask(1);
+    await app.until(() => app.calls.length === 1);
+    const second = ask(2);
+    await vi.waitFor(async () => expect(await waiting(app)).toBe(1));
+    const third = await ask(3);
+    expect(third).toMatchObject({ isError: true });
+    expect(third.text).toContain("was not done");
+    // and the one in the queue waited its longest
+    expect((await second).text).toContain("was not done");
+    done(app, 0);
+    await first;
+    await rest();
+    expect(sent(app)).toEqual([1]);
+  });
+
+  it("tells those waiting when the socket drops that theirs was not done, unlike the one under way", async () => {
+    const { app, ask } = await held();
+    const first = ask(1);
+    await app.until(() => app.calls.length === 1);
+    const second = ask(2);
+    await vi.waitFor(async () => expect(await waiting(app)).toBe(1));
+    app.ws.close(1000, "gone");
+    expect((await first).text).toBe(CUT_OFF);
+    expect(await second).toEqual({ text: expect.stringContaining("it was not done"), isError: true });
+    expect(sent(app)).toEqual([1]);
+  });
+});
+
+describe("the day after", () => {
+  it("has its calls again, and the message gives the hour on the device", async () => {
+    const app = await FakeApp.open("A");
+    app.send({ t: "hello", version: "test", utcOffset: -180, tools: [{ name: "set_tempo", title: "t", description: "d", inputSchema: { type: "object", properties: {} }, annotations: {} }] });
+    const t = await pair(app);
+    await limit(app, { dailyCalls: 1 });
+    expect((await call(t.access_token, "set_tempo")).isError).toBe(false);
+    expect((await call(t.access_token, "set_tempo")).text).toContain("renews at 21:00 on the device");
+    const run = runInDurableObject as unknown as (stub: unknown, work: (object: any) => void) => Promise<void>;
+    await run(await appObject(app), (o) => void (o.now = () => Date.now() + 86_400_000));
+    // a token the Worker has not refused: it keeps its refusal for ten minutes, and never past midnight
+    const next = await token({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client_id });
+    const { access_token } = (await next.json()) as { access_token: string };
+    expect((await call(access_token, "set_tempo")).isError).toBe(false);
+  });
+});
+
+describe("everybody's budget of the day", () => {
+  const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any) => T) => Promise<T>;
+  /** An app on a day of its own, [ahead] of today, so that no test spends another's budget. */
+  async function on(ahead: number, limits: Record<string, number>) {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    await limit(app, limits);
+    await run(await appObject(app), (o) => void (o.now = () => Date.now() + ahead * 86_400_000));
+    return { app, t, day: Math.floor((Date.now() + ahead * 86_400_000) / 86_400_000) };
+  }
+  const spent = async (day: number) => run(gateObject(), (g) => g.spend(day, 0) as number);
+
+  it("lowers a device's share as it runs out, and never below a floor", () => {
+    expect([capFor(2000, 28_000, 0), capFor(2000, 28_000, 14_000), capFor(2000, 28_000, 21_000), capFor(2000, 28_000, 27_999)]).toEqual([2000, 2000, 1000, 100]);
+    expect(capFor(50, 28_000, 27_999)).toBe(50);
+    expect(BUDGET).toBe(28_708);
+  });
+
+  it("is told of in batches, not call by call, and when the app leaves", async () => {
+    const { app, t, day } = await on(10, { batch: 3 });
+    for (let i = 0; i < 4; i++) await call(t.access_token, "set_tempo");
+    expect(await spent(day)).toBe(3);
+    app.ws.close(1000);
+    await vi.waitFor(async () => expect(await spent(day)).toBe(4));
+  });
+
+  it("refuses everybody once it is spent, with a message of its own", async () => {
+    const first = await on(11, { budget: 4, batch: 1 });
+    for (let i = 0; i < 4; i++) expect((await call(first.t.access_token, "set_tempo")).isError).toBe(false);
+    const late = await on(11, { budget: 4, batch: 1 });
+    const refused = await call(late.t.access_token, "set_tempo");
+    expect(refused.text).toContain("limit for everybody together");
+    expect(refused.text).toContain("HXpad on a computer has no such limit");
+    expect(late.app.calls).toHaveLength(0);
+    await vi.waitFor(() => expect(late.app.got.filter((m) => m.t === "usage").at(-1)).toMatchObject({ all: true }));
+    // the next day has it whole again
+    const next = await on(12, { budget: 4, batch: 1 });
+    expect((await call(next.t.access_token, "set_tempo")).isError).toBe(false);
+  });
+
+  it("gives who comes late a smaller share, and says it was lowered", async () => {
+    const { app, t, day } = await on(13, { budget: 1000, batch: 1, dailyCalls: 200 });
+    await run(gateObject(), (g) => g.spend(day, 990));
+    // 10 left of 1000: the floor, 100
+    await run(await appObject(app), (o) => void (o.counted = { day, n: 100, spent: -1, owed: 0 }));
+    expect((await call(t.access_token, "set_tempo")).text).toContain("limit of 100 calls for Claude on this Android device was reached, so this was not done. It is lower than usual");
   });
 });

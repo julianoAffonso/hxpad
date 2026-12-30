@@ -4,7 +4,7 @@
 
 import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { authorize, CALLBACK, claudeClient } from "./authorize.js";
-import { overDay, refusal } from "./app-relay.js";
+import { refusal } from "./app-relay.js";
 import { addressOf, appOf, gate, sha256, type Env, type Props } from "./env.js";
 import { kvOf } from "./gate.js";
 
@@ -29,11 +29,11 @@ function provider(env: Env) {
         headers.delete("Authorization"); // the app's object has no use for the token
         headers.set("x-epoch", String(epoch)); // over anything the client sent by that name
         const answer = await stub.fetch(new Request(request, { headers }));
-        const most = answer.headers.get("x-over");
+        const why = answer.headers.get("x-over");
         const token = request.headers.get("Authorization");
-        if (most && token) {
+        if (why && token) {
           if (over.size >= 1000) over.clear();
-          over.set(await sha256(token), { most: Number(most), until: Math.min(Date.now() + OVER_MS, (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000) });
+          over.set(await sha256(token), { why: decodeURIComponent(why), until: Math.min(Date.now() + OVER_MS, (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000) });
         }
         return answer;
       },
@@ -119,7 +119,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
  * Kept in this isolate's memory, so best effort: another one asks the app's object once and learns it too. For ten minutes, so
  * that a token that ran out meanwhile is soon told so and renewed.
  */
-const over = new Map<string, { most: number; until: number }>();
+const over = new Map<string, { why: string; until: number }>();
 const OVER_MS = 10 * 60_000;
 
 async function alreadyOver(token: string | null, body: Request): Promise<Response | null> {
@@ -127,7 +127,7 @@ async function alreadyOver(token: string | null, body: Request): Promise<Respons
   const known = over.get(await sha256(token));
   if (!known || known.until <= Date.now()) return null;
   const asked = (await body.clone().json().catch(() => null)) as { method?: string; id?: unknown } | null;
-  return asked?.method === "tools/call" ? refusal(asked.id, overDay(known.most)) : null;
+  return asked?.method === "tools/call" ? refusal(asked.id, known.why) : null;
 }
 
 /** The client a Basic header names: undefined with no such header; one that cannot be read is named as nothing of Claude's. */

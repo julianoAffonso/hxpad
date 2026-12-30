@@ -16,14 +16,23 @@ same host. `Relay.ADDRESS` in the app says the same.
   many attempts an address made.
 - Nothing of any call or answer, and no logs. Whoever runs the relay could still read the calls on their way through it.
 
-## One app's share of a day
+## Limits
 
-`DAILY_CALLS` (`src/app-relay.ts`): 2,000 tool calls in a UTC day. The count lives in memory and on the app's socket, which both
-outlive hibernation, and is written to storage every 50 calls and when the socket closes: a deploy or an eviction that closes
-nothing loses at most 49. A call costs one Worker request and two Durable Object requests (the token, the app's object). Once
-over, the Worker that heard it answers that token's calls itself for ten minutes, at one Worker request each; this memory is one
-isolate's, so best effort. Only a WAF rate limiting rule on the zone would stop them before the Worker is counted. The cap is on
-tool calls: `tools/list` and `initialize` are held only by the 5 a second.
+- **Everybody's day:** `BUDGET` (`src/budget.ts`) = 100,000 Durable Object requests x 0.6 / 2.09 = 28,708 calls; the 40 % kept is for
+  pairing, renewals, connections and errors.hxpad.app.br. An app's object reports to the Gate every 25 calls (`BATCH`), on its
+  first call of the day and when its socket closes, so the budget can be passed by at most 24 calls for each app active at that
+  moment (500 apps: 12,000 calls, about 25,000 requests, inside the reserve). Past half of it a device's share shrinks with what
+  is left, down to 100.
+- **A day:** `DAILY_CALLS` (`src/app-relay.ts`), 2,000 tool calls in a UTC day; from 80 % the app shows what is left. Refused before
+  it reaches the app. The count lives in memory and on the app's socket, which both outlive hibernation, and is written to storage
+  every 50 calls and when the socket closes: a deploy or an eviction that closes nothing loses at most 49. A call costs one Worker
+  request and two Durable Object requests (the token, the app's object). Once over, the Worker that heard it answers that token's
+  calls itself for ten minutes, at one Worker request each (one isolate's memory: best effort).
+- **At once:** 4 calls with the app, 40 at once and 5 a second after. Past that a call waits its turn (up to 40 waiting, 90 s at
+  most), and those that waited are done one after another, in order. One whose asker gave up is not sent. Past the bounds: busy,
+  nothing done. A socket that drops answers the waiting ones "not done", and the one under way "may have been done".
+- Waiting keeps the object awake: 128 MB billed for the time, so 90 s of waiting is at most 11.5 GB-s of the day's 13,000, and
+  calls of the same app that wait together share it.
 
 ## Tests
 

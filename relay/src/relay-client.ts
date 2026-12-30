@@ -5,7 +5,7 @@ import { HxpadClient, type AppTool } from "../../mcp/src/client.js";
 import type { AppRelay } from "./app-relay.js";
 
 export class RelayClient extends HxpadClient {
-  constructor(private readonly relay: AppRelay) {
+  constructor(private readonly relay: AppRelay, private readonly gone?: AbortSignal) {
     super({});
   }
 
@@ -17,7 +17,9 @@ export class RelayClient extends HxpadClient {
     return this.relay.told();
   }
 
-  override async tool(name: string, args: Record<string, unknown> = {}): Promise<any> {
-    return this.relay.callApp(name, args);
+  override async tool(name: string, args: Record<string, unknown> = {}, signal?: AbortSignal): Promise<any> {
+    // given up by the server (the request's own notice) or by the connection
+    const both = [signal, this.gone].filter((s): s is AbortSignal => !!s);
+    return this.relay.callApp(name, args, both.length ? AbortSignal.any(both) : undefined);
   }
 }
