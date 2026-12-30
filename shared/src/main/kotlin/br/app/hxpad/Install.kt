@@ -203,7 +203,7 @@ class InstallModel(app: Application,
 }
 
 @Composable
-fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: InstallModel = lasting { InstallModel(it) },
+fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: InstallModel = lasting { InstallModel(it) }, edits: String = "",
                   /** the file the unit now runs: its names are the app's to read (see [Learned]) */
                   onInstalled: (Uri) -> Unit = {}) {
     val st by model.state.collectAsStateWithLifecycle()
@@ -214,7 +214,7 @@ fun InstallScreen(bridge: Bridges.Bridge?, lend: () -> Unit, takeBack: () -> Uni
     val leave = { if (st.end != null && st.end != InstallEnd.Installed && (!st.untouched || bridge != null)) takeBack(); onClose() }
     BackHandler { if (!st.busy) leave() }
     if (confirm) AppDialog(onDismissRequest = { confirm = false }, title = { Text(stringResource(R.string.install_confirm_title)) },
-        text = { SaidBody(Said.of(stringResource(if (bridge != null) R.string.install_confirm_bridge else R.string.install_confirm)), Modifier.rolling()) },
+        text = { SaidBody(Said.of(stringResource(if (bridge != null) R.string.install_confirm_bridge else R.string.install_confirm) + edits), Modifier.rolling()) },
         confirmButton = { TextButton(onClick = { confirm = false; model.start(true, lend, takeBack, bridge) }) { Text(stringResource(R.string.install_go)) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } })
     Column(Modifier.fillMaxSize()) {

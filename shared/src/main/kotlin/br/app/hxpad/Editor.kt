@@ -502,12 +502,12 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     if (undoing) AppDialog(onDismissRequest = { undoing = false },
         title = { Text(stringResource(R.string.undo_title)) },
-        text = { Text(stringResource(R.string.undo_text)) },
+        text = { Text(stringResource(R.string.undo_text) + editsNote(st, R.string.preset_paste_edits)) },
         confirmButton = { TextButton(onClick = { undoing = false; model.selectPreset(st.preset) }) { Text(stringResource(R.string.discard)) } },
         dismissButton = { TextButton(onClick = { undoing = false }) { Text(stringResource(R.string.cancel)) } })
     if (st.pendingPreset >= 0) AppDialog(onDismissRequest = { model.answerPending(null) },
         title = { Text(stringResource(R.string.leave_title)) },
-        text = { Text(stringResource(R.string.leave_text, st.name)) },
+        text = { Text(stringResource(R.string.leave_text, st.name) + editsNote(st, R.string.preset_paste_edits)) },
         confirmButton = { TextButton(onClick = { model.answerPending(true) }) { Text(stringResource(R.string.save)) } },
         dismissButton = {
             Row {
@@ -1206,7 +1206,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
         fun go(swap: Boolean) { placing = -1; onMove(i, swap) }
         AppDialog(onDismissRequest = { placing = -1 },
             title = { Text(stringResource(R.string.move_title, st.names.getOrNull(st.carried).orEmpty(), i)) },
-            text = { Text(stringResource(R.string.move_text, i, st.names.getOrNull(i).orEmpty()) + if (st.modified) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "", Modifier.rolling()) },
+            text = { Text(stringResource(R.string.move_text, i, st.names.getOrNull(i).orEmpty()) + editsNote(st, R.string.preset_paste_edits), Modifier.rolling()) },
             confirmButton = { TextButton(onClick = { go(false) }) { Text(stringResource(R.string.move_go)) } },
             dismissButton = {
                 Row {
@@ -1219,7 +1219,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
         val i = erasing
         AppDialog(onDismissRequest = { erasing = -1 },
             title = { Text(stringResource(R.string.preset_erase_title, i, st.names.getOrNull(i).orEmpty())) },
-            text = { Text(stringResource(R.string.preset_erase_text) + if (st.modified && st.preset != i) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "") },
+            text = { Text(stringResource(R.string.preset_erase_text) + editsNote(st, R.string.preset_paste_edits)) },
             confirmButton = { TextButton(onClick = { onErase(i); erasing = -1; onClose() }) { Text(stringResource(R.string.preset_erase_go), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { erasing = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
@@ -1228,7 +1228,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
         AppDialog(onDismissRequest = { pasting = -1 },
             title = { Text(stringResource(R.string.preset_paste_title)) },
             text = { Text(stringResource(R.string.preset_paste_text, i, st.names.getOrNull(i).orEmpty(), st.copied, st.names.getOrNull(st.copied).orEmpty()) +
-                if (st.modified) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "") },
+                editsNote(st, R.string.preset_paste_edits)) },
             confirmButton = { TextButton(onClick = { onPaste(i); pasting = -1; onClose() }) { Text(stringResource(R.string.preset_paste_go)) } },
             dismissButton = { TextButton(onClick = { pasting = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
@@ -1254,3 +1254,8 @@ private fun MenuGroup(name: String, first: Boolean = false) {
     if (!first) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text(name, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 }
+
+/** What a question adds when it would drop edits not saved: that they are kept, and what of them no copy holds. Empty with none. */
+@Composable
+internal fun editsNote(st: UiState, id: Int): String = if (!st.modified) "" else
+    "\n\n" + stringResource(id, st.name) + if (st.editsHidden) " " + stringResource(R.string.kept_edits_45) else ""

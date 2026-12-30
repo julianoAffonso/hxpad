@@ -139,7 +139,7 @@
     <string name="preset_copied">Copiado: %1$03d “%2$s”. Segure o dedo na posição onde quer colar.</string>
     <string name="preset_paste_title">Substituir este preset?</string>
     <string name="preset_paste_text">Uma cópia de %3$03d “%4$s” vai substituir %1$03d “%2$s”. O que está lá agora fica em ⋮ → Cópias guardadas.</string>
-    <string name="preset_paste_edits">As alterações não salvas em “%1$s” serão perdidas.</string>
+    <string name="preset_paste_edits">As alterações não salvas em “%1$s” ficam em ⋮ → Cópias guardadas.</string>
     <string name="preset_paste_go">Substituir</string>
     <string name="preset_move">Mover para outra posição…</string>
     <string name="move_carrying">Movendo %1$03d “%2$s”. Toque na posição onde quer deixá-lo.</string>
@@ -920,6 +920,8 @@
     <string name="kept_delete_many">%1$d cópias são apagadas deste aparelho. Não há como desfazer.</string>
     <string name="kept_about">O que você substitui ou apaga pelo HXpad fica guardado aqui. Ficam as últimas %1$d cópias; as mais antigas saem primeiro.</string>
     <string name="ir_arrived">✓ IR no slot %2$d\n\n“%1$s” chegou, e este bloco já o usa.</string>
+    <string name="kept_edits_note">As edições não salvas de “%1$s” ficaram em ⋮ → Cópias guardadas.</string>
+    <string name="kept_edits_45">As edições feitas nos snapshots 4 a 9 não vão na cópia.</string>
     <string name="kept_none">Ainda não há cópias: uma aparece aqui quando algo gravado no equipamento é substituído ou apagado.</string>
     <string name="kept_group">Antes de restaurar um backup</string>
     <string name="kept_group_holds">Cópias: %1$d · %2$s</string>

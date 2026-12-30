@@ -391,7 +391,7 @@ internal class AssistantTools(
         val kept = store.keepEdits(a.optBoolean("drop_edits"))
         val said = model.takeSaid()
         try {
-            model.selectPreset(n)
+            model.selectKept(n)
             val until = System.currentTimeMillis() + unitMs
             while (true) {
                 val now = st

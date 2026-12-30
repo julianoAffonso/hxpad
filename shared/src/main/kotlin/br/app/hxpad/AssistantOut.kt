@@ -191,6 +191,8 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
         try {
             return on.edit(a, { _ ->
                 copy.writeBytes(bytes)
+                // refused where a copy would not hold the edits, as before another preset is opened
+                if (model.state.value.editsHidden) store.onUnit(false) { s -> store.edits(s) }
                 model.importPreset(Uri.fromFile(copy))
             }) { s -> s.notice.startsWith(done) }.put("imported", told(file.name, 80)).put("saved", false)
                 .also { o -> o.opt("warning")?.let { o.remove("warning"); o.put("app_says", it) } }
@@ -232,11 +234,12 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
                     loses, loses.isNotEmpty())
             },
         ) { _, at, t ->
-                        val edits = t.edits?.let { store.keep("edits", own, st.name, "hxp", it.toByteArray()) }
+            // the write keeps the open preset's edits itself ([HxViewModel.keepOpenEdits])
+            model.keptEdits = null
             val mark = model.kept.mark()
-            fun copy() = model.kept.since(mark).firstOrNull()
+            fun copy() = model.kept.since(mark).firstOrNull { it != model.keptEdits }
             fun kept() = copy()?.let { " What position ${label(slot)} held is ${store.keptAs(it)}." }.orEmpty() +
-                edits?.let { " The edits of the open preset are ${store.keptAs(it)}." }.orEmpty()
+                model.keptEdits?.let { " The edits of the open preset are ${store.keptAs(it)}." }.orEmpty()
             val unsure = "position ${label(slot)} may hold what it had or the file's preset. Tell the person to look at it."
             // however it ends, where the copies are is told
             val arrived = try {
@@ -252,7 +255,7 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
             if (!arrived || st.names.getOrNull(slot) != name) throw Refused("The unit did not confirm it: $unsure${kept()}")
             JSONObject().put(done, true).put("preset", slot).put("label", label(slot)).put("name", name).put("open_preset", st.preset)
                 .also { o -> copy()?.let { o.put("replaced", store.replaced(t.name, it)) } }
-                .also { o -> if (edits != null) o.put("edits_kept", edits.name) }
+                .also { o -> model.keptEdits?.let { o.put("edits_kept", it.name) } }
                 .also { o -> if (asked != null && name != asked.trim()) o.put("name_note", "The unit takes ${AssistantStore.PRESET_NAME} plain characters: the name is \"$name\".") }
         }
     }

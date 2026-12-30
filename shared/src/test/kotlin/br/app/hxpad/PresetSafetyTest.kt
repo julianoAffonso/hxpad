@@ -134,9 +134,47 @@ class PresetSafetyTest {
         assertEquals(0, st.unfinishedMove); assertEquals(sample.blocks.size - 1, Preset.decode(stock.stored[8]!!).blocks.size)
     }
 
+    private fun editsKept() = vm.keptCopies().filter { it.kind == "edits" }
+    /** Preset 007, which has snapshots 4 to 6, open with an edit not saved. */
+    private fun editedSix() {
+        banked(); java.io.File(app.filesDir, "replaced").deleteRecursively()
+        vm.selectPreset(7); until("on 7") { st.preset == 7 && !st.busy }; done()
+        vm.setOn(sample.blocks.first().cell, !sample.blocks.first().on); until("edited") { st.modified }; done()
+    }
+
+    @Test fun `a file opened over edits of a preset with six snapshots is asked about first, and then kept`() {
+        editedSix()
+        val uri = Uri.parse("content://test/over.hxp"); from(uri, sample.withoutBlock(sample.blocks.first().cell).encode())
+        val before = unit.buffer.encode()
+        vm.importPreset(uri); until("asked") { st.dropAsk }; done()
+        assertArrayEquals("nothing before the answer", before, unit.buffer.encode())
+        vm.answerDrop(false); done(); assertArrayEquals(before, unit.buffer.encode()); assertEquals(0, editsKept().size)
+        from(uri, sample.withoutBlock(sample.blocks.first().cell).encode())
+        vm.clearNotice(); vm.importPreset(uri); until("asked again") { st.dropAsk }; vm.answerDrop(true)
+        until("opened") { st.notice.isNotEmpty() }; done()
+        assertEquals(1, editsKept().size)
+        assertTrue(st.notice, app.getString(R.string.kept_edits_45) in st.notice)
+    }
+
+    @Test fun `a second preset tapped on the way asks before edits of snapshots 4 to 6 go, and then keeps them`() {
+        editedSix()
+        vm.changePreset(9); vm.changePreset(8); until("asked") { st.pendingPreset >= 0 }; done()
+        assertEquals(7, st.preset); assertEquals(0, editsKept().size)
+        vm.answerPending(false); until("left") { st.preset != 7 }; done()
+        assertEquals(1, editsKept().size)
+    }
+
+    @Test fun `a move that drops edits says they are kept, and what the copy does not have`() {
+        editedSix()
+        vm.clearNotice(); vm.carryPreset(20); vm.movePreset(21, false); until("moved") { st.notice.isNotEmpty() && st.backup == null }; done()
+        assertEquals(1, editsKept().size)
+        assertTrue(st.notice, app.getString(R.string.kept_edits_note, "Six") in st.notice && app.getString(R.string.kept_edits_45) in st.notice)
+    }
+
     // --- an import over a preset with the six
 
-    private fun open(name: String, bytes: ByteArray) { val uri = Uri.parse("content://test/$name"); from(uri, bytes); vm.clearNotice(); vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() || st.restore.isNotEmpty() }; done() }
+    /** [asked]: it would drop edits of snapshots 4 to 9, so the question comes first and is answered yes. */
+    private fun open(name: String, bytes: ByteArray, asked: Boolean = false) { val uri = Uri.parse("content://test/$name"); from(uri, bytes); vm.clearNotice(); vm.importPreset(uri); if (asked) { until("asked", 60000) { st.dropAsk }; vm.answerDrop(true) }; until("opened", 60000) { st.notice.isNotEmpty() || st.restore.isNotEmpty() }; done() }
 
     @Test fun `an imported preset has no snapshots 4 to 6 of the one that was loaded, and a save goes to the slot the user was on`() {
         banked()
@@ -176,7 +214,7 @@ class PresetSafetyTest {
         unit.store(7, "Six", unit.six(two, emptyMap(), mapOf(Triple(1, knob, 0) to Mp.F32(0.11f), Triple(1, at, p) to Mp.F32(0.77f)), listOf("", "Solo", "")))
         connect(); vm.selectPreset(7); done()
         vm.setController(knob, 0, 0, Mp.F32(0f), Mp.F32(1f)); rested()
-        open("two.hxp", sample.withoutBlock(sample.blocks.last { it.cell != at }.cell).encode()); rested()
+        open("two.hxp", sample.withoutBlock(sample.blocks.last { it.cell != at }.cell).encode(), asked = true); rested()
         vm.undo(); done()
         assertEquals("the edit is still there", two.controllers.size - 1, st.controllers.size); assertTrue(unit.secondBank)
         vm.recallSnapshot(4); done()
@@ -186,7 +224,7 @@ class PresetSafetyTest {
     @Test fun `two imports in a row, and a step back gives the first with its own 4 to 6`() {
         banked(); vm.selectPreset(9); done()
         open("six.hxp", six().encode()); rested(); assertTrue(unit.secondBank)
-        open("plain.hxp", sample.withoutBlock(sample.blocks.last().cell).encode()); rested(); assertFalse(unit.secondBank)
+        open("plain.hxp", sample.withoutBlock(sample.blocks.last().cell).encode(), asked = true); rested(); assertFalse(unit.secondBank)
         vm.undo(); done()
         assertTrue("those of the first import, not the slot's", unit.secondBank); assertEquals("Solo", unit.secondNames[1])
         vm.undo(); done(); assertFalse(unit.secondBank)
@@ -591,7 +629,7 @@ class PresetSafetyTest {
             assertFalse(unit.secondBank || unit.thirdBank)
         }
         open("nine.hxp", nine(0.6f).encode())
-        assertTrue(st.notice, st.notice == app.getString(R.string.import_done)); assertTrue(unit.secondBank && unit.thirdBank)
+        assertTrue(st.notice, st.notice.startsWith(app.getString(R.string.import_done))); assertTrue(unit.secondBank && unit.thirdBank)
     }
 
     @Test fun `a restore and a move carry 7 to 9`() {

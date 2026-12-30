@@ -500,8 +500,7 @@ internal class AssistantStore(
         if (!edited(s) || model.onlyRecalled(s)) return@onUnit null
         if (!drop && s.banks?.let { it.more || it.other } == true) throw Refused("Nothing was done: the open preset has edits not saved and uses snapshots after the third, whose edits a copy " +
             "in a file would not have. Ask the person, here: save it first (save_preset), or drop those edits (open_preset again with drop_edits true, only if they said so).")
-        val number = s.current().preset
-        keep("edits", number, s.presetNames().getOrElse(number) { "" }, "hxp", s.preset().encode())
+        model.keepOpenEdits(s, sure = true)
     }
 
     /** The open preset's edits not saved, as a file would keep them, for what is about to load another over them; null: none to lose. */

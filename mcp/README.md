@@ -72,7 +72,7 @@ The limits are in the app, not only in this package.
   HXpad's data before the write; without the copy nothing is written. Ask the assistant to put one back (`list_kept_copies`,
   `restore_kept_copy`), which it asks about like any write. HXpad keeps the last 500, whoever made the change (also ⋮ → Kept copies), and removing the program leaves them. A slot is read again right
   before the write, and one that cannot be read is never written. Undo does not bring these back. Other presets may use an IR you replace.
-- Opening another preset with unsaved edits: the edits are kept in a file in that same folder, and the assistant tells you.
+- Unsaved edits are never dropped without a copy: opening another preset, writing over the open one, restoring or moving keeps them in that same folder first, and the assistant tells you.
 - **Global Settings, the volume and what holding a footswitch does** apply to every preset: the question tells the value before and
   after, and what else it reaches. If it changed while you were being asked, it is refused. The hold functions need a customised
   firmware (HXtra).

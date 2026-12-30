@@ -665,10 +665,12 @@ SECTIONS = [
             "- **Salvar** (o disquete) abre uma janela com o nome e a posição. O preset que estiver nessa posição será substituído, o app avisa qual é, e fica uma cópia dele em [Cópias guardadas](#kept-copies).",
             "- **Salvar como…**, no menu ⋮, abre a mesma janela, para guardar em outra posição.",
             "- **Descartar alterações…**, no menu ⋮, joga fora tudo o que não foi salvo e volta à última versão salva. Para voltar um passo de cada vez, use [Desfazer](#undo).",
+            "- **O que não foi salvo nunca se perde calado:** ao descartar, ou quando outra coisa toma o lugar do preset aberto (colar, apagar, abrir um arquivo, restaurar, mover, instalar um firmware), as edições ficam antes em [Cópias guardadas](#kept-copies), como “Edições não salvas”. O que foi editado nos snapshots 4 a 9 não cabe na cópia, e o app pergunta antes.",
         ], [
             "- **Save** (the floppy disk) opens a window with the name and the position. Whatever preset is in that position will be replaced, the app tells you which one, and a copy of it is kept in [Kept copies](#kept-copies).",
             "- **Save as…**, in the ⋮ menu, opens the same window, for saving to another position.",
             "- **Discard changes…**, in the ⋮ menu, throws away everything unsaved and goes back to the last saved version. To go back one step at a time, use [Undo](#undo).",
+            "- **What is not saved is never lost silently:** when you discard it, or something else takes the open preset's place (pasting, deleting, opening a file, restoring, moving, installing a firmware), the edits go to [Kept copies](#kept-copies) first, as “Unsaved edits”. What was edited in snapshots 4 to 9 does not fit in the copy, and the app asks first.",
         ], fig("save_as", "Salvar no aparelho", "Saving to the unit")),
         topic("move-preset", "Copiar, mudar de lugar e apagar", "Copying, moving and deleting", [
             "**Copiar:** segure um preset → Copiar. Depois segure a posição de destino → Colar. O preset que estava lá é substituído, e fica uma cópia dele em [Cópias guardadas](#kept-copies).",
@@ -716,7 +718,7 @@ SECTIONS = [
         "! Keep a copy somewhere else too. If the tablet, phone or computer is lost, a backup stored only there goes with it.",
     ], subs=[
         topic("kept-copies", "Cópias guardadas", "Kept copies", [
-            "**Menu ⋮ → Cópias guardadas** mostra o que o HXpad guardou antes de substituir ou apagar algo gravado no HX Stomp: salvar por cima de um preset, colar, limpar uma posição, importar, restaurar um backup, ou remover e substituir um IR. Vale do mesmo jeito para o que você faz e para o que um assistente de IA faz. A lista começa pela mais nova e diz o nome, o que é, de que posição ou slot saiu, a data e a hora.",
+            "**Menu ⋮ → Cópias guardadas** mostra o que o HXpad guardou antes de substituir ou apagar algo gravado no HX Stomp: salvar por cima de um preset, colar, limpar uma posição, importar, restaurar um backup, ou remover e substituir um IR. Guarda também as edições não salvas do preset aberto quando elas são descartadas. Vale do mesmo jeito para o que você faz e para o que um assistente de IA faz. A lista começa pela mais nova e diz o nome, o que é, de que posição ou slot saiu, a data e a hora.",
             "- **Devolver:** toque em **Devolver** na linha da cópia, confira a posição (a de origem vem sugerida) e toque em **Devolver**. O que estiver lá agora também é guardado.",
             "- **Apagar:** uma de cada vez, ou **Apagar tudo**. Não há como desfazer.",
             "- Renomear não gera cópia, mover e trocar presets também não (nada se perde), nem gravar por cima de uma posição vazia ou com o mesmo conteúdo. Salvar várias vezes o preset aberto na mesma posição, sem trocar de preset, guarda só o que estava lá antes. O que um backup restaurado grava por cima aparece como um item só.",
@@ -724,7 +726,7 @@ SECTIONS = [
             "- As cópias ficam **neste aparelho**, não no HX Stomp: o que se faz direto no HX Stomp, ou em outro aparelho, não aparece aqui. No controle remoto, elas ficam no aparelho em que você está mexendo.",
             "- O HXpad guarda as últimas 500. Passando disso, saem as mais antigas, mas nenhuma com menos de 30 dias, a não ser que falte espaço. Atualizar o HXpad mantém as cópias. No Android, desinstalar o HXpad ou apagar os dados do app apaga as cópias; no computador elas ficam na pasta `replaced` dos dados do HXpad, mesmo depois de remover o programa.",
         ], [
-            "**Menu ⋮ → Kept copies** shows what HXpad kept before something stored in the HX Stomp was replaced or erased: saving over a preset, pasting, clearing a position, importing, restoring a backup, or removing and replacing an IR. It is the same for what you do and for what an AI assistant does. The newest comes first, with the name, what it is, the position or slot it came from, the date and the time.",
+            "**Menu ⋮ → Kept copies** shows what HXpad kept before something stored in the HX Stomp was replaced or erased: saving over a preset, pasting, clearing a position, importing, restoring a backup, or removing and replacing an IR. It also keeps the open preset's unsaved edits when they are dropped. It is the same for what you do and for what an AI assistant does. The newest comes first, with the name, what it is, the position or slot it came from, the date and the time.",
             "- **Put back:** tap **Put back** on the copy's row, check the position (the one it came from is suggested) and tap **Put back**. What is there now is kept too.",
             "- **Delete:** one at a time, or **Delete all**. There is no undo.",
             "- Renaming makes no copy, nor does moving or swapping presets (nothing is lost), nor writing over an empty position or the same content. Saving the open preset onto the same position several times, without changing presets, keeps only what was there before. What a restored backup writes over shows as one item.",

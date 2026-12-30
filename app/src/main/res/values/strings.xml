@@ -140,7 +140,7 @@
     <string name="preset_copied">Copied: %1$03d “%2$s”. Hold the position where you want to paste it.</string>
     <string name="preset_paste_title">Replace this preset?</string>
     <string name="preset_paste_text">A copy of %3$03d “%4$s” will replace %1$03d “%2$s”. What is there now is kept in ⋮ → Kept copies.</string>
-    <string name="preset_paste_edits">The edits not saved in “%1$s” are lost.</string>
+    <string name="preset_paste_edits">The edits not saved in “%1$s” are kept in ⋮ → Kept copies.</string>
     <string name="preset_paste_go">Replace</string>
     <string name="preset_move">Move to another position…</string>
     <string name="move_carrying">Moving %1$03d “%2$s”. Tap the position where you want it.</string>
@@ -921,6 +921,8 @@
     <string name="kept_delete_many">%1$d copies are deleted from this device. This cannot be undone.</string>
     <string name="kept_about">What you replace or erase with HXpad is kept here. The last %1$d copies stay; the oldest go first.</string>
     <string name="ir_arrived">✓ IR in slot %2$d\n\n“%1$s” arrived, and this block now uses it.</string>
+    <string name="kept_edits_note">The unsaved edits of “%1$s” are kept in ⋮ → Kept copies.</string>
+    <string name="kept_edits_45">The edits made in snapshots 4 to 9 are not in the copy.</string>
     <string name="kept_none">No copies yet: one appears here when something stored in the unit is replaced or erased.</string>
     <string name="kept_group">Before restoring a backup</string>
     <string name="kept_group_holds">Copies: %1$d · %2$s</string>

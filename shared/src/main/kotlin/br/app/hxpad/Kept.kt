@@ -80,6 +80,13 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
         if (coming == null || s.irSum(there.slot) != s.irSumOf(coming)) write(IR, there.slot + 1, there.name, "wav", Wav.file(s.readIr(there.slot).samples))
     }
 
+    /** The open preset's edits not saved, before something drops them; null: the person said it goes without the copy. */
+    fun edits(slot: Int, name: String, doc: ByteArray): File? {
+        var copy: File? = null
+        orNot("edits $slot") { copy = write(EDITS, slot, name, "hxp", doc) }
+        return copy
+    }
+
     /** No write without its copy, unless the person was told and said so for this very place. A unit that is gone ends things anyway. */
     private fun orNot(what: String, copy: () -> Unit) {
         try { copy() } catch (e: Exception) {

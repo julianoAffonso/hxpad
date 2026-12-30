@@ -265,10 +265,11 @@ internal class AssistantStored(private val on: AssistantTools, private val model
 
         return store.plan("arrange_presets", a, ::shown, ::ask) { _, at, read ->
             val looked = ahead(steps, read)
-            // edits not saved are no write of the storage: they are kept here; what a step writes over is kept under it ([Kept])
-            val edits = read.buffer?.let { store.keep("edits", read.open, read.openName, "hxp", it).name }
+            // the step that loads another preset keeps the edits not saved, and each write what it writes over ([Kept])
+            model.keptEdits = null
             val mark = model.kept.mark()
-            fun copies() = listOfNotNull(edits) + model.kept.since(mark).map { it.name }
+            var edits: String? = null
+            fun copies() = (listOfNotNull(edits) + model.kept.since(mark).map { it.name }).distinct()
             val spots = HashMap(read.spots)
             /** the position whose content each one holds now, to find the open preset again */
             val of = read.spots.keys.associateWith { it }.toMutableMap()
@@ -312,6 +313,8 @@ internal class AssistantStored(private val on: AssistantTools, private val model
                     else -> { model.carryPreset(x.at); model.movePreset(x.to, x.op == "swap") }
                 }
                 waitForUnit()
+                // the first step that dropped them made the copy; a later one finds none and leaves its name
+                if (edits == null) edits = model.keptEdits?.name
                 on.st.moveLoses?.let {
                     // only the loss the question wrote down is answered for the person
                     val known = places.any { n -> n in read.short || of.getValue(n) in read.short }

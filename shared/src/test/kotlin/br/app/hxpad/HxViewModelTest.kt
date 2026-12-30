@@ -2556,4 +2556,106 @@ class HxViewModelTest {
         vm.deleteKept(all.take(1)); assertEquals(2, copies().size)
         vm.deleteKept(copies()); assertEquals(0, copies().size)
     }
+
+    // ---- whatever drops the open preset's edits not saved keeps them first
+
+    private fun editsKept() = copies().filter { it.kind == "edits" }
+    /** An edit on preset 3; what is open then, as the copy must hold it. */
+    private fun open3(): ByteArray { three(); edited(); done(); return unit.buffer.encode() }
+    private fun assertKept(held: ByteArray) {
+        assertEquals("one copy", 1, editsKept().size)
+        assertEquals(3 to "Three", editsKept().single().let { it.at to it.name })
+        assertArrayEquals(held, editsKept().single().file.readBytes())
+    }
+
+    @Test fun `edits dropped on leaving are kept`() {
+        val held = open3()
+        vm.changePreset(4); until("asked") { st.pendingPreset == 4 }; vm.answerPending(false); until("left") { st.preset == 4 }; done()
+        assertKept(held)
+    }
+
+    @Test fun `discard changes keeps them`() {
+        val held = open3()
+        vm.selectPreset(3); until("discarded") { !st.modified }; done()
+        assertKept(held)
+    }
+
+    @Test fun `a paste over the open position keeps them`() {
+        val held = open3()
+        vm.copyPreset(4); vm.pastePreset(3); until("pasted") { unit.saves.isNotEmpty() && !st.busy }; done()
+        assertKept(held)
+    }
+
+    @Test fun `a paste elsewhere, which leaves the open preset, keeps them`() {
+        val held = open3()
+        vm.copyPreset(4); vm.pastePreset(9); until("pasted") { unit.saves.isNotEmpty() && !st.busy }; done()
+        assertKept(held)
+    }
+
+    @Test fun `erasing a position keeps them`() {
+        val held = open3()
+        vm.erasePreset(4); until("erased") { st.notice.isNotEmpty() }; done()
+        assertKept(held)
+    }
+
+    @Test fun `a preset file opened over them keeps them`() {
+        val held = open3()
+        val uri = Uri.parse("content://test/over.hxp"); from(uri, other.encode())
+        vm.importPreset(uri); until("opened") { st.notice.isNotEmpty() }; done()
+        assertKept(held)
+    }
+
+    @Test fun `a backup's preset opened over them keeps them`() {
+        val held = open3()
+        vm.restorePreset(other.encode()); until("opened") { st.notice.isNotEmpty() }; done()
+        assertKept(held)
+    }
+
+    @Test fun `a whole restore keeps them`() {
+        three()
+        val zip = into(Uri.parse("content://test/all.zip")).let { out -> vm.backup(Uri.parse("content://test/all.zip")); until("backed up", 60000) { st.backupResult.isNotEmpty() }; out.toByteArray() }
+        vm.clearBackupResult(); edited(); done(); val held = unit.buffer.encode()
+        restoreWhole(zip); done()
+        assertKept(held)
+    }
+
+    @Test fun `a move keeps them`() {
+        val held = open3()
+        vm.carryPreset(6); vm.movePreset(9, false); until("moved") { !st.reordering && st.carried < 0 }; done()
+        assertKept(held)
+    }
+
+    @Test fun `an edit gone back is no edit, and nothing is kept of it`() {
+        three()
+        val cell = sample.blocks.first().cell
+        vm.setOn(cell, !sample.blocks.first().on); vm.setOn(cell, sample.blocks.first().on); done()
+        vm.selectPreset(3); done()
+        assertEquals(emptyList<Any>(), editsKept())
+    }
+
+    @Test fun `a recalled snapshot alone leaves nothing to keep`() {
+        three()
+        vm.recallSnapshot(1); done(); vm.selectPreset(3); done()
+        assertEquals(emptyList<Any>(), editsKept())
+    }
+
+    @Test fun `leaving with nothing edited reads nothing more, and leaving with an edit reads the buffer once more`() {
+        three()
+        fun leave(): Int { unit.calls.clear(); vm.selectPreset(4); until("on 4") { st.preset == 4 && !st.busy }; return unit.calls.count { it.command == 0x16 || it.command == 0x04 } }
+        val clean = leave()
+        vm.selectPreset(3); until("on 3") { st.preset == 3 && !st.busy }; edited(); done(); Thread.sleep(200); done()
+        assertEquals(clean + 1, leave())
+    }
+
+    @Test fun `edits are not saved and then kept too when the leaving saves them`() {
+        three(); edited(); done()
+        vm.changePreset(4); until("asked") { st.pendingPreset == 4 }; vm.answerPending(true); until("saved and left") { st.preset == 4 }; done()
+        assertEquals(emptyList<Any>(), editsKept())
+    }
+
+    @Test fun `the unit given to a firmware keeps them before the first step`() {
+        val held = open3()
+        vm.lendForFirmware()
+        assertKept(held)
+    }
 }
