@@ -720,6 +720,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             _state.update { it.copy(link = Link.Connected, error = "", names = names, demo = demo) }
             since = System.currentTimeMillis()
             runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
+            // a unit may already call the preset edited, with nothing to hear or ask that would have it compared
+            lookLater(run)
             if (!demo) lookForUnfinishedMove(s)      // a made-up unit has no presets of anybody's
             if (visible) meter.start()
             while (live === run) {

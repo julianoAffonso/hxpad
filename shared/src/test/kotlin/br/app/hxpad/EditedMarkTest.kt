@@ -133,4 +133,25 @@ class EditedMarkTest {
         assertEquals(7, st.preset)
         assertTrue(st.modified)
     }
+
+    /** The app opened, or connected again, on a unit that already calls the preset edited: [buffer] is what plays. */
+    private fun openedMarked(buffer: Preset) {
+        unit.store(7, "Stage", stored())
+        unit.current = 7; unit.buffer = buffer; unit.bufferName = "Stage"; unit.modified = true
+        vm.connectTo { unit }; until("connected") { st.link == Link.Connected }
+    }
+
+    @Test fun `a unit already marked at the connection, and equal to its slot, loses the mark when still`() {
+        openedMarked(stored())
+        until("read") { st.preset == 7 }
+        dark("nothing was heard and nothing asked")
+        leaves()
+    }
+
+    @Test fun `a unit already marked at the connection, and different, stays marked and asks on leaving`() {
+        openedMarked(stored().let { it.withoutBlock(sample.blocks.last().cell) })
+        Thread.sleep(400); done()
+        assertTrue(st.modified)
+        vm.changePreset(30); until("asked") { st.pendingPreset == 30 }
+    }
 }
