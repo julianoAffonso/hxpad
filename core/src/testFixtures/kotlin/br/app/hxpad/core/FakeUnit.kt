@@ -292,6 +292,16 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun Preset.placed(): Preset = blocks.filter { it.row == 1 }.minOfOrNull { it.column }.let { first ->
         if (first == null || routing(Preset.SPLIT) == null || routingPosition(Preset.SPLIT) != 0) this else withRoutingPosition(Preset.SPLIT, first + 1)
     }
+    private val Preset.joinOn get() = (grid[Preset.MERGE].map?.get(20)?.map?.get(18) as? Mp.Bool)?.value == true
+    /**
+     * A preset written with blocks on the second row comes back with key 21's bit 0 set (stock 3.80.0, wisemandenny/hxtra#534; [placed]
+     * puts its split on). One written with the join on and nothing there is refused, -304.
+     */
+    private fun Preset.secondRowMarked(): Preset {
+        if (guardsColumns || guardsRows || blocks.none { it.row == 1 }) return this
+        val s0 = sections[0]!!.map!!
+        return Preset(magic, sections.with(0, s0.with(21, Mp.Int((s0[21]?.long ?: 0L) or 1L))))
+    }
     /** the Send and Return jacks of each model ([br.app.hxpad.core.jacks]); a second block on one of them is refused, -306 (27/12/2026) */
     val jacks = HashMap<Int, Set<String>>()
     /** a unit keeps no other output for path A than the Main: a select of 6, the Send, came back 1 (HXtra 3.80, 27/12/2026) */
@@ -515,6 +525,8 @@ class FakeUnit(slots: Int = 126) : Link {
     private class Refusal(val status: Long, val error: Long) : Exception()
 
     private fun no(error: Long = -3, status: Long = 2): Nothing = throw Refusal(status, error)
+    /** A whole preset sent just as it is, past what [Session] does to it first: the unit's refusal, or null. */
+    @Synchronized fun written(p: Preset): Long? = try { editor(0x15, Mp.map(BLOB to Mp.Str(p.encode(), 0xda))); null } catch (e: Refusal) { e.error }
 
     private fun request(p: Port, body: ByteArray) {
         val req = Mp.decode(body).map ?: return
@@ -566,8 +578,9 @@ class FakeUnit(slots: Int = 126) : Link {
             val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
+            if (!guardsColumns && !guardsRows && sent.blocks.none { it.row == 1 } && sent.joinOn) no(-304)
             val was = buffer
-            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = kept(taking(sent)).withoutOwnKeys().mainOut().loaded().placed(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = kept(taking(sent)).withoutOwnKeys().mainOut().loaded().secondRowMarked().placed(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
