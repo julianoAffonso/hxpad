@@ -3179,11 +3179,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
-    /** Another preset, by an arrow or from the list: with edits in this one, the user is asked first. */
+    /** Another preset, by an arrow or from the list, or this one loaded again: with edits in it, the user is asked first. */
     fun changePreset(n: Int) {
         val st = _state.value
         val edited = touched || st.canUndo || st.canRedo
-        if (!st.modified || n == st.preset || changing && edited) return selectPreset(n)
+        if (!st.modified || changing && edited) return selectPreset(n)
         if (edited) return _state.update { it.copy(pendingPreset = n) }
         // the unit says "edited" for a snapshot recalled too: with no edit seen, its slot is looked at before the user is asked
         val run = live ?: return

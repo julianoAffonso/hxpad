@@ -883,6 +883,24 @@ class HxViewModelTest {
         assertTrue(unit.saves.isEmpty())
     }
 
+    @Test fun `the preset that is open, tapped again with edits, is asked about like another one`() {
+        connect(); vm.selectPreset(7); done()
+        val loads = count(0x14)
+        vm.changePreset(7); done()
+        assertEquals("with no edit it is loaded again, with nothing asked", loads + 1, count(0x14)); assertEquals(-1, st.pendingPreset)
+        vm.setSnapshotColour(0, 3); until("edited") { st.modified }
+        vm.changePreset(7); until("asked") { st.pendingPreset == 7 }; done()
+        assertEquals("nothing loaded yet", loads + 1, count(0x14)); assertEquals(3, unit.buffer.snapshots[0].colour)
+        vm.answerPending(null); done()
+        assertEquals(3, unit.buffer.snapshots[0].colour)
+        vm.changePreset(7); until("asked again") { st.pendingPreset == 7 }; vm.answerPending(false); done()
+        assertEquals(sample.snapshots[0].colour, unit.buffer.snapshots[0].colour); assertTrue(unit.saves.isEmpty())
+        vm.setSnapshotColour(0, 3); until("edited again") { st.modified }
+        vm.changePreset(7); until("asked to save") { st.pendingPreset == 7 }; vm.answerPending(true)
+        until("saved") { unit.saves.isNotEmpty() && st.target < 0 }; done()
+        assertEquals(listOf(7), unit.saves.map { it.first }); assertEquals(3, unit.buffer.snapshots[0].colour)
+    }
+
     @Test fun `the question about unsaved edits goes away when the unit leaves the preset`() {
         connect(); vm.selectPreset(7); done()
         vm.setSnapshotColour(0, 3); until("edited") { st.modified }
