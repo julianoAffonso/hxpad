@@ -175,7 +175,7 @@ Tried with a real HX Stomp:
 - On Line 6's own 3.80.0, run from memory: editing and saving, routing, backup and restore, IR import and a Global Setting.
 - An Android tablet holding the unit's cable for remote control.
 - A preset exported by HXpad, imported by HX Edit 3.82, and a setlist exported by HX Edit 3.82, opened by HXpad.
-- With the cable in an Android tablet, a firmware run from the unit's memory, not installed.
+- With the cable in an Android tablet: a firmware installed, and one run from the unit's memory without installing.
 - On a Mac with Apple silicon: the cable, editing and saving, routing, one firmware install, an IR from TONE3000 put into the
   unit, remote control with an Android tablet, and connecting over the network.
 - The AI assistant: reading a preset, building a tone, measuring it, and the volume and the settings changed and put back. It also saved, copied, renamed, swapped and deleted
@@ -189,7 +189,6 @@ Still to be tried with a unit:
 - Windows, Linux and Intel Macs.
 - HX Stomp XL, HX Effects and Helix.
 - A phone holding the cable.
-- Installing a firmware with the cable straight into the tablet or phone.
 - MIDI Learn with a real pedal, and a Command Center command fired by a footswitch.
 - The IN and OUT bars with a guitar.
 - HX Edit opening a setlist written by HXpad.

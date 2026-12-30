@@ -179,7 +179,7 @@ Testado com um HX Stomp de verdade:
   configuração global.
 - Um tablet Android segurando o cabo do aparelho para o controle remoto.
 - Um preset exportado pelo HXpad, importado pelo HX Edit 3.82, e um setlist exportado pelo HX Edit 3.82, aberto no HXpad.
-- Com o cabo num tablet Android, um firmware rodado da memória do aparelho, sem instalar.
+- Com o cabo num tablet Android: um firmware instalado, e um rodado da memória do aparelho, sem instalar.
 - Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, um IR do TONE3000 levado
   para o aparelho, o controle remoto com um tablet Android e a conexão pela rede.
 - O assistente de IA: ler um preset, montar um timbre, medi-lo, e mudar e devolver o volume e as configurações. Ele também salvou,
@@ -193,7 +193,6 @@ Falta testar com um aparelho:
 - Windows, Linux e Mac Intel.
 - HX Stomp XL, HX Effects e Helix.
 - Um celular segurando o cabo.
-- Instalar um firmware com o cabo direto no tablet ou celular.
 - O MIDI Aprender com um pedal de verdade, e um comando do Command Center disparado por um footswitch.
 - As barras IN e OUT com uma guitarra.
 - O HX Edit abrindo um setlist gravado pelo HXpad.
