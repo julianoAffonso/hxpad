@@ -999,4 +999,34 @@
     <string name="assistant_stored_ir_lost">O IR “%1$s” do slot %2$d</string>
     <string name="assistant_stored_ir_used">O que os presets tocam do slot %1$s. O HXpad não sabe quais presets usam um slot: os que usarem vão tocar outro IR, ou nenhum.</string>
     <string name="assistant_stored_ir_open">O bloco %1$s do preset aberto usa o slot %2$d</string>
+    <!-- Claude on a phone or tablet, by the relay (ClaudeScreen.kt, ClaudeService.kt) -->
+    <string name="claude">Claude</string>
+    <string name="claude_what">O Claude, no seu próprio app do Claude ou no claude.ai, pode usar o HXpad neste aparelho. Os pedidos passam pela ponte do HXpad, que não guarda nenhum.</string>
+    <string name="claude_connecting">Conectando à ponte…</string>
+    <string name="claude_no_internet">Sem internet. O HXpad reconecta sozinho.</string>
+    <string name="claude_unreachable">A ponte não responde. O HXpad continua tentando.</string>
+    <string name="claude_full">A ponte está no limite e não aceita ninguém agora. O HXpad continua tentando.</string>
+    <string name="claude_ready">Conectado. O Claude ainda não foi pareado.</string>
+    <string name="claude_paired">Pareado com o Claude.</string>
+    <string name="claude_pairing">Pareando…</string>
+    <string name="claude_ending">Encerrando o acesso… Enquanto isso o Claude fica sem resposta.</string>
+    <string name="claude_day_limit">Os %1$d pedidos de hoje acabaram. O Claude volta a usar o HXpad às %2$s.</string>
+    <string name="claude_get_code">Gerar um código</string>
+    <string name="claude_asking_code">Pedindo um código…</string>
+    <string name="claude_code_left">Digite na página de entrada. Vale por %1$s.</string>
+    <string name="claude_copy_code">Copiar o código</string>
+    <string name="claude_too_many">Foram pedidos códigos demais. Tente de novo daqui a uma hora.</string>
+    <string name="claude_steps">No Claude: Configurações, Conectores, Adicionar conector personalizado, com este endereço. Depois conecte e digite o código.</string>
+    <string name="claude_copy_address">Copiar o endereço</string>
+    <string name="claude_end">Encerrar o acesso do Claude</string>
+    <string name="claude_not_here">Por aqui não: arquivos e medição e gravação de som pedem o HXpad no computador.</string>
+    <string name="claude_keep_open">Deixe o HXpad aberto; a tela pode apagar. Depois de fechado, o Claude recebe o aviso de que não está conectado.</string>
+    <string name="claude_refused">O Android não deixou o HXpad ficar ativo com a tela apagada, então o Claude foi desligado.</string>
+    <string name="claude_ask_title">Permitir o Claude?</string>
+    <string name="claude_ask">Isto dá o controle do seu HX Stomp a quem abriu a página de entrada.</string>
+    <string name="claude_ask_only">Só continue se foi você quem começou, agora há pouco, no seu próprio Claude. A página mostra este número:</string>
+    <string name="claude_ask_same">Permita só se for o mesmo.</string>
+    <string name="claude_turn_off">Desligar</string>
+    <string name="claude_waits_channel">O Claude está esperando</string>
+    <string name="claude_waits">Esperando a sua resposta: abra o HXpad.</string>
 </resources>

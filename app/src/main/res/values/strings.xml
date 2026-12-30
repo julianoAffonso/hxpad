@@ -1000,4 +1000,34 @@
     <string name="assistant_stored_ir_lost">The IR “%1$s” in slot %2$d</string>
     <string name="assistant_stored_ir_used">What presets play from slot %1$s. HXpad does not know which presets use a slot: any that does will play another IR, or none.</string>
     <string name="assistant_stored_ir_open">Block %1$s of the open preset uses slot %2$d</string>
+    <!-- Claude on a phone or tablet, by the relay (ClaudeScreen.kt, ClaudeService.kt) -->
+    <string name="claude">Claude</string>
+    <string name="claude_what">Claude, in your own Claude app or claude.ai, can use HXpad on this device. The requests pass through HXpad\'s relay, which keeps none of them.</string>
+    <string name="claude_connecting">Connecting to the relay…</string>
+    <string name="claude_no_internet">No internet. HXpad connects again by itself.</string>
+    <string name="claude_unreachable">The relay does not answer. HXpad keeps trying.</string>
+    <string name="claude_full">The relay is at its limit and takes nobody in now. HXpad keeps trying.</string>
+    <string name="claude_ready">Connected. Claude is not paired yet.</string>
+    <string name="claude_paired">Paired with Claude.</string>
+    <string name="claude_pairing">Pairing…</string>
+    <string name="claude_ending">Ending the access… Claude gets no answer meanwhile.</string>
+    <string name="claude_day_limit">Today\'s %1$d requests are used up. Claude can use HXpad again at %2$s.</string>
+    <string name="claude_get_code">Get a pairing code</string>
+    <string name="claude_asking_code">Asking for a code…</string>
+    <string name="claude_code_left">Type it on the sign-in page. Good for %1$s.</string>
+    <string name="claude_copy_code">Copy the code</string>
+    <string name="claude_too_many">Too many codes were asked for. Try again in an hour.</string>
+    <string name="claude_steps">In Claude: Settings, Connectors, Add custom connector, with this address. Then connect and type the code.</string>
+    <string name="claude_copy_address">Copy the address</string>
+    <string name="claude_end">End Claude\'s access</string>
+    <string name="claude_not_here">Not from here: files, and measuring and recording sound, need HXpad on a computer.</string>
+    <string name="claude_keep_open">Leave HXpad open; the screen may be off. Once closed, Claude is told it is not connected.</string>
+    <string name="claude_refused">Android did not let HXpad stay on with the screen off, so Claude was turned off.</string>
+    <string name="claude_ask_title">Allow Claude?</string>
+    <string name="claude_ask">This gives control of your HX Stomp to whoever opened the sign-in page.</string>
+    <string name="claude_ask_only">Go on only if you started it yourself, just now, in your own Claude. The page shows this number:</string>
+    <string name="claude_ask_same">Allow only if it is the same.</string>
+    <string name="claude_turn_off">Turn off</string>
+    <string name="claude_waits_channel">Claude is waiting</string>
+    <string name="claude_waits">Waiting for your answer: open HXpad.</string>
 </resources>

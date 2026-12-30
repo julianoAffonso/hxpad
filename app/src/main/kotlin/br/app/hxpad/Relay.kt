@@ -23,6 +23,9 @@ import org.json.JSONObject
 /** Claude asks to be paired: it showed the right code, and its page shows [number]. */
 internal data class RelayAsk(val id: String, val number: String)
 
+/** Why there is no connection to the relay now; it is tried again meanwhile. */
+internal enum class Trouble { NO_INTERNET, UNREACHABLE, FULL }
+
 internal data class RelayState(
     val on: Boolean = false,
     val connected: Boolean = false,
@@ -34,6 +37,15 @@ internal data class RelayState(
     val asks: RelayAsk? = null,
     /** a code was asked for too many times in the last hour */
     val tooMany: Boolean = false,
+    val trouble: Trouble? = null,
+    /** a code was asked for and has not come yet; the person allowed Claude and the relay has not said it is in yet */
+    val askingCode: Boolean = false,
+    val pairing: Boolean = false,
+    /** the access was ended here and the relay has not heard of it yet */
+    val revoking: Boolean = false,
+    /** this app used up its calls of the day ([limit] of them), until this moment */
+    val limit: Int = 0,
+    val limitUntil: Long = 0,
 )
 
 /**
@@ -52,6 +64,8 @@ internal class Relay(
     client: OkHttpClient = OkHttpClient(),
     /** the first wait before connecting again; it doubles, up to a minute */
     private val retryMs: Long = 1000,
+    /** what the secret is closed with before it is kept */
+    private val vault: Vault = KeystoreVault,
 ) : AutoCloseable {
     private val address = url.toHttpUrl().newBuilder().addPathSegments("app/socket").build().also {
         require(it.isHttps || it.host == "127.0.0.1") { "the relay is reached over TLS only" }
@@ -60,7 +74,7 @@ internal class Relay(
     private val client = client.newBuilder().pingInterval(30, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS)
         .followRedirects(false).followSslRedirects(false).build()
 
-    private val _state = MutableStateFlow(RelayState(linked = kept.getBoolean(LINKED, false)))
+    private val _state = MutableStateFlow(RelayState(linked = kept.getBoolean(LINKED, false), revoking = kept.getBoolean(REVOKE, false)))
     val state: StateFlow<RelayState> = _state.asStateFlow()
 
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "hx-relay-timer").apply { isDaemon = true } }
@@ -68,6 +82,8 @@ internal class Relay(
     private var socket: WebSocket? = null           // these three under this object's lock
     private var again: ScheduledFuture<*>? = null
     private var wait = retryMs
+    private var internet = true                     // and this one
+    private var secretNow: String? = null           // under this object's lock
 
     init { if (kept.getBoolean(ON, false)) set(true) }
 
@@ -77,19 +93,31 @@ internal class Relay(
         kept.edit().putBoolean(ON, on).apply()
         assistant.set(on)
         _state.update { it.copy(on = on) }
-        if (on) connect() else disconnect()
+        // on the timer's thread: the secret may be slow to open
+        if (on) again = timer.schedule(::connect, 0, TimeUnit.MILLISECONDS) else disconnect()
+    }
+
+    /** The device's network was lost ([up] false), or there is one again, or another: the connection is made anew at once. */
+    @Synchronized fun network(up: Boolean) {
+        if (timer.isShutdown) return
+        internet = up
+        socket?.cancel(); socket = null
+        again?.cancel(false); again = null
+        wait = retryMs
+        _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, trouble = if (up) null else Trouble.NO_INTERNET) }
+        if (up && _state.value.on) again = timer.schedule(::connect, 0, TimeUnit.MILLISECONDS)
     }
 
     /** Asks the relay for a new pairing code, which [state] then shows; the one before it is dead. */
     fun newCode() {
-        _state.update { it.copy(code = null, tooMany = false) }
+        _state.update { it.copy(code = null, tooMany = false, askingCode = it.connected) }
         send(JSONObject().put("t", "code"))
     }
 
     /** The person's answer on the app's screen. */
     fun answer(ask: RelayAsk, yes: Boolean) {
         if (ask != _state.value.asks) return
-        _state.update { it.copy(asks = null, code = null) }
+        _state.update { it.copy(asks = null, code = null, pairing = yes) }
         send(JSONObject().put("t", "pair").put("id", ask.id).put("yes", yes))
     }
 
@@ -100,7 +128,7 @@ internal class Relay(
     fun revoke() {
         kept.edit().putBoolean(REVOKE, true).putBoolean(LINKED, false).apply()
         assistant.forget()
-        _state.update { it.copy(linked = false, asks = null, code = null) }
+        _state.update { it.copy(linked = false, asks = null, code = null, pairing = false, revoking = true) }
         send(JSONObject().put("t", "revoke"))
     }
 
@@ -110,13 +138,21 @@ internal class Relay(
         calls.shutdown()
     }
 
-    private fun secret(): String = kept.getString(SECRET, null) ?: ByteArray(32).also(SecureRandom()::nextBytes)
-        .joinToString("") { "%02x".format(it) }.also { kept.edit().putString(SECRET, it).apply() }
+    /**
+     * The secret, kept closed by a key that never leaves the device's key store. One that cannot be opened (the key was lost) is
+     * replaced, and Claude has to be paired again; with no key store that works it lasts as long as the app, and is never
+     * written as it is.
+     */
+    @Synchronized private fun secret(): String = secretNow
+        ?: (kept.getString(SECRET, null)?.let { runCatching { vault.open(it) }.getOrNull() }
+            ?: ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+                .also { made -> runCatching { kept.edit().putString(SECRET, vault.seal(made)).apply() } })
+            .also { secretNow = it }
 
     @Synchronized private fun send(message: JSONObject) { socket?.send(message.toString()) }
 
     @Synchronized private fun connect() {
-        again?.cancel(false); again = null
+        again = null
         if (!_state.value.on || socket != null) return
         socket = client.newWebSocket(Request.Builder().url(address).header("Authorization", "Bearer ${secret()}").build(), Listener())
     }
@@ -124,13 +160,14 @@ internal class Relay(
     @Synchronized private fun disconnect() {
         again?.cancel(false); again = null
         socket?.close(1000, "off"); socket = null
-        _state.update { it.copy(connected = false, asks = null, code = null) }
+        _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, trouble = null) }
     }
 
-    @Synchronized private fun lost(old: WebSocket, after: Long = 0) {
+    @Synchronized private fun lost(old: WebSocket, after: Long = 0, full: Boolean = false) {
         if (socket !== old) return
         socket = null
-        _state.update { it.copy(connected = false, asks = null, code = null) }
+        val why = if (!internet) Trouble.NO_INTERNET else if (full) Trouble.FULL else Trouble.UNREACHABLE
+        _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, trouble = why) }
         if (!_state.value.on) return
         val ms = maxOf(after, wait)
         wait = minOf(wait * 2, LONGEST_MS)
@@ -148,7 +185,7 @@ internal class Relay(
             val told = tools(NAME, ID).call("tools", JSONObject()).getJSONArray("tools")
             val here = JSONArray((0 until told.length()).map(told::getJSONObject).filter { it.getString("name") !in NOT_HERE })
             webSocket.send(JSONObject().put("t", "hello").put("version", BuildConfig.VERSION_NAME).put("tools", here).toString())
-            _state.update { it.copy(connected = true) }
+            _state.update { it.copy(connected = true, trouble = null) }
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
@@ -160,18 +197,19 @@ internal class Relay(
                     if (!linked) kept.edit().putBoolean(REVOKE, false).apply()
                     val now = linked && !kept.getBoolean(REVOKE, false)
                     kept.edit().putBoolean(LINKED, now).apply()
-                    _state.update { it.copy(linked = now) }
+                    _state.update { it.copy(linked = now, pairing = false, revoking = kept.getBoolean(REVOKE, false)) }
                 }
                 "code" -> _state.update {
-                    if (m.has("error")) it.copy(code = null, tooMany = true)
-                    else it.copy(code = m.optString("code"), codeUntil = System.currentTimeMillis() + m.optLong("seconds") * 1000, tooMany = false)
+                    if (m.has("error")) it.copy(code = null, tooMany = true, askingCode = false)
+                    else it.copy(code = m.optString("code"), codeUntil = System.currentTimeMillis() + m.optLong("seconds") * 1000, tooMany = false, askingCode = false)
                 }
                 "pair" -> {
                     val number = m.optString("number").filter(Char::isDigit).take(4)
                     _state.update { it.copy(asks = RelayAsk(m.optString("id"), number)) }
                     assistant.attention()
                 }
-                "pair_over" -> _state.update { if (it.asks?.id == m.optString("id")) it.copy(asks = null) else it }
+                "pair_over" -> _state.update { if (it.asks?.id == m.optString("id")) it.copy(asks = null, pairing = false) else it.copy(pairing = false) }
+                "limit" -> _state.update { it.copy(limit = m.optInt("most"), limitUntil = System.currentTimeMillis() + m.optLong("seconds") * 1000) }
                 "call" -> run(webSocket, m)
             }
         }
@@ -182,8 +220,11 @@ internal class Relay(
             lost(webSocket, if (code == REPLACED) LONGEST_MS else 0)
         }
 
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
-            lost(webSocket, if (response?.code == 429 || response?.code == 503) LONGEST_MS else 0)
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            // the free plan's own refusal is a 429, the Worker's a 503
+            val full = response?.code == 429 || response?.code == 503
+            lost(webSocket, if (full) LONGEST_MS else 0, full)
+        }
     }
 
     private fun run(on: WebSocket, m: JSONObject) {
@@ -205,14 +246,14 @@ internal class Relay(
     }
 
     companion object {
-        /** the relay's one address (relay/wrangler.jsonc) */
-        const val ADDRESS = "https://ai.hxpad.app.br"
+        /** the relay's one address (relay/wrangler.jsonc); a build may be given another, to try a relay (-PrelayUrl=) */
+        val ADDRESS: String = BuildConfig.RELAY_URL
         /** what needs a computer's files or its way of measuring sound; the relay does not list them either (relay/src/app-relay.ts) */
         val NOT_HERE = setOf("list_local_tones", "import_file", "export_file", "import_preset", "read_reference",
             "measure_start", "measure_status", "measure_stop", "list_own_playing", "record_own_playing", "own_playing_status")
         private const val NAME = "Claude"
         private const val ID = "relay"
-        private const val ON = "on"
+        const val ON = "on"
         private const val SECRET = "secret"
         private const val LINKED = "linked"
         private const val REVOKE = "revoke"

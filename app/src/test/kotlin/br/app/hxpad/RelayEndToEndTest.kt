@@ -123,7 +123,7 @@ class RelayEndToEndTest {
         lateinit var assistant: Assistant
         assistant = Assistant(app.kept("relay-assistant").also { it.edit().clear().commit() }, { by, id -> AssistantTools(vm, { assistant }, by, 5000, who = id) }, listOf(0), listens = false)
         val kept = app.kept("relay").also { it.edit().clear().commit() }
-        val relay = Relay(kept, assistant, { by, id -> AssistantTools(vm, { assistant }, by, 5000, who = id) }, base, retryMs = 100)
+        val relay = Relay(kept, assistant, { by, id -> AssistantTools(vm, { assistant }, by, 5000, who = id) }, base, retryMs = 100, vault = PlainVault)
         try {
             until("wrangler is up: ${log.takeIf { it.isFile }?.readText()}", 60) { runCatching { http("GET", "/.well-known/oauth-authorization-server").status == 200 }.getOrDefault(false) }
             vm.connectTo { unit.also { it.again() } }
@@ -198,4 +198,10 @@ class RelayEndToEndTest {
             state.deleteRecursively()
         }
     }
+}
+
+/** Robolectric has no key store: kept as it is, turned around so that a test can tell it was closed. */
+internal object PlainVault : Vault {
+    override fun seal(text: String) = "sealed:" + text.reversed()
+    override fun open(sealed: String) = sealed.removePrefix("sealed:").also { require(it != sealed) }.reversed()
 }

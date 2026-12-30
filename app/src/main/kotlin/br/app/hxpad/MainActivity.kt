@@ -24,6 +24,9 @@ class MainActivity : ComponentActivity() {
     /** the remote control, once the user has opened it or while it is on (PhoneRemote.kt) */
     private val remote = androidx.compose.runtime.mutableStateOf<PhoneRemote?>(null)
     private fun remote() = remote.value ?: PhoneRemote.of(application).also { it.attach(model); remote.value = it }
+    /** Claude by the relay, once the user has opened it or while it is on (PhoneClaude.kt) */
+    private val claude = androidx.compose.runtime.mutableStateOf<PhoneClaude?>(null)
+    private fun claude() = PhoneClaude.of(application, model).also { claude.value = it }
     private val askMicrophone = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { if (it) model.meter.start() }
     /** the first opening's question: what it opens is asked for where it is used */
     private val firstMicrophone = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
@@ -34,6 +37,7 @@ class MainActivity : ComponentActivity() {
         model.labels.use(resources.configuration)
         // before anything here may open the unit
         if (PhoneRemote.wanted(this)) remote()
+        if (PhoneClaude.wanted(this)) claude()
         // no orientation is asked for: a phone and a tablet are held either way, and the screens lay themselves out by the window
         ErrorWindow.start(application)
         kotlin.concurrent.thread(name = "error-report") { ErrorReports.flush() }      // what an earlier crash left waiting
@@ -47,6 +51,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val remote = remote.value
                 var remoteOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                var claudeOpen by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
                 val away = remote != null && remote.control.away.collectAsState().value
                 // an editor sits beside the unit while its owner plays: the screen stays on; not while the unit is edited from another device
                 androidx.compose.runtime.LaunchedEffect(away) {
@@ -60,19 +65,23 @@ class MainActivity : ComponentActivity() {
                         // a tab over the app, in the browsers that have them (Custom Tabs): the tone picked closes it
                         .putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) } },
                     onMeters = { if (model.meter.allowed) model.meter.start() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) },
+                    onAssistant = { claude(); claudeOpen = true },
                     onRemote = { remote(); remoteOpen = true }, serving = remote != null && remote.control.view.collectAsState().value.serving != null)
                     if (!away) FirstMicrophone { firstMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) }
                     if (remoteOpen) PhoneRemoteDialog(remember { remote() }) { remoteOpen = false }
+                    claude.value?.let { c -> if (claudeOpen) ClaudeDialog(c) { claudeOpen = false }; ClaudeAsks(c) }
+                    // opened before and made again with the screen: there is one to show
+                    androidx.compose.runtime.LaunchedEffect(claudeOpen) { if (claudeOpen && claude.value == null) claude() }
                 }
             }
         }
     }
 
-    override fun onStart() { super.onStart(); model.cameToFront(); remote.value?.keepUp() }
+    override fun onStart() { super.onStart(); model.cameToFront(); remote.value?.keepUp(); claude.value?.keepUp() }
     override fun onStop() { if (!isChangingConfigurations) model.leftFront(); super.onStop() }
 
     // the model outlives a screen made again: it must not keep the old one, nor open a file picker through it
-    override fun onDestroy() { model.askSave = {}; model.askOpen = {}; if (!isChangingConfigurations) remote.value?.detach(model); super.onDestroy() }
+    override fun onDestroy() { model.askSave = {}; model.askOpen = {}; if (!isChangingConfigurations) { remote.value?.detach(model); PhoneClaude.forget(model) }; super.onDestroy() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
