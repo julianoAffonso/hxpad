@@ -29,6 +29,7 @@ const EN = {
   same: "Allow only if it is the same.",
   once: "This page takes one try, for three minutes.",
   go: "Continue",
+  waiting: "Now look at HXpad and allow it there, if the number is the same.",
   cancel: "Cancel",
   again: "Go back to Claude and start connecting again.",
   ownForm: "This page only takes its own form.",
@@ -54,6 +55,7 @@ const PT: typeof EN = {
   same: "Permita só se for o mesmo.",
   once: "Esta página aceita uma tentativa, por três minutos.",
   go: "Continuar",
+  waiting: "Agora olhe o HXpad e permita lá, se o número for o mesmo.",
   cancel: "Cancelar",
   again: "Volte ao Claude e comece a conectar de novo.",
   ownForm: "Esta página só aceita o próprio formulário.",
@@ -81,40 +83,73 @@ export function words(accept: string | null) {
 
 type Words = typeof EN;
 
-function page(w: Words, body: string, status: number, headers: Headers): Response {
+// docs/logo.svg
+const LOGO =
+  `<svg viewBox="18 18 72 72" width="56" height="56" aria-hidden="true"><rect x="18" y="18" width="72" height="72" rx="16" fill="#1B1530"/>` +
+  `<path d="M27,54 L78,54" stroke="#CDBDFF" stroke-width="2.2" stroke-linecap="round"/>` +
+  `<path d="M24.5,48.8C27.8,48.8 33,52.2 33,54C33,55.8 27.8,59.2 24.5,59.2C22.6,59.2 22,57 22,54C22,51 22.6,48.8 24.5,48.8ZM77,49.2L86,54L77,58.8Z" fill="#CDBDFF"/>` +
+  [["34.5", "#FFB829"], ["45", "#F23B4E"], ["55.5", "#2F7BF5"], ["66", "#1FC16B"]].map(([x, c]) => `<rect x="${x}" y="48.5" width="11" height="11" rx="2" fill="${c}"/>`).join("") +
+  `</svg>`;
+
+const STYLE =
+  `:root{color-scheme:dark}*{box-sizing:border-box}` +
+  `body{margin:0;background:#100E14;color:#EFEAF4;font:16px/1.5 system-ui,sans-serif}` +
+  `main{max-width:27rem;margin:0 auto;padding:1.5rem 1.25rem 2rem}header{display:flex;align-items:center;gap:.9rem;margin-bottom:1.25rem}svg{flex:none}` +
+  `h1{font-size:1.35rem;line-height:1.25;margin:0}p{margin:0}p+p{margin-top:.35rem}` +
+  `.w,.s{border-radius:1rem;padding:1rem;margin-bottom:.9rem}.w{background:#33270C;border:1px solid #FFB829}.w strong{color:#FFCF70}` +
+  `.s{background:#1B1822;border:1px solid #2F2A38}label{display:block;font-weight:600;margin:.8rem 0 .4rem}` +
+  `input[name=code]{width:100%;padding:.75rem .5rem;border:2px solid #4A4358;border-radius:.75rem;background:#100E14;color:#fff;text-align:center;text-transform:uppercase;font:600 1.4rem/1.3 ui-monospace,monospace;letter-spacing:.08em}` +
+  `input[name=code]::placeholder{color:#6A6179;opacity:1}input[name=code]:focus{outline:0;border-color:#D0BCFF}` +
+  `.n{display:block;margin:.4rem 0;text-align:center;color:#FFB829;font:700 2.4rem/1.2 ui-monospace,monospace;letter-spacing:.25em;text-indent:.25em}` +
+  `.b{display:flex;flex-direction:column;gap:.6rem;margin-bottom:1rem}button{font:inherit;font-weight:600;padding:.9rem 1rem;border-radius:999px;border:1px solid #4A4358;background:none;color:#EFEAF4}` +
+  `button.go{border-color:#D0BCFF;background:#D0BCFF;color:#1B1530}button:focus-visible{outline:3px solid #FFB829;outline-offset:2px}small{display:block;color:#ACA5B8;font-size:.85rem}small+small{margin-top:.5rem}` +
+  `.wait{display:none;color:#FFCF70;font-weight:600;margin-bottom:1rem}form.sent .wait{display:block}form.sent .b{display:none}`;
+
+/** The code's mask: letters and numbers only, the dash by itself after the fifth. Without it the page works the same. */
+const SCRIPT =
+  `const c=document.querySelector("input[name=code]"),f=c.form;` +
+  `c.addEventListener("input",()=>{const k=s=>s.replace(/[^0-9a-z]/gi,""),v=k(c.value).slice(0,10),n=v.length>5?v.slice(0,5)+"-"+v.slice(5):v;` +
+  `if(n===c.value)return;const b=k(c.value.slice(0,c.selectionStart)).length,at=Math.min(n.length,b>5?b+1:b);c.value=n;c.setSelectionRange(at,at)});` +
+  // after the form is on its way: a button taken away sooner would not be sent
+  `f.addEventListener("submit",e=>{if(e.submitter&&e.submitter.value==="approve")setTimeout(()=>f.classList.add("sent"))});` +
+  `addEventListener("pageshow",()=>f.classList.remove("sent"));`;
+
+function page(w: Words, body: string, status: number, headers: Headers, script = ""): Response {
+  const nonce = crypto.randomUUID();
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Content-Language", w.lang);
   headers.set("Vary", "Accept-Language");
   headers.set("Cache-Control", "no-store");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "same-origin");
-  if (!headers.has("Content-Security-Policy")) headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  // nothing from outside, and no script but the page's own (no form-action: it would stop the way back to Claude)
+  headers.set("Content-Security-Policy", `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; base-uri 'none'; frame-ancestors 'none'`);
   return new Response(
-    `<!doctype html><html lang="${w.lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-      `<title>${w.title}</title><style>body{font:16px/1.5 system-ui;max-width:28rem;margin:2rem auto;padding:0 1rem}` +
-      `input,button{font:inherit;padding:.5rem}input[name=code]{width:14rem;text-transform:uppercase}b.n{font-size:2rem;letter-spacing:.2rem}` +
-      `.w{border:2px solid #b00;border-radius:.5rem;padding:0 1rem}</style><h1>${w.title}</h1>` +
-      body,
+    `<!doctype html><html lang="${w.lang}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#100E14">` +
+      `<title>${w.title}</title><style nonce="${nonce}">${STYLE}</style><main><header>${LOGO}<h1>${w.title}</h1></header>` +
+      body + `</main>` + (script && `<script nonce="${nonce}">${script}</script>`),
     { status, headers },
   );
 }
 
 /** A dead end: nothing on it can be tried again, only started again from Claude. */
-const say = (w: Words, text: string, status: number, headers = new Headers()) => page(w, `<p role="alert">${escape(text)}</p><p>${escape(w.again)}</p>`, status, headers);
+const say = (w: Words, text: string, status: number, headers = new Headers()) => page(w, `<div class="w"><p role="alert"><strong>${escape(text)}</strong></p><p>${escape(w.again)}</p></div>`, status, headers);
 
 function form(w: Words, handle: string, redirectHost: string, headers: Headers): Response {
   const number = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 10_000).padStart(4, "0");
   return page(
     w,
     `<div class="w"><p><strong>${escape(w.warning)}</strong></p><p>${escape(w.only)}</p></div>` +
-      `<p>${escape(w.what(redirectHost))}</p><p>${escape(w.open)}</p>` +
       `<form method="post"><input type="hidden" name="handle" value="${escape(handle)}"><input type="hidden" name="number" value="${number}">` +
-      `<p><label>${escape(w.code)}<br><input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" ` +
+      `<div class="s"><p>${escape(w.open)}</p>` +
+      `<label for="code">${escape(w.code)}</label><input id="code" name="code" placeholder="XXXXX-XXXXX" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="20" ` +
       // ten letters and numbers, a dash or spaces between: what is short of that is not sent, and costs no try
-      `required pattern="\\s*([0-9A-Za-z][\\s\\-]*){10}" autofocus></label></p>` +
-      `<p>${escape(w.number)}<br><b class="n">${number}</b><br>${escape(w.same)}</p><p>${escape(w.once)}</p>` +
-      `<p><button name="decision" value="approve">${escape(w.go)}</button> <button name="decision" value="deny" formnovalidate>${escape(w.cancel)}</button></p></form>`,
-    200, headers,
+      `required pattern="\\s*([0-9A-Za-z][\\s\\-]*){10}" autofocus></div>` +
+      `<div class="s"><p>${escape(w.number)}</p><b class="n">${number}</b><p>${escape(w.same)}</p></div>` +
+      `<p class="wait" role="status">${escape(w.waiting)}</p>` +
+      `<div class="b"><button class="go" name="decision" value="approve">${escape(w.go)}</button><button name="decision" value="deny" formnovalidate>${escape(w.cancel)}</button></div></form>` +
+      `<small>${escape(w.once)}</small><small>${escape(w.what(redirectHost))}</small>`,
+    200, headers, SCRIPT,
   );
 }
 

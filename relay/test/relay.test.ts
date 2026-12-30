@@ -216,6 +216,16 @@ describe("pairing and calls", () => {
     }
   });
 
+  it("runs no script but its own, and loads nothing from outside", async () => {
+    const { html } = await opened();
+    const nonce = /<script nonce="([^"]+)">/.exec(html)![1]!;
+    const other = /<script nonce="([^"]+)">/.exec((await opened()).html)![1]!;
+    expect(nonce).not.toBe(other);
+    expect(html).not.toMatch(/(src|href)=/);
+    // Enter in the code's field sends the form's first button: it has to be the one that goes on
+    expect(html.match(/<button[^>]*value="(\w+)"/)![1]).toBe("approve");
+  });
+
   it("takes the form only from the browser that opened it, and from this page", async () => {
     const app = await FakeApp.open("A");
     const code = await app.code();
