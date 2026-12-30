@@ -1025,6 +1025,9 @@
     <string name="claude_limit_quota">Free, with a daily quota that everybody shares, renewed at 00:00 UTC. Many requests at once wait in a queue.</string>
     <string name="claude_limit_loop">If Claude makes too many requests in a row, HXpad pauses it and asks you.</string>
     <string name="claude_limit_computer">On a computer none of this applies; measuring and recording work on a Mac and Linux.</string>
+    <string name="claude_try_asking">Ask in Claude: \"Put less reverb on this preset.\"</string>
+    <string name="claude_pair_again">Pair again</string>
+    <string name="claude_again_ends">A new pairing ends the present one, once you allow it.</string>
     <string name="claude_get_code">Get a pairing code</string>
     <string name="claude_asking_code">Asking for a code…</string>
     <string name="claude_code_left">Type it on the sign-in page. Good for %1$s.</string>

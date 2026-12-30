@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,23 +53,23 @@ internal fun ClaudeDialog(claude: PhoneClaude, onClose: () -> Unit) {
         if (on && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    ClaudeWindow(st, refused, turn, claude.relay::newCode, claude.relay::revoke, claude.relay::tryAgain, onClose)
+    ClaudeWindow(st, refused, turn, claude.relay::newCode, claude.relay::revoke, claude.relay::tryAgain, claude.relay::goOn, onClose)
 }
 
 /** The window as [st] has it. */
 @Composable
-internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> Unit, newCode: () -> Unit, revoke: () -> Unit, tryAgain: () -> Unit, onClose: () -> Unit) {
+internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> Unit, newCode: () -> Unit, revoke: () -> Unit, tryAgain: () -> Unit, goOn: () -> Unit, onClose: () -> Unit) {
     // a tablet lying down has no height for one column: what is done to pair goes beside the rest
     val window = windowClass()
     val beside = !window.compactWidth && window.width > window.height
     // in one column, while Claude is being paired only what pairs it is there: the rest is read before and after
-    val pairingNow = !beside && st.on && st.connected && st.spentUntil == 0L && (!st.linked || st.code != null)
+    val pairingNow = !beside && st.on && st.connected && st.spentUntil == 0L && st.paused == null && (!st.linked || st.code != null)
     AppDialog(onDismissRequest = onClose, widest = if (beside) 840.dp else 560.dp, title = { Text(stringResource(R.string.assistant)) },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
         dismissButton = if (st.linked) ({ TextButton(onClick = revoke) { Text(stringResource(R.string.claude_end)) } }) else null,
         text = {
             val gap = Arrangement.spacedBy(if (window.compactHeight) 8.dp else 12.dp)
-            val pairs = st.on && st.connected && st.spentUntil <= System.currentTimeMillis()
+            val pairs = st.on && st.connected && st.spentUntil <= System.currentTimeMillis() && st.paused == null
             val state: @Composable () -> Unit = {
                 // read before the switch is turned on; with it on, its room is for how it goes
                 if (!st.on) Text(stringResource(R.string.claude_what))
@@ -78,7 +79,7 @@ internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> U
                 }
                 if (refused) Text(stringResource(R.string.claude_refused), color = MaterialTheme.colorScheme.error)
                 if (st.revoking) Waits(stringResource(R.string.claude_ending))
-                if (st.on) HowItGoes(st, tryAgain)
+                if (st.on) HowItGoes(st, tryAgain, goOn)
             }
             if (beside) Row(Modifier.rolling(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = gap) { state(); if (pairs) Limits() }
@@ -110,12 +111,18 @@ private fun Waits(text: String) = Row(horizontalArrangement = Arrangement.spaced
 }
 
 @Composable
-private fun HowItGoes(st: RelayState, tryAgain: () -> Unit) {
+private fun HowItGoes(st: RelayState, tryAgain: () -> Unit, goOn: () -> Unit) {
     if (st.spentUntil > System.currentTimeMillis()) {
         // nothing is being waited for: it says when, and tries again if asked
-        val at = remember(st.spentUntil) { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(st.spentUntil)) }
+        val at = remember(st.spentUntil) { clockAt(st.spentUntil) }
         Text(stringResource(R.string.claude_spent, at), color = MaterialTheme.colorScheme.error)
         OutlinedButton(onClick = tryAgain) { Text(stringResource(R.string.claude_try_again)) }
+        return
+    }
+    // paused, with the question put aside: it is said here too, and answered here
+    st.paused?.let { calls ->
+        Text(stringResource(R.string.claude_paused, calls), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+        Button(onClick = goOn) { Text(stringResource(R.string.claude_go_on)) }
         return
     }
     when {
@@ -124,7 +131,11 @@ private fun HowItGoes(st: RelayState, tryAgain: () -> Unit) {
         st.trouble == Trouble.UNREACHABLE -> Waits(stringResource(R.string.claude_unreachable))
         !st.connected -> Waits(stringResource(R.string.claude_connecting))
         st.pairing -> Waits(stringResource(R.string.claude_pairing))
-        else -> Text(stringResource(if (st.linked) R.string.claude_paired else R.string.claude_ready), style = MaterialTheme.typography.titleMedium)
+        st.linked -> {
+            Text(stringResource(R.string.claude_paired), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.claude_try_asking))
+        }
+        else -> Text(stringResource(R.string.claude_ready), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -142,7 +153,11 @@ private fun Pairing(st: RelayState, newCode: () -> Unit) {
     }
     if (st.askingCode) Waits(stringResource(R.string.claude_asking_code))
     if (st.tooMany) Text(stringResource(R.string.claude_too_many), color = MaterialTheme.colorScheme.error)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (code == null && st.linked) {
+        // nothing needs doing: a quiet way to pair another, and what that does to the present one
+        TextButton(onClick = newCode, enabled = !st.askingCode) { Text(stringResource(R.string.claude_pair_again)) }
+        Text(stringResource(R.string.claude_again_ends), style = MaterialTheme.typography.bodySmall)
+    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (code == null) Button(onClick = newCode, enabled = !st.askingCode) { Text(stringResource(R.string.claude_get_code)) }
         else OutlinedButton(onClick = { clipboard.setText(AnnotatedString(code)) }) { Text(stringResource(R.string.claude_copy_code)) }
     }
@@ -160,13 +175,17 @@ internal fun ClaudeAsks(claude: PhoneClaude) {
     AssistantAsks(claude.assistant, claude.model)
     val st by claude.relay.state.collectAsState()
     st.asks?.let { ask -> ClaudeAskDialog(ask) { claude.relay.answer(ask, it) } }
-    st.paused?.let { calls -> ClaudePausedDialog(calls) { if (it) claude.relay.goOn() else claude.relay.revoke() } }
+    // back puts the question aside; the pause stays, and the Claude window says so
+    var aside by remember(st.paused) { mutableStateOf(false) }
+    st.paused?.takeUnless { aside }?.let { calls ->
+        ClaudePausedDialog(calls, { aside = true }) { if (it) claude.relay.goOn() else claude.relay.revoke() }
+    }
 }
 
 /** Claude made many requests in a row and was stopped: the person says whether it is still working for them. */
 @Composable
-internal fun ClaudePausedDialog(calls: Int, answer: (goOn: Boolean) -> Unit) {
-    AppDialog(onDismissRequest = {}, dismissOnClickOutside = false, title = { Text(stringResource(R.string.claude_paused_title)) },
+internal fun ClaudePausedDialog(calls: Int, later: () -> Unit, answer: (goOn: Boolean) -> Unit) {
+    AppDialog(onDismissRequest = later, dismissOnClickOutside = false, title = { Text(stringResource(R.string.claude_paused_title)) },
         text = { Text(stringResource(R.string.claude_paused, calls), Modifier.rolling()) },
         dismissButton = { TextButton(onClick = { answer(false) }) { Text(stringResource(R.string.claude_disconnect)) } },
         confirmButton = { TextButton(onClick = { answer(true) }) { Text(stringResource(R.string.claude_go_on)) } })

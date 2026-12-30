@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import br.app.hxpad.platform.kept
@@ -112,21 +113,34 @@ class ClaudeTest {
         shows(R.string.claude_pairing)
         relay.say("linked") { put("linked", true) }
         until("linked") { claude.relay.state.value.linked }
-        shows(R.string.claude_paired); shows(R.string.claude_end); limitsShow()
+        shows(R.string.claude_paired); shows(R.string.claude_try_asking); shows(R.string.claude_pair_again); shows(R.string.claude_again_ends)
+        shows(R.string.claude_end); limitsShow()
         captureScreenRoboImage("$dir/claude-$name-4-paired.png")
 
         relay.say("paused") { put("count", 500) }
         until("paused") { claude.relay.state.value.paused == 500 }
-        compose.onNodeWithText(text(R.string.claude_paused, 500)).assertIsDisplayed()
-        shows(R.string.claude_paused_title); shows(R.string.claude_go_on); shows(R.string.claude_disconnect)
+        // in the question, and on the window under it
+        assertEquals(2, compose.onAllNodesWithText(text(R.string.claude_paused, 500)).fetchSemanticsNodes().size)
+        shows(R.string.claude_paused_title); assertEquals(2, compose.onAllNodesWithText(text(R.string.claude_go_on)).fetchSemanticsNodes().size)
+        shows(R.string.claude_disconnect)
         captureScreenRoboImage("$dir/claude-$name-5-paused.png")
+        // back puts the question aside: the window says it is paused, and goes on from there
+        compose.runOnUiThread { org.robolectric.shadows.ShadowDialog.getLatestDialog().onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.claude_paused_title)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.claude_paused, 500)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.claude_paired)).assertDoesNotExist()
+        limitsShow()
+        captureScreenRoboImage("$dir/claude-$name-5b-paused-window.png")
         compose.onNodeWithText(text(R.string.claude_go_on)).performClick()
         until("told to go on") { relay.said("continue").isNotEmpty() }
         assertTrue(claude.relay.state.value.paused == null)
 
         relay.say("quota") { put("seconds", 86_400 - System.currentTimeMillis() / 1000 % 86_400) }
         until("spent") { claude.relay.state.value.spentUntil > 0 }
-        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(claude.relay.state.value.spentUntil))
+        assertEquals(0L, claude.relay.state.value.spentUntil % 86_400_000)
+        val at = clockAt(claude.relay.state.value.spentUntil)
+        assertEquals("21:00", clockAt(claude.relay.state.value.spentUntil, java.util.TimeZone.getDefault(), java.util.Locale("pt", "BR")))
         compose.onNodeWithText(text(R.string.claude_spent, at)).assertIsDisplayed()
         shows(R.string.claude_try_again); limitsShow()
         captureScreenRoboImage("$dir/claude-$name-6-spent.png")
@@ -140,10 +154,25 @@ class ClaudeTest {
         until("ended") { !claude.relay.state.value.revoking }
     }
 
+    private val zone = java.util.TimeZone.getDefault()
+
+    @org.junit.Before fun saoPaulo() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/Sao_Paulo"))
+
+    @org.junit.After fun ownZone() = java.util.TimeZone.setDefault(zone)
+
     @Test fun standing() = states("phone-en")
     @Config(qualifiers = "pt-rBR-$STANDING") @Test fun standingPt() = states("phone-pt")
     @Config(qualifiers = LYING) @Test fun lying() = states("tablet-en")
     @Config(qualifiers = "pt-rBR-$LYING") @Test fun lyingPt() = states("tablet-pt")
+
+    @Test fun `the renewal is the next 00 00 UTC, read on the device's clock`() {
+        // 30/12/2026 10:05 and 23:59 UTC, and midnight itself
+        val midnight = java.time.Instant.parse("2026-12-31T00:00:00Z").toEpochMilli()
+        for (now in listOf("2026-12-30T10:05:00Z", "2026-12-30T23:59:59Z", "2026-12-30T00:00:00Z"))
+            assertEquals(midnight, nextRenewal(java.time.Instant.parse(now).toEpochMilli()))
+        for ((zone, reads) in listOf("America/Sao_Paulo" to "21:00", "Asia/Tokyo" to "09:00", "Asia/Kolkata" to "05:30"))
+            assertEquals(zone, reads, clockAt(midnight, java.util.TimeZone.getTimeZone(zone), java.util.Locale("pt", "BR")))
+    }
 
     @Test fun `a spent quota is told from no internet, and not tried again by itself`() {
         for ((header, body) in listOf("x-hxpad-quota: spent\r\n" to "", "" to "error code: 1027")) {

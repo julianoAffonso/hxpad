@@ -24,6 +24,13 @@ import org.json.JSONObject
 internal data class RelayAsk(val id: String, val number: String)
 
 /** Why there is no connection to the relay now; it is tried again meanwhile. */
+/** The next 00:00 UTC after [now], when Cloudflare's quota renews. */
+internal fun nextRenewal(now: Long): Long = (now / 86_400_000 + 1) * 86_400_000
+
+/** [until] as a clock of the device's zone reads it. */
+internal fun clockAt(until: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault(), locale: java.util.Locale = java.util.Locale.getDefault()): String =
+    java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, locale).apply { timeZone = zone }.format(java.util.Date(until))
+
 internal enum class Trouble {
     NO_INTERNET, UNREACHABLE,
     /** the relay answers, and does not take this connection now */
@@ -193,7 +200,7 @@ internal class Relay(
         if (socket !== old) return
         socket = null
         val trouble = if (!internet) Trouble.NO_INTERNET else why
-        val renews = if (trouble == Trouble.SPENT) (System.currentTimeMillis() / DAY_MS + 1) * DAY_MS else 0
+        val renews = if (trouble == Trouble.SPENT) nextRenewal(System.currentTimeMillis()) else 0
         _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, paused = null, trouble = trouble,
             spentUntil = if (renews > 0) renews else it.spentUntil) }
         if (!_state.value.on) return
@@ -240,7 +247,7 @@ internal class Relay(
                     assistant.attention()
                 }
                 "pair_over" -> _state.update { if (it.asks?.id == m.optString("id")) it.copy(asks = null, pairing = false) else it.copy(pairing = false) }
-                "quota" -> _state.update { it.copy(spentUntil = System.currentTimeMillis() + m.optLong("seconds") * 1000, askingCode = false, pairing = false) }
+                "quota" -> _state.update { it.copy(spentUntil = nextRenewal(System.currentTimeMillis()), askingCode = false, pairing = false) }
                 "paused" -> { _state.update { it.copy(paused = m.optInt("count")) }; assistant.attention() }
                 "resumed" -> _state.update { it.copy(paused = null) }
                 "call" -> run(webSocket, m)
@@ -300,6 +307,5 @@ internal class Relay(
         private const val MESSAGE_MAX = 512 * 1024
         private const val REPLACED = 4000
         private const val LONGEST_MS = 60_000L
-        private const val DAY_MS = 86_400_000L
     }
 }
