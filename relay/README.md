@@ -16,6 +16,15 @@ same host. `Relay.ADDRESS` in the app says the same.
   many attempts an address made.
 - Nothing of any call or answer, and no logs. Whoever runs the relay could still read the calls on their way through it.
 
+## One app's share of a day
+
+`DAILY_CALLS` (`src/app-relay.ts`): 2,000 tool calls in a UTC day. The count lives in memory and on the app's socket, which both
+outlive hibernation, and is written to storage every 50 calls and when the socket closes: a deploy or an eviction that closes
+nothing loses at most 49. A call costs one Worker request and two Durable Object requests (the token, the app's object). Once
+over, the Worker that heard it answers that token's calls itself for ten minutes, at one Worker request each; this memory is one
+isolate's, so best effort. Only a WAF rate limiting rule on the zone would stop them before the Worker is counted. The cap is on
+tool calls: `tools/list` and `initialize` are held only by the 5 a second.
+
 ## Tests
 
     (cd ../mcp && npm ci) && npm ci

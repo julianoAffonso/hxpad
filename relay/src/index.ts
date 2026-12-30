@@ -4,6 +4,7 @@
 
 import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { authorize, CALLBACK, claudeClient } from "./authorize.js";
+import { overDay, refusal } from "./app-relay.js";
 import { addressOf, appOf, gate, sha256, type Env, type Props } from "./env.js";
 import { kvOf } from "./gate.js";
 
@@ -27,7 +28,14 @@ function provider(env: Env) {
         const headers = new Headers(request.headers);
         headers.delete("Authorization"); // the app's object has no use for the token
         headers.set("x-epoch", String(epoch)); // over anything the client sent by that name
-        return stub.fetch(new Request(request, { headers }));
+        const answer = await stub.fetch(new Request(request, { headers }));
+        const most = answer.headers.get("x-over");
+        const token = request.headers.get("Authorization");
+        if (most && token) {
+          if (over.size >= 1000) over.clear();
+          over.set(await sha256(token), { most: Number(most), until: Math.min(Date.now() + OVER_MS, (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000) });
+        }
+        return answer;
       },
     },
     defaultHandler: {
@@ -99,7 +107,27 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   for (const named of [url.searchParams.get("client_id"), form?.get("client_id"), basicClient(request)]) {
     if (named && !claudeClient(named)) return plain(400, "Only Claude can be connected to this relay.");
   }
+  if (url.pathname === "/mcp" && request.method === "POST") {
+    const refused = await alreadyOver(request.headers.get("Authorization"), body);
+    if (refused) return refused;
+  }
   return provider(env).fetch(body, { ...env, OAUTH_KV: kvOf(gate(env)) } as Env, ctx);
+}
+
+/**
+ * Tokens whose app used up its day, by their digest: their calls are answered here, at no cost in Durable Object requests.
+ * Kept in this isolate's memory, so best effort: another one asks the app's object once and learns it too. For ten minutes, so
+ * that a token that ran out meanwhile is soon told so and renewed.
+ */
+const over = new Map<string, { most: number; until: number }>();
+const OVER_MS = 10 * 60_000;
+
+async function alreadyOver(token: string | null, body: Request): Promise<Response | null> {
+  if (!token || !over.size) return null;
+  const known = over.get(await sha256(token));
+  if (!known || known.until <= Date.now()) return null;
+  const asked = (await body.clone().json().catch(() => null)) as { method?: string; id?: unknown } | null;
+  return asked?.method === "tools/call" ? refusal(asked.id, overDay(known.most)) : null;
 }
 
 /** The client a Basic header names: undefined with no such header; one that cannot be read is named as nothing of Claude's. */

@@ -1,6 +1,6 @@
 // The relay in workerd, with the app played by a WebSocket here and Claude by plain requests.
 import { SELF, env, evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { vi, describe, expect, it } from "vitest";
 import { addressOf, sha256, type Env } from "../src/env.js";
 import { CUT_OFF } from "../../mcp/src/client.js";
 
@@ -383,5 +383,51 @@ describe("guessing does not lock everybody out", () => {
     expect(of("2001:db8::1")).toBe("2001:db8:0:0");
     expect(of("2001:db8:1:3::1")).not.toBe(of("2001:db8:1:2::1"));
     expect(of("203.0.113.7")).toBe("203.0.113.7");
+  });
+});
+
+describe("the day's share of one app", () => {
+  const most = async (app: FakeApp, dailyCalls: number): Promise<void> => {
+    const run = runInDurableObject as unknown as (stub: unknown, work: (object: any) => void) => Promise<void>;
+    await run(await appObject(app), (o) => void (o.limits.dailyCalls = dailyCalls));
+  };
+
+  it("refuses past it, tells the app once, and then answers from the Worker alone", async () => {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    await most(app, 3);
+    for (let i = 0; i < 3; i++) expect((await call(t.access_token, "set_tempo")).isError).toBe(false);
+    for (let i = 0; i < 2; i++) {
+      const refused = await call(t.access_token, "set_tempo");
+      expect(refused).toMatchObject({ isError: true });
+      expect(refused.text).toContain("used its 3 calls for today");
+      // were the app's object still asked, it would let this through
+      await most(app, 2000);
+    }
+    expect(app.calls).toHaveLength(3);
+    const limits = app.got.filter((m) => m.t === "limit");
+    expect(limits).toHaveLength(1);
+    expect(limits[0].most).toBe(3);
+    expect(limits[0].seconds).toBeGreaterThan(0);
+    expect(await names(t.access_token)).toContain("set_tempo");
+  });
+
+  it("keeps the count through hibernation without a write for each call, and writes it when the app leaves", async () => {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    for (let i = 0; i < 3; i++) await call(t.access_token, "set_tempo");
+    const object = (await appObject(app)) as any;
+    const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any, state: DurableObjectState) => Promise<T>) => Promise<T>;
+    const stored = () => run(object, async (_, state) => (await state.storage.get<{ n: number }>("calls"))?.n);
+    expect(await stored()).toBeUndefined();
+    await evictDurableObject(object);
+    await call(t.access_token, "set_tempo");
+    expect(await run(object, async (o) => o.counted.n)).toBe(4);
+    app.ws.close(1000);
+    await vi.waitFor(async () => expect(await stored()).toBe(4));
+    const back = await FakeApp.open("A", app.secret);
+    await most(back, 4);
+    expect((await call(t.access_token, "set_tempo")).isError).toBe(true);
+    await vi.waitFor(() => expect(back.got.some((m) => m.t === "limit")).toBe(true));
   });
 });
