@@ -215,6 +215,16 @@ class MeasureSessionTest {
         assertNotEquals("the input is put back", 6, unit.buffer.inputSource)
     }
 
+    @Test fun `a unit that another device holds is not measured with the sound of one plugged in here`() {
+        connect(); named(reference)
+        measure.away = { true }
+        val said = refusal("measure_start", JSONObject().put("mode", "check").put("preset", st.preset))
+        assertTrue(said, "plugged into another device" in said)
+        assertEquals("nothing played", 0, heard)
+        measure.away = { false }
+        assertEquals(null, measure.barred())
+    }
+
     @Test fun `stop puts everything back`() {
         connect()
         onHear = { if (it == 6) measure.stop() }

@@ -990,6 +990,9 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val SOURCES = listOf(1, 2, 3, 4, 5, 6, 7, 9)
         /** the source that is a MIDI CC: the unit makes such a controller itself, by a command of its own */
         const val MIDI_CC = 8
+        /** The CC numbers the unit keeps for itself (for what its own footswitches and functions do): an assignment to one
+         *  is gone from the preset as soon as it is written whole. Measured on the unit, every number from 0 to 127. */
+        val RESERVED_CC = 49..81
         /** a snapshot's table has this many places; an unused one carries this number */
         const val UNUSED = 64L
         const val MERGE = 19

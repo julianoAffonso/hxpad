@@ -163,6 +163,7 @@ class AssistantPlayingTest {
         assertTrue("Nothing moves" in refused("set_controller", "block" to at(cell), "knob" to name, "source" to "none"))
         assertTrue("cc" in refused("set_controller", "block" to at(cell), "knob" to name, "source" to "midi_cc"))
         assertTrue("min and max" in refused("set_controller", "block" to at(cell), "knob" to name, "source" to "midi_cc", "cc" to 4, "min" to 0))
+        for (n in listOf(49, 81)) assertTrue("keeps CC 49 to 81" in refused("set_controller", "block" to at(cell), "knob" to name, "source" to "midi_cc", "cc" to n))
         assertTrue("label and color" in refused("set_controller", "block" to at(cell), "knob" to name, "source" to "exp2", "label" to "x"))
         assertTrue("no knob" in refused("set_controller", "block" to at(cell), "knob" to "Nothing Of The Sort", "source" to "exp2"))
         // the snapshots' own value given to a pedal: said, and what the other blocks play is as it was

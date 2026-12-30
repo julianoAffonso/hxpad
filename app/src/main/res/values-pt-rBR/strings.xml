@@ -214,6 +214,7 @@
     <string name="export_again">! Nada foi salvo\n\nO app foi aberto de novo enquanto você escolhia o lugar, e o que era para salvar ali não é mais conhecido, ou já não é o mesmo no aparelho.\n\n→ Peça de novo.</string>
     <string name="file_failed">! Não deu certo\n\n%1$s</string>
     <string name="control_cc_how">O valor muda com mensagens MIDI CC deste número.</string>
+    <string name="control_cc_kept">O HX Stomp reserva os CCs de %1$d a %2$d para ele. Use outro número.</string>
     <string name="import_left">Não foi importado:</string>
     <string name="left_second_dsp">os blocos do segundo DSP (o HX Stomp só tem um)</string>
     <string name="left_more_snapshots">os snapshots depois do terceiro</string>

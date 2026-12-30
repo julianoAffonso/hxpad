@@ -215,6 +215,7 @@
     <string name="export_again">! Nothing was saved\n\nThe app was started again while you were choosing the place, and what was to be saved there is no longer known, or is not the same on the unit any more.\n\n→ Ask for it again.</string>
     <string name="file_failed">! It did not work\n\n%1$s</string>
     <string name="control_cc_how">MIDI CC messages with this number change the value.</string>
+    <string name="control_cc_kept">The HX Stomp keeps CC %1$d to %2$d for itself. Use another number.</string>
     <string name="import_left">Not carried over from the file:</string>
     <string name="left_second_dsp">the blocks on the second DSP (the HX Stomp has only one)</string>
     <string name="left_more_snapshots">the snapshots after the third</string>

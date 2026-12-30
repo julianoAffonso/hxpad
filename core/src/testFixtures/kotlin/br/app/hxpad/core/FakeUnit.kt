@@ -567,7 +567,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             val was = buffer
-            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().mainOut().loaded().placed(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = kept(taking(sent)).withoutOwnKeys().mainOut().loaded().placed(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
@@ -909,6 +909,9 @@ class FakeUnit(slots: Int = 126) : Link {
     }
 
     /** A block turned on and off by a MIDI CC (0x3f): one such entry a block, made or taken away. */
+    /** What the unit leaves of a document written whole: an assignment to a CC it keeps for itself is dropped. */
+    private fun kept(p: Preset): Preset = p.controllers.firstOrNull { it.source == Preset.MIDI_CC && it.number in Preset.RESERVED_CC }?.let { kept(p.without(it)) } ?: p
+
     private fun bypassCc(cell: Int, source: Int, cc: Int) {
         if (!taken(cell)) no()
         val lists = buffer.sections[4] as Mp.Arr
@@ -1032,6 +1035,13 @@ class FakeUnit(slots: Int = 126) : Link {
         private const val NAME = 0x6dL
         private const val BLOB = 0x6eL
 
+        /** [p] with a block's on/off on a pedal, as the unit keeps one: an entry with a number, and nothing in the snapshots. */
+        fun onByPedal(p: Preset, cell: Int): Preset {
+            val lists = p.sections[4] as Mp.Arr
+            val e = Mp.map(0L to Mp.Int(p.controllers.size.toLong()), 1L to Mp.map(0L to Mp.Int(1), 1L to Mp.Int(4), 2L to Mp.Bool(false), 3L to Mp.Bool(true), 4L to Mp.Int(2), 5L to Mp.Int(cell.toLong()),
+                6L to Mp.map(28L to Mp.Int(0), 29L to Mp.Int(0), 41L to Mp.Bool(false)), 7L to Mp.Int(0), 13L to Mp.Bool(false)))
+            return Preset(p.magic, p.sections.with(4, lists.copy(items = lists.items.mapIndexed { i, l -> if (i == 1) Mp.Arr(l.list.orEmpty() + e) else l })))
+        }
         /** The sample preset the repository carries: two rows, footswitches, controllers, snapshots. */
         fun sample(): Preset = Preset.decode(FakeUnit::class.java.getResourceAsStream("/ltd12.hxp")!!.readBytes())
         /** [sample] with the first value of its first block that has a knob moved by the snapshots. */

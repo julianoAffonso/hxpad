@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -253,25 +254,41 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             fun Item(text: String, enabled: Boolean = true, under: String = "", onClick: () -> Unit) = DropdownMenuItem(enabled = enabled, onClick = { menu = false; onClick() },
                 text = { if (under.isEmpty()) Text(text) else Column { Text(text); Text(under, Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall) } })
             // what the HX Stomp itself has, from the preset that is open to the whole unit, and then what is only this app's
-            MenuGroup(stringResource(R.string.menu_preset), first = true)
-            Item(routingText) { openRouting() }
-            Item(stringResource(R.string.cmd_menu), under = "Command Center") { onCommands() }
-            Item(stringResource(R.string.tempo_menu)) { timing = true }
-            Item(stringResource(R.string.save_as)) { saving = st.preset }
-            Item(stringResource(R.string.discard_menu), enabled = st.modified) { undoing = true }
-            Item(stringResource(R.string.clear_blocks), enabled = st.blocks.isNotEmpty()) { clearing = true }
-            MenuGroup("HX Stomp")
-            Item(stringResource(R.string.settings)) { onSettings() }
-            Item(stringResource(R.string.preset_import)) { model.askOpen() }
-            Item(stringResource(R.string.setlist_export)) { model.exportSetlist() }
-            Item(stringResource(R.string.bundle_export)) { model.exportSetlist(bundle = true) }
-            Item(stringResource(R.string.backup)) { onBackup() }
-            MenuGroup("HXpad")
-            if (st.snapshots.isNotEmpty() && !cameraInBar) Item(snapsText) { snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() }
-            if (onRemote != null) Item(stringResource(R.string.remote_control)) { onRemote() }
-            if (onAssistant != null) Item(stringResource(R.string.assistant)) { onAssistant() }
-            Item(stringResource(R.string.learn_menu)) { teaching = true }
-            Item(stringResource(R.string.about)) { onAbout() }
+            // where the three groups one under the other are taller than a wide window (a tablet lying down), they stand side by side: none out of sight
+            val aside = window.expandedWidth && window.height < 900.dp
+            @Composable
+            fun ThePreset() {
+                MenuGroup(stringResource(R.string.menu_preset), first = true)
+                Item(routingText) { openRouting() }
+                Item(stringResource(R.string.cmd_menu), under = "Command Center") { onCommands() }
+                Item(stringResource(R.string.tempo_menu)) { timing = true }
+                Item(stringResource(R.string.save_as)) { saving = st.preset }
+                Item(stringResource(R.string.discard_menu), enabled = st.modified) { undoing = true }
+                Item(stringResource(R.string.clear_blocks), enabled = st.blocks.isNotEmpty()) { clearing = true }
+            }
+            @Composable
+            fun TheUnit() {
+                MenuGroup("HX Stomp", first = aside)
+                Item(stringResource(R.string.settings)) { onSettings() }
+                Item(stringResource(R.string.preset_import)) { model.askOpen() }
+                Item(stringResource(R.string.setlist_export)) { model.exportSetlist() }
+                Item(stringResource(R.string.bundle_export)) { model.exportSetlist(bundle = true) }
+                Item(stringResource(R.string.backup)) { onBackup() }
+            }
+            @Composable
+            fun TheApp() {
+                MenuGroup("HXpad", first = aside)
+                if (st.snapshots.isNotEmpty() && !cameraInBar) Item(snapsText) { snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() }
+                if (onRemote != null) Item(stringResource(R.string.remote_control)) { onRemote() }
+                if (onAssistant != null) Item(stringResource(R.string.assistant)) { onAssistant() }
+                Item(stringResource(R.string.learn_menu)) { teaching = true }
+                Item(stringResource(R.string.about)) { onAbout() }
+            }
+            if (aside) Row {
+                Column(Modifier.width(IntrinsicSize.Max)) { ThePreset() }
+                Column(Modifier.width(IntrinsicSize.Max)) { TheUnit() }
+                Column(Modifier.width(IntrinsicSize.Max)) { TheApp() }
+            } else { ThePreset(); TheUnit(); TheApp() }
         }
     }
     // in the middle of the width while they fit it, rolling from the left when they do not
@@ -560,6 +577,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         var min by remember(i) { mutableStateOf(num(now?.min, lo)) }
         var max by remember(i) { mutableStateOf(num(now?.max, hi)) }
         var cc by remember(i) { mutableStateOf((now?.number?.takeIf { now.source == 8 } ?: 30).toString()) }
+        val ccKept = source == 8 && (cc.toIntOrNull() ?: 0) in Preset.RESERVED_CC      // the unit would drop it
         // a footswitch's name and colour on the unit: its own, whatever it moves
         val switchNow = st.switches.firstOrNull { it.switch == source - 3 }
         var fsName by remember(i, source) { mutableStateOf(switchNow?.custom.orEmpty()) }
@@ -589,10 +607,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                         val ears = rememberMidiEars(learning)
                         LaunchedEffect(ears.heard) { ears.heard?.let { cc = it.cc.toString() } }
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedTextField(cc, { cc = it.filter(Char::isDigit).take(3) }, Modifier.width(110.dp), label = { Text("CC #") }, singleLine = true,
+                            OutlinedTextField(cc, { cc = it.filter(Char::isDigit).take(3) }, Modifier.width(110.dp), label = { Text("CC #") }, singleLine = true, isError = ccKept,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                             OutlinedButton(onClick = { learning = !learning }) { Text(stringResource(if (learning) R.string.learn_stop else R.string.learn)) }
                         }
+                        if (ccKept) Text(stringResource(R.string.control_cc_kept, Preset.RESERVED_CC.first, Preset.RESERVED_CC.last), Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         if (learning) LearnPanel(ears)
                     }
                     // the two ends the value moves between; an on/off has only its two states
@@ -607,7 +626,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     }
                 }
             },
-            confirmButton = { TextButton(enabled = v != null, onClick = {
+            confirmButton = { TextButton(enabled = v != null && !ccKept, onClick = {
                 if (source > HELD) {
                     val n = source - HELD
                     val cell = controlled
@@ -864,13 +883,15 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val inner = if (window.expandedWidth) 30.dp else 26.dp       // between the two rows: the split's and the merge's nodes sit there
     val node = if (window.expandedWidth) 30.dp else 26.dp
     val end = 40.dp
-    val padY = 12.dp
+    // a tablet lying down is short once Android's bars have their share: the room is the knobs'
+    val low = window.expandedWidth && window.height < 620.dp
+    val padY = if (low) 6.dp else 12.dp
     val foldHeight = 44.dp
     BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         val (cellWidth, gap) = chainCells(maxWidth - 16.dp, window)
         val width = end * 2 + cellWidth * 8 + gap * 9
         val padX = (maxWidth - width) / 2
-        val lineHeight = maxOf(cellWidth / 1.15f, end)
+        val lineHeight = maxOf(cellWidth / if (low) 1.3f else 1.15f, end)
         val rowsHeight = if (showB) lineHeight * 2 + inner else lineHeight
         // the middle of the first and of the second row, and the gap before a column (after the last: 8)
         val yA = lineHeight / 2

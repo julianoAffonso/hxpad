@@ -179,15 +179,13 @@ class FirmwaresTest(private val on: On) {
 
     /**
      * Whichever snapshot the preset opens in, with all that has made the app ask for nothing (hxpad issue 7): knobs the firmware
-     * adds, a value a snapshot moves, one a pedal moves, and one on a footswitch that the snapshots have no place for.
+     * adds, a value a snapshot moves, one a pedal moves, and one on a footswitch after a block that a pedal turns on and off.
      */
     @Test fun `leaving after snapshots alone asks nothing whichever one it opened in, and after an edit asks`() {
         val turn = sample.blocks.first { b -> b.cell != plain && b.cell != moved && b.values.firstOrNull() is Mp.F32 && sample.controllers.none { it.cell == b.cell } }.cell
         fun value(cell: Int) = sample.blocks.first { it.cell == cell }.values[0]
-        val made = mine().withController(turn, 0, 5, Mp.F32(0f), Mp.F32(1f), value(turn), "").let { p ->
-            val at = p.controllers.first { it.cell == turn && !it.bypass }.index; val s10 = p.sections[10]!!.map!!; val snaps = s10[10] as Mp.Arr
-            Preset(p.magic, p.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.map { r -> val t = r.map!![2] as Mp.Arr
-                r.map!!.with(2, t.copy(items = t.items.mapIndexed { i, e -> if (i == at) Mp.Arr(listOf(Mp.Bool(false), Mp.Int(64), Mp.Nil)) else e })) })))) }
+        // as the unit keeps them: the on/off by a pedal has a number and no place in the snapshots, so the value after it stands one place before its number
+        val made = FakeUnit.onByPedal(mine(), plain).withController(turn, 0, 5, Mp.F32(0f), Mp.F32(1f), value(turn), "")
         unit.store(7, "Mine", made); connect()
         val adds = on != On.LINE_6
         for (opens in 0 until on.snapshots) {

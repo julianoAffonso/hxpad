@@ -686,6 +686,14 @@ class SessionTest {
         assertTrue(s.preset().controllers.none { it.cell == 1 })
     }
 
+    @Test fun `an assignment to a CC the unit keeps for itself is gone after a whole write`() {
+        for ((cc, stays) in listOf(48 to true, 49 to false, 81 to false, 82 to true)) {
+            val s = open(); s.setModel(1, 500); s.assignController(1, 1, Preset.MIDI_CC, cc)
+            s.write(s.preset(), whole = true)
+            assertEquals("CC $cc", stays, s.preset().controllers.any { it.source == Preset.MIDI_CC && it.number == cc })
+        }
+    }
+
     @Test fun `a value goes to a MIDI CC by the unit's own command`() {
         val s = open()
         s.setModel(1, 500)
@@ -991,13 +999,7 @@ class SessionTest {
         s.setValue(9, 3, Mp.F32(-6f)); assertEquals("a value at cell 9", s.overSlot(loaded = loaded))
     }
 
-    /** [p] with a block's on/off on a pedal, as the unit keeps one: an entry with a number, and nothing in the snapshots. */
-    private fun onByPedal(p: Preset, cell: Int): Preset {
-        val lists = p.sections[4] as Mp.Arr
-        val e = Mp.map(0L to Mp.Int(p.controllers.size.toLong()), 1L to Mp.map(0L to Mp.Int(1), 1L to Mp.Int(4), 2L to Mp.Bool(false), 3L to Mp.Bool(true), 4L to Mp.Int(2), 5L to Mp.Int(cell.toLong()),
-            6L to Mp.map(28L to Mp.Int(0), 29L to Mp.Int(0), 41L to Mp.Bool(false)), 7L to Mp.Int(0), 13L to Mp.Bool(false)))
-        return Preset(p.magic, p.sections.with(4, lists.copy(items = lists.items.mapIndexed { i, l -> if (i == 1) Mp.Arr(l.list.orEmpty() + e) else l })))
-    }
+    private fun onByPedal(p: Preset, cell: Int) = FakeUnit.onByPedal(p, cell)
     private fun Preset.row(n: Int) = sections[10]!!.map!![10]!!.list!![n].map!![2]!!.list!!.map { it.list!![1].long!!.toInt() }.takeWhile { it != 64 }
     private fun Preset.counted() = sections[10]!!.map!![8]!!.long!!.toInt()
 
