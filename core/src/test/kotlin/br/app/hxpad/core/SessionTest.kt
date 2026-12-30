@@ -82,6 +82,127 @@ class SessionTest {
         assertTrue("a stream was silent for ${unit.longestSilenceMs} ms: the unit drops one at 4000", unit.longestSilenceMs < 2500)
     }
 
+    // the unit's USB stopping until it is woken (see Waker): these use the app's own waits
+
+    private fun own() = Session(unit, settleMs = 1).also { session = it }
+    private fun sent(command: Int, service: Int = FakeUnit.EDITOR) = unit.commands(service).count { it == command }
+    private fun ms(work: () -> Unit): Long { val from = System.nanoTime(); work(); return (System.nanoTime() - from) / 1_000_000 }
+
+    @Test fun `a unit that stopped is woken while the preset is read`() {
+        val s = own(); s.current()
+        unit.stall()
+        s.preset()
+        assertEquals(1, sent(0x16))
+        assertTrue(unit.wakes > 0)
+        assertFalse(s.hushed)
+    }
+
+    @Test fun `a knob turned into a stopped unit is sent once, though it takes three requests to wake it`() {
+        unit.buffer = FakeUnit.sample()
+        val s = own()
+        val cell = s.preset().blocks.first()
+        unit.stall(until = 3)
+        s.setValue(cell.cell, 0, cell.values[0])
+        s.current()
+        assertEquals(1, sent(0x1e))
+        assertEquals(3, unit.wakes)
+        assertFalse("the unit was the silent one", s.hushed)
+    }
+
+    @Test fun `a save and a rename asked of a stopped unit are each sent once`() {
+        val s = own(); s.current()
+        unit.stall()
+        s.save(3, "Kept")
+        unit.stall()
+        s.rename(4, "Other")
+        assertEquals("Kept", unit.names[3]); assertEquals("Other", unit.names[4])
+        assertEquals(1, sent(0x47)); assertEquals(1, sent(0x06, FakeUnit.LIBRARIAN))
+    }
+
+    @Test fun `what a stopped unit had to say is heard once it is woken`() {
+        val s = own(); s.current()
+        unit.tell()
+        unit.stall()
+        s.current()
+        assertEquals(1, s.notifications(150).size)
+    }
+
+    @Test fun `a unit that stopped is woken while the session is opened`() {
+        unit.stall()
+        val s = own()
+        s.current()
+        assertEquals(2, unit.openStreams)
+        assertFalse(s.hushed)
+    }
+
+    /** As a unit that took what was written and then stopped: no write is left to get stuck. */
+    private inner class Mute : Link by unit {
+        @Volatile var mute = false
+        override fun write(data: ByteArray) = unit.write(data)
+        override fun read(timeoutMs: Int): ByteArray = if (mute) ByteArray(0).also { Thread.sleep(timeoutMs.toLong()) } else unit.read(timeoutMs)
+        override fun wake(): Boolean { mute = false; return unit.wake() }
+    }
+
+    @Test fun `an answer that does not come wakes the unit`() {
+        val link = Mute()
+        val s = Session(link, settleMs = 1).also { session = it }
+        s.current()
+        link.mute = true
+        s.current()
+        assertEquals(1, unit.wakes)
+    }
+
+    @Test fun `no request wakes a unit that answers, busy with a command or left alone`() {
+        unit.slow[FakeUnit.EDITOR to 0x14] = 1200
+        val s = own()
+        s.select(7); s.preset(); s.save(3, "Kept")
+        val end = System.currentTimeMillis() + 2500
+        while (System.currentTimeMillis() < end) { s.noticed(); Thread.sleep(50) }
+        assertEquals(0, unit.wakes)
+    }
+
+    @Test fun `streams that are not the running unit's send no request`() {
+        val link = Mute().apply { mute = true }
+        thrown<ProtocolException> { Streams(link).stream(0x1001, 0x03EF, 2000) }
+        assertEquals(0, unit.wakes)
+    }
+
+    @Test fun `a unit that no request wakes is given up as soon as before`() {
+        val s = own(); s.current()
+        unit.slow[FakeUnit.EDITOR to 0x17] = 60_000
+        var t = ms { assertEquals(ProtocolException.Limit.SILENT, thrown<ProtocolException> { s.current() }.limit) }
+        assertTrue("no answer: given up after $t ms", t in 3000..3600)
+        unit.stall(until = Int.MAX_VALUE)
+        t = ms { assertEquals(ProtocolException.Limit.SILENT, thrown<ProtocolException> { s.current() }.limit) }
+        assertTrue("a write that does not end: given up after $t ms", t < 5600)
+    }
+
+    @Test fun `a unit pulled while it is stopped is seen at once`() {
+        val s = own(); s.current()
+        unit.stall(until = Int.MAX_VALUE)
+        kotlin.concurrent.thread { Thread.sleep(300); unit.pulled = true }
+        val t = ms { assertEquals(ProtocolException.Limit.GONE, thrown<ProtocolException> { s.current() }.limit) }
+        assertTrue("seen after $t ms", t < 1000)
+    }
+
+    @Test fun `through a bridge, the side with the cable wakes the unit and the app keeps its session`() {
+        val code = PairingCode.random()
+        val server = BridgeServer(code, { unit }, { }, pollMs = 5)
+        try {
+            val port = server.listen(listOf(java.net.InetAddress.getByName("127.0.0.1")), 0)
+            val s = Session(NetLink("127.0.0.1", port, code, "test"), settleMs = 20).also { session = it }
+            s.current()
+            unit.stall(until = 3)
+            val t = ms { s.preset() }
+            assertTrue("answered after $t ms", t < 3000)
+            s.current()
+            assertEquals(3, unit.wakes)
+            assertEquals(1, sent(0x16))
+            assertFalse(s.hushed)
+            s.close(); session = null
+        } finally { server.close() }
+    }
+
     /** The app held by the system while it waits: nothing is handed over in that reading, and the clock has gone on. */
     private inner class Holding : Link by unit {
         var skipMs = 0L; var ahead = 0L

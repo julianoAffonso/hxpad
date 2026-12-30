@@ -23,6 +23,12 @@ object Wire {
     const val RX_BUFFER = 0x1000            // the receive buffer both ends announce: the first window edge
     const val HEARTBEAT_MS = 1000L          // the unit drops a stream silent for 4 s
     const val HUSH_MS = 5000L               // silent for longer than that, with something to spare: the stream is gone
+    // waking a unit whose USB stopped, see Waker
+    const val WAKE_STUCK_MS = 1000L         // a write is done in milliseconds
+    const val WAKE_QUIET_MS = 1500L         // nothing from a unit that owes an answer: the slowest seen take 1.5 s
+    const val WAKE_AGAIN_MS = 1000L
+    const val WAKE_FOR_MS = 1500L           // requests one after another until one is answered
+    const val WAKE_TIMEOUT_MS = 80          // each: it was back in 0.27 s at most
 
     class Message(
         val type: Int, val src: Int, val dst: Int, val mtu: Int,
@@ -105,6 +111,12 @@ interface Link {
 
     /** One IN transfer of at most mtu bytes; empty when nothing came within the timeout. */
     fun read(timeoutMs: Int): ByteArray
+
+    /**
+     * One standard GET_STATUS on endpoint 0, to free a unit whose USB stopped (see Waker): false when it was not answered and
+     * another may be. True too where there is no cable on this side, or no unit on it any more. Called while others transfer.
+     */
+    fun wake(): Boolean = true
 
     fun close()
 }

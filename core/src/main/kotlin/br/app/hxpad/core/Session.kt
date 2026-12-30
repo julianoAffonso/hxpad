@@ -200,7 +200,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
               /** see [Streams.hushed] */
               hushMs: Long = Wire.HUSH_MS) {
     private val quietMs = settleMs?.takeIf { it > 0 }?.toInt()
-    private val streams = Streams(link, hushMs)
+    private val streams = Streams(link, wakes = true, hushMs = hushMs)
     /** The app was silent for so long that the unit has ended this session: only a new one is answered. */
     val hushed get() = streams.hushed
     private val editor = Channel(streams, 0x1000, 0x03ED, 6, timeoutMs)

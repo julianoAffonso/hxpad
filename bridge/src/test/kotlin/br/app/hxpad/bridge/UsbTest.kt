@@ -59,6 +59,13 @@ class UsbTest {
             Thread.sleep(minOf(timeout, 20).toLong())
             return -7
         }
+        /** what the control requests answer, in turn */
+        val answers = ArrayDeque<Int>()
+        val requests = ArrayList<String>()
+        override fun libusb_control_transfer(dev: Pointer, requestType: Byte, request: Byte, value: Short, index: Short, data: ByteArray?, length: Short, timeout: Int): Int {
+            requests += "%02x %d %d %d %d %d".format(requestType, request, value, index, length, timeout)
+            return answers.removeFirst()
+        }
         override fun libusb_close(dev: Pointer) { calls += "close" }
     }
 
@@ -95,6 +102,16 @@ class UsbTest {
             assertEquals("still listed a moment", ProtocolException.Limit.GONE, failing(-1, 4, what))
             assertEquals("said by libusb itself", ProtocolException.Limit.GONE, failing(-4, Int.MAX_VALUE, what))
         }
+    }
+
+    @Test fun `a unit is woken with a GET_STATUS, and no more once closed or gone`() {
+        val usb = FakeUsb(listOf(stomp)); val link = UsbLink(usb = usb)
+        usb.answers.addAll(listOf(-7, 2, -4))
+        assertFalse(link.wake()); assertTrue(link.wake()); assertTrue("gone: none will answer", link.wake())
+        assertEquals(List(3) { "80 0 0 0 2 80" }, usb.requests)
+        link.close()
+        assertTrue(link.wake())
+        assertEquals(3, usb.requests.size)
     }
 
     @Test fun `one that fails with the unit still there did not answer`() {

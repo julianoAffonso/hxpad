@@ -431,7 +431,33 @@ class FakeUnit(slots: Int = 126) : Link {
     /** the cable pulled, or the unit switched off, before the system has said so */
     @Volatile var pulled = false
 
-    @Synchronized override fun write(data: ByteArray) {
+    @Volatile private var owed = 0
+    /** how many control requests came ([wake]) */
+    @Volatile var wakes = 0
+        private set
+
+    /**
+     * The unit's USB stops: nothing comes from it and a write does not end (it times out as a real link's, at 5 s) until the
+     * [until]th control request arrives. As measured on an HX Stomp; that it keeps its streams was seen there too.
+     */
+    fun stall(until: Int = 1) { owed = until }
+
+    @Synchronized override fun wake(): Boolean {
+        wakes++
+        if (owed > 0) owed--
+        return owed == 0
+    }
+
+    override fun write(data: ByteArray) {
+        val end = System.nanoTime() + 5_000_000_000
+        while (owed > 0 && !pulled && !closed) {
+            if (System.nanoTime() > end) throw ProtocolException("bulk OUT failed (-7, 0 of ${data.size})", ProtocolException.Limit.SILENT)
+            Thread.sleep(5)
+        }
+        taken(data)
+    }
+
+    @Synchronized private fun taken(data: ByteArray) {
         if (pulled) throw ProtocolException("bulk OUT failed (-1 of ${data.size})", ProtocolException.Limit.GONE)
         if (closed) throw ProtocolException("the unit is gone")
         for (m in Wire.parse(data)) {
@@ -464,7 +490,14 @@ class FakeUnit(slots: Int = 126) : Link {
         }
     }
 
-    override fun read(timeoutMs: Int): ByteArray = out.poll(timeoutMs.toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
+    override fun read(timeoutMs: Int): ByteArray {
+        if (owed > 0) {
+            if (pulled) throw ProtocolException("the unit stopped answering on USB", ProtocolException.Limit.GONE)
+            Thread.sleep(timeoutMs.toLong())
+            return ByteArray(0)
+        }
+        return out.poll(timeoutMs.toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
+    }
 
     override fun close() { closed = true }
 
