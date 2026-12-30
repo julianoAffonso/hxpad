@@ -165,8 +165,10 @@ internal class Relay(
         send(JSONObject().put("t", "revoke"))
     }
 
+    @Volatile private var closed = false
+
     override fun close() {
-        synchronized(this) { disconnect() }
+        synchronized(this) { closed = true; disconnect() }
         timer.shutdownNow()
         calls.shutdown()
     }
@@ -184,9 +186,9 @@ internal class Relay(
 
     @Synchronized private fun send(message: JSONObject) { socket?.send(message.toString()) }
 
-    @Synchronized private fun connect() {
+    @Synchronized internal fun connect() {
         again = null
-        if (!_state.value.on || socket != null) return
+        if (closed || !_state.value.on || socket != null) return
         socket = client.newWebSocket(Request.Builder().url(address).header("Authorization", "Bearer ${secret()}").build(), Listener())
     }
 
@@ -263,7 +265,7 @@ internal class Relay(
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
             // the relay says it by a header; with the Worker's own requests spent it is Cloudflare that answers, its error 1027
             val spent = response != null && (response.header("x-hxpad-quota") != null ||
-                runCatching { "1027" in response.peekBody(4096).string() }.getOrDefault(false))
+                response.code == 429 && runCatching { CLOUDFLARE_SPENT.containsMatchIn(response.peekBody(4096).string()) }.getOrDefault(false))
             when {
                 spent -> lost(webSocket, why = Trouble.SPENT)
                 // our limit on how often one address opens a connection, or Cloudflare's own
@@ -311,6 +313,8 @@ internal class Relay(
         private const val CALLS = 4
         private const val MESSAGE_MAX = 512 * 1024
         private const val REPLACED = 4000
+        /** how Cloudflare words its error 1027, in text, in its page and in JSON; the number alone may be part of an identifier */
+        private val CLOUDFLARE_SPENT = Regex("(error code:\\s*|Error\\s+|\"error_code\"\\s*:\\s*)1027(?!\\d)", RegexOption.IGNORE_CASE)
         private const val LONGEST_MS = 60_000L
     }
 }

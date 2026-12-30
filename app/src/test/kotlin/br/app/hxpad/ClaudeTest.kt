@@ -196,6 +196,32 @@ class ClaudeTest {
         one.close()
     }
 
+    /** A 429 with "1027" only in some identifier, and Cloudflare's words with another status, are no spent quota. */
+    @Test fun `only Cloudflare's own answer is taken for a spent quota`() {
+        for ((status, body) in listOf(429 to "Too many requests. Ray ID: 9a1027bc41f0", 403 to "error code: 1027", 429 to "error code: 10270")) {
+            val other = FakeRelay().apply { refuses = status; page = body }
+            app.kept("relay").edit().clear().commit()
+            val one = Relay(app.kept("relay"), claude.assistant, { by, id -> AssistantTools(model, { claude.assistant }, by, who = id) }, other.url, retryMs = 60_000, vault = PlainVault)
+            one.set(true)
+            until("said") { one.state.value.trouble != null }
+            assertTrue("$status $body", one.state.value.trouble != Trouble.SPENT && one.state.value.spentUntil == 0L)
+            one.close(); other.close()
+        }
+    }
+
+    /** A try that was already on its way while the app was closing opens nothing. */
+    @Test fun `once closed it connects no more`() {
+        app.kept("relay").edit().clear().commit()
+        val one = Relay(app.kept("relay"), claude.assistant, { by, id -> AssistantTools(model, { claude.assistant }, by, who = id) }, relay.url, vault = PlainVault)
+        one.set(true)
+        until("connected") { one.state.value.connected }
+        one.close()
+        val before = relay.tried
+        one.connect()
+        Thread.sleep(500)
+        assertEquals(before, relay.tried)
+    }
+
     @Test fun `the renewal is the next 00 00 UTC, read on the device's clock`() {
         // 30/12/2026 10:05 and 23:59 UTC, and midnight itself
         val midnight = java.time.Instant.parse("2026-12-31T00:00:00Z").toEpochMilli()
