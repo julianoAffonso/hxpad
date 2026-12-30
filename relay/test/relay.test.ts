@@ -1,5 +1,5 @@
 // The relay in workerd, with the app played by a WebSocket here and Claude by plain requests.
-import { SELF, env, evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { SELF, env, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { vi, describe, expect, it } from "vitest";
 import { TOLD } from "../src/brake.js";
 import { addressOf, sha256, type Env } from "../src/env.js";
@@ -22,8 +22,8 @@ class FakeApp {
   closed = 0;
   private constructor(readonly name: string, readonly secret: string, readonly ws: WebSocket) {}
 
-  static async open(name: string, secret = random()) {
-    const r = await SELF.fetch(`${URL_}/app/socket`, { headers: { Upgrade: "websocket", Authorization: `Bearer ${secret}`, "CF-Connecting-IP": address() } });
+  static async open(name: string, secret = random(), from = address()) {
+    const r = await SELF.fetch(`${URL_}/app/socket`, { headers: { Upgrade: "websocket", Authorization: `Bearer ${secret}`, "CF-Connecting-IP": from } });
     expect(r.status).toBe(101);
     const app = new FakeApp(name, secret, r.webSocket!);
     app.ws.accept();
@@ -787,5 +787,78 @@ describe("a batch of requests", () => {
     expect(r.status).toBe(400);
     await rest();
     expect(app.calls).toHaveLength(0);
+  });
+});
+
+describe("what a stranger's socket can spend", () => {
+  const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any, state: DurableObjectState) => T) => Promise<T>;
+  const kept = async (app: FakeApp) => Object.fromEntries(await run(await appObject(app), (_, state) => state.storage.list()));
+  const hello = (app: FakeApp, version: string, tools: unknown[] = []) => app.send({ t: "hello", version, tools });
+  /** what was said before [app] asked this has been heard */
+  const heard = async (app: FakeApp) => {
+    app.got.length = 0;
+    hello(app, "last");
+    await app.next("linked");
+  };
+
+  it("takes no hello much larger than the app's", async () => {
+    const app = await FakeApp.open("A");
+    hello(app, "big", [{ name: "x", description: "x".repeat(70_000) }]);
+    await app.until(() => app.closed === 1009);
+    expect(JSON.stringify(await kept(app)).length).toBeLessThan(5000);
+  });
+
+  it("writes a few changed hellos an hour and no more", async () => {
+    const app = await FakeApp.open("A");
+    for (let i = 0; i < 20; i++) hello(app, `v${i}`);
+    await heard(app);
+    // the one of [FakeApp.open] and five more
+    expect(JSON.parse((await kept(app)).app as string).version).toBe("v4");
+  });
+
+  it("writes nothing for a Continue or an end of access where nothing was paired", async () => {
+    const app = await FakeApp.open("A");
+    const before = await kept(app);
+    app.send({ t: "continue" });
+    app.send({ t: "revoke" });
+    await app.until(() => app.got.some((m) => m.t === "resumed"));
+    await app.until(() => app.got.some((m) => m.t === "linked" && m.linked === false));
+    expect(await kept(app)).toEqual(before);
+  });
+
+  it("gives a few codes an hour to one not paired, and to one address", async () => {
+    const from = address();
+    const asked = async (app: FakeApp, n: number) => {
+      let given = 0;
+      for (let i = 0; i < n; i++) {
+        app.send({ t: "code" });
+        if ((await app.next("code")).code) given++;
+      }
+      return given;
+    };
+    expect(await asked(await FakeApp.open("A", random(), from), 12)).toBe(10);
+    expect(await asked(await FakeApp.open("B", random(), from), 10)).toBe(10);
+    expect(await asked(await FakeApp.open("C", random(), from), 10)).toBe(10);
+    expect(await asked(await FakeApp.open("D", random(), from), 2)).toBe(0);
+  });
+
+  it("forgets everything of one still not paired after a day", async () => {
+    const app = await FakeApp.open("A");
+    expect(await runDurableObjectAlarm((await appObject(app)) as any)).toBe(true);
+    expect(await kept(app)).toEqual({});
+    await app.until(() => app.closed === 1012);
+  });
+
+  it("never forgets one that was paired, its access ended or not", async () => {
+    const app = await FakeApp.open("A");
+    await pair(app);
+    await runDurableObjectAlarm((await appObject(app)) as any);
+    expect((await kept(app)).linked).toBe(true);
+    app.send({ t: "revoke" });
+    await app.until(() => app.got.some((m) => m.t === "linked" && m.linked === false));
+    await run(await appObject(app), (_, state) => state.storage.setAlarm(Date.now() + 1000));
+    await runDurableObjectAlarm((await appObject(app)) as any);
+    expect((await kept(app)).epoch).toBe(2);
+    expect(app.closed).toBe(0);
   });
 });

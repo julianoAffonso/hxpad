@@ -4,7 +4,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { gate, sha256, type Env } from "./env.js";
+import { addressOf, gate, sha256, type Env } from "./env.js";
 import { quotaSpent, refusal, spentText, untilRenewed } from "./quota.js";
 import { HOURLY_CALLS, paused, REPEATS, repeating, TOLD, WAITING_REPEATS, WAITS } from "./brake.js";
 import { RelayClient } from "./relay-client.js";
@@ -37,6 +37,18 @@ export const CODE_SECONDS = 5 * 60;
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const MESSAGE_MAX = 512 * 1024;
 
+// What a socket nobody is paired with can spend: any stranger can open one, and the free plan's writes of a day are
+// everybody's. The app's hello is under 20 KB (30/12/2026), and changes when the app does.
+export const HELLO_MAX = 64 * 1024;
+/** changed hellos of one app an hour */
+const HELLOS = 6;
+/** pairing codes an hour: for one app, paired or not, and for all the apps of one address */
+const CODES_PAIRED = 20;
+const CODES_UNPAIRED = 10;
+const CODES_AT_ADDRESS = 30;
+/** how long what a never-paired app left is kept */
+const UNPAIRED_MS = 24 * 3600_000;
+
 export interface Limits {
   callMs: number;
   confirmMs: number;
@@ -63,7 +75,7 @@ export const LIMITS: Limits = {
 
 /** What the socket carries through hibernation for the brake: the last call and its answer, and the calls of each minute. */
 type Run = { key: string; outcome: string; times: number };
-type Carried = { app: string; run?: Run; minutes?: [number, number][] };
+type Carried = { app: string; at?: string; run?: Run; minutes?: [number, number][] };
 type Asked = { method?: string; id?: unknown; params?: { name?: string; arguments?: unknown } };
 type Answer = { ok: boolean; status?: number; result?: unknown; error?: string };
 /** A call that waits its turn. */
@@ -104,7 +116,9 @@ export class AppRelay extends DurableObject<Env> {
 
   private keep() {
     const socket = this.socket();
-    socket?.serializeAttachment({ app: (socket.deserializeAttachment() as Carried).app, run: this.run, minutes: this.minutes });
+    if (!socket) return;
+    const { app, at } = socket.deserializeAttachment() as Carried;
+    socket.serializeAttachment({ app, at, run: this.run, minutes: this.minutes });
   }
 
   private lately(): number {
@@ -153,7 +167,7 @@ export class AppRelay extends DurableObject<Env> {
     this.refused = 0;
     // the socket's copy too: it is what comes back after a sleep
     this.keep();
-    await this.ctx.storage.delete("paused");
+    if ((await this.pause()) !== undefined) await this.ctx.storage.delete("paused");
   }
 
   // ---- turns: past the rate, or with [pending] calls under way, a call waits; those that waited are done one after another
@@ -260,7 +274,7 @@ export class AppRelay extends DurableObject<Env> {
     const url = new URL(request.url);
     if (url.pathname === "/app/socket") {
       if (this.broken) throw new Error(this.broken);
-      return this.accept(request.headers.get("x-app")!);
+      return this.accept(request.headers.get("x-app")!, addressOf(request));
     }
     const asked = request.method === "POST" ? ((await request.clone().json().catch(() => null)) as Asked | null) : null;
     // several requests in one would go past the brake; no client of today sends them
@@ -284,13 +298,13 @@ export class AppRelay extends DurableObject<Env> {
 
   // ---- the app's side
 
-  private accept(app: string): Response {
+  private accept(app: string, at: string): Response {
     const [client, server] = Object.values(new WebSocketPair());
     // the brake's count goes over to the new socket: a reconnection is no new start
     this.carried();
     for (const old of this.ctx.getWebSockets("app")) this.drop(old, 4000, "replaced");
     this.ctx.acceptWebSocket(server!, ["app"]);
-    server!.serializeAttachment({ app, run: this.run, minutes: this.minutes });
+    server!.serializeAttachment({ app, at, run: this.run, minutes: this.minutes });
     return new Response(null, { status: 101, webSocket: client! });
   }
 
@@ -336,31 +350,34 @@ export class AppRelay extends DurableObject<Env> {
     } catch {
       return this.drop(socket, 1007, "not JSON");
     }
-    const { app } = socket.deserializeAttachment() as { app: string };
+    if (m?.t === "hello" && data.length > HELLO_MAX) return this.drop(socket, 1009, "too large");
+    const { app, at } = socket.deserializeAttachment() as Carried;
     try {
-      await this.heardFrom(socket, app, m);
+      await this.heardFrom(socket, app, at ?? "local", m);
     } catch (e) {
       if (!quotaSpent(e)) throw e;
       this.tellSpent();
     }
   }
 
-  private async heardFrom(socket: WebSocket, app: string, m: any) {
+  private async heardFrom(socket: WebSocket, app: string, at: string, m: any) {
     switch (m?.t) {
       case "hello": {
         const version = String(m.version ?? "").slice(0, 100);
         const tools = Array.isArray(m.tools) ? m.tools : [];
         const utcOffset = Math.trunc(Number(m.utcOffset) || 0) % 1440;
-        const list = JSON.stringify({ version, tools, utcOffset });
-        // written only when it changed: a tablet that reconnects often costs no writes
-        if ((await this.ctx.storage.get("app")) !== list) await this.ctx.storage.put("app", list);
+        await this.keepHello({ version, tools, utcOffset });
         this.send(socket, { t: "linked", linked: (await this.state()).linked });
         const since = await this.pause();
         this.send(socket, since === undefined ? { t: "resumed" } : { t: "paused", count: since });
         break;
       }
       case "code": {
-        if (!(await gate(this.env).allow(`new:${app}`, 20, 3600))) return this.send(socket, { t: "code", error: "too_many" });
+        const { epoch, linked } = await this.state();
+        const most = epoch || linked ? CODES_PAIRED : CODES_UNPAIRED;
+        if (!(await gate(this.env).allow(`new:${app}`, most, 3600)) || !(await gate(this.env).allow(`newat:${at}`, CODES_AT_ADDRESS, 3600))) {
+          return this.send(socket, { t: "code", error: "too_many" });
+        }
         const bytes = crypto.getRandomValues(new Uint8Array(10));
         const code = [...bytes].map((b) => ALPHABET[b % 32]).join("");
         await gate(this.env).putCode(await sha256(code), app, CODE_SECONDS);
@@ -385,7 +402,9 @@ export class AppRelay extends DurableObject<Env> {
       }
       case "revoke": {
         await this.release();
-        await this.ctx.storage.put({ epoch: (await this.state()).epoch + 1, linked: false });
+        // with nothing paired there is nothing to end, and nothing is written
+        const { epoch, linked } = await this.state();
+        if (linked) await this.ctx.storage.put({ epoch: epoch + 1, linked: false });
         await gate(this.env).dropCode(app);
         for (const answer of this.pairs.values()) answer(false);
         this.unqueue();
@@ -393,6 +412,31 @@ export class AppRelay extends DurableObject<Env> {
         break;
       }
     }
+  }
+
+  /**
+   * The app's version and tools, written only when they changed, so that a tablet that reconnects often costs no writes; and
+   * changed only a few times an hour, counted in the same record.
+   */
+  private async keepHello(said: { version: string; tools: unknown[]; utcOffset: number }) {
+    const kept = await this.ctx.storage.get<string>("app");
+    const was = kept ? JSON.parse(kept) : undefined;
+    if (was && JSON.stringify({ version: was.version, tools: was.tools, utcOffset: was.utcOffset }) === JSON.stringify(said)) return;
+    const hour = Math.floor(Date.now() / 3600_000);
+    const changes = was?.hour === hour ? was.changes : 0;
+    if (changes >= HELLOS) return;
+    await this.ctx.storage.put("app", JSON.stringify({ ...said, hour, changes: changes + 1 }));
+    const { epoch, linked } = await this.state();
+    if (!epoch && !linked && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + UNPAIRED_MS);
+  }
+
+  /** A day after it first said hello: one never paired is forgotten. One that was, its access ended or not, is kept. */
+  override async alarm() {
+    const { epoch, linked } = await this.state();
+    if (epoch || linked) return;
+    // an app still there connects again and says hello anew
+    for (const socket of this.ctx.getWebSockets("app")) this.drop(socket, 1012, "not paired in a day");
+    await this.ctx.storage.deleteAll();
   }
 
   override async webSocketClose(socket: WebSocket) {

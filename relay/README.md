@@ -30,6 +30,8 @@ same host. `Relay.ADDRESS` in the app says the same.
   next is not sent; 500 calls of a device within an hour and it pauses until the person says to go on in HXpad. After 3 refusals
   the Worker alone answers 429 for 60 s. Measured locally, the whole process: 1.6 ms for such a refusal, 5.1 ms for a call that is
   sent. It still costs a Worker request: a loop that ignores Retry-After at one call a second would take 86,400 of the day's 100,000.
+- **A socket nobody paired** can be opened by anyone: its hello is at most 64 KB and changes at most 6 times an hour; codes are
+  10 an hour for it (20 once paired) and 30 for one address; what a never-paired app left is deleted after a day.
 - Pairing codes, client registrations and socket openings are limited against abuse (`src/gate.ts`, `src/index.ts`).
 
 ## Tests
