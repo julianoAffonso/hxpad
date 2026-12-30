@@ -2204,18 +2204,18 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
      * `Hlx.plan`). The rest is written into the preset in one go (`Hlx.dress`): the footswitches, the controllers with each
      * snapshot's values, the Instant commands, the tempo, the input. What only the unit makes is then asked of it by the
      * commands the app already has for them (`Hlx.asked`): a value moved by a MIDI CC, a footswitch's or a pedal's command.
-     * Then each snapshot's blocks on and off. Returns what could not be carried over, for the user to read. `bare`: nothing of
-     * the preset that was in the buffer stays, not even a command or a snapshot's name (a whole restore saves what is built),
-     * and what the unit refuses is an error, not a detail left out.
+     * Then each snapshot's blocks on and off. Returns what could not be carried over, for the user to read. Nothing of the
+     * preset that was in the buffer stays: what the file is silent about comes out as on an empty position (`HxbRestore.blank`).
+     * `bare`, for a whole restore, which saves what is built: what the unit refuses is an error, not a detail left out.
      */
     private fun build(s: Session, file: Hlx.Preset, bare: Boolean = false): List<Hlx.Left> {
         // one preset for the player to hear goes on without what the unit refuses; what will be saved over a stored one does not
         fun tried(what: () -> Unit) { try { what() } catch (e: Exception) { if (bare) throw e } }
         val plan = Hlx.plan(file, hlxModels)
         val left = (file.left + plan.left).toMutableList()
-        var p = s.preset().let { if (bare) HxbRestore.stripped(it, hlxModels).withoutCommandSwitches() else it }
-        for (c in Preset.ROW_A + Preset.ROW_B) if (p.blocks.any { it.cell == c }) p = p.withoutBlock(c)
-        p = p.withRows(Preset.PARALLEL)         // what such a file means, whatever the preset before it had
+        // an on/off by MIDI CC is the unit's own to take away
+        s.preset().controllers.filter { it.bypass && it.source == Preset.MIDI_CC }.forEach { c -> tried { s.setBypassCc(c.cell, 0) } }
+        val p = HxbRestore.blank(s.preset(), hlxModels)       // its rows in parallel: what such a file means
         ours = emptySet()
         s.write(p, whole = true)          // in the first bank from here on, whatever played, and with no snapshots 4 to 6
         val placed = HashMap<Pair<Int, Int>, Int>()
@@ -2263,7 +2263,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         // each snapshot's blocks on and off: recalled, then set, as a player would
         file.snapshots.forEachIndexed { i, snap ->
             if (!snap.valid) {
-                if (bare && snap.name.isNotBlank()) tried { s.renameSnapshot(i, snap.name.take(10)) }
+                if (snap.name.isNotBlank()) tried { s.renameSnapshot(i, snap.name.take(10)) }
                 return@forEachIndexed
             }
             s.recallSnapshot(i)
