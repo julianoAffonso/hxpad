@@ -82,6 +82,127 @@ class SessionTest {
         assertTrue("a stream was silent for ${unit.longestSilenceMs} ms: the unit drops one at 4000", unit.longestSilenceMs < 2500)
     }
 
+    // the unit's USB stopping until it is woken (see Waker): these use the app's own waits
+
+    private fun own() = Session(unit, settleMs = 1).also { session = it }
+    private fun sent(command: Int, service: Int = FakeUnit.EDITOR) = unit.commands(service).count { it == command }
+    private fun ms(work: () -> Unit): Long { val from = System.nanoTime(); work(); return (System.nanoTime() - from) / 1_000_000 }
+
+    @Test fun `a unit that stopped is woken while the preset is read`() {
+        val s = own(); s.current()
+        unit.stall()
+        s.preset()
+        assertEquals(1, sent(0x16))
+        assertTrue(unit.wakes > 0)
+        assertFalse(s.hushed)
+    }
+
+    @Test fun `a knob turned into a stopped unit is sent once, though it takes three requests to wake it`() {
+        unit.buffer = FakeUnit.sample()
+        val s = own()
+        val cell = s.preset().blocks.first()
+        unit.stall(until = 3)
+        s.setValue(cell.cell, 0, cell.values[0])
+        s.current()
+        assertEquals(1, sent(0x1e))
+        assertEquals(3, unit.wakes)
+        assertFalse("the unit was the silent one", s.hushed)
+    }
+
+    @Test fun `a save and a rename asked of a stopped unit are each sent once`() {
+        val s = own(); s.current()
+        unit.stall()
+        s.save(3, "Kept")
+        unit.stall()
+        s.rename(4, "Other")
+        assertEquals("Kept", unit.names[3]); assertEquals("Other", unit.names[4])
+        assertEquals(1, sent(0x47)); assertEquals(1, sent(0x06, FakeUnit.LIBRARIAN))
+    }
+
+    @Test fun `what a stopped unit had to say is heard once it is woken`() {
+        val s = own(); s.current()
+        unit.tell()
+        unit.stall()
+        s.current()
+        assertEquals(1, s.notifications(150).size)
+    }
+
+    @Test fun `a unit that stopped is woken while the session is opened`() {
+        unit.stall()
+        val s = own()
+        s.current()
+        assertEquals(2, unit.openStreams)
+        assertFalse(s.hushed)
+    }
+
+    /** As a unit that took what was written and then stopped: no write is left to get stuck. */
+    private inner class Mute : Link by unit {
+        @Volatile var mute = false
+        override fun write(data: ByteArray) = unit.write(data)
+        override fun read(timeoutMs: Int): ByteArray = if (mute) ByteArray(0).also { Thread.sleep(timeoutMs.toLong()) } else unit.read(timeoutMs)
+        override fun wake(): Boolean { mute = false; return unit.wake() }
+    }
+
+    @Test fun `an answer that does not come wakes the unit`() {
+        val link = Mute()
+        val s = Session(link, settleMs = 1).also { session = it }
+        s.current()
+        link.mute = true
+        s.current()
+        assertEquals(1, unit.wakes)
+    }
+
+    @Test fun `no request wakes a unit that answers, busy with a command or left alone`() {
+        unit.slow[FakeUnit.EDITOR to 0x14] = 1200
+        val s = own()
+        s.select(7); s.preset(); s.save(3, "Kept")
+        val end = System.currentTimeMillis() + 2500
+        while (System.currentTimeMillis() < end) { s.noticed(); Thread.sleep(50) }
+        assertEquals(0, unit.wakes)
+    }
+
+    @Test fun `streams that are not the running unit's send no request`() {
+        val link = Mute().apply { mute = true }
+        thrown<ProtocolException> { Streams(link).stream(0x1001, 0x03EF, 2000) }
+        assertEquals(0, unit.wakes)
+    }
+
+    @Test fun `a unit that no request wakes is given up as soon as before`() {
+        val s = own(); s.current()
+        unit.slow[FakeUnit.EDITOR to 0x17] = 60_000
+        var t = ms { assertEquals(ProtocolException.Limit.SILENT, thrown<ProtocolException> { s.current() }.limit) }
+        assertTrue("no answer: given up after $t ms", t in 3000..3600)
+        unit.stall(until = Int.MAX_VALUE)
+        t = ms { assertEquals(ProtocolException.Limit.SILENT, thrown<ProtocolException> { s.current() }.limit) }
+        assertTrue("a write that does not end: given up after $t ms", t < 5600)
+    }
+
+    @Test fun `a unit pulled while it is stopped is seen at once`() {
+        val s = own(); s.current()
+        unit.stall(until = Int.MAX_VALUE)
+        kotlin.concurrent.thread { Thread.sleep(300); unit.pulled = true }
+        val t = ms { assertEquals(ProtocolException.Limit.GONE, thrown<ProtocolException> { s.current() }.limit) }
+        assertTrue("seen after $t ms", t < 1000)
+    }
+
+    @Test fun `through a bridge, the side with the cable wakes the unit and the app keeps its session`() {
+        val code = PairingCode.random()
+        val server = BridgeServer(code, { unit }, { }, pollMs = 5)
+        try {
+            val port = server.listen(listOf(java.net.InetAddress.getByName("127.0.0.1")), 0)
+            val s = Session(NetLink("127.0.0.1", port, code, "test"), settleMs = 20).also { session = it }
+            s.current()
+            unit.stall(until = 3)
+            val t = ms { s.preset() }
+            assertTrue("answered after $t ms", t < 3000)
+            s.current()
+            assertEquals(3, unit.wakes)
+            assertEquals(1, sent(0x16))
+            assertFalse(s.hushed)
+            s.close(); session = null
+        } finally { server.close() }
+    }
+
     /** The app held by the system while it waits: nothing is handed over in that reading, and the clock has gone on. */
     private inner class Holding : Link by unit {
         var skipMs = 0L; var ahead = 0L
@@ -565,6 +686,14 @@ class SessionTest {
         assertTrue(s.preset().controllers.none { it.cell == 1 })
     }
 
+    @Test fun `an assignment to a CC the unit keeps for itself is gone after a whole write`() {
+        for ((cc, stays) in listOf(48 to true, 49 to false, 81 to false, 82 to true)) {
+            val s = open(); s.setModel(1, 500); s.assignController(1, 1, Preset.MIDI_CC, cc)
+            s.write(s.preset(), whole = true)
+            assertEquals("CC $cc", stays, s.preset().controllers.any { it.source == Preset.MIDI_CC && it.number == cc })
+        }
+    }
+
     @Test fun `a value goes to a MIDI CC by the unit's own command`() {
         val s = open()
         s.setModel(1, 500)
@@ -870,20 +999,56 @@ class SessionTest {
         s.setValue(9, 3, Mp.F32(-6f)); assertEquals("a value at cell 9", s.overSlot(loaded = loaded))
     }
 
-    /** hxpad issue 7, 29/12/2026 (kazt81's 000, 001 and 003): a value on a footswitch, of a block and of the output, which no snapshot has a place for. */
-    @Test fun `a value on a footswitch that the snapshots do not keep is as the preset has it`() {
+    private fun onByPedal(p: Preset, cell: Int) = FakeUnit.onByPedal(p, cell)
+    private fun Preset.row(n: Int) = sections[10]!!.map!![10]!!.list!![n].map!![2]!!.list!!.map { it.list!![1].long!!.toInt() }.takeWhile { it != 64 }
+    private fun Preset.counted() = sections[10]!!.map!![8]!!.long!!.toInt()
+
+    /** hxpad issue 7, 30/12/2026 (kazt81), and the same on the owner's unit: an on/off by a pedal has a number and no place in the snapshots, so the values after it stand one place before their number. */
+    @Test fun `a value after an on and off by a pedal is found, changed and taken away in every snapshot`() {
+        val first = FakeUnit.sample().let { p -> p.controllers.filter { !it.bypass }.fold(p) { q, c -> q.withController(c.cell, c.param, 0, c.min, c.max, c.min, "", c.part) } }
+        val (b, c) = first.blocks.filter { it.values.firstOrNull() is Mp.F32 }.let { it[0] to it[1] }
+        val zero = Mp.F32(0f); val one = Mp.F32(1f)
+        val made = onByPedal(first, b.cell).withController(c.cell, 0, 9, zero, one, zero, "").withController(9, 0, 5, zero, Mp.F32(3f), zero, "")
+        assertEquals(listOf(1, 2), made.controllers.filter { !it.bypass }.map { it.index }.sorted())
+        for (n in 0..2) assertEquals("as the unit has them, one after another", listOf(1, 2), made.row(n)); assertEquals(2, made.counted())
+        val values = (0..2).fold(made) { p, n -> p.withSnapshotValid(n, true).withSnapshotValue(n, 1, Mp.F32(0.1f + n / 10f)).withSnapshotValue(n, 2, Mp.F32(n.toFloat()), n == 2) }
+        for (n in 0..2) { assertEquals(Mp.F32(0.1f + n / 10f) to false, values.snapshotValue(n, 1)); assertEquals(Mp.F32(n.toFloat()) to (n == 2), values.snapshotValue(n, 2)); assertNull(values.snapshotValue(n, 0)) }
+        val s = open(); s.write(values.withValue(c.row, c.column, 0, Mp.F32(0.1f)).withPathValue(9, 0, Mp.F32(0f)))      // what plays, as its snapshot has it
+        for (n in listOf(1, 2, 0)) { s.recallSnapshot(n); assertEquals(listOf(0.1f + n / 10f, n.toFloat()), s.preset().let { p -> listOf(p.pathValues(c.cell)[0], p.pathValues(9)[0]).map { (it as Mp.F32).value } }) }
+        // the on/off taken away takes no value along, and a value taken away leaves the other its own
+        val free = s.preset().let { p -> p.without(p.controllers.first { it.bypass && it.cell == b.cell }) }
+        assertEquals(2, free.counted()); for (n in 0..2) { assertEquals(listOf(0, 1), free.row(n)); assertEquals(Mp.F32(0.1f + n / 10f), free.snapshotValue(n, 0)?.first); assertEquals(Mp.F32(n.toFloat()), free.snapshotValue(n, 1)?.first) }
+        val less = s.preset().withController(c.cell, 0, 0, zero, one, zero, "")
+        assertEquals(1, less.counted()); for (n in 0..2) { assertEquals(listOf(1), less.row(n)); assertEquals(Mp.F32(n.toFloat()), less.snapshotValue(n, 1)?.first) }
+        s.write(less); for (n in listOf(1, 2, 0)) { s.recallSnapshot(n); assertEquals(Mp.F32(n.toFloat()), s.preset().pathValues(9)[0]) }
+    }
+
+    @Test fun `a preset that opens in another snapshot, with a value after an on and off by a pedal, is told from an edit`() {
         val first = FakeUnit.sample(); val b = first.blocks.first { it.values.firstOrNull() is Mp.F32 }
-        val made = first.withController(b.cell, 0, 5, Mp.F32(0f), Mp.F32(1f), b.values[0], "").withController(9, 0, 6, Mp.F32(-20f), Mp.F32(0f), first.pathValues(9)[0], "")
-        // their place in every snapshot is as one not in use: [false, 64, nil]
-        val s10 = made.sections[10]!!.map!!; val snaps = s10[10] as Mp.Arr
-        val none = Mp.Arr(listOf(Mp.Bool(false), Mp.Int(64), Mp.Nil)); val places = made.controllers.filter { !it.bypass }.map { it.index }
-        val sent = Preset(made.magic, made.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.map { r -> val t = r.map!![2] as Mp.Arr
-            r.map!!.with(2, t.copy(items = t.items.mapIndexed { i, e -> if (i in places) none else e })) }))))
-        assertTrue(places.size >= 2 && places.all { sent.snapshotValue(0, it) == null })
-        unit.globals[14] = Mp.Int(2); unit.buffer = sent; val s = open(); s.save(7, "R"); s.select(7)
-        for (n in listOf(1, 0)) { s.recallSnapshot(n); assertEquals(null, s.overSlot()) }
-        s.setValue(b.cell, 0, Mp.F32(0.123f)); assertEquals("a value at cell ${b.cell}", s.overSlot()); s.setValue(b.cell, 0, b.values[0]); assertEquals(null, s.overSlot())
+        var p = onByPedal(first, b.cell).withController(9, 0, 5, Mp.F32(0f), Mp.F32(3f), Mp.F32(0f), "")
+        val at = p.controllers.first { it.cell == 9 && it.param == 0 }.index
+        for (n in 0..2) p = p.withSnapshotValid(n, true).withSnapshotValue(n, at, Mp.F32(if (n == 2) 3f else 0f))
+        // it opens in snapshot 2, and plays what that one has
+        p = p.blocks.fold(p) { q, x -> q.withOn(x.cell, p.snapshotStates(1)[x.cell]) }
+        p = p.controllers.fold(p) { q, c -> val v = p.snapshotValue(1, c.index)?.first; val x = p.blocks.firstOrNull { it.cell == c.cell }
+            if (v == null || c.source in 1..2) q else if (x != null) q.withValue(x.row, x.column, c.param, v, c.part) else q.withPathValue(c.cell, c.param, v) }
+        unit.globals[14] = Mp.Int(2); val s = open(); unit.store(7, "R", with(unit) { p.withPathValue(9, 0, Mp.F32(0f)).withSnapshotNow(1) }); s.select(7); assertEquals(1, s.preset().snapshot)
+        for (n in listOf(2, 0, 1)) { s.recallSnapshot(n); assertEquals("snapshot ${n + 1}", null, s.overSlot()) }
         s.setValue(9, 0, Mp.F32(-7f)); assertEquals("a value at cell 9", s.overSlot())
+    }
+
+    /** A document an HXpad before this one wrote: a place left free, one counted too many. The unit recalls none of its snapshots; the next write puts it right. */
+    @Test fun `a preset with a place left free among its values is put right by the next write`() {
+        val first = FakeUnit.sample(); val b = first.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        val good = onByPedal(first, b.cell).withController(9, 0, 9, Mp.F32(0f), Mp.F32(3f), Mp.F32(1f), "")
+        val s10 = good.sections[10]!!.map!!; val snaps = s10[10] as Mp.Arr; val count = good.counted()
+        val bad = Preset(good.magic, good.sections.with(10, s10.with(8, Mp.Int(count + 1L)).with(10, snaps.copy(items = snaps.items.map { r -> val t = r.map!![2] as Mp.Arr
+            r.map!!.with(2, t.copy(items = (t.items.take(count - 1) + t.items.last() + t.items.drop(count - 1)).take(t.items.size))) }))))
+        unit.buffer = bad.withPathValue(9, 0, Mp.F32(1f)); val s = open()
+        assertTrue(runCatching { s.recallSnapshot(1) }.exceptionOrNull() is RefusedException)
+        s.write(s.preset().withOn(b.cell, !b.on))
+        assertEquals(count, s.preset().counted()); s.recallSnapshot(1); s.recallSnapshot(0)
+        assertEquals(Mp.F32(1f), s.preset().pathValues(9)[0])
     }
 
     /** The owner's preset 68, 29/12/2026: a command whose value each snapshot has its own was taken for an edit. */

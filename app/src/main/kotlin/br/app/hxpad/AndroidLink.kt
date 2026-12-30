@@ -9,6 +9,7 @@ import android.hardware.usb.UsbManager
 import android.hardware.usb.UsbRequest
 import br.app.hxpad.core.Link
 import br.app.hxpad.core.ProtocolException
+import br.app.hxpad.core.Wire
 import java.nio.ByteBuffer
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -25,6 +26,8 @@ class AndroidLink(private val manager: UsbManager, private val device: UsbDevice
     @Volatile private var closed = false
     @Volatile private var failed = false
     private val reader: Thread
+    /** held by a wake, so that the connection is not closed under it */
+    private val waking = Any()
     /** the bus was looked at once after a failure: what follows on this link fails without waiting again */
     @Volatile private var looked = false
 
@@ -82,14 +85,21 @@ class AndroidLink(private val manager: UsbManager, private val device: UsbDevice
         return inbound.poll(maxOf(timeoutMs, 1).toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
     }
 
+    override fun wake(): Boolean = synchronized(waking) {
+        closed || !manager.deviceList.containsKey(device.deviceName) ||
+            connection.controlTransfer(UsbConstants.USB_DIR_IN, 0, 0, 0, ByteArray(2), 2, Wire.WAKE_TIMEOUT_MS) >= 0
+    }
+
     private fun lost(what: String) = lost(what, if (looked) 0 else LOOK_MS) { manager.deviceList.containsKey(device.deviceName) }.also { looked = true }
     // the unit gone in the moment it was opened; with it there, the reason is the one said
     private fun notOpened(what: String) = lost(what).let { if (it.limit == ProtocolException.Limit.GONE) it else ProtocolException(what) }
 
     override fun close() {
         closed = true
-        runCatching { connection.releaseInterface(iface) }
-        runCatching { connection.close() }
+        synchronized(waking) {
+            runCatching { connection.releaseInterface(iface) }
+            runCatching { connection.close() }
+        }
     }
 
     companion object {

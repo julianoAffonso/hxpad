@@ -193,6 +193,7 @@ internal class AssistantPlaying(private val on: AssistantTools, private val mode
             before = now?.let { sourceName(h, it) }
             if (src == 0 && now == null) throw Refused("Nothing moves \"${k.name}\" at ${on.place(cell)}.")
             if (v is Mp.Bool && (a.has("min") || a.has("max"))) throw Refused("\"${k.name}\" is on or off: it takes no min or max.")
+            if (cc && number in Preset.RESERVED_CC) throw Refused("The HX Stomp keeps CC ${Preset.RESERVED_CC.first} to ${Preset.RESERVED_CC.last} for itself and drops an assignment to one. Use another number.")
             if (cc && v !is Mp.F32) throw Refused("The unit takes a MIDI CC only for a value that runs, not for \"${k.name}\".")
             val whole = on.ends(k, v)
             ends = if (v is Mp.Bool) whole else (if (a.has("min")) on.typed(k, v, a.get("min")) else now?.min ?: whole.first) to

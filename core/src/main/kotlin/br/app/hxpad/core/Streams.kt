@@ -4,8 +4,14 @@ package br.app.hxpad.core
  * The reliable streams of one link. HX Edit keeps three open (editor, librarian, notify); every message read from the link
  * goes to the stream it is for, and every open stream keeps its heartbeat, whichever stream is being waited on.
  */
-class Streams(val link: Link, private val hushMs: Long = Wire.HUSH_MS, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+class Streams(val link: Link, /** for the running unit alone: nothing of a firmware's install is added to */ wakes: Boolean = false,
+              private val hushMs: Long = Wire.HUSH_MS, private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private val open = ArrayList<Stream>()
+    private val waker = if (wakes) Waker(link) else null
+    private var heard = now()
+
+    /** An answer owed since [since], and nothing at all from the unit for too long: see [Waker]. */
+    private fun rouse(since: Long) { if (now() - maxOf(heard, since) >= Wire.WAKE_QUIET_MS) waker?.poke() }
 
     /**
      * An open stream went so long without a word from this side that the unit has dropped it: the app was held by the system
@@ -28,7 +34,8 @@ class Streams(val link: Link, private val hushMs: Long = Wire.HUSH_MS, private v
         val buffered get() = rx.size
 
         internal fun send(flags: Int, data: ByteArray = ByteArray(0)) {
-            link.write(Wire.packet(flags, txSeq, Wire.RX_BUFFER + consumed, local, remote, link.mtu, data))
+            val packet = Wire.packet(flags, txSeq, Wire.RX_BUFFER + consumed, local, remote, link.mtu, data)
+            waker?.watching { link.write(packet) } ?: link.write(packet)
             txSeq = (txSeq + 1) and 0xFF
             sent += data.size
             lastTx = now()
@@ -63,31 +70,37 @@ class Streams(val link: Link, private val hushMs: Long = Wire.HUSH_MS, private v
 
         fun connect(timeoutMs: Long) {
             send(Wire.SYN or Wire.HEARTBEATS_WANTED)
-            val end = now() + timeoutMs
+            val from = now()
+            val end = from + timeoutMs
             while (!connected) {
                 if (now() > end) throw ProtocolException("no SYN from the unit in $timeoutMs ms", ProtocolException.Limit.SILENT)
                 poll()
+                rouse(from)
             }
             open += this
         }
 
         fun write(data: ByteArray, timeoutMs: Long) {
-            val end = now() + timeoutMs
+            val from = now()
+            val end = from + timeoutMs
             while (sent + data.size > peerWindow) {
                 if (now() > end) throw ProtocolException("the unit's window stayed closed for $timeoutMs ms", ProtocolException.Limit.SILENT)
                 poll()
+                rouse(from)
             }
             send(Wire.DATA, data)
         }
 
         fun read(n: Int, timeoutMs: Long): ByteArray {
-            val end = now() + timeoutMs
+            val from = now()
+            val end = from + timeoutMs
             // the clock also runs while the system holds the app: what came meanwhile is read before giving up
             var more = LATE_READS
             while (rx.size < n) {
                 val late = now() > end
                 if (late && more-- == 0) throw ProtocolException("${rx.size} of $n bytes after $timeoutMs ms", ProtocolException.Limit.SILENT)
                 if (!poll() && late) more = 0
+                if (rx.size < n) rouse(from)
             }
             val out = rx.copyOf(n)
             rx = rx.copyOfRange(n, rx.size)
@@ -107,6 +120,7 @@ class Streams(val link: Link, private val hushMs: Long = Wire.HUSH_MS, private v
     /** One IN transfer, its messages handed to their streams, and the heartbeats due. True when something came. */
     fun poll(timeoutMs: Int = 100): Boolean {
         val b = link.read(timeoutMs)
+        if (b.isNotEmpty()) heard = now()
         if (open.any { it.hush >= hushMs }) hushed = true
         if (b.isNotEmpty()) for (m in Wire.parse(b)) (open.firstOrNull { it.mine(m) } ?: pending)?.takeIf { it.mine(m) }?.handle(m)
         open.forEach { it.beat() }

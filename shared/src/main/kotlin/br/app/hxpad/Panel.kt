@@ -88,10 +88,29 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val narrow = maxWidth < WindowClass.COMPACT_WIDTH
         val wide = maxWidth >= WindowClass.EXPANDED_WIDTH
-        val ring = if (narrow) 60.dp else if (wide) 88.dp else 64.dp
+        val tight = maxHeight < 320.dp
+        val drawn = values.indices.filter { knobs.getOrNull(it)?.hidden != true }
+        // nothing is left out of sight while a smaller size shows it: the largest knobs whose lines all fit in the height there is
+        // (a tablet lying down is short once Android's bars have their share). Where not even the smallest do, the size of the width, and it rolls
+        fun marked(i: Int) = controls[i] != null || onControl != null && values[i] is Mp.Bool      // a line more under the name
+        fun fits(size: KnobSize): Boolean {
+            val across = ((maxWidth - 16.dp) / size.cell).toInt().coerceAtLeast(1)
+            var tall = if (tight) 64.dp else 72.dp      // the name's line and the list's own margins
+            var free = 0; var mark = false
+            for (i in drawn) {
+                val span = if (slots[i] != null) minOf(3, across) else 1
+                if (span > free) { if (mark) tall += 18.dp; mark = false; tall += size.ring + 38.dp; free = across }
+                free -= span; if (marked(i)) mark = true
+            }
+            return tall + (if (mark) 18.dp else 0.dp) <= maxHeight
+        }
+        val usual = if (narrow) KnobSize(60.dp, 84.dp) else if (wide) KNOB_SIZES[0] else KNOB_SIZES[2]
+        val size = if (narrow) usual else KNOB_SIZES.filter { it.ring <= usual.ring }.let { all -> all.firstOrNull(::fits) ?: if (wide) all[2] else usual }
+        val ring = size.ring
+        val large = wide && size === KNOB_SIZES[0]
         Column(Modifier.fillMaxSize()) {
             val any = actions.isNotEmpty() || more.isNotEmpty() || before != null
-            Row(Modifier.fillMaxWidth().padding(horizontal = if (wide) 16.dp else 8.dp, vertical = if (wide) 6.dp else 2.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().padding(horizontal = if (wide) 16.dp else 8.dp, vertical = if (wide && !tight) 6.dp else 2.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 6.dp)) {
                 lead?.invoke()
                 val style = if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
@@ -112,9 +131,8 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
             // as many knobs a line as fit: four on a phone standing, the whole of most models on one screen of a tablet
             // the list moves under a finger only when it does not all fit
             val hint = Modifier.saysLocked(locked, { list.canScrollForward || list.canScrollBackward }, onLocked)
-            LazyVerticalGrid(GridCells.Adaptive(if (narrow) 84.dp else if (wide) 136.dp else 100.dp), Modifier.fillMaxSize(), state = list,
+            LazyVerticalGrid(GridCells.Adaptive(size.cell), Modifier.fillMaxSize().fadesBelow(MaterialTheme.colorScheme.surface) { list.canScrollForward }, state = list,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                val drawn = values.indices.filter { knobs.getOrNull(it)?.hidden != true }
                 items(drawn, span = { i -> GridItemSpan(when { slots[i] != null -> minOf(3, maxLineSpan); values[i] is Mp.Bool || values[i] is Mp.F32 || values[i] is Mp.Int -> 1; else -> maxLineSpan }) }) { i ->
                     val v = values[i]
                     val knob = knobs.getOrNull(i)
@@ -128,30 +146,30 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                         // a value that picks a User IR slot shows what the slot holds and opens the list, with the imports
                         kind != null -> {
                             val n = (v as? Mp.F32)?.value?.toInt() ?: (v as? Mp.Int)?.value?.toInt() ?: 0
-                            Tile(name, controls[i], onName, ring, wide, hint) {
+                            Tile(name, controls[i], onName, ring, large, hint) {
                                 OutlinedButton(onClick = { onSlot(i, kind) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
                                     Text("$n  ·  " + (irs.firstOrNull { it.slot + 1 == n }?.name ?: stringResource(R.string.ir_slot_empty)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                         // an on/off whose states have names of their own shows both, as a choice of two
-                        v is Mp.Bool && knob?.named == true -> Tile(name, controls[i], onName, ring, wide, hint, offer = true) {
+                        v is Mp.Bool && knob?.named == true -> Tile(name, controls[i], onName, ring, large, hint, offer = true) {
                             TwoKeys(if (v.value) 1 else 0, 0, 1, name, !locked, colour, knob.labels) { onValue(i, Mp.Bool(it == 1L)) }
                         }
-                        v is Mp.Bool -> Tile(name, controls[i], onName, ring, wide, hint, offer = true) {
+                        v is Mp.Bool -> Tile(name, controls[i], onName, ring, large, hint, offer = true) {
                             Switch(checked = v.value, enabled = !locked, onCheckedChange = { onValue(i, Mp.Bool(it)) }, modifier = Modifier.semantics { contentDescription = name })
                         }
-                        v is Mp.F32 && !known -> Tile(name, controls[i], onName, ring, wide, hint) {
+                        v is Mp.F32 && !known -> Tile(name, controls[i], onName, ring, large, hint) {
                             Nudge(Units.plain(v.value), name, !locked, { onValue(i, Mp.F32(Units.nudged(v.value, it))) }) { typing = i }
                         }
-                        v is Mp.Int && !known -> Tile(name, controls[i], onName, ring, wide, hint) {
+                        v is Mp.Int && !known -> Tile(name, controls[i], onName, ring, large, hint) {
                             Nudge(v.value.toString(), name, !locked, { onValue(i, Mp.Int(v.value + if (it) 1 else -1, v.format)) }) { typing = i }
                         }
                         v is Mp.F32 -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 1f).let { if (it > lo) it else lo + 1f }
                             val read = reading(knob, v.value, lo, hi)
-                            Tile(name, controls[i], onName, ring, wide, hint) {
+                            Tile(name, controls[i], onName, ring, large, hint) {
                                 Knob(v.value, lo..hi, { onValue(i, Mp.F32(it)) }, name, read.text, enabled = !locked, default = knob?.default,
                                     fromCentre = knob != null && centred(knob), tint = colour, size = ring, onType = { typing = i }, state = read.toString(), unit = read.unit)
                             }
@@ -159,7 +177,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                         v is Mp.Int -> {
                             val lo = knob?.min ?: 0f
                             val hi = (knob?.max ?: 127f).let { if (it > lo) it else lo + 1f }
-                            Tile(name, controls[i], onName, ring, wide, hint) {
+                            Tile(name, controls[i], onName, ring, large, hint) {
                                 // two whole numbers are a choice of two, one tap each; more are a knob that stops at each
                                 // a choice shows the name of its value, as the unit does
                                 if (hi - lo < 2f) TwoKeys(v.value, lo.toLong(), hi.toLong(), name, !locked, colour, knob?.labels ?: emptyMap()) { onValue(i, Mp.Int(it, v.format)) }
@@ -220,6 +238,10 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
             })
     }
 }
+
+/** A knob's ring, and the least width its place takes. */
+private class KnobSize(val ring: Dp, val cell: Dp)
+private val KNOB_SIZES = listOf(KnobSize(88.dp, 136.dp), KnobSize(76.dp, 116.dp), KnobSize(64.dp, 100.dp), KnobSize(56.dp, 92.dp), KnobSize(48.dp, 84.dp))
 
 /**
  * A value with no knob in any catalog (a build's own): what the unit holds, a step down and a step up from it, and a tap on

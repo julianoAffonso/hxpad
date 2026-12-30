@@ -278,6 +278,7 @@ class BridgeServer(
             val started = System.currentTimeMillis()
             var ended = "left"
             var pump: Thread? = null
+            val waker = Waker(link)         // the side with the cable wakes a unit that stopped: the app's heartbeats find it
             try {
                 send(BridgeWire.READY, byteArrayOf((link.mtu shr 8).toByte(), link.mtu.toByte()))
                 if (version.isNotEmpty()) send(BridgeWire.ABOUT, (if (updater != null) "$version\nupdate" else version).toByteArray(Charsets.UTF_8))
@@ -308,7 +309,7 @@ class BridgeServer(
                     val f = BridgeWire.read(input)
                     lastHeard = System.nanoTime()
                     when (f.type) {
-                        BridgeWire.OUT -> try { link.write(f.data); frames.incrementAndGet() } catch (e: Exception) {
+                        BridgeWire.OUT -> try { waker.watching { link.write(f.data) }; frames.incrementAndGet() } catch (e: Exception) {
                             if (!done) { ended = "the unit went away (${e.message ?: e})"; runCatching { send(BridgeWire.GONE, "the unit left the bridge's USB (${e.message ?: e})".toByteArray(Charsets.UTF_8)) } }
                             break
                         }

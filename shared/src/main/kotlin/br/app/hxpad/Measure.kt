@@ -72,6 +72,8 @@ internal class Measure(private val model: HxViewModel) {
     internal var device: () -> Reamp? = { reampOf(app) }
     /** why this device does not measure at all; a test says it does */
     internal var notHere: () -> Int? = { noReamp(app) }
+    /** the unit is one that another device holds; a test says so */
+    internal var away: () -> Boolean = { model.bridge != null }
     /** how long the unit is given to take a value before it is heard */
     internal var settleMs = 300L
 
@@ -85,11 +87,16 @@ internal class Measure(private val model: HxViewModel) {
     /** how many wait for the unit, to put back what it was lost with: another would take the input as it was left for the preset's own */
     private val owing = java.util.concurrent.atomic.AtomicInteger()
 
+    /** What is said of the sound of a unit that another device holds. */
+    internal val ELSEWHERE = "The HX Stomp is plugged into another device, and its sound is only there: plug it into this computer to measure or to record. Everything else works from here."
+
     /** What of this app keeps a measurement from being made at all, in words; null: it can be. */
     fun barred(): String? {
         val s = model.state.value
         return when {
             s.demo -> "This is HXpad's demonstration: there is no HX Stomp and nothing makes sound, so there is nothing to measure."
+            // its sound goes by the USB of the device that has it: one plugged in here would be another unit, played on by mistake
+            away() -> ELSEWHERE
             model.recorder.running -> "HXpad is recording the person's playing: own_playing_status."
             notHere() != null -> "Measuring is not offered here: " + app.getString(notHere()!!)
             s.link != Link.Connected || s.target >= 0 -> "HXpad has no HX Stomp ready right now."

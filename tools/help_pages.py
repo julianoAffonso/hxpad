@@ -596,7 +596,7 @@ SECTIONS = [
             "- **FS1 a FS5:** o footswitch alterna entre dois valores. O nome e a cor do LED ficam na mesma janela.",
             "- **Ao segurar um footswitch:** com firmware customizado, o valor passa de um limite ao outro cada vez que você segura o footswitch escolhido.",
             "- **Snapshots:** cada snapshot guarda o próprio valor.",
-            "- **MIDI CC:** o valor segue o número de CC que você digitar. Para não ter que descobrir o número, ligue o pedal MIDI no tablet ou celular, por USB (direto ou por uma interface MIDI) ou Bluetooth, toque em **Aprender** e mexa o pedal. O app só descobre o número: para controlar o som, o pedal precisa estar ligado ao MIDI do HX Stomp. No computador, veja [O que muda no computador](#computer-differences).",
+            "- **MIDI CC:** o valor segue o número de CC que você digitar. Para não ter que descobrir o número, ligue o pedal MIDI no tablet ou celular, por USB (direto ou por uma interface MIDI) ou Bluetooth, toque em **Aprender** e mexa o pedal. O app só descobre o número: para controlar o som, o pedal precisa estar ligado ao MIDI do HX Stomp. O aparelho reserva os números de 49 a 81 para ele, e o app não os aceita. No computador, veja [O que muda no computador](#computer-differences).",
             "Confirme com OK. Para tirar o controle, escolha **Nada**.",
         ], [
             "Tap a control's value and then **Control with a footswitch or pedal**. Tapping the control's **name** opens the same window. It works on blocks, the input, the split, the mixer and the output. Choose what moves the value:",
@@ -604,7 +604,7 @@ SECTIONS = [
             "- **FS1 to FS5:** the footswitch switches between two values. Its name and LED colour are in the same window.",
             "- **When a footswitch is held:** with customised firmware, the value goes from one end to the other each time you hold the footswitch you pick.",
             "- **Snapshots:** each snapshot keeps its own value.",
-            "- **MIDI CC:** the value follows the CC number you type. To save finding the number out, connect the MIDI pedal to the tablet or phone, by USB (directly or through a MIDI interface) or Bluetooth, tap **Learn** and move the pedal. The app only finds the number out: to control the sound, the pedal has to be connected to the HX Stomp's MIDI. On a computer, see [What differs on a computer](#computer-differences).",
+            "- **MIDI CC:** the value follows the CC number you type. To save finding the number out, connect the MIDI pedal to the tablet or phone, by USB (directly or through a MIDI interface) or Bluetooth, tap **Learn** and move the pedal. The app only finds the number out: to control the sound, the pedal has to be connected to the HX Stomp's MIDI. The unit keeps the numbers 49 to 81 for itself, and the app does not take them. On a computer, see [What differs on a computer](#computer-differences).",
             "Confirm with OK. To take the control away, choose **Nothing**.",
         ], fig("control", "O Drive no pedal de expressão", "Drive on the expression pedal"), fig("midi_learn", "Aprendendo o número de CC de um pedal MIDI", "Learning a MIDI pedal's CC number")),
         topic("snapshots", "Snapshots", "Snapshots", [

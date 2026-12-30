@@ -2,6 +2,7 @@ package br.app.hxpad.bridge
 
 import br.app.hxpad.core.Link
 import br.app.hxpad.core.ProtocolException
+import br.app.hxpad.core.Wire
 import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -10,7 +11,7 @@ import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
 import java.io.File
 
-/** libusb, as much of it as the unit's two bulk endpoints need. */
+/** libusb, as much of it as the unit's two bulk endpoints need, and a request to wake it. */
 interface LibUsb : Library {
     /** a struct of four 16-bit numbers (major, minor, micro, nano) and two strings; no USB is touched */
     fun libusb_get_version(): Pointer
@@ -26,6 +27,7 @@ interface LibUsb : Library {
     fun libusb_claim_interface(dev: Pointer, iface: Int): Int
     fun libusb_release_interface(dev: Pointer, iface: Int): Int
     fun libusb_bulk_transfer(dev: Pointer, endpoint: Byte, data: ByteArray, length: Int, transferred: IntByReference, timeout: Int): Int
+    fun libusb_control_transfer(dev: Pointer, requestType: Byte, request: Byte, value: Short, index: Short, data: ByteArray?, length: Short, timeout: Int): Int
     fun libusb_close(dev: Pointer)
 }
 
@@ -144,6 +146,9 @@ object UsbProblem {
 class UsbLink(private val product: Int = PRODUCT, private val usb: LibUsb = LibUsbLocator.load(), os: Os = Os.current()) : Link {
     private val dev: Pointer
     override val mtu = 512
+    /** held by a wake, so that the handle is not closed under it */
+    private val waking = Any()
+    private var closed = false
 
     init {
         usb.libusb_init(null)
@@ -178,6 +183,12 @@ class UsbLink(private val product: Int = PRODUCT, private val usb: LibUsb = LibU
         return buf.copyOf(n.value)
     }
 
+    override fun wake(): Boolean = synchronized(waking) {
+        if (closed) return true
+        val r = usb.libusb_control_transfer(dev, 0x80.toByte(), 0, 0, 0, ByteArray(2), 2, Wire.WAKE_TIMEOUT_MS)
+        r >= 0 || r == NO_DEVICE
+    }
+
     /**
      * A transfer that failed: with the unit off the bus it is gone (the cable, its power), and the list may show that a moment after
      * the failure, which a Mac tells as an error of input or output (28/12/2026); with it still there it did not answer.
@@ -193,7 +204,8 @@ class UsbLink(private val product: Int = PRODUCT, private val usb: LibUsb = LibU
     }
     private var looked = false
 
-    override fun close() {
+    override fun close() = synchronized(waking) {
+        closed = true
         usb.libusb_release_interface(dev, 0)
         usb.libusb_close(dev)
         usb.libusb_exit(null)

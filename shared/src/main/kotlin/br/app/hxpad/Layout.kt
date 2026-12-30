@@ -97,12 +97,15 @@ private val DIALOG_MARGIN = 24.dp
 @Composable
 fun Modifier.rolling(shade: Color = AlertDialogDefaults.containerColor): Modifier {
     val state = rememberScrollState()
-    return drawWithContent {
-        drawContent()
-        val fade = 28.dp.toPx()
-        if (state.canScrollForward) drawRect(Brush.verticalGradient(listOf(Color.Transparent, shade), startY = size.height - fade, endY = size.height),
-            topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade))
-    }.verticalScroll(state)
+    return fadesBelow(shade) { state.canScrollForward }.verticalScroll(state)
+}
+
+/** Its last lines fade into [shade] for as long as there is [more] below. */
+internal fun Modifier.fadesBelow(shade: Color, more: () -> Boolean): Modifier = drawWithContent {
+    drawContent()
+    val fade = 28.dp.toPx()
+    if (more()) drawRect(Brush.verticalGradient(listOf(Color.Transparent, shade), startY = size.height - fade, endY = size.height),
+        topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade))
 }
 
 /** The name of a screen that is not the editor, the whole line the way back to it. Lower where the window is short. */

@@ -431,7 +431,33 @@ class FakeUnit(slots: Int = 126) : Link {
     /** the cable pulled, or the unit switched off, before the system has said so */
     @Volatile var pulled = false
 
-    @Synchronized override fun write(data: ByteArray) {
+    @Volatile private var owed = 0
+    /** how many control requests came ([wake]) */
+    @Volatile var wakes = 0
+        private set
+
+    /**
+     * The unit's USB stops: nothing comes from it and a write does not end (it times out as a real link's, at 5 s) until the
+     * [until]th control request arrives. As measured on an HX Stomp; that it keeps its streams was seen there too.
+     */
+    fun stall(until: Int = 1) { owed = until }
+
+    @Synchronized override fun wake(): Boolean {
+        wakes++
+        if (owed > 0) owed--
+        return owed == 0
+    }
+
+    override fun write(data: ByteArray) {
+        val end = System.nanoTime() + 5_000_000_000
+        while (owed > 0 && !pulled && !closed) {
+            if (System.nanoTime() > end) throw ProtocolException("bulk OUT failed (-7, 0 of ${data.size})", ProtocolException.Limit.SILENT)
+            Thread.sleep(5)
+        }
+        taken(data)
+    }
+
+    @Synchronized private fun taken(data: ByteArray) {
         if (pulled) throw ProtocolException("bulk OUT failed (-1 of ${data.size})", ProtocolException.Limit.GONE)
         if (closed) throw ProtocolException("the unit is gone")
         for (m in Wire.parse(data)) {
@@ -464,7 +490,14 @@ class FakeUnit(slots: Int = 126) : Link {
         }
     }
 
-    override fun read(timeoutMs: Int): ByteArray = out.poll(timeoutMs.toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
+    override fun read(timeoutMs: Int): ByteArray {
+        if (owed > 0) {
+            if (pulled) throw ProtocolException("the unit stopped answering on USB", ProtocolException.Limit.GONE)
+            Thread.sleep(timeoutMs.toLong())
+            return ByteArray(0)
+        }
+        return out.poll(timeoutMs.toLong(), TimeUnit.MILLISECONDS) ?: ByteArray(0)
+    }
 
     override fun close() { closed = true }
 
@@ -534,7 +567,7 @@ class FakeUnit(slots: Int = 126) : Link {
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
             val was = buffer
-            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = taking(sent).withoutOwnKeys().mainOut().loaded().placed(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = kept(taking(sent)).withoutOwnKeys().mainOut().loaded().placed(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
@@ -664,7 +697,7 @@ class FakeUnit(slots: Int = 126) : Link {
         }
         0x50 -> buildInfo ?: no(-45)
         // the unit counts a snapshot recalled as an edit, Line 6's firmware too (hxpad issue 7, 27/12/2026)
-        0x58 -> { recall(int(params, 0x5c)); modified = true; Mp.Nil }
+        0x58 -> { if (!recallable()) no(); recall(int(params, 0x5c)); modified = true; Mp.Nil }
         0x65 -> {
             if (!moreSnapshots) no(-45)
             params.map?.get(0x5c)?.long?.toInt()?.let { n ->
@@ -832,6 +865,16 @@ class FakeUnit(slots: Int = 126) : Link {
         if (c.source in 3..7 || buffer.controllers.none { it.index > c.index }) { buffer = buffer.withController(cell, param, 0, now, now, now, ""); return }
         val lists = buffer.sections[4] as Mp.Arr
         buffer = Preset(buffer.magic, buffer.sections.with(4, lists.copy(items = lists.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.filter { it.map?.get(0)?.long?.toInt() != c.index || it.map?.get(1)?.map == null }) })))
+        row(-1) { l -> l.filterNot { it.list!![1].long == c.index.toLong() } }
+    }
+    /** Each snapshot's row of values made anew from the ones it has, one after another, and their count moved by [by] (as a unit has them after its own commands, 30/12/2026). */
+    private fun row(by: Int, change: (List<Mp>) -> List<Mp>) {
+        val s10 = buffer.sections[10]!!.map!!; val snaps = s10[10] as Mp.Arr
+        val count = (s10[8]?.long ?: 0L) + by
+        buffer = Preset(buffer.magic, buffer.sections.with(10, s10.with(8, Mp.Int(count)).with(10, snaps.copy(items = snaps.items.map { r ->
+            val table = r.map?.get(2) as? Mp.Arr ?: return@map r
+            val now = change(table.items.filter { it.list?.getOrNull(1)?.long != Preset.UNUSED })
+            r.map!!.with(2, table.copy(items = now + List(table.items.size - now.size) { Mp.Arr(listOf(Mp.Bool(false), Mp.Int(Preset.UNUSED), Mp.Nil)) })) }))))
     }
     /** Of a document whose controllers' numbers have a gap the last one is not applied (seen on a unit, 26/12/2026). */
     private fun taking(p: Preset): Preset {
@@ -859,17 +902,16 @@ class FakeUnit(slots: Int = 126) : Link {
                 if (number !in 1..127 || now !is Mp.F32) no()
                 val index = freeNumber()
                 addController(entry(Preset.MIDI_CC, number, cell, param, false, now))
-                val s10 = buffer.sections[10]!!.map!!
-                val snaps = s10[10] as Mp.Arr
-                buffer = Preset(buffer.magic, buffer.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.map { r ->
-                    val table = r.map?.get(2) as? Mp.Arr ?: return@map r
-                    r.map!!.with(2, table.copy(items = table.items.toMutableList().also { it[index] = Mp.Arr(listOf(Mp.Bool(false), Mp.Int(index.toLong()), now)) })) }))))
+                row(1) { it + Mp.Arr(listOf(Mp.Bool(false), Mp.Int(index.toLong()), now)) }
             }
             else -> buffer = buffer.withController(cell, param, source, now, now, now, "Value")
         }
     }
 
     /** A block turned on and off by a MIDI CC (0x3f): one such entry a block, made or taken away. */
+    /** What the unit leaves of a document written whole: an assignment to a CC it keeps for itself is dropped. */
+    private fun kept(p: Preset): Preset = p.controllers.firstOrNull { it.source == Preset.MIDI_CC && it.number in Preset.RESERVED_CC }?.let { kept(p.without(it)) } ?: p
+
     private fun bypassCc(cell: Int, source: Int, cc: Int) {
         if (!taken(cell)) no()
         val lists = buffer.sections[4] as Mp.Arr
@@ -907,6 +949,17 @@ class FakeUnit(slots: Int = 126) : Link {
         for (b in buffer.blocks) { val cell = b.cell; body(cell) { it.with(10, Mp.Bool(states.getOrElse(cell) { b.on })) } }
         for ((c, i) in played()) buffer.snapshotValue(index, i)?.first?.let { v -> buffer = runCatching {
             buffer.blocks.firstOrNull { it.cell == c.cell }?.let { b -> buffer.withValue(b.row, b.column, c.param, v, c.part) } ?: buffer.withPathValue(c.cell, c.param, v) }.getOrDefault(buffer) }
+    }
+
+    /**
+     * The unit keeps the values of a snapshot one after another, one for each controller that moves a value and none for an on/off,
+     * and counts them (key 8). Of a document with a place left free among the first so many it refuses to recall any snapshot, with
+     * -3 (seen on a unit, 30/12/2026).
+     */
+    private fun recallable(): Boolean {
+        val s10 = buffer.sections[10]?.map ?: return true
+        val count = s10[8]?.long?.toInt() ?: return true
+        return s10[10]?.list.orEmpty().all { r -> r.map?.get(2)?.list.orEmpty().take(count).let { l -> l.size == count && l.none { it.list?.getOrNull(1)?.long == Preset.UNUSED } } }
     }
 
     private fun recall(index: Int) {
@@ -982,6 +1035,13 @@ class FakeUnit(slots: Int = 126) : Link {
         private const val NAME = 0x6dL
         private const val BLOB = 0x6eL
 
+        /** [p] with a block's on/off on a pedal, as the unit keeps one: an entry with a number, and nothing in the snapshots. */
+        fun onByPedal(p: Preset, cell: Int): Preset {
+            val lists = p.sections[4] as Mp.Arr
+            val e = Mp.map(0L to Mp.Int(p.controllers.size.toLong()), 1L to Mp.map(0L to Mp.Int(1), 1L to Mp.Int(4), 2L to Mp.Bool(false), 3L to Mp.Bool(true), 4L to Mp.Int(2), 5L to Mp.Int(cell.toLong()),
+                6L to Mp.map(28L to Mp.Int(0), 29L to Mp.Int(0), 41L to Mp.Bool(false)), 7L to Mp.Int(0), 13L to Mp.Bool(false)))
+            return Preset(p.magic, p.sections.with(4, lists.copy(items = lists.items.mapIndexed { i, l -> if (i == 1) Mp.Arr(l.list.orEmpty() + e) else l })))
+        }
         /** The sample preset the repository carries: two rows, footswitches, controllers, snapshots. */
         fun sample(): Preset = Preset.decode(FakeUnit::class.java.getResourceAsStream("/ltd12.hxp")!!.readBytes())
         /** [sample] with the first value of its first block that has a knob moved by the snapshots. */

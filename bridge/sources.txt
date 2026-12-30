@@ -19,4 +19,5 @@ core/src/main/kotlin/br/app/hxpad/core/RamRun.kt
 core/src/main/kotlin/br/app/hxpad/core/RemoteInstall.kt
 core/src/main/kotlin/br/app/hxpad/core/Streams.kt
 core/src/main/kotlin/br/app/hxpad/core/Versions.kt
+core/src/main/kotlin/br/app/hxpad/core/Waker.kt
 core/src/main/kotlin/br/app/hxpad/core/Wire.kt

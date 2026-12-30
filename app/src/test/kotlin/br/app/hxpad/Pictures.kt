@@ -88,6 +88,40 @@ class Pictures {
     @Config(qualifiers = TABLET_STANDING) @Test fun panelTabletStanding() = shoot("panel-tablet-standing") { PreviewPanel() }
     @Test fun panelTablet() = shoot("panel-tablet") { PreviewPanel() }
 
+    /** The whole menu is in sight on it too, its three groups side by side. */
+    @Config(qualifiers = "w961dp-h528dp-tvdpi") @Test fun theWholeMenuIsInSightOnATabletLyingDown() {
+        window("menu-tablet-lying-bars") { EditorOf(preset(listOf("Scream 808"))) }
+        compose.onNodeWithContentDescription(RuntimeEnvironment.getApplication().getString(R.string.menu)).performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage("$dir/menu-tablet-lying-bars.png")
+        for (id in listOf(R.string.clear_blocks, R.string.backup, R.string.about)) compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).assertIsDisplayed()
+    }
+
+    /** A ten inch tablet lying down, less Android's two bars: the second line of knobs was half under the lower one. */
+    @Config(qualifiers = "w961dp-h528dp-tvdpi") @Test fun everyKnobIsInSightOnATabletLyingDown() {
+        val st = preset(listOf("Scream 808", "Poly Pitch"), listOf("Cali 400 Ch1"), selected = 2)
+        var names = emptyList<String>()
+        screen("panel-tablet-lying-bars") {
+            EditorOf(st)
+            val open = st.blocks.first { it.cell == 2 }
+            val knobs = model.catalog[open.model]!!.knobs
+            names = knobs.indices.filter { !knobs[it].hidden }.map { valueName(knobs, it, open.values[it]) }
+        }
+        val foot = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue("two lines of them", names.size > 9)
+        // and the mark under a switch's name, which says that a footswitch can turn it
+        for (mark in compose.onAllNodes(androidx.compose.ui.test.hasText("FS –"), useUnmergedTree = true).fetchSemanticsNodes())
+            assertEquals("a mark is whole", mark.size.height.toFloat(), mark.boundsInRoot.height, 1f)
+        for ((said, times) in names.groupingBy { it }.eachCount()) {
+            val found = compose.onAllNodes(androidx.compose.ui.test.hasText(said), useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals("$said is drawn", times, found.size)
+            for (name in found) {
+                assertEquals("$said is whole", name.size.height.toFloat(), name.boundsInRoot.height, 1f)
+                assertTrue("$said ends at ${name.boundsInRoot.bottom}, the screen at $foot", name.boundsInRoot.bottom <= foot)
+            }
+        }
+    }
+
     /** These are the screens of a unit with a customised firmware, every feature in; StockPictures.kt has Line 6's. */
     private val model by lazy { HxViewModel(RuntimeEnvironment.getApplication()).also { it.use(HXTRA) } }
 
