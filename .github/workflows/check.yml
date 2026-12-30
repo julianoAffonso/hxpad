@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       app: ${{ steps.diff.outputs.app }}
+      relay: ${{ steps.diff.outputs.relay }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -35,12 +36,16 @@ jobs:
         run: |
           # by hand there's no range: build
           app=true
+          relay=true
           if [ -n "$BASE" ]; then
             # kept whole and then looked at: with `| grep -q`, pipefail could take a long list for an empty one and skip the tests
             files=$(git diff --name-only "$BASE...$HEAD")
             [ -n "$(grep -vE '^(\.claude/|docs/|mcp/|\.github/workflows/(privacy|release|mcp-|pages|help|telegram-)|tools/(help_|readme_banner|download_page_test|telegram-notify|error-relay/))|\.md$' <<< "$files" || true)" ] || app=false
+            # the relay serves the assistant's server out of mcp/
+            [ -n "$(grep -E '^(relay|mcp)/|^\.github/workflows/check\.yml$' <<< "$files" || true)" ] || relay=false
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "relay=$relay" >> "$GITHUB_OUTPUT"
 
   # the parts run at once: each builds what it needs
   core:
@@ -171,9 +176,25 @@ jobs:
           path: |
             app/build/reports/
 
+  # the relay Claude comes in by on a phone or tablet (relay/): its tests run it locally, with no account of Cloudflare
+  relay:
+    needs: changes
+    if: needs.changes.outputs.app == 'true' || needs.changes.outputs.relay == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: mcp
+      - run: npm ci && npm test && npm run check
+        working-directory: relay
+
   # the one GitHub asks for before a merge: every part passed, or none was needed
   check:
-    needs: [changes, core, app, desktop, lint]
+    needs: [changes, core, app, desktop, lint, relay]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
