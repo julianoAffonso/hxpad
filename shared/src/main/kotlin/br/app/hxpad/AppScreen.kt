@@ -188,12 +188,14 @@ internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout:
     }
 }
 
-/** Over every screen of a demonstration: what it is, and the way out of it. */
+/** Over every screen of a demonstration: what it is, and the way out of it. In a low window it is one thin line: the blocks' knobs need the height. */
 @Composable
 internal fun DemoBar(onLeave: () -> Unit) = androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer) {
+    val low = windowClass().height < 620.dp
     androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.demo_bar), Modifier.weight(1f).padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium)
-        androidx.compose.material3.TextButton(onClick = onLeave) { Text(stringResource(R.string.demo_leave)) }
+        Text(stringResource(R.string.demo_bar), Modifier.weight(1f).padding(vertical = if (low) 2.dp else 6.dp), style = if (low) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium)
+        if (low) Text(stringResource(R.string.demo_leave), Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onLeave).padding(horizontal = 24.dp, vertical = 3.dp), style = MaterialTheme.typography.labelLarge)
+        else androidx.compose.material3.TextButton(onClick = onLeave) { Text(stringResource(R.string.demo_leave)) }
     }
 }
 

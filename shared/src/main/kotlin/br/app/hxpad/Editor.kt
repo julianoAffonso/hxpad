@@ -885,13 +885,14 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val end = 40.dp
     // a tablet lying down is short once Android's bars have their share: the room is the knobs'
     val low = window.expandedWidth && window.height < 620.dp
-    val padY = if (low) 6.dp else 12.dp
+    val padY = if (low) 4.dp else 12.dp
     val foldHeight = 44.dp
     BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         val (cellWidth, gap) = chainCells(maxWidth - 16.dp, window)
         val width = end * 2 + cellWidth * 8 + gap * 9
         val padX = (maxWidth - width) / 2
-        val lineHeight = maxOf(cellWidth / if (low) 1.3f else 1.15f, end)
+        val ratio = if (low) 1.45f else CELL_RATIO
+        val lineHeight = maxOf(cellWidth / ratio, end)
         val rowsHeight = if (showB) lineHeight * 2 + inner else lineHeight
         // the middle of the first and of the second row, and the gap before a column (after the last: 8)
         val yA = lineHeight / 2
@@ -960,7 +961,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                         // a free place of the second row where nothing flows (before the split, past the merge) is not drawn:
                         // it comes up while a block is on its way, which may be put there
                         if (block == null && row == 1 && idleOutside(cell % 10)) { Spacer(Modifier.weight(1f)); continue }
-                        Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
+                        Cell(block, catalog, ratio = ratio, selected = st.selected == cell, moving = st.moving == cell,
                             target = (st.movesBlock || carry.cell != 0) && block == null, aim = over == cell && block == null,
                             full = full, text = if (cellWidth > 130.dp) 13f else 11f, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
                                 .onGloballyPositioned { bounds[cell] = it.boundsInRoot() }
@@ -1001,6 +1002,8 @@ internal fun chainCells(room: Dp, window: WindowClass): Pair<Dp, Dp> {
     return if (fill <= most) fill to gap else most to minOf((rows - most * 8) / 9, 48.dp)
 }
 private val CELL_FULL = 120.dp
+/** A block's width over its height; on a tablet lying down it is flatter. */
+private const val CELL_RATIO = 1.15f
 
 /** A line through [points] with its corners rounded, each by [radius] or by what the shorter of its two sides allows. */
 internal fun route(points: List<Offset>, radius: Float) = Path().apply {
@@ -1031,12 +1034,12 @@ internal fun End(label: String, colour: Color, selected: Boolean, size: Dp = 40.
 }
 
 @Composable
-internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, /** the name's size, in sp */ text: Float = 11f, onHold: () -> Unit = {}, onClick: () -> Unit) {
+internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, ratio: Float = CELL_RATIO, /** the name's size, in sp */ text: Float = 11f, onHold: () -> Unit = {}, onClick: () -> Unit) {
     val m = block?.let { catalog.named(it.model) }
     val shape = RoundedCornerShape(12.dp)
     if (block == null) {
         // a free cell is a bead on the rail; while a block is moving, the places it may go to light up. Held, it takes the copied block
-        Box(modifier.aspectRatio(1.15f).clip(shape).combinedClickable(onClick = onClick, onLongClick = onHold), contentAlignment = Alignment.Center) {
+        Box(modifier.aspectRatio(ratio).clip(shape).combinedClickable(onClick = onClick, onLongClick = onHold), contentAlignment = Alignment.Center) {
             val c = if (target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             // with every block the preset may hold in place, a free cell is a plain point of the rail: nothing to add there
             if (full && !target) Box(Modifier.size(8.dp).clip(CircleShape).background(c.copy(alpha = 0.6f)))
@@ -1048,7 +1051,7 @@ internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, mov
     val tint = colour(m?.category ?: "")
     val lit = block.on
     Column(
-        modifier.aspectRatio(1.15f)
+        modifier.aspectRatio(ratio)
             .shadow(if (selected) 10.dp else 2.dp, shape, ambientColor = tint, spotColor = tint)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer)))
