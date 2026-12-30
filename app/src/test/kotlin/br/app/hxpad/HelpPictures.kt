@@ -234,6 +234,12 @@ class HelpPictures {
             Shot("claude") { EditorOf(preset(stock, chain)); ClaudeWindow(RelayState(on = true, connected = true, code = "7K3QF-9XMT2", codeUntil = System.currentTimeMillis() + 300_000), false, false, {}, {}, {}, {}, {}, {}) },
             Shot("claude_ask") { EditorOf(preset(stock, chain)); ClaudeAskDialog(RelayAsk("", "4821")) {} },
             Shot("menu", { said(R.string.menu).performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("kept") {
+                // fixed dates, so the picture changes only when the screen does
+                Demo.copies(stock.kept)
+                stock.keptCopies().forEachIndexed { n, c -> c.file.setLastModified(1_767_100_000_000L - n * 86_400_000L) }
+                KeptScreen(preset(stock, chain), stock) {}
+            },
             Shot("restore") { RestoreAllDialog(126, whole = true, {}, {}) },
             Shot("commands") { CommandsOf(preset(stock, chain), stock) },
             Shot("command") { CommandsOf(preset(stock, chain).let { it.copy(commandClip = listOf(it.commands[0])) }, stock, start = 0) },

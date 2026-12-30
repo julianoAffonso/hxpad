@@ -188,11 +188,12 @@ internal class AssistantStore(
                 // what the person saw is what is replaced, or nothing is
                 val now = read(s, to, s.presetNames()[to])
                 if (!now.sameAs(there)) return@onUnit null
-                val copy = old?.let { keep("preset", to, it.name, "hxp", it.doc) }
                 job.write()
+                val mark = model.kept.mark()
                 val said = model.takeSaid()
                 try {
                     val end = model.saveHere(s, number, to, typed)
+                    val copy = model.kept.since(mark).firstOrNull()
                     val kept = copy?.let { " What slot ${label(to)} held is ${keptAs(it)}." }.orEmpty()
                     if (end == HxViewModel.Saved.NO) throw Refused("Not saved. ${st.message} ${st.notice}".trim() + kept)
                     if (end == HxViewModel.Saved.UNSURE || st.names.getOrNull(to) != typed) throw Refused("The unit did not confirm the save: slot ${label(to)} may hold what it had " +
@@ -200,7 +201,7 @@ internal class AssistantStore(
                 } finally { model.giveBack(said) }
                 val out = JSONObject().put("ok", true).put("saved", true).put("preset", to).put("label", label(to)).put("name", typed)
                     .put("unsaved_edits", st.modified)
-                if (old != null) out.put("replaced", replaced(old.name, copy!!))
+                if (old != null) model.kept.since(mark).firstOrNull()?.let { out.put("replaced", replaced(old.name, it)) }
                 nameNote(typed, name, ask.asked, ask.name, PRESET_NAME)?.let { out.put("name_note", it) }
                 if (st.demo) out.put("demo", true)
                 out
@@ -315,23 +316,17 @@ internal class AssistantStore(
                 val open = s.current().preset == number && s.preset().blocks.any { it.cell == cell && it.model == blockModel }
                 if (!open) throw Refused("Not imported: the open preset or the block changed meanwhile. Nothing was written.")
                 if (irList(s).firstOrNull { it.slot == to } != there) return@onUnit null
-                val copy = there?.let { old ->
-                    val data = try { s.readIr(to) } catch (e: ProtocolException) {
-                        // a unit that is gone ends the session; an IR of a kind that cannot be copied is only not replaced
-                        if (lost(e)) throw e
-                        throw Refused("Not imported: the IR in slot ${to + 1} could not be read to be kept (${e.message}). Nothing was written.")
-                    }
-                    keep("ir", to + 1, old.name, "wav", Wav.file(data.samples))
-                }
-                val kept = copy?.let { " The IR that was there is ${keptAs(it)}." }.orEmpty()
+                val mark = model.kept.mark()
+                fun kept() = model.kept.since(mark).firstOrNull()?.let { " The IR that was there is ${keptAs(it)}." }.orEmpty()
                 job.write()
                 try {
                     if (there != null) s.deleteIr(to)
                     s.sendIr(to, name, samples)
                 } catch (e: ProtocolException) {
-                    throw Refused("The unit did not confirm the IR in slot ${to + 1} (${e.message}). ${irNow(s, to, e)}$kept")
+                    if (e.limit == ProtocolException.Limit.NO_COPY) throw Refused("Not imported: the IR in slot ${to + 1} could not be read to be kept. Nothing was written.")
+                    throw Refused("The unit did not confirm the IR in slot ${to + 1} (${e.message}). ${irNow(s, to, e)}${kept()}")
                 } catch (e: RefusedException) {
-                    throw Refused("The unit refused the IR: ${e.message}. ${irNow(s, to)}$kept")
+                    throw Refused("The unit refused the IR: ${e.message}. ${irNow(s, to)}${kept()}")
                 }
                 model.irsSeen(s.irs())
                 if (ask.capture) app.kept("assistant").let { p -> p.edit().putStringSet(CAPTURES, p.getStringSet(CAPTURES, emptySet()).orEmpty() + s.irSumOf(samples).toString()).apply() }
@@ -340,7 +335,7 @@ internal class AssistantStore(
                 val out = JSONObject().put("ok", true).put("imported", true).put("slot", to + 1).put("name", name).put("block", place(cell))
                     .put("block_plays_it", pointed).put("unsaved_edits", st.modified)
                     .put("note", "The IR is stored in the unit now. " + (if (pointed) "The preset points at it; the preset itself is not saved." else "The block was not pointed at it: $why."))
-                if (there != null) out.put("replaced", replaced(there.name, copy!!))
+                if (there != null) model.kept.since(mark).firstOrNull()?.let { out.put("replaced", replaced(there.name, it)) }
                 nameNote(name, suggested, ask.asked, ask.name, HxViewModel.IR_NAME_MAX)?.let { out.put("name_note", it) }
                 if (st.demo) out.put("demo", true)
                 out
@@ -488,28 +483,9 @@ internal class AssistantStore(
         if (s.working || s.restoring || UnitWork.running.value > 1 || s.unfinishedMove > 0) throw Refused("Nothing was written: HXpad is at work on the unit.")
     }
 
-    fun folder() = File(if (st.demo) app.cacheDir else app.filesDir, "replaced")
-
-    /**
-     * What is about to be replaced, kept and read back before the write: [kind] "preset", "edits" or "ir", [at] its position or
-     * its slot from 1, [real] its name in the unit. Nothing of it is ever deleted. The file's name says all three; a name a file
-     * cannot have is written beside it.
-     */
-    fun keep(kind: String, at: Int, real: String, type: String, bytes: ByteArray): File {
-        val file = runCatching {
-            val dir = folder().apply { mkdirs() }
-            val name = "$kind-${label(at)}-${safe(real)}"
-            var f = File(dir, "$name.$type"); var n = 2
-            while (f.exists()) f = File(dir, "$name ($n).$type").also { n++ }
-            if (safe(real) != real) named(f).writeText(real)
-            f.writeBytes(bytes)
-            f.takeIf { it.readBytes().contentEquals(bytes) }
-        }.getOrNull()
-        return file ?: throw Refused("Nothing was written: a copy of what is there could not be kept.")
-    }
-
-    /** Where a copy's name in the unit is written, when its file's name could not say it: hidden beside it. */
-    fun named(copy: File) = File(copy.parentFile, ".${copy.name}.name")
+    /** What is about to be lost that no write of the unit's storage keeps (edits not saved): [Kept.write], or nothing is done. */
+    fun keep(kind: String, at: Int, real: String, type: String, bytes: ByteArray): File =
+        runCatching { model.kept.write(kind, at, real, type, bytes) }.getOrNull() ?: throw Refused("Nothing was written: a copy of what is there could not be kept.")
 
     /** How an answer says that [file] is kept: by name, for on a phone nobody can open the folder it is in. */
     fun keptAs(file: File) = "kept by HXpad as \"${file.name}\" (restore_kept_copy puts it back)"
@@ -535,8 +511,6 @@ internal class AssistantStore(
             "in a file would not have. Ask the person, here, to save it first (save_preset) or to undo those edits.")
         return s.preset().encode()
     }
-
-    fun safe(name: String) = name.replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().take(31).ifEmpty { "unnamed" }
 
     companion object {
         /** how many empty preset slots are read for and suggested */

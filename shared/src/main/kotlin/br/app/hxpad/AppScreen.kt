@@ -30,7 +30,7 @@ import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.stringResource
 
-private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial, Install }
+private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial, Install, Kept }
 
 @Composable
 internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit,
@@ -77,6 +77,11 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         title = { Text(stringResource(R.string.move_unfinished_title)) }, text = { Text(stringResource(if (st.moveUnsure) R.string.move_unfinished_unsure else R.string.move_unfinished)) },
         dismissButton = { TextButton(onClick = model::leaveMove) { Text(stringResource(R.string.move_later)) } },
         confirmButton = { TextButton(onClick = model::finishMove) { Text(stringResource(R.string.move_finish)) } })
+    // nothing was written for want of its copy: the person may say it goes without one, once
+    if (st.noCopy) AppDialog(onDismissRequest = { model.allowNoCopy(false) },
+        title = { Text(stringResource(R.string.kept_no_copy_title)) }, text = { Text(stringResource(R.string.kept_no_copy)) },
+        dismissButton = { TextButton(onClick = { model.allowNoCopy(false) }) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = { model.allowNoCopy(true) }) { Text(stringResource(R.string.kept_no_copy_go)) } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
     if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false }, list = st.restoreList, settings = st.restoreSettings)
     else if (st.restore.isNotEmpty()) AppDialog(onDismissRequest = { model.restorePreset(null) },
@@ -114,6 +119,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lend, takeBack = model::takeBack, onClose = { screen = Screen.About }); return@Column }
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { if (st.demo) model.tell(demoFirst) else trialAsked = true }, onInstall = { if (st.demo) model.tell(demoFirst) else screen = Screen.Install }, onClose = { screen = Screen.Editor },
             bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }, onRemote = onRemote, onAssistant = onAssistant); return@Column }
+        if (screen == Screen.Kept) { BackHandler { screen = Screen.Editor }; KeptScreen(st, model, onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onRemote = onRemote, onAbout = { screen = Screen.About }, installing = installing, onDemo = model::connectDemo, serving = serving, onStop = model::leaveBridge, network = model.bridge != null); return@Column }
         if (st.demo) DemoBar(model::leaveDemo)
         // the unit went to another preset under the list, or while the app was away: the cell it was opened for is another preset's now
@@ -145,7 +151,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
                 Editor(st, model, covered = screen == Screen.Presets, behind = screen == Screen.Presets || screen == Screen.Browser, onRemote = onRemote, onAssistant = onAssistant, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
                     onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
                     onCommands = { commandsAt = -1; footswitchHeld = false; model.loadSettings(); screen = Screen.Commands },
-                    onHolds = { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone)
+                    onHolds = { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone, onKept = { screen = Screen.Kept })
             }
         }
     }

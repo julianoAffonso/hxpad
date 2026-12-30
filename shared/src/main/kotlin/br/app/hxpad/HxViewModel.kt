@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import br.app.hxpad.core.Keeper
 import br.app.hxpad.core.emptied
 import br.app.hxpad.core.wiring
 import br.app.hxpad.core.Wiring
@@ -104,6 +105,12 @@ data class UiState(
     val target: Int = -1,
     /** counts the presets the screen has been on: an edit asked for on one is not made to the next. Here, so that it changes with the screen and never a moment before or after */
     val visits: Int = 0,
+    /** a copy of what was to be written over could not be made: the screen asks ([HxViewModel.allowNoCopy]) */
+    val noCopy: Boolean = false,
+    /** goes up when the kept copies may be others */
+    val keptChanged: Int = 0,
+    /** a kept copy is on its way back */
+    val puttingBack: Boolean = false,
     /** a command is with the unit, or waits for its turn; a knob being turned is none: it answers on the screen at once */
     val busy: Boolean = false,
     /** the User IR slots in use (a NAM A2 Lite capture is one too) */
@@ -582,6 +589,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         bridge = null
         demo = true
         val unit = Demo.unit(catalog, settingDefs)
+        Demo.copies(kept)
         start { unit.also { it.again() } }
     }
 
@@ -591,6 +599,59 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         demo = false
         disconnect(Link.NoUnit)
         if (cable.find() != null) connect()
+    }
+
+    /** what was replaced or erased from this device, kept: every session of this app asks it before it writes ([Session.keeper]) */
+    internal val kept: Kept = Kept(app, { demo }) { _state.update { it.copy(noCopy = true) } }
+
+    /** The answer to "no copy could be made": written without one the next time it is asked, this once; or not. */
+    fun allowNoCopy(yes: Boolean) { if (yes) kept.allow() else kept.forgetRefused(); _state.update { it.copy(noCopy = false) } }
+
+    internal fun keptCopies(): List<Kept.Copy> = kept.list()
+    internal fun deleteKept(copies: List<Kept.Copy>) { kept.delete(copies); _state.update { it.copy(keptChanged = it.keptChanged + 1) } }
+
+    /**
+     * A kept copy back into the unit: a preset or a preset's edits into the position [to], an IR into the slot [to], counted
+     * from 1. It is written the way anything is, so what is there is kept in turn; the open preset's edits not saved, which a
+     * write into a position drops, are kept too.
+     */
+    internal fun putBack(copy: Kept.Copy, to: Int) {
+        val app = getApplication<Application>()
+        if (changing || unknownFirmware()) return
+        long({ it.copy(restoring = true, puttingBack = true, selected = 0, end = 0) }, { it.copy(restoring = false, puttingBack = false, keptChanged = it.keptChanged + 1) }) { s ->
+            val said = try {
+                val bytes = copy.file.readBytes()
+                val name = AssistantStore.plain(copy.name, if (copy.ir) IR_NAME_MAX else AssistantStore.PRESET_NAME)
+                if (copy.ir) {
+                    val samples = Kept.samples(bytes) ?: throw java.io.IOException(app.getString(R.string.why_file))
+                    if (putIr(s, to - 1, name.ifEmpty { "IR" }, samples)) app.getString(R.string.kept_done_ir, copy.name, to) else app.getString(R.string.kept_already_ir, to)
+                } else {
+                    val preset = Preset.decode(bytes)
+                    _state.value.runs.require(preset)
+                    val open = s.current().preset
+                    if (_state.value.modified && !onlyRecalled(s)) kept.write(Kept.EDITS, open, _state.value.name, "hxp", s.preset().encode())
+                    val arrived = putPreset(s, to, name.ifEmpty { "Preset" }, bytes)
+                    app.getString(if (arrived) R.string.kept_done else R.string.kept_unsure, copy.name, "%03d".format(to))
+                }
+            } catch (e: Exception) {
+                if (e is ProtocolException && (e.limit == ProtocolException.Limit.SILENT || e.limit == ProtocolException.Limit.GONE)) throw e
+                app.getString(R.string.kept_failed, why(e))
+            }
+            _state.update { it.copy(notice = said) }
+        }
+    }
+
+    /** [samples] into the IR slot [slot] (from 0) under [name]; false: it held that already and nothing was written. */
+    internal fun putIr(s: Session, slot: Int, name: String, samples: ByteArray): Boolean {
+        val there = s.irsRead() ?: throw ProtocolException("the unit did not give its User IR list")
+        val old = there.firstOrNull { it.slot == slot }
+        if (old != null && old.name.trim() == name && s.irSum(slot) == s.irSumOf(samples)) return false
+        try {
+            if (old != null) s.deleteIr(slot)
+            s.sendIr(slot, name, samples)
+            if (s.irSum(slot) != s.irSumOf(samples)) throw ProtocolException("the unit holds something else in slot ${slot + 1}")
+        } finally { s.irsRead()?.let(::irsSeen) }
+        return true
     }
 
     /** How a session is made over a link; a test gives one that does not wait on a unit that is none. */
@@ -635,7 +696,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             extras = true; touched = false; clean = null; asLoaded = null
             meter.reset()
             link = open()
-            session = newSession(link)
+            session = newSession(link).also { kept.newSession(); it.keeper = kept }
             val s = session
             // what the unit runs, before anything of it is shown: its catalogs depend on it
             val unit = s.running()
@@ -1926,7 +1987,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         if (asLoaded?.blocks?.isEmpty() == true && s.stored(from)?.let { runCatching { emptied(Preset.decode(it), s.preset()) }.getOrDefault(false) } == true) {
             _state.update { it.copy(message = getApplication<Application>().getString(R.string.save_opened_empty)) }; return false
         }
-        try { s.save(slot, name) } catch (e: Exception) {
+        try { s.save(slot, name, stay = _state.value.visits) } catch (e: Exception) {
             if (e !is ProtocolException && e !is RefusedException) throw e
             failed(e)
             _state.update { it.copy(message = why(e)) }; return false
@@ -2354,7 +2415,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         openedHxb?.let { return restoreHxb(it) }
         val backup = opened ?: return
         val app = getApplication<Application>()
-        long({ it.copy(restore = emptyList(), backup = 0 to backup.irs.size + backup.presets.size + 1, restoring = true) }, { it.copy(backup = null, restoring = false) }) { s ->
+        long({ it.copy(restore = emptyList(), backup = 0 to backup.irs.size + backup.presets.size + 1, restoring = true) }, { kept.group = null; it.copy(backup = null, restoring = false) }) { s ->
+            kept.beginGroup()
             val was = runCatching { s.current().preset }.getOrNull()
             val said = try {
                 val r = Backup.restore(s, backup, s.presetNames(), setOf(VOLUME), ::taken, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
@@ -2382,16 +2444,20 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun restoreHxb(backup: Hxb.Opened) {
         val app = getApplication<Application>()
         openedHxb = null
-        long({ it.copy(restore = emptyList(), backup = 0 to backup.presets.size, restoring = true) }, { it.copy(backup = null, restoring = false) }) { s ->
+        long({ it.copy(restore = emptyList(), backup = 0 to backup.presets.size, restoring = true) }, { kept.group = null; it.copy(backup = null, restoring = false) }) { s ->
+            kept.beginGroup()
+            val had = s.presetNames()
+            var read: Pair<Int, ByteArray?>? = null
             val was = runCatching { s.current().preset }.getOrNull()
             val said = try {
                 val r = HxbRestore.run(backup, object : HxbRestore.Target {
-                    override fun stored(slot: Int) = s.stored(slot)
+                    override fun stored(slot: Int) = s.stored(slot).also { read = slot to it }
                     override fun build(file: Hlx.Preset): List<Hlx.Left> { s.makeWay(); return build(s, file, bare = true) }
                     override fun built() = s.preset()
-                    override fun save(slot: Int, name: String, document: ByteArray) = s.restore(slot, name, document)
+                    override fun save(slot: Int, name: String, document: ByteArray) =
+                        s.restore(slot, name, document, was = read?.takeIf { it.first == slot }?.let { Keeper.Was(it.second, had.getOrElse(slot) { "" }) })
                     override fun arrived(slot: Int, document: ByteArray) = Backup.arrived(s, slot, document)
-                }, s.presetNames(), hlxModels, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
+                }, had, hlxModels, ::why) { done, of -> _state.update { st -> st.copy(backup = done to of) } }
                 fun where(i: HxbRestore.Item) = "%03d %s".format(i.slot, i.name)
                 val stop = r.stopped
                 val (fits, odd) = backup.settings.entries.partition { (id, v) -> stockSettings.firstOrNull { it.id == id }?.takes(v) == true }
@@ -3041,7 +3107,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     s.sendIr(to, name, data.samples)
                 }
                 if (s.irSum(to) != s.irSumOf(data.samples)) throw ProtocolException("the unit holds something else in slot ${to + 1}")
-                if (move) s.deleteIr(from)
+                if (move) s.deleteIr(from, keep = false)      // it is in the other slot now
             } catch (e: ProtocolException) { _state.update { it.copy(notice = why(e)) } }
             val l = s.irs()
             _state.update { it.copy(irs = l) }

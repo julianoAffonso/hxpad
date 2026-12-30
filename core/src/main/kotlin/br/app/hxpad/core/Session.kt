@@ -861,6 +861,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         editor.request(0x29, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x3bL to Mp.Bool(on)))
     }
 
+    /** Whether two presets differ in anything a player sets. */
+    fun differ(a: Preset, b: Preset) = differs(a, b)
+
+    /** asked before anything stored is written over or erased */
+    var keeper: Keeper? = null
+
     /** What the unit reported on its notify stream within the time, e.g. a knob turned on the unit itself. */
     fun notifications(ms: Long): List<Mp> = hear(ms)
 
@@ -962,7 +968,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * the slot is then read, and the save is done once it holds the edit buffer under that name. One refused late, or that never
      * shows, is an exception; the command is not sent again.
      */
-    fun save(preset: Int, name: String, setlist: Int = current().setlist) {
+    fun save(preset: Int, name: String, setlist: Int = current().setlist, /** the editing visit it belongs to ([Keeper.preset]) */ stay: Any? = null) {
+        keeper?.preset(this, setlist, preset, name, null, stay, null)
+        saveNow(preset, name, setlist)
+    }
+
+    private fun saveNow(preset: Int, name: String, setlist: Int) {
         ways.remove(preset)
         val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 10000), pendingMs ?: 4000)
@@ -1211,14 +1222,17 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * reads: the unit stopped answering on USB, and after a power cycle every slot from 28 up had no document left. They were
      * put back from a backup with this routine.
      */
-    fun restore(preset: Int, name: String, document: ByteArray, setlist: Int = current().setlist) {
+    fun restore(preset: Int, name: String, document: ByteArray, setlist: Int = current().setlist,
+                /** what is there, when the caller has just read it */ was: Keeper.Was? = null,
+                /** false only where the caller knows that nothing is lost by it ([Keeper]) */ keep: Boolean = true) {
         val doc = Preset.decode(document)
+        if (keep) keeper?.preset(this, setlist, preset, name, document, null, was)
         val before = global(TEMPO)
         makeWay()
         write(doc, whole = true)
         settle(1000)                     // it goes into the storage next: no hurry there
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
-        try { save(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
+        try { saveNow(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
         settle(500)
     }
 
@@ -1304,8 +1318,10 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun sendIr(slot: Int, name: String, samples: ByteArray) {
         if (samples.size != 4 * 2048 && samples.size != 4 * 1024) throw ProtocolException("an IR is 1,024 or 2,048 samples")
         val clean = name.replace("\u0000", "").trim().take(31).ifEmpty { "IR ${slot + 1}" }
-        if (irs().any { it.slot == slot && it.name.trim() == clean }) {       // the same name there would look finished before the write
-            deleteIr(slot)
+        val there = irs().firstOrNull { it.slot == slot }
+        if (there != null) keeper?.ir(this, there, samples)
+        if (there?.name?.trim() == clean) {       // the same name there would look finished before the write
+            removeIr(slot)
         }
         val sum = irSumOf(samples)
         irTransfer { librarian.request(0x09, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to Mp.Str(clean + "\u0000"), 0x72L to Mp.Int(1),
@@ -1351,7 +1367,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     /** Takes an IR out of its slot, and says so when the unit still lists it a while after: what follows would be about the old one. */
-    fun deleteIr(slot: Int) {
+    fun deleteIr(slot: Int, /** false only where the caller knows that it is in another slot too ([Keeper]) */ keep: Boolean = true) {
+        if (keep) keeper?.let { k -> irs().firstOrNull { it.slot == slot }?.let { k.ir(this, it, null) } }
+        removeIr(slot)
+    }
+
+    private fun removeIr(slot: Int) {
         irTransfer { librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000)) }
         if (!waitIrs(goneMs) { l -> l.none { it.slot == slot } }) throw ProtocolException("the unit accepted, but IR ${slot + 1} is still in its slot")
     }

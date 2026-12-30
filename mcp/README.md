@@ -70,7 +70,7 @@ The limits are in the app, not only in this package.
   can also ask you before each call; leave that on for `answer_question` if you want a second look.
 - **Copies come first.** What a save, an import, a move or a delete replaces or erases is copied into the `replaced` folder of
   HXpad's data before the write; without the copy nothing is written. Ask the assistant to put one back (`list_kept_copies`,
-  `restore_kept_copy`), which it asks about like any write. The copies have no limit of time or number and removing the program leaves them. A slot is read again right
+  `restore_kept_copy`), which it asks about like any write. HXpad keeps the last 500, whoever made the change (also ⋮ → Kept copies), and removing the program leaves them. A slot is read again right
   before the write, and one that cannot be read is never written. Undo does not bring these back. Other presets may use an IR you replace.
 - Opening another preset with unsaved edits: the edits are kept in a file in that same folder, and the assistant tells you.
 - **Global Settings, the volume and what holding a footswitch does** apply to every preset: the question tells the value before and

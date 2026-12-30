@@ -151,7 +151,7 @@ class AssistantOutTest {
     @Test fun `into a position, what was there is shown, asked, copied and then replaced`() {
         connect()
         val file = presetFile(preset = FakeUnit.sample())
-        unit.store(3, "Old One", FakeUnit.empty().let { FakeUnit.sample() })
+        unit.store(3, "Old One", FakeUnit.sample().let { it.withoutBlock(it.blocks.first().cell) })
         val was = unit.stored[3]!!.copyOf()
         val asked = person<Ask.Plan>()
         val o = ok("import_preset", "preset" to 0, "path" to file.path, "slot" to 3)
@@ -195,6 +195,7 @@ class AssistantOutTest {
 
     @Test fun `a write that the unit does not take tells where the copy is`() {
         connect()
+        unit.store(3, "Stored Three", FakeUnit.sample().let { it.withoutBlock(it.blocks.first().cell) })
         // the cable goes as soon as the copy is there
         unit.after = { _, _ -> if (File(app.filesDir, "replaced").list().orEmpty().isNotEmpty()) unit.pulled = true }
         val asked = person<Ask.Plan>()

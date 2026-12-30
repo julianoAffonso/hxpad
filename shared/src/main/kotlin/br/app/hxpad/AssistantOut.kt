@@ -232,9 +232,10 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
                     loses, loses.isNotEmpty())
             },
         ) { _, at, t ->
-            val copy = if (empty(t)) null else store.keep("preset", slot, t.name, "hxp", t.doc.toByteArray())
-            val edits = t.edits?.let { store.keep("edits", own, st.name, "hxp", it.toByteArray()) }
-            val kept = copy?.let { " What position ${label(slot)} held is ${store.keptAs(it)}." }.orEmpty() +
+                        val edits = t.edits?.let { store.keep("edits", own, st.name, "hxp", it.toByteArray()) }
+            val mark = model.kept.mark()
+            fun copy() = model.kept.since(mark).firstOrNull()
+            fun kept() = copy()?.let { " What position ${label(slot)} held is ${store.keptAs(it)}." }.orEmpty() +
                 edits?.let { " The edits of the open preset are ${store.keptAs(it)}." }.orEmpty()
             val unsure = "position ${label(slot)} may hold what it had or the file's preset. Tell the person to look at it."
             // however it ends, where the copies are is told
@@ -245,12 +246,12 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
                     if (store.edits(s)?.toList() != t.edits) throw Refused("Nothing was written: the open preset was edited meanwhile, and that would be lost.")
                     model.putPreset(s, slot, name, bytes)
                 }
-            } catch (e: Refused) { throw Refused(e.message + kept)
-            } catch (e: NotTakenException) { throw Refused("The unit did not take it: $unsure$kept")
-            } catch (e: NotAppliedException) { throw Refused("The unit did not take it: $unsure$kept") }
-            if (!arrived || st.names.getOrNull(slot) != name) throw Refused("The unit did not confirm it: $unsure$kept")
+            } catch (e: Refused) { throw Refused(e.message + kept())
+            } catch (e: NotTakenException) { throw Refused("The unit did not take it: $unsure${kept()}")
+            } catch (e: NotAppliedException) { throw Refused("The unit did not take it: $unsure${kept()}") }
+            if (!arrived || st.names.getOrNull(slot) != name) throw Refused("The unit did not confirm it: $unsure${kept()}")
             JSONObject().put(done, true).put("preset", slot).put("label", label(slot)).put("name", name).put("open_preset", st.preset)
-                .also { o -> if (copy != null) o.put("replaced", store.replaced(t.name, copy)) }
+                .also { o -> copy()?.let { o.put("replaced", store.replaced(t.name, it)) } }
                 .also { o -> if (edits != null) o.put("edits_kept", edits.name) }
                 .also { o -> if (asked != null && name != asked.trim()) o.put("name_note", "The unit takes ${AssistantStore.PRESET_NAME} plain characters: the name is \"$name\".") }
         }

@@ -2355,4 +2355,161 @@ class HxViewModelTest {
             vm.lend()
         } finally { server.close() }
     }
+
+    // ---- what is written over or erased by hand is kept, under the session
+
+    private fun copies() = vm.keptCopies()
+    private fun freshCopies() = java.io.File(app.filesDir, "replaced").deleteRecursively()
+    private fun told() = copies().map { Triple(it.kind, it.at, it.name) }.sortedBy { it.toString() }
+    private val other get() = sample.withoutBlock(sample.blocks.first().cell)
+
+    private fun three() {
+        freshCopies()
+        unit.store(3, "Three", sample); unit.store(4, "Four", other)
+        for (n in 0..1) unit.irs[n] = "Ir ${n + 1}" to irSamples(n + 1)
+        unit.current = 3; unit.buffer = sample; unit.bufferName = "Three"
+        connect(); vm.loadIrs(); until("irs") { st.irs.size == 2 }
+    }
+    private fun irSamples(n: Int) = ByteArray(8192) { i -> if (i % 4 == 3) 0x3c else if (i % 4 == 2) n.toByte() else 0 }
+    private fun edited() { val n = st.blocks.size; vm.remove(st.blocks.first().cell); until("edited") { st.blocks.size == n - 1 && st.modified } }
+    private fun saved(slot: Int, name: String) { val n = unit.saves.size; vm.save(slot, name); until("saved") { unit.saves.size > n }; done() }
+
+    @Test fun `saves of one visit keep what the position held before them, once`() {
+        three()
+        val before = unit.stored[3]!!.copyOf()
+        edited(); saved(3, "Three"); edited(); saved(3, "Three")
+        assertEquals(listOf(Triple("preset", 3, "Three")), told())
+        assertArrayEquals(before, copies().single().file.readBytes())
+        // another visit keeps what this one left there
+        vm.selectPreset(4); until("on 4") { st.preset == 4 && !st.busy }
+        vm.selectPreset(3); until("on 3") { st.preset == 3 && !st.busy }
+        val left = unit.stored[3]!!.copyOf()
+        edited(); saved(3, "Three"); done()
+        assertEquals(2, copies().size)
+        assertTrue(copies().any { it.file.readBytes().contentEquals(left) })
+    }
+
+    @Test fun `save as keeps the other position, and identical or empty content keeps nothing`() {
+        three()
+        saved(3, "Three")
+        assertEquals("the same content", emptyList<Any>(), told())
+        saved(9, "New")
+        assertEquals("an empty position", emptyList<Any>(), told())
+        vm.selectPreset(3); until("on 3") { st.preset == 3 && !st.busy }
+        val four = unit.stored[4]!!.copyOf()
+        saved(4, "Mine")
+        assertEquals(listOf(Triple("preset", 4, "Four")), told())
+        assertArrayEquals(four, copies().single().file.readBytes())
+    }
+
+    @Test fun `paste and erase keep what they write over`() {
+        three()
+        val four = unit.stored[4]!!.copyOf()
+        vm.copyPreset(3); vm.pastePreset(4); until("pasted") { unit.saves.isNotEmpty() && !st.busy }; done()
+        assertEquals(listOf(Triple("preset", 4, "Four")), told())
+        assertArrayEquals(four, copies().single().file.readBytes())
+        val three = unit.stored[3]!!.copyOf()
+        vm.erasePreset(3); until("erased") { st.notice.isNotEmpty() }; done()
+        assertArrayEquals(three, copies().single { it.at == 3 }.file.readBytes())
+        vm.clearNotice(); vm.erasePreset(3); until("again") { st.notice.isNotEmpty() }; done()
+        assertEquals("an empty one is nothing to keep", 2, copies().size)
+    }
+
+    @Test fun `a move and a swap lose nothing, and keep nothing`() {
+        three()
+        vm.carryPreset(3); vm.movePreset(6, false); until("moved") { unit.names[6] == "Three" && !st.reordering }; done()
+        vm.carryPreset(6); vm.movePreset(4, true); until("swapped") { unit.names[4] == "Three" && !st.reordering }; done()
+        assertEquals(emptyList<Any>(), told())
+    }
+
+    @Test fun `renaming keeps nothing, removing an IR and copying one over another keep it`() {
+        three()
+        vm.renamePresetAt(4, "Other"); vm.renameIr(0, "Uno"); done()
+        assertEquals(emptyList<Any>(), told())
+        vm.copyIr(0, 1, true); until("moved") { unit.irs[0] == null && unit.irs[1]?.first == "Uno" }; done()
+        assertEquals("the one written over, not the one moved", listOf(Triple("ir", 2, "Ir 2")), told())
+        assertArrayEquals(br.app.hxpad.core.Wav.file(irSamples(2)), copies().single().file.readBytes())
+        vm.deleteIr(1); until("removed") { unit.irs[1] == null }; done()
+        assertEquals(listOf(Triple("ir", 2, "Ir 2"), Triple("ir", 2, "Uno")), told())
+    }
+
+    @Test fun `a whole backup put back keeps only what it changes, as one group`() {
+        three()
+        val zip = into(Uri.parse("content://test/all.zip")).let { out -> vm.backup(Uri.parse("content://test/all.zip")); until("backed up", 60000) { st.backupResult.isNotEmpty() }; out.toByteArray() }
+        vm.clearBackupResult()
+        unit.store(4, "Changed", sample); unit.irs[1] = "Changed" to irSamples(7)
+        assertTrue(restoreWhole(zip).isNotEmpty()); done()
+        assertEquals(listOf(Triple("ir", 2, "Changed"), Triple("preset", 4, "Changed")), told())
+        assertEquals(1, copies().map { it.group }.distinct().size)
+        assertTrue(copies().first().group != null)
+    }
+
+    @Test fun `HX Edit's backup put back keeps what it changes, as one group`() {
+        three()
+        restoreWhole(hxb(mapOf(3 to drive("One", 0.25), 4 to drive("Two", 0.5)))); done()
+        assertEquals(listOf(Triple("preset", 3, "Three"), Triple("preset", 4, "Four")), told())
+        assertTrue(copies().all { it.group != null })
+    }
+
+    @Test fun `a kept copy put back by hand goes the same way, and what is there is kept`() {
+        three()
+        val three = unit.stored[3]!!.copyOf(); val four = unit.stored[4]!!.copyOf()
+        vm.erasePreset(3); until("erased") { st.notice.isNotEmpty() }; done(); vm.clearNotice()
+        vm.putBack(copies().single(), 4); until("back") { st.notice.isNotEmpty() && !st.puttingBack }; done()
+        assertArrayEquals(three, unit.stored[4]); assertEquals("Three", unit.names[4])
+        assertArrayEquals(four, copies().single { it.at == 4 }.file.readBytes())
+        vm.clearNotice(); vm.deleteIr(0); until("removed") { unit.irs[0] == null }; done()
+        vm.putBack(copies().single { it.ir }, 2); until("ir back") { st.notice.isNotEmpty() && !st.puttingBack }; done()
+        assertArrayEquals(irSamples(1), unit.irs[1]!!.second)
+        assertTrue(copies().any { it.ir && it.name == "Ir 2" })
+    }
+
+    @Test fun `with no copy nothing is written, until the person says so`() {
+        three()
+        unit.unreadable += 4
+        vm.copyPreset(3); vm.pastePreset(4); until("asked") { st.noCopy }; done()
+        assertEquals(0, unit.saves.size); assertEquals("Four", unit.names[4])
+        assertTrue(st.message, st.message.contains(text(R.string.why_no_copy)))
+        vm.allowNoCopy(true)
+        vm.copyPreset(3); vm.pastePreset(4); until("pasted") { unit.saves.isNotEmpty() }; done()
+        assertEquals("Three", unit.names[4])
+        // that once only
+        vm.copyPreset(6); vm.copyPreset(3); vm.pastePreset(4); until("asked again") { st.noCopy }
+    }
+
+    @Test fun `the bytes a write sends are the same with the copy and without it`() {
+        three()
+        val doc = other.encode()
+        fun sent(keeper: br.app.hxpad.core.Keeper?): List<Pair<Int, Mp?>> {
+            val u = FakeUnit().also { it.store(3, "Three", sample) }
+            val s = br.app.hxpad.core.Session(u, 3000, 5, hushMs = 60_000).also { it.keeper = keeper }
+            s.running(); u.calls.clear()
+            s.restore(3, "Mine", doc)
+            s.sendIr(1, "A", irSamples(1)); s.sendIr(1, "B", irSamples(2)); s.deleteIr(1)
+            return u.calls.filter { it.command in listOf(0x09, 0x0f, 0x15, 0x19, 0x47) }.map { it.command to it.params }
+        }
+        val plain = sent(null)
+        val kept = sent(Kept(app, { false }) {})
+        assertEquals(plain.toString(), kept.toString())
+    }
+
+    @Test fun `the oldest copies go past the bound, and young ones stay`() {
+        freshCopies()
+        val kept = Kept(app, { false }) {}
+        val day = 86_400_000L
+        for (n in 1..Kept.MOST + 2) kept.write(Kept.PRESET, n % 126, "P$n", "hxp", byteArrayOf(1, 2, 3, (n % 100).toByte()))
+            .setLastModified(System.currentTimeMillis() - (if (n <= 5) 40 * day - n else day))
+        kept.write(Kept.PRESET, 1, "Last", "hxp", byteArrayOf(9))
+        val names = kept.list().map { it.name }.toSet()
+        assertEquals(Kept.MOST, names.size)
+        assertTrue("P1" !in names && "P3" !in names && "P6" in names && "Last" in names)
+    }
+
+    @Test fun `deleting copies deletes those alone, and the demonstration has some to show`() {
+        vm.connectDemo(); until("demo") { st.link == Link.Connected && st.blocks.isNotEmpty() && !st.busy }
+        val all = copies()
+        assertEquals(listOf("edits", "ir", "preset"), all.map { it.kind }.sorted())
+        vm.deleteKept(all.take(1)); assertEquals(2, copies().size)
+        vm.deleteKept(copies()); assertEquals(0, copies().size)
+    }
 }

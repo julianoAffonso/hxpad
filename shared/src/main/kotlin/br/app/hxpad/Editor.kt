@@ -96,6 +96,7 @@ import java.util.Locale
 
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: (Int, Boolean) -> Unit = { _, _ -> }, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
+           /** what was kept of what was replaced or erased */ onKept: () -> Unit = {},
            /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null,
            /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null,
            /** the list of presets is over it, and says itself what is going on */ covered: Boolean = false,
@@ -274,6 +275,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Item(stringResource(R.string.setlist_export)) { model.exportSetlist() }
                 Item(stringResource(R.string.bundle_export)) { model.exportSetlist(bundle = true) }
                 Item(stringResource(R.string.backup)) { onBackup() }
+                Item(stringResource(R.string.kept_title)) { onKept() }
             }
             @Composable
             fun TheApp() {

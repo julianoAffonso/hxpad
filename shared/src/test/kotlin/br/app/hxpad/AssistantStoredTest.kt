@@ -124,8 +124,9 @@ class AssistantStoredTest {
         assertTrue(q.loses.toString(), q.loses.size == 1 && "Three" in q.loses[0])
         assertTrue(q.copy)
         holds(8, was, 2); holds(3, was, 1); holds(1, was, 2); holds(9, was, 0); empty(0); empty(2)
-        assertArrayEquals(was.docs[3], kept("preset-003-Three"))
-        assertArrayEquals(was.docs[1], kept("preset-001-Six"))
+        // what was deleted, under the name it had by then; Six only moved, so it is lost by nothing and copied by nothing
+        assertArrayEquals(was.docs[3], kept("preset-002-Drei"))
+        assertEquals(listOf("preset-002-Drei.hxp"), folder().list()!!.filter { !it.startsWith(".") })
         assertEquals("the open preset is followed", 9, o.getJSONObject("open_preset").getInt("number"))
         assertEquals(5, o.getJSONArray("done").length())
         assertTrue(o.getJSONArray("copies").length() > 0)
@@ -252,9 +253,10 @@ class AssistantStoredTest {
         assertTrue(q.loses.toString(), q.loses.any { "does not know which presets" in it && "1, 2, 3, 10" in it })
         assertEquals(listOf(null, null), listOf(ir(0), ir(1)))
         assertEquals(was[1], ir(2)); assertEquals("Uno" to was[0]!!.second, ir(9))
-        for ((n, name) in listOf("ir-001-Ir 1", "ir-002-Ir 2", "ir-003-Ir 3").withIndex())
-            assertArrayEquals(name, br.app.hxpad.core.Wav.file(samples(n + 1)), kept(name))
-        assertEquals(3, o.getJSONArray("copies").length())
+        // the one written over and the one deleted; the one moved is in its new slot
+        assertArrayEquals(br.app.hxpad.core.Wav.file(samples(3)), kept("ir-003-Ir 3"))
+        assertArrayEquals(br.app.hxpad.core.Wav.file(samples(1)), kept("ir-001-Uno"))
+        assertEquals(2, o.getJSONArray("copies").length())
         assertEquals(listOf(9, 2), st.irs.map { it.slot }.sortedDescending())
     }
 

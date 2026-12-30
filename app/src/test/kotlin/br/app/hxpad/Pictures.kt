@@ -94,7 +94,7 @@ class Pictures {
         compose.onNodeWithContentDescription(RuntimeEnvironment.getApplication().getString(R.string.menu)).performClick()
         compose.waitForIdle()
         captureScreenRoboImage("$dir/menu-tablet-lying-bars.png")
-        for (id in listOf(R.string.clear_blocks, R.string.backup, R.string.about)) compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).assertIsDisplayed()
+        for (id in listOf(R.string.clear_blocks, R.string.backup, R.string.kept_title, R.string.about)) compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).assertIsDisplayed()
     }
 
     /** A ten inch tablet lying down, less Android's two bars: the second line of knobs was half under the lower one. */

@@ -196,11 +196,11 @@ class AssistantKeptTest {
     @Test fun `the demonstration keeps its own copies, and puts them back`() {
         app.cacheDir.resolve("replaced").deleteRecursively()
         vm.connectDemo(); until("demo") { st.link == Link.Connected && st.blocks.isNotEmpty() && !st.busy }
-        assertEquals(0, list().size)
+        assertEquals("some to show", 3, list().size)
         val number = st.names.indices.first { it != st.preset && st.names[it] == "New Preset" }
         val name = st.names[st.preset]
         val copied = person(); ok("arrange_presets", "steps" to JSONArray().put(JSONObject().put("op", "copy").put("preset", st.preset).put("to", number))); copied()
-        folder().deleteRecursively(); app.cacheDir.resolve("replaced").deleteRecursively()
+        app.cacheDir.resolve("replaced").deleteRecursively()
         val gone = person(); ok("arrange_presets", "steps" to JSONArray().put(JSONObject().put("op", "delete").put("preset", number))); gone()
         assertEquals(name, list().single().getString("name"))
         val back = person(); val o = ok("restore_kept_copy", "copy" to list().single().getString("copy")); back()
