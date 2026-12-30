@@ -2,4 +2,11 @@
 import { readFileSync } from "node:fs";
 
 // the one in package.json (it ships beside dist/), so the two never disagree
-export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+// Where there is no file to read (the relay runs this server inside a Cloudflare Worker), it is not told.
+export const VERSION: string = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
+  } catch {
+    return "0.0.0";
+  }
+})();

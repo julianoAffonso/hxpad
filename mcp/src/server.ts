@@ -90,21 +90,28 @@ const EDIT = { readOnlyHint: false, destructiveHint: false, openWorldHint: false
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
 
 /** [look]: asks the app, when it is there, what else it does, before the assistant asks for the list. */
-export async function openServer(client: HxpadClient): Promise<McpServer> {
-  const { server, app } = build(client);
+export async function openServer(client: HxpadClient, over: Over = {}): Promise<McpServer> {
+  const { server, app } = build(client, over);
   await app.look();
   return server;
 }
 
 export const buildServer = (client: HxpadClient): McpServer => build(client).server;
 
-function build(client: HxpadClient): { server: McpServer; app: AppTools } {
+/** What differs where the app is not on this computer (the relay): tools that cannot work there, and a word said before the rest. */
+export interface Over {
+  without?: ReadonlySet<string>;
+  note?: string;
+}
+
+function build(client: HxpadClient, over: Over = {}): { server: McpServer; app: AppTools } {
   const server = new McpServer(
     { name: "hxpad", version: VERSION },
     {
       // the app's tools come many at once: one word of it is enough
       debouncedNotificationMethods: ["notifications/tools/list_changed"],
       instructions:
+        (over.note ?? "") +
         "HXpad is an editor for the Line 6 HX Stomp guitar effects unit. These tools use the " +
         "HXpad app on this computer; changes to the open preset show on its screen and are heard at once, and nearly all go into the app's undo. " +
         "First use: call hxpad_connect (the person allows it on HXpad's screen, the only thing asked there besides a sign-in to TONE3000). Read get_preset before editing, and pass its " +
@@ -136,6 +143,7 @@ function build(client: HxpadClient): { server: McpServer; app: AppTools } {
     asked: string = name,
   ) => {
     own.add(name);
+    if (over.without?.has(name)) return;
     return server.registerTool(
       name,
       { title, description, inputSchema, annotations },
