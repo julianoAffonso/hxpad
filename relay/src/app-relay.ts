@@ -6,6 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { gate, sha256, type Env } from "./env.js";
 import { quotaSpent, spentText, untilRenewed } from "./quota.js";
+import { HOURLY_CALLS, paused, REPEATS, repeating, TOLD, WAITING_REPEATS, WAITS } from "./brake.js";
 import { RelayClient } from "./relay-client.js";
 import { openServer } from "../../mcp/src/server.js";
 import { CUT_OFF, HxpadError, type AppTool } from "../../mcp/src/client.js";
@@ -49,12 +50,19 @@ export interface Limits {
   /** a wait this long is worth telling Claude of, and not more often than [noteEveryMs] */
   noticeMs: number;
   noteEveryMs: number;
+  /** brake.ts */
+  repeats: number;
+  waitingRepeats: number;
+  hourly: number;
 }
 /** Under Claude's 240 s, and above what the app's own calls take (40 s). Tests shorten them. */
 export const LIMITS: Limits = {
-  callMs: 60_000, confirmMs: 90_000, burst: 40, perSecond: 5, pending: 4, queueMax: 40, queueWaitMs: 90_000, noticeMs: 3000, noteEveryMs: 60_000,
+  callMs: 60_000, confirmMs: 90_000, burst: 40, perSecond: 5, pending: 4, queueMax: 40, queueWaitMs: 90_000, noticeMs: 3000, noteEveryMs: 60_000, repeats: REPEATS, waitingRepeats: WAITING_REPEATS, hourly: HOURLY_CALLS,
 };
 
+/** What the socket carries through hibernation for the brake: the last call and its answer, and the calls of each minute. */
+type Run = { key: string; outcome: string; times: number };
+type Carried = { app: string; run?: Run; minutes?: [number, number][] };
 type Answer = { ok: boolean; status?: number; result?: unknown; error?: string };
 /** A call that waits its turn. */
 type Queued = { socket: WebSocket; go: () => void; fail: (e: Error) => void };
@@ -76,6 +84,77 @@ export class AppRelay extends DurableObject<Env> {
   private behind = false;
   private pumping?: ReturnType<typeof setTimeout>;
   private noted = 0;
+  private run?: Run;
+  private minutes?: [number, number][];
+  /** refusals of a repeated call, or while paused, since the last one that went through */
+  private refused = 0;
+
+  // ---- the brake (brake.ts)
+
+  private carried(socket: WebSocket) {
+    const kept = socket.deserializeAttachment() as Carried;
+    this.run ??= kept.run;
+    this.minutes ??= kept.minutes ?? [];
+    return kept;
+  }
+
+  private keep(socket: WebSocket) {
+    socket.serializeAttachment({ app: this.carried(socket).app, run: this.run, minutes: this.minutes });
+  }
+
+  private lately(): number {
+    const from = Math.floor(Date.now() / 60_000) - 59;
+    this.minutes = (this.minutes ?? []).filter(([m]) => m >= from);
+    return this.minutes.reduce((all, [, n]) => all + n, 0);
+  }
+
+  /** The count a pause began at, when there is one: written once as it begins, gone once it ends. */
+  private async pause(): Promise<number | undefined> {
+    return this.ctx.storage.get<number>("paused");
+  }
+
+  /** A call refused by the brake: said as the tool's answer a few times, then marked for the Worker to answer by itself. */
+  private stop(why: string): never {
+    this.refused++;
+    throw new HxpadError(why, this.refused > TOLD ? 429 : undefined);
+  }
+
+  private async brake(socket: WebSocket, tool: string, key: string) {
+    this.carried(socket);
+    const since = await this.pause();
+    if (since !== undefined) this.stop(paused(since));
+    const most = WAITS.has(tool) ? this.limits.waitingRepeats : this.limits.repeats;
+    if (this.run?.key === key && this.run.times >= most) this.stop(repeating(this.run.times));
+    const calls = this.lately();
+    if (calls >= this.limits.hourly) {
+      await this.ctx.storage.put("paused", calls);
+      this.send(socket, { t: "paused", count: calls });
+      this.stop(paused(calls));
+    }
+  }
+
+  private counted(socket: WebSocket) {
+    this.lately();
+    const now = Math.floor(Date.now() / 60_000);
+    const last = this.minutes!.at(-1);
+    if (last?.[0] === now) last[1]++;
+    else this.minutes!.push([now, 1]);
+    this.refused = 0;
+    this.keep(socket);
+  }
+
+  private ran(socket: WebSocket, key: string, outcome: string) {
+    this.run = this.run?.key === key && this.run.outcome === outcome ? { key, outcome, times: this.run.times + 1 } : { key, outcome, times: 1 };
+    this.keep(socket);
+  }
+
+  /** The person says to go on, or ends the access: the pause is over and the hour starts anew. */
+  private async release() {
+    this.minutes = [];
+    this.run = undefined;
+    this.refused = 0;
+    await this.ctx.storage.delete("paused");
+  }
 
   // ---- turns: past the rate, or with [pending] calls under way, a call waits; those that waited are done one after another
 
@@ -259,6 +338,8 @@ export class AppRelay extends DurableObject<Env> {
         // written only when it changed: a tablet that reconnects often costs no writes
         if ((await this.ctx.storage.get("app")) !== list) await this.ctx.storage.put("app", list);
         this.send(socket, { t: "linked", linked: (await this.state()).linked });
+        const since = await this.pause();
+        this.send(socket, since === undefined ? { t: "resumed" } : { t: "paused", count: since });
         break;
       }
       case "code": {
@@ -280,7 +361,13 @@ export class AppRelay extends DurableObject<Env> {
         w.done({ ok: m.ok === true, status: m.status, result: m.result, error: typeof m.error === "string" ? m.error : undefined });
         break;
       }
+      case "continue": {
+        await this.release();
+        this.send(socket, { t: "resumed" });
+        break;
+      }
       case "revoke": {
+        await this.release();
         await this.ctx.storage.put({ epoch: (await this.state()).epoch + 1, linked: false });
         await gate(this.env).dropCode(app);
         for (const answer of this.pairs.values()) answer(false);
@@ -325,6 +412,8 @@ export class AppRelay extends DurableObject<Env> {
     this.unqueue();
     const epoch = (await this.state()).epoch + 1;
     await this.ctx.storage.put({ epoch, linked: true });
+    await this.release();
+    this.send(socket, { t: "resumed" });
     this.send(socket, { t: "linked", linked: true });
     return { epoch };
   }
@@ -346,16 +435,25 @@ export class AppRelay extends DurableObject<Env> {
   async callApp(tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     let socket = this.socket();
     if (!socket) throw new HxpadError(OFFLINE);
+    const key = await sha256(JSON.stringify([tool, args]));
+    await this.brake(socket, tool, key);
     const turn = await this.turn(socket, signal);
     try {
       if (signal?.aborted) throw new HxpadError(GIVEN_UP);
       if (socket !== this.socket()) throw new HxpadError(NOT_DONE);
+      // those that waited their turn may have waited into a pause
+      await this.brake(socket, tool, key);
+      this.counted(socket);
       let result: unknown;
       try {
         if (this.broken) throw new Error(this.broken);
         result = await this.sent(socket, tool, args);
+        this.ran(socket, key, await sha256(JSON.stringify(result ?? null)));
       } catch (e) {
-        if (!quotaSpent(e)) throw e;
+        if (!quotaSpent(e)) {
+          this.ran(socket, key, await sha256(`error: ${(e as Error).message}`));
+          throw e;
+        }
         this.tellSpent();
         throw new HxpadError(spentText(await this.offset().catch(() => undefined as unknown as number)));
       }
@@ -385,9 +483,14 @@ export class AppRelay extends DurableObject<Env> {
   private async mcp(request: Request): Promise<Response> {
     // no streams of its own: nothing to GET, and no session to DELETE
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-    const server = await openServer(new RelayClient(this, request.signal), { without: NOT_HERE, note: NOTE });
+    let brake = false;
+    const server = await openServer(new RelayClient(this, request.signal, () => (brake = true)), { without: NOT_HERE, note: NOTE });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
-    return transport.handleRequest(request);
+    const answer = await transport.handleRequest(request);
+    if (!brake) return answer;
+    const marked = new Response(answer.body, answer);
+    marked.headers.set("x-brake", (await this.pause()) === undefined ? "call" : "all");
+    return marked;
   }
 }

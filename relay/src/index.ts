@@ -5,6 +5,7 @@
 import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { authorize, CALLBACK, claudeClient } from "./authorize.js";
 import { quotaSpent, refusal, spentText, untilRenewed } from "./quota.js";
+import { RETRY_SECONDS } from "./brake.js";
 import { addressOf, appOf, gate, sha256, type Env, type Props } from "./env.js";
 import { kvOf } from "./gate.js";
 
@@ -28,7 +29,16 @@ function provider(env: Env) {
         const headers = new Headers(request.headers);
         headers.delete("Authorization"); // the app's object has no use for the token
         headers.set("x-epoch", String(epoch)); // over anything the client sent by that name
-        return stub.fetch(new Request(request, { headers }));
+        const call = request.method === "POST" ? request.clone() : null;
+        const answer = await stub.fetch(new Request(request, { headers }));
+        const brake = answer.headers.get("x-brake");
+        const token = request.headers.get("Authorization");
+        if (!brake || !token || !call) return answer;
+        if (stopped.size >= 1000) stopped.clear();
+        // a pause stops every call of the token; a repeated call only itself, for another one ends the repetition
+        const key = brake === "all" ? await sha256(token) : await callKey(token, await call.json().catch(() => null));
+        if (key) stopped.set(key, Date.now() + RETRY_SECONDS * 1000);
+        return tooMany();
       },
     },
     defaultHandler: {
@@ -100,7 +110,33 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   for (const named of [url.searchParams.get("client_id"), form?.get("client_id"), basicClient(request)]) {
     if (named && !claudeClient(named)) return plain(400, "Only Claude can be connected to this relay.");
   }
+  if (url.pathname === "/mcp" && request.method === "POST") {
+    const again = await insisting(request.headers.get("Authorization"), body);
+    if (again) return again;
+  }
   return provider(env).fetch(body, { ...env, OAUTH_KV: kvOf(gate(env)) } as Env, ctx);
+}
+
+/**
+ * What an assistant that goes on asking past the brake is answered from here, at no cost in Durable Object requests: by the
+ * digest of its token, or of its token and the call. In this isolate's memory and for [RETRY_SECONDS]: best effort, and a
+ * "Continue" on HXpad takes that long at most to reach here.
+ */
+const stopped = new Map<string, number>();
+const tooMany = () => plain(429, "Too many requests in a row: stop, and ask the person to look at HXpad.", { "Retry-After": String(RETRY_SECONDS) });
+
+async function callKey(token: string, asked: any): Promise<string | null> {
+  return asked?.method === "tools/call" ? sha256(`${token} ${JSON.stringify([asked.params?.name, asked.params?.arguments])}`) : null;
+}
+
+async function insisting(token: string | null, body: Request): Promise<Response | null> {
+  if (!token || !stopped.size) return null;
+  const asked = (await body.clone().json().catch(() => null)) as { method?: string } | null;
+  if (asked?.method !== "tools/call") return null;
+  for (const key of [await sha256(token), await callKey(token, asked)]) {
+    if (key && (stopped.get(key) ?? 0) > Date.now()) return tooMany();
+  }
+  return null;
 }
 
 /** The client a Basic header names: undefined with no such header; one that cannot be read is named as nothing of Claude's. */

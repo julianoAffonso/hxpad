@@ -1,6 +1,7 @@
 // The relay in workerd, with the app played by a WebSocket here and Claude by plain requests.
 import { SELF, env, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { vi, describe, expect, it } from "vitest";
+import { TOLD } from "../src/brake.js";
 import { addressOf, sha256, type Env } from "../src/env.js";
 import { CUT_OFF } from "../../mcp/src/client.js";
 
@@ -550,4 +551,101 @@ describe("Cloudflare's quota for the day", () => {
     expect(app.closed).toBe(0);
   });
 
+});
+
+describe("the brake for an assistant in a loop", () => {
+  const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any, state: DurableObjectState) => T) => Promise<T>;
+  async function paired(limits: Record<string, number> = {}) {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    app.answer = (c) => ({ ok: true, result: { same: c.tool } });
+    await limit(app, { burst: 10_000, perSecond: 10_000, ...limits });
+    await run(await appObject(app), (o) => void (o.tokens = 10_000));
+    return { app, t, ask: (tool = "set_tempo", bpm = 1) => call(t.access_token, tool, { bpm }) };
+  }
+  const raw = (access: string, bpm: number) => mcp(access, "tools/call", { name: "set_tempo", arguments: { bpm } });
+
+  it("does not send the same call with the same answer an eleventh time, until another goes between", async () => {
+    const { app, ask } = await paired();
+    for (let i = 0; i < 10; i++) expect((await ask()).isError).toBe(false);
+    const eleventh = await ask();
+    expect(eleventh).toMatchObject({ isError: true });
+    expect(eleventh.text).toContain("10 times in a row");
+    expect(app.calls).toHaveLength(10);
+    expect((await ask("set_tempo", 2)).isError).toBe(false);
+    expect((await ask()).isError).toBe(false);
+    // nine and another between, over and over: never touched
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 9; i++) expect((await ask("set_tempo", 5)).isError).toBe(false);
+      expect((await ask("set_tempo", 6)).isError).toBe(false);
+    }
+  });
+
+  it("lets a call whose answer changes, and one that waits for the person, go on", async () => {
+    const { app, t } = await paired();
+    let n = 0;
+    app.answer = () => ({ ok: true, result: { n: n++ } });
+    for (let i = 0; i < 15; i++) expect((await call(t.access_token, "get_preset")).isError).toBe(false);
+    app.answer = () => ({ ok: true, result: { state: "waiting" } });
+    for (let i = 0; i < 40; i++) expect((await call(t.access_token, "job_status")).isError).toBe(false);
+    expect((await call(t.access_token, "job_status")).isError).toBe(true);
+  });
+
+  it("answers one that insists with 429 from the Worker alone, and lets its other calls through", async () => {
+    const { app, t, ask } = await paired({ repeats: 2 });
+    await ask();
+    await ask();
+    for (let i = 0; i < TOLD; i++) expect((await ask()).isError).toBe(true);
+    const fourth = await raw(t.access_token, 1);
+    expect(fourth.status).toBe(429);
+    expect(fourth.headers.get("Retry-After")).toBe("60");
+    // the Worker answers by itself: the app's object, made to fail, is not asked
+    await broken(await appObject(app), "not asked");
+    expect((await raw(t.access_token, 1)).status).toBe(429);
+    await broken(await appObject(app), undefined);
+    expect((await ask("set_tempo", 9)).isError).toBe(false);
+  });
+
+  it("never touches a long ordinary session of 200 mixed calls", async () => {
+    const { app, t } = await paired();
+    app.answer = (c) => ({ ok: true, result: c.tool === "set_tempo" ? { ok: true } : { blocks: [1, 2] } });
+    for (let i = 0; i < 200; i++) {
+      const tool = ["get_preset", "set_tempo", "list_presets", "get_preset", "job_status"][i % 5]!;
+      // the flood guard of the app's socket (200 messages in 10 s) is not what is looked at: no real session is this fast
+      if (i === 150) await run(await appObject(app), (o) => void (o.heard = 0));
+      const got = await call(t.access_token, tool, i % 3 ? { bpm: i % 7 } : {});
+      expect(got.isError, `call ${i} ${got.text}`).toBe(false);
+    }
+    expect(app.calls).toHaveLength(200);
+    expect(app.got.some((m) => m.t === "paused")).toBe(false);
+  }, 60_000);
+
+  it("pauses at the hour's number, keeps the pause through hibernation and a reconnection, and goes on when told", async () => {
+    const { app, t, ask } = await paired({ hourly: 3 });
+    for (let i = 0; i < 3; i++) expect((await ask("set_tempo", i)).isError).toBe(false);
+    const held = await ask("set_tempo", 3);
+    expect(held.text).toContain("Paused, nothing was done: 3 requests");
+    await app.until(() => app.got.some((m) => m.t === "paused" && m.count === 3));
+    expect(app.calls).toHaveLength(3);
+    const object = await appObject(app);
+    await evictDurableObject(object as any);
+    expect((await ask("set_tempo", 4)).text).toContain("Paused");
+    app.ws.close(1000);
+    const back = await FakeApp.open("A", app.secret);
+    await back.until(() => back.got.some((m) => m.t === "paused"));
+    back.answer = (c) => ({ ok: true, result: c.args });
+    back.send({ t: "continue" });
+    await back.until(() => back.got.some((m) => m.t === "resumed"));
+    for (let i = 10; i < 13; i++) expect((await call(t.access_token, "set_tempo", { bpm: i })).isError).toBe(false);
+  });
+
+  it("ends a paused Claude's access when the person disconnects", async () => {
+    const { app, t, ask } = await paired({ hourly: 1 });
+    await ask();
+    expect((await ask("set_tempo", 2)).isError).toBe(true);
+    app.send({ t: "revoke" });
+    await app.until(() => app.got.some((m) => m.t === "linked" && m.linked === false));
+    expect((await mcp(t.access_token, "tools/list")).status).toBe(401);
+    expect(await run(await appObject(app), (_, state) => state.storage.get("paused"))).toBeUndefined();
+  });
 });
