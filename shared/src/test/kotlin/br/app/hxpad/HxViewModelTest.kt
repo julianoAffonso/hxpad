@@ -2526,6 +2526,29 @@ class HxViewModelTest {
         assertTrue("P1" !in names && "P3" !in names && "P6" in names && "Last" in names)
     }
 
+    @Test fun `a copy that is there already counts as made now, and is told as one made`() {
+        freshCopies()
+        val kept = Kept(app, { false }) {}
+        val old = System.currentTimeMillis() - 40 * 86_400_000L
+        for (grouped in listOf(false, true)) {
+            if (grouped) kept.beginGroup()
+            val first = kept.write(Kept.PRESET, 1, "Again", "hxp", byteArrayOf(1, 2))
+            first.setLastModified(old)
+            val later = kept.write(Kept.PRESET, 2, "Other", "hxp", byteArrayOf(3))
+            later.setLastModified(old + 1000)
+            val mark = kept.mark()
+            assertEquals(first, kept.write(Kept.PRESET, 1, "Again", "hxp", byteArrayOf(1, 2)))
+            assertEquals(listOf(first), kept.since(mark))
+            val order = kept.list().map { it.file }
+            assertTrue("above what was kept after it first was", order.indexOf(first) < order.indexOf(later))
+            val listed = kept.list().first { it.file == first }
+            assertTrue("and young again", listed.time > System.currentTimeMillis() - 60_000)
+            // one kept outside a restore is no member of it: the restore has its own
+            assertEquals(grouped, listed.group != null)
+        }
+        assertEquals("the restore's and the one before it", 2, kept.list().count { it.name == "Again" })
+    }
+
     @Test fun `deleting copies deletes those alone, and the demonstration has some to show`() {
         vm.connectDemo(); until("demo") { st.link == Link.Connected && st.blocks.isNotEmpty() && !st.busy }
         val all = copies()

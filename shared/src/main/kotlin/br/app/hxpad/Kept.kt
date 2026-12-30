@@ -99,7 +99,8 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
         var f = File(dir, "$base.$type"); var n = 2
         while (f.exists()) {
             // what is kept already, byte for byte, is not kept twice
-            if (f.readBytes().contentEquals(bytes) && realName(f, safe(real)) == real) return f
+            // it counts as made now: listed first, spared as a young one, and told to whoever asks what this write kept
+            if (f.readBytes().contentEquals(bytes) && realName(f, safe(real)) == real) return f.also { it.setLastModified(System.currentTimeMillis()); written += it }
             f = File(dir, "$base ($n).$type"); n++
         }
         if (safe(real) != real) named(f).writeText(real)
