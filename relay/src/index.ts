@@ -95,10 +95,26 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (url.pathname === "/token") form = new URLSearchParams(new TextDecoder().decode(bytes));
   }
   // before the library fetches a metadata document: only Claude's own
-  for (const named of [url.searchParams.get("client_id"), form?.get("client_id")]) {
+  // a client may name itself in a Basic header as well (RFC 6749, section 2.3.1), and the library takes it from there
+  for (const named of [url.searchParams.get("client_id"), form?.get("client_id"), basicClient(request)]) {
     if (named && !claudeClient(named)) return plain(400, "Only Claude can be connected to this relay.");
   }
   return provider(env).fetch(body, { ...env, OAUTH_KV: kvOf(gate(env)) } as Env, ctx);
+}
+
+/** The client a Basic header names: undefined with no such header; one that cannot be read is named as nothing of Claude's. */
+function basicClient(request: Request): string | undefined {
+  const basic = /^\s*basic\s+(.*)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
+  if (basic === undefined) return undefined;
+  try {
+    const pair = atob(basic.trim());
+    const colon = pair.indexOf(":");
+    // one not encoded as the RFC has it may be a URL cut at its own colon: what stands before it is then "https"
+    const id = decodeURIComponent((colon < 0 ? pair : pair.slice(0, colon)).replace(/\+/g, " "));
+    return /^https?$/i.test(id) ? "http://unreadable" : id;
+  } catch {
+    return "http://unreadable";
+  }
 }
 
 /** The body, or null once it is over [most]: what says its own length is not taken at its word. */

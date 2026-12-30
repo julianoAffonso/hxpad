@@ -326,3 +326,21 @@ describe("limits", () => {
     expect(JSON.stringify(own)).not.toContain("137");
   });
 });
+
+describe("a client named in a Basic header", () => {
+  it("passes the same check", async () => {
+    const basic = (text: string) => SELF.fetch(`${URL_}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: `Basic ${btoa(text)}` },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: "a:b:c" }),
+    });
+    for (const id of [`${encodeURIComponent("https://evil.example/c.json")}:`, "https://evil.example/c.json:", "%zz:"]) {
+      const r = await basic(id);
+      expect(r.status, id).toBe(400);
+      expect(await r.text()).toBe("Only Claude can be connected to this relay.");
+    }
+    // a registered client's own goes to the library, which says what is wrong with the grant
+    const { client_id } = (await (await register()).json()) as { client_id: string };
+    expect(await (await basic(`${client_id}:`)).text()).not.toContain("Only Claude");
+  });
+});
