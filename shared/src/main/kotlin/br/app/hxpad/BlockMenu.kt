@@ -106,6 +106,6 @@ fun PasteDialog(copied: String, replaced: String?, full: Boolean, onPaste: () ->
         dismissButton = { Row {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
             // at a free cell the copy may not be what is wanted there
-            if (replaced == null) TextButton(onClick = { onDismiss(); onOther() }) { Text(stringResource(R.string.block_paste_other)) }
+            if (replaced == null) TextButton(onClick = { onOther(); onDismiss() }) { Text(stringResource(R.string.block_paste_other)) }
         } })
 }

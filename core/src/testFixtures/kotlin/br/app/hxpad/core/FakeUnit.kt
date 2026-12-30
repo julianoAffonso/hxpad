@@ -826,6 +826,8 @@ class FakeUnit(slots: Int = 126) : Link {
     }
 
     private fun setModel(cell: Int, model: Int, cab: Int) {
+        // the input's cell: what the app asked for when it lost the cell of a paste, and what a unit answered it (30/12/2026)
+        if (cell == 0) no(-303)
         if (cell !in Preset.ROW_A + Preset.ROW_B) no()
         val first = models[model] ?: no(-22)
         val second = if (cab >= 0) models[cab] ?: no(-22) else null
