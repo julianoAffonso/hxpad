@@ -795,12 +795,6 @@ describe("what a stranger's socket can spend", () => {
   const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any, state: DurableObjectState) => T) => Promise<T>;
   const kept = async (app: FakeApp) => Object.fromEntries(await run(await appObject(app), (_, state) => state.storage.list()));
   const hello = (app: FakeApp, version: string, tools: unknown[] = []) => app.send({ t: "hello", version, tools });
-  /** what was said before [app] asked this has been heard */
-  const heard = async (app: FakeApp) => {
-    app.got.length = 0;
-    hello(app, "last");
-    await app.next("linked");
-  };
 
   it("takes no hello much larger than the app's", async () => {
     const app = await FakeApp.open("A");
@@ -811,8 +805,10 @@ describe("what a stranger's socket can spend", () => {
 
   it("writes a few changed hellos an hour and no more", async () => {
     const app = await FakeApp.open("A");
+    app.got.length = 0;
     for (let i = 0; i < 20; i++) hello(app, `v${i}`);
-    await heard(app);
+    // each is answered once it is dealt with: the last answer, not the first, says that all were
+    await app.until(() => app.got.filter((m) => m.t === "linked").length === 20);
     // the one of [FakeApp.open] and five more
     expect(JSON.parse((await kept(app)).app as string).version).toBe("v4");
   });
