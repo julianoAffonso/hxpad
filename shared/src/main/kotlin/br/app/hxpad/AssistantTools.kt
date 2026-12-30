@@ -55,10 +55,13 @@ internal class AssistantTools(
         if (tool == "answer_question") return store.answer(a)
         // what there is to ask for does not depend on the unit, nor wait for it
         if (tool == "tools") return told()
+        // what the person let in when this was asked: ended or turned off while it waits for its turn, it is not done
+        val let = assistant().let()
         // one at a time: what one says on the screen is not taken for another's
         if (!turn.tryLock(2, TimeUnit.SECONDS)) throw Refused("HXpad is still doing what was asked before (or is waiting for the person to answer). Try again in a moment.")
         val away = elsewhere()
         try {
+            if (assistant().let() != let) throw Refused(ENDED)
             return when (tool) {
                 "status" -> status()
                 "list_presets" -> listPresets()
@@ -752,6 +755,7 @@ internal class AssistantTools(
     private fun raw(v: Mp): String = when (v) { is Mp.Bool -> v.value.toString(); is Mp.Int -> v.value.toString(); is Mp.F32 -> Units.plain(v.value); else -> "?" }
 
     companion object {
+        const val ENDED = "Nothing was done: the person ended this connection, or turned the assistant off, while this waited its turn."
         const val ELSEWHERE = "Nothing was done: the HX Stomp is being edited from another device, through HXpad's remote control. " +
             "Tell the person to turn on Claude on that device, or to take the HX Stomp back on this one."
         const val TAKEN = "Another device took the HX Stomp, through HXpad's remote control, while this was under way: it may have been done or not. " +

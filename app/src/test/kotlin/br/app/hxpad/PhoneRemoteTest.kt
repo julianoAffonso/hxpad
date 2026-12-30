@@ -325,6 +325,36 @@ class PhoneRemoteTest {
         }
     }
 
+    @Test fun `an edit that waited its turn is not done after the access ended or the switch went off`() {
+        for (end in listOf<Pair<String, (PhoneClaude) -> Unit>>("ended" to { it.relay.revoke() }, "off" to { it.turn(false) })) {
+            FakeRelay().use { relay ->
+                val here = editor(); until("connected") { here.state.value.link == Link.Connected && here.state.value.blocks.size > 1 }
+                val onA = claudeOn(here, relay); onA.turn(true)
+                until("on the relay") { onA.relay.state.value.connected }
+                val (first, second) = here.state.value.blocks
+                val was = open(second.cell)
+                val held = java.util.concurrent.CountDownLatch(1)
+                waiting = 0; slow = held
+                fun say(id: String, tool: String, args: org.json.JSONObject) = relay.say("call") { put("id", id); put("tool", tool); put("args", args) }
+                say("1", "set_block_on", switch(here, first.cell, !first.on))
+                until("under way") { waiting > 0 }
+                // three wait for their turn and hold the other threads; the edit is behind them, not yet begun
+                for (id in listOf("2", "3", "4")) say(id, "get_preset", org.json.JSONObject())
+                say("5", "set_block_on", switch(here, second.cell, !second.on))
+                val answers = java.util.concurrent.LinkedBlockingQueue<Pair<Int, org.json.JSONObject>>()
+                kotlin.concurrent.thread { answers.put(onA.does("set_block_on", switch(here, second.cell, !second.on))) }
+                Thread.sleep(400)
+                end.second(onA)
+                slow = null; held.countDown()
+                until("the waiting one answered") { answers.size == 1 }
+                assertEquals(end.first, AssistantTools.ENDED, answers.poll()!!.second.optString("error"))
+                Thread.sleep(1500); idle()
+                assertEquals("${end.first}: not done", was, open(second.cell))
+                PhoneClaude.forget(); here.lend()
+            }
+        }
+    }
+
     @Test fun `both services at once hold each their own, and stopping one leaves the other`() {
         FakeRelay().use { relay ->
             val here = editor(); until("connected") { here.state.value.link == Link.Connected }

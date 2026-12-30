@@ -286,8 +286,13 @@ internal class Relay(
         if (kept.getBoolean(REVOKE, false)) return refuse("The person ended this connection in HXpad.")
         if (tool in NOT_HERE) return refuse("This needs HXpad on a computer: it cannot be done on a phone or tablet. Nothing was done.")
         val args = m.optJSONObject("args") ?: JSONObject()
+        // as it stood when this came: it may wait here for a thread
+        val let = assistant.let()
         runCatching {
-            calls.execute { val (status, body) = assistant.run(NAME, ID, tool, args); say(status, body) }
+            calls.execute {
+                if (assistant.let() != let) return@execute refuse(AssistantTools.ENDED)
+                val (status, body) = assistant.run(NAME, ID, tool, args); say(status, body)
+            }
         }.onFailure { refuse("HXpad is still answering other calls: wait a moment and try again. Nothing was done.") }
     }
 
