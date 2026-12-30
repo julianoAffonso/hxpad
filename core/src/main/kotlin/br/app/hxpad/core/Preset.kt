@@ -503,8 +503,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         }
 
     /**
-     * This preset without that controller: its entry, a value's footswitch node, and its place in every snapshot's table, the
-     * ones after it closing the gap.
+     * This preset without that controller: its entry, a value's footswitch node, and what every snapshot keeps for it, the
+     * numbers and the entries after it closing the gap.
      */
     fun without(old: Controller): Preset {
         val lists = sections[4] as? Mp.Arr ?: throw ProtocolException("the preset has no controllers section")
@@ -517,47 +517,67 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val feet = if (old.bypass) nodes else nodes.keeping { n -> n.map?.get(11)?.map?.let { it[0]?.long == 2L && it[8]?.long == old.cell.toLong() && it[9]?.map?.get(29)?.long == old.param.toLong() &&
             (it[9]?.map?.get(28)?.long ?: 0L) == old.part.toLong() } != true }
         val rest = numbers().filter { it != old.index }
-        return Preset(magic, sections.with(4, left).with(3, s3.with(8, feet))).numbered(rest.associateWith { if (it > old.index) it - 1 else it }, old.index)
+        return Preset(magic, sections.with(4, left).with(3, s3.with(8, feet))).numbered(rest.associateWith { if (it > old.index) it - 1 else it })
     }
 
     /**
-     * This preset with its controllers numbered from 0 with no gap. The unit leaves one itself when its own command takes an
-     * assignment away, and of a document with a gap it does not apply the last controller, in any snapshot (seen on a unit,
-     * 26/12/2026).
+     * This preset with its controllers numbered from 0 with no gap, and the snapshots' values one after another ([tidy]). The unit
+     * leaves a gap in the numbers itself when its own command takes an assignment away, and of a document with one it does not
+     * apply the last controller, in any snapshot (seen on a unit, 26/12/2026).
      */
     fun dense(): Preset {
         val now = numbers().sorted()
-        if (now == now.indices.toList() || now.distinct().size != now.size) return this
-        return numbered(now.withIndex().associate { it.value to it.index }, null)
+        if (now == now.indices.toList() || now.distinct().size != now.size) return tidy()
+        return numbered(now.withIndex().associate { it.value to it.index })
     }
     private fun numbers() = sections[4]?.list.orEmpty().flatMap { l -> l.list.orEmpty().mapNotNull { e -> e.map?.takeIf { it[1]?.map != null }?.get(0)?.long?.toInt() } }
 
-    /** The controllers under those numbers, each snapshot's table with them; [gone]: a place of the tables that is taken out. */
-    private fun numbered(to: Map<Int, Int>, gone: Int?): Preset {
+    /**
+     * This preset with each snapshot's table of values as the unit has it: one entry for each controller that moves a value, one
+     * after another from the first place, and their count beside the snapshots (key 8). An on/off has a number and no entry, so an
+     * entry is known by the number in it and not by its place (kazt81, issue 7, and seen on a unit, 30/12/2026). Of a document with a
+     * place left free among them, as HXpad wrote until 0.1.589 after an on/off, the unit refuses to recall any snapshot.
+     */
+    fun tidy(): Preset {
+        val own = controllers.filter { !it.bypass }.map { it.index.toLong() }
+        val s10 = sections[10]?.map ?: return this
+        val rows = s10[10]?.list ?: return this
+        if (own.distinct().size != own.size) return this
+        val well = (s10[8] !is Mp.Int || s10[8]!!.long == own.size.toLong()) && rows.all { r -> r.map?.get(2)?.list?.let { l ->
+            l.size < own.size || l.take(own.size).map { it.list?.getOrNull(1)?.long }.toSet() == own.toSet() } ?: true }
+        return if (well) this else numbered(emptyMap())
+    }
+
+    /** The controllers under those numbers (one that is not named keeps its own), and each snapshot's table with what it has for them. */
+    private fun numbered(to: Map<Int, Int>): Preset {
         val lists = sections[4] as Mp.Arr
         val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
         val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
         val entries = lists.copy(items = lists.items.map { l -> if (l !is Mp.Arr) l else l.copy(items = l.items.map { e ->
             val i = e.map?.get(0)?.long?.toInt(); val n = to[i]; if (n == null || n == i) e else e.map!!.with(0, Mp.Int(n.toLong())) }) })
-        val back = to.entries.associate { it.value to it.key }
+        val own = controllers.filter { !it.bypass }
         val tables = snaps.copy(items = snaps.items.map { r ->
             val table = r.map?.get(2) as? Mp.Arr ?: return@map r
-            val unused = Mp.Arr(listOf(Mp.Bool(false), Mp.Int(UNUSED), Mp.Nil))
-            // a gap closed moves the places after it, used or not; else each used place goes where its controller went
-            val old = if (gone != null) table.items.filterIndexed { i, _ -> i != gone } + unused
-                else table.items.indices.map { i -> table.items.getOrNull(back[i] ?: return@map unused) ?: unused }
-            r.map!!.with(2, table.copy(items = old.mapIndexed { i, slot ->
-                val s = slot as? Mp.Arr ?: return@mapIndexed slot
-                if (s.items.getOrNull(1)?.long == UNUSED) slot else s.copy(items = listOf(s.items[0], Mp.Int(i.toLong()), s.items[2])) }))
+            val found = own.mapNotNull { c ->
+                val at = table.items.indexOfFirst { it.list?.getOrNull(1)?.long == c.index.toLong() }
+                // one with no entry starts as the preset has it
+                val e = table.items.getOrNull(at) as? Mp.Arr ?: Mp.Arr(listOf(Mp.Bool(false), Mp.Int(c.index.toLong()), held(c) ?: return@mapNotNull null))
+                val n = to[c.index] ?: c.index
+                (if (at < 0) table.items.size else at) to if (n == c.index) e else e.copy(items = listOf(e.items[0], Mp.Int(n.toLong()), e.items[2]))
+            }.sortedBy { it.first }.map { it.second }
+            if (found.size > table.items.size) throw ProtocolException("the preset already holds $UNUSED controllers", ProtocolException.Limit.CONTROLLERS_FULL, UNUSED.toInt())
+            r.map!!.with(2, table.copy(items = found + List(table.items.size - found.size) { Mp.Arr(listOf(Mp.Bool(false), Mp.Int(UNUSED), Mp.Nil)) }))
         })
-        val counted = if (s10[8] is Mp.Int) s10.with(8, Mp.Int(to.size.toLong(), (s10[8] as Mp.Int).format)) else s10
+        val counted = if (s10[8] is Mp.Int) s10.with(8, Mp.Int(own.size.toLong(), (s10[8] as Mp.Int).format)) else s10
         return Preset(magic, sections.with(4, entries).with(10, counted.with(10, tables)))
     }
+    /** what the value a controller moves is now */
+    private fun held(c: Controller): Mp? = (if (c.part == 1) blocks.firstOrNull { it.cell == c.cell }?.second else pathValues(c.cell))?.getOrNull(c.param)
 
     /**
      * This preset with the value `param` of the block at `cell` moved by `source` between `min` and `max`, or by nothing
-     * (source 0). What moved it before is taken away first: its entry, its footswitch node, and its place in every
-     * snapshot's table, the controllers after it closing the gap. `current` is the value the snapshots start with. `part` is 1
+     * (source 0). What moved it before is taken away first: its entry, its footswitch node, and what every
+     * snapshot keeps for it, the controllers after it closing the gap. `current` is the value the snapshots start with. `part` is 1
      * for a value of the block's second model (a unit's own preset carries it twice in the entry, under keys 28 and 7).
      * `lit` is a footswitch's state as the preset loads: lit, the value is at `max`.
      */
@@ -570,6 +590,8 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val s10 = from.sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
         var snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
 
+        // the values there are already: a new one is put after them, and an on/off has none there (see [tidy])
+        var values = from.controllers.count { !it.bypass }
         if (source != 0) {
             val index = lists.items.sumOf { it.list.orEmpty().size }
             if (index >= UNUSED) throw ProtocolException("the preset already holds $UNUSED controllers", ProtocolException.Limit.CONTROLLERS_FULL, UNUSED.toInt())
@@ -593,12 +615,12 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
             }
             snaps = snaps.copy(items = snaps.items.map { r ->
                 val table = r.map?.get(2) as? Mp.Arr ?: return@map r
-                r.map!!.with(2, table.copy(items = table.items.toMutableList().also { it[index] = Mp.Arr(listOf(Mp.Bool(false), Mp.Int(index.toLong()), current)) }))
+                r.map!!.with(2, table.copy(items = table.items.toMutableList().also { it[values] = Mp.Arr(listOf(Mp.Bool(false), Mp.Int(index.toLong()), current)) }))
             })
+            values++
         }
-        // beside its snapshots the unit keeps how many controllers the preset has (key 8, in every preset read from one)
-        val count = lists.items.sumOf { l -> l.list.orEmpty().count { it.map?.get(0)?.long != null && it.map?.get(1)?.map != null } }
-        val counted = if (s10[8] is Mp.Int) s10.with(8, Mp.Int(count.toLong(), (s10[8] as Mp.Int).format)) else s10
+        // beside its snapshots the unit keeps how many values they have (key 8, in every preset read from one)
+        val counted = if (s10[8] is Mp.Int) s10.with(8, Mp.Int(values.toLong(), (s10[8] as Mp.Int).format)) else s10
         return Preset(magic, sections.with(4, lists).with(3, s3.with(8, nodes)).with(10, counted.with(10, snaps)))
     }
 
@@ -631,10 +653,13 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         return q
     }
 
-    /** What a snapshot keeps for the controller of that `index`: its value, and whether its footswitch is lit. Null for a place not in use. */
+    /** Where a snapshot's table has the entry of the controller of that `index`: by the number in it, which need not be its place ([tidy]). */
+    private fun entryOf(table: List<Mp>, index: Int) = if (index.toLong() == UNUSED) -1 else table.indexOfFirst { it.list?.getOrNull(1)?.long == index.toLong() }
+
+    /** What a snapshot keeps for the controller of that `index`: its value, and whether its footswitch is lit. Null for one with no entry (an on/off has none). */
     fun snapshotValue(snapshot: Int, index: Int): Pair<Mp, Boolean>? {
-        val slot = sections[10]?.map?.get(10)?.list?.getOrNull(snapshot)?.map?.get(2)?.list?.getOrNull(index)?.list ?: return null
-        if (slot.getOrNull(1)?.long != index.toLong()) return null
+        val table = sections[10]?.map?.get(10)?.list?.getOrNull(snapshot)?.map?.get(2)?.list ?: return null
+        val slot = table.getOrNull(entryOf(table, index))?.list ?: return null
         return (slot.getOrNull(2) ?: return null) to ((slot[0] as? Mp.Bool)?.value ?: false)
     }
 
@@ -644,12 +669,12 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
         val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
         val r = snaps.items.getOrNull(snapshot)?.map ?: throw ProtocolException("no snapshot ${snapshot + 1}")
         val table = r[2] as? Mp.Arr ?: throw ProtocolException("the snapshot has no table of values")
-        val old = table.items.getOrNull(index)?.list
-        if (old == null || old.getOrNull(1)?.long != index.toLong()) throw ProtocolException("no controller $index")
+        val at = entryOf(table.items, index)
+        val old = table.items.getOrNull(at)?.list ?: throw ProtocolException("no controller $index")
         if (old[2]::class != value::class) throw ProtocolException("controller $index holds a ${old[2]::class.simpleName}, not a ${value::class.simpleName}")
-        val slot = (table.items[index] as Mp.Arr).copy(items = listOf(Mp.Bool(lit), old[1], value))
+        val slot = (table.items[at] as Mp.Arr).copy(items = listOf(Mp.Bool(lit), old[1], value))
         return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also {
-            it[snapshot] = r.with(2, table.copy(items = table.items.toMutableList().also { t -> t[index] = slot })) }))))
+            it[snapshot] = r.with(2, table.copy(items = table.items.toMutableList().also { t -> t[at] = slot })) }))))
     }
 
     /**

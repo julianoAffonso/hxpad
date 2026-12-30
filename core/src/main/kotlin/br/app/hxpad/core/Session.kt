@@ -477,7 +477,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
     private fun written(preset: Preset, whole: Boolean) {
         // a document that has the snapshots after the third says their values by the numbers it has
-        val sent = if (preset.hasMoreSnapshots) preset else preset.dense()
+        val sent = if (preset.hasMoreSnapshots) preset.tidy() else preset.dense()
         if (whole || sent.saysSecondBank) return replace(sent)
         if (banks?.more == true) carrying(sent) else edited(sent)
     }
@@ -1024,8 +1024,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         fun stands(cell: Int, part: Int, a: List<Mp>, b: List<Mp>) = a.size >= b.size && a.indices.all { i ->
             val c = moved[Triple(cell, part, i)]
             if (c != null && !c.recalled) true else
-                // one the snapshots have no place for is none's: the preset's own (kazt81's 000, 001 and 003, issue 7)
-                a[i] == (c?.let { slot.snapshotValue(from, it.index)?.first } ?: b.getOrNull(i) ?: added(cell, part).getOrNull(i)) }
+                a[i] == (if (c != null) slot.snapshotValue(from, c.index)?.first else b.getOrNull(i) ?: added(cell, part).getOrNull(i)) }
         val states = slot.snapshotStates(from)
         val blocks = now.blocks.associateBy { it.cell }
         for (b in slot.blocks) {

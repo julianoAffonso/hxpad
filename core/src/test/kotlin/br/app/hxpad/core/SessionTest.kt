@@ -991,20 +991,62 @@ class SessionTest {
         s.setValue(9, 3, Mp.F32(-6f)); assertEquals("a value at cell 9", s.overSlot(loaded = loaded))
     }
 
-    /** hxpad issue 7, 29/12/2026 (kazt81's 000, 001 and 003): a value on a footswitch, of a block and of the output, which no snapshot has a place for. */
-    @Test fun `a value on a footswitch that the snapshots do not keep is as the preset has it`() {
+    /** [p] with a block's on/off on a pedal, as the unit keeps one: an entry with a number, and nothing in the snapshots. */
+    private fun onByPedal(p: Preset, cell: Int): Preset {
+        val lists = p.sections[4] as Mp.Arr
+        val e = Mp.map(0L to Mp.Int(p.controllers.size.toLong()), 1L to Mp.map(0L to Mp.Int(1), 1L to Mp.Int(4), 2L to Mp.Bool(false), 3L to Mp.Bool(true), 4L to Mp.Int(2), 5L to Mp.Int(cell.toLong()),
+            6L to Mp.map(28L to Mp.Int(0), 29L to Mp.Int(0), 41L to Mp.Bool(false)), 7L to Mp.Int(0), 13L to Mp.Bool(false)))
+        return Preset(p.magic, p.sections.with(4, lists.copy(items = lists.items.mapIndexed { i, l -> if (i == 1) Mp.Arr(l.list.orEmpty() + e) else l })))
+    }
+    private fun Preset.row(n: Int) = sections[10]!!.map!![10]!!.list!![n].map!![2]!!.list!!.map { it.list!![1].long!!.toInt() }.takeWhile { it != 64 }
+    private fun Preset.counted() = sections[10]!!.map!![8]!!.long!!.toInt()
+
+    /** hxpad issue 7, 30/12/2026 (kazt81), and the same on the owner's unit: an on/off by a pedal has a number and no place in the snapshots, so the values after it stand one place before their number. */
+    @Test fun `a value after an on and off by a pedal is found, changed and taken away in every snapshot`() {
+        val first = FakeUnit.sample().let { p -> p.controllers.filter { !it.bypass }.fold(p) { q, c -> q.withController(c.cell, c.param, 0, c.min, c.max, c.min, "", c.part) } }
+        val (b, c) = first.blocks.filter { it.values.firstOrNull() is Mp.F32 }.let { it[0] to it[1] }
+        val zero = Mp.F32(0f); val one = Mp.F32(1f)
+        val made = onByPedal(first, b.cell).withController(c.cell, 0, 9, zero, one, zero, "").withController(9, 0, 5, zero, Mp.F32(3f), zero, "")
+        assertEquals(listOf(1, 2), made.controllers.filter { !it.bypass }.map { it.index }.sorted())
+        for (n in 0..2) assertEquals("as the unit has them, one after another", listOf(1, 2), made.row(n)); assertEquals(2, made.counted())
+        val values = (0..2).fold(made) { p, n -> p.withSnapshotValid(n, true).withSnapshotValue(n, 1, Mp.F32(0.1f + n / 10f)).withSnapshotValue(n, 2, Mp.F32(n.toFloat()), n == 2) }
+        for (n in 0..2) { assertEquals(Mp.F32(0.1f + n / 10f) to false, values.snapshotValue(n, 1)); assertEquals(Mp.F32(n.toFloat()) to (n == 2), values.snapshotValue(n, 2)); assertNull(values.snapshotValue(n, 0)) }
+        val s = open(); s.write(values.withValue(c.row, c.column, 0, Mp.F32(0.1f)).withPathValue(9, 0, Mp.F32(0f)))      // what plays, as its snapshot has it
+        for (n in listOf(1, 2, 0)) { s.recallSnapshot(n); assertEquals(listOf(0.1f + n / 10f, n.toFloat()), s.preset().let { p -> listOf(p.pathValues(c.cell)[0], p.pathValues(9)[0]).map { (it as Mp.F32).value } }) }
+        // the on/off taken away takes no value along, and a value taken away leaves the other its own
+        val free = s.preset().let { p -> p.without(p.controllers.first { it.bypass && it.cell == b.cell }) }
+        assertEquals(2, free.counted()); for (n in 0..2) { assertEquals(listOf(0, 1), free.row(n)); assertEquals(Mp.F32(0.1f + n / 10f), free.snapshotValue(n, 0)?.first); assertEquals(Mp.F32(n.toFloat()), free.snapshotValue(n, 1)?.first) }
+        val less = s.preset().withController(c.cell, 0, 0, zero, one, zero, "")
+        assertEquals(1, less.counted()); for (n in 0..2) { assertEquals(listOf(1), less.row(n)); assertEquals(Mp.F32(n.toFloat()), less.snapshotValue(n, 1)?.first) }
+        s.write(less); for (n in listOf(1, 2, 0)) { s.recallSnapshot(n); assertEquals(Mp.F32(n.toFloat()), s.preset().pathValues(9)[0]) }
+    }
+
+    @Test fun `a preset that opens in another snapshot, with a value after an on and off by a pedal, is told from an edit`() {
         val first = FakeUnit.sample(); val b = first.blocks.first { it.values.firstOrNull() is Mp.F32 }
-        val made = first.withController(b.cell, 0, 5, Mp.F32(0f), Mp.F32(1f), b.values[0], "").withController(9, 0, 6, Mp.F32(-20f), Mp.F32(0f), first.pathValues(9)[0], "")
-        // their place in every snapshot is as one not in use: [false, 64, nil]
-        val s10 = made.sections[10]!!.map!!; val snaps = s10[10] as Mp.Arr
-        val none = Mp.Arr(listOf(Mp.Bool(false), Mp.Int(64), Mp.Nil)); val places = made.controllers.filter { !it.bypass }.map { it.index }
-        val sent = Preset(made.magic, made.sections.with(10, s10.with(10, snaps.copy(items = snaps.items.map { r -> val t = r.map!![2] as Mp.Arr
-            r.map!!.with(2, t.copy(items = t.items.mapIndexed { i, e -> if (i in places) none else e })) }))))
-        assertTrue(places.size >= 2 && places.all { sent.snapshotValue(0, it) == null })
-        unit.globals[14] = Mp.Int(2); unit.buffer = sent; val s = open(); s.save(7, "R"); s.select(7)
-        for (n in listOf(1, 0)) { s.recallSnapshot(n); assertEquals(null, s.overSlot()) }
-        s.setValue(b.cell, 0, Mp.F32(0.123f)); assertEquals("a value at cell ${b.cell}", s.overSlot()); s.setValue(b.cell, 0, b.values[0]); assertEquals(null, s.overSlot())
+        var p = onByPedal(first, b.cell).withController(9, 0, 5, Mp.F32(0f), Mp.F32(3f), Mp.F32(0f), "")
+        val at = p.controllers.first { it.cell == 9 && it.param == 0 }.index
+        for (n in 0..2) p = p.withSnapshotValid(n, true).withSnapshotValue(n, at, Mp.F32(if (n == 2) 3f else 0f))
+        // it opens in snapshot 2, and plays what that one has
+        p = p.blocks.fold(p) { q, x -> q.withOn(x.cell, p.snapshotStates(1)[x.cell]) }
+        p = p.controllers.fold(p) { q, c -> val v = p.snapshotValue(1, c.index)?.first; val x = p.blocks.firstOrNull { it.cell == c.cell }
+            if (v == null || c.source in 1..2) q else if (x != null) q.withValue(x.row, x.column, c.param, v, c.part) else q.withPathValue(c.cell, c.param, v) }
+        unit.globals[14] = Mp.Int(2); val s = open(); unit.store(7, "R", with(unit) { p.withPathValue(9, 0, Mp.F32(0f)).withSnapshotNow(1) }); s.select(7); assertEquals(1, s.preset().snapshot)
+        for (n in listOf(2, 0, 1)) { s.recallSnapshot(n); assertEquals("snapshot ${n + 1}", null, s.overSlot()) }
         s.setValue(9, 0, Mp.F32(-7f)); assertEquals("a value at cell 9", s.overSlot())
+    }
+
+    /** A document an HXpad before this one wrote: a place left free, one counted too many. The unit recalls none of its snapshots; the next write puts it right. */
+    @Test fun `a preset with a place left free among its values is put right by the next write`() {
+        val first = FakeUnit.sample(); val b = first.blocks.first { it.values.firstOrNull() is Mp.F32 }
+        val good = onByPedal(first, b.cell).withController(9, 0, 9, Mp.F32(0f), Mp.F32(3f), Mp.F32(1f), "")
+        val s10 = good.sections[10]!!.map!!; val snaps = s10[10] as Mp.Arr; val count = good.counted()
+        val bad = Preset(good.magic, good.sections.with(10, s10.with(8, Mp.Int(count + 1L)).with(10, snaps.copy(items = snaps.items.map { r -> val t = r.map!![2] as Mp.Arr
+            r.map!!.with(2, t.copy(items = (t.items.take(count - 1) + t.items.last() + t.items.drop(count - 1)).take(t.items.size))) }))))
+        unit.buffer = bad.withPathValue(9, 0, Mp.F32(1f)); val s = open()
+        assertTrue(runCatching { s.recallSnapshot(1) }.exceptionOrNull() is RefusedException)
+        s.write(s.preset().withOn(b.cell, !b.on))
+        assertEquals(count, s.preset().counted()); s.recallSnapshot(1); s.recallSnapshot(0)
+        assertEquals(Mp.F32(1f), s.preset().pathValues(9)[0])
     }
 
     /** The owner's preset 68, 29/12/2026: a command whose value each snapshot has its own was taken for an edit. */
