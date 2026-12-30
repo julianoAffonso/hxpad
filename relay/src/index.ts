@@ -4,7 +4,7 @@
 
 import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { authorize, CALLBACK, claudeClient } from "./authorize.js";
-import { refusal } from "./app-relay.js";
+import { quotaSpent, refusal, spentText, untilRenewed } from "./quota.js";
 import { addressOf, appOf, gate, sha256, type Env, type Props } from "./env.js";
 import { kvOf } from "./gate.js";
 
@@ -28,14 +28,7 @@ function provider(env: Env) {
         const headers = new Headers(request.headers);
         headers.delete("Authorization"); // the app's object has no use for the token
         headers.set("x-epoch", String(epoch)); // over anything the client sent by that name
-        const answer = await stub.fetch(new Request(request, { headers }));
-        const why = answer.headers.get("x-over");
-        const token = request.headers.get("Authorization");
-        if (why && token) {
-          if (over.size >= 1000) over.clear();
-          over.set(await sha256(token), { why: decodeURIComponent(why), until: Math.min(Date.now() + OVER_MS, (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000) });
-        }
-        return answer;
+        return stub.fetch(new Request(request, { headers }));
       },
     },
     defaultHandler: {
@@ -107,27 +100,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   for (const named of [url.searchParams.get("client_id"), form?.get("client_id"), basicClient(request)]) {
     if (named && !claudeClient(named)) return plain(400, "Only Claude can be connected to this relay.");
   }
-  if (url.pathname === "/mcp" && request.method === "POST") {
-    const refused = await alreadyOver(request.headers.get("Authorization"), body);
-    if (refused) return refused;
-  }
   return provider(env).fetch(body, { ...env, OAUTH_KV: kvOf(gate(env)) } as Env, ctx);
-}
-
-/**
- * Tokens whose app used up its day, by their digest: their calls are answered here, at no cost in Durable Object requests.
- * Kept in this isolate's memory, so best effort: another one asks the app's object once and learns it too. For ten minutes, so
- * that a token that ran out meanwhile is soon told so and renewed.
- */
-const over = new Map<string, { why: string; until: number }>();
-const OVER_MS = 10 * 60_000;
-
-async function alreadyOver(token: string | null, body: Request): Promise<Response | null> {
-  if (!token || !over.size) return null;
-  const known = over.get(await sha256(token));
-  if (!known || known.until <= Date.now()) return null;
-  const asked = (await body.clone().json().catch(() => null)) as { method?: string; id?: unknown } | null;
-  return asked?.method === "tools/call" ? refusal(asked.id, known.why) : null;
 }
 
 /** The client a Basic header names: undefined with no such header; one that cannot be read is named as nothing of Claude's. */
@@ -169,14 +142,29 @@ async function readUpTo(request: Request, most: number): Promise<Uint8Array | nu
   return all;
 }
 
+/**
+ * The day's quota of the Durable Objects is spent: a call of Claude's is answered as a tool that says so, and everything else,
+ * the app's connection among it, as a 503 the app knows by its header.
+ */
+async function spent(mcp: Request | null): Promise<Response> {
+  const text = spentText();
+  const length = Number(mcp?.headers.get("Content-Length") ?? BODY_MAX + 1);
+  const asked = mcp && length <= BODY_MAX ? ((await mcp.json().catch(() => null)) as { method?: string; id?: unknown } | null) : null;
+  if (asked?.method === "tools/call") return refusal(asked.id, text);
+  return plain(503, text, { "x-hxpad-quota": "spent", "Retry-After": String(untilRenewed()) });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // read by [spent] when the call fails
+    const copy = new URL(request.url).pathname === "/mcp" && request.method === "POST" ? request.clone() : null;
     try {
       // one address and no other, whatever else might be pointed at this Worker
       if (new URL(request.url).host !== new URL(env.RELAY_URL).host) return plain(421, "Not this address.");
       return await handle(request, env, ctx);
-    } catch {
-      return plain(503, "The relay is over its limit for today or failed. Nothing was done.", { "Retry-After": "3600" });
+    } catch (e) {
+      if (quotaSpent(e)) return spent(copy);
+      return plain(503, "The relay failed. Nothing was done.", { "Retry-After": "60" });
     }
   },
 } satisfies ExportedHandler<Env>;

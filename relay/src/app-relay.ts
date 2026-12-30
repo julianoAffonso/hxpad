@@ -4,8 +4,8 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { BATCH, BUDGET, capFor } from "./budget.js";
 import { gate, sha256, type Env } from "./env.js";
+import { quotaSpent, spentText, untilRenewed } from "./quota.js";
 import { RelayClient } from "./relay-client.js";
 import { openServer } from "../../mcp/src/server.js";
 import { CUT_OFF, HxpadError, type AppTool } from "../../mcp/src/client.js";
@@ -30,42 +30,10 @@ const NOTE =
   "This is a remote connection: HXpad runs on the person's Android tablet or phone, not on a computer, and every mention below of " +
   "\"this computer\" means that device. hxpad_connect is not needed. Files cannot be read or written and sound cannot be measured from here. ";
 
-/**
- * Calls of one device in a day (UTC, as the free plan counts) while there is plenty for everybody (budget.ts). One app at full
- * speed would use 90,000 of the day's requests in five hours. The Android app is built with this number.
- */
-export const DAILY_CALLS = 2000;
-/** The count is in memory and on the app's socket, which outlive hibernation; it is written to storage this often only. */
-const WRITE_EVERY = 50;
-const DAY_MS = 86_400_000;
-/** When the day turns, by the device's clock. */
-const renews = (offsetMinutes: number) => {
-  const local = ((offsetMinutes % 1440) + 1440) % 1440;
-  return `${String(Math.floor(local / 60)).padStart(2, "0")}:${String(local % 60).padStart(2, "0")} on the device (00:00 UTC)`;
-};
-const WAY_OUT =
-  "HXpad on a computer has no such limit, because there Claude talks to it directly; the person's Claude plan still has its own " +
-  "limits. Tell the person, and do not try again before then.";
-/** This device used up its [most] calls; [lowered]: fewer than usual, for everybody's budget is running low. */
-export const deviceOver = (most: number, offsetMinutes: number, lowered = false) =>
-  `Today's limit of ${most} calls for Claude on this Android device was reached, so this was not done. ` +
-  (lowered ? "It is lower than usual because HXpad's relay is near its limit for everybody. " : "") +
-  `It renews at ${renews(offsetMinutes)}. ${WAY_OUT}`;
-export const allOver = (offsetMinutes: number) =>
-  `HXpad's relay reached today's limit for everybody together, so this was not done. It renews at ${renews(offsetMinutes)}. ${WAY_OUT}`;
-/** A tools/call refused, as the answer to the request [id]. */
-export const refusal = (id: unknown, text: string, headers: Record<string, string> = {}) =>
-  Response.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: true } }, { headers });
-
-/** [n] calls of this app; [spent] of everybody's, as last heard (-1: not heard yet); [owed]: this app's not reported yet. */
-type Day = { day: number; n: number; spent: number; owed: number };
-
 export const CODE_SECONDS = 5 * 60;
 /** Crockford's 32: no I, L, O or U, so a code read aloud or copied by hand is not mistaken */
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const MESSAGE_MAX = 512 * 1024;
-/** from this share of the day's calls on, the app shows what is left */
-const WARN_AT = 0.8;
 
 export interface Limits {
   callMs: number;
@@ -73,10 +41,6 @@ export interface Limits {
   /** calls of Claude sent at once, and a second after that; past it they wait their turn */
   burst: number;
   perSecond: number;
-  dailyCalls: number;
-  /** everybody's calls of the day, and how many are counted before they are reported (budget.ts) */
-  budget: number;
-  batch: number;
   /** calls with the app at once */
   pending: number;
   queueMax: number;
@@ -88,8 +52,7 @@ export interface Limits {
 }
 /** Under Claude's 240 s, and above what the app's own calls take (40 s). Tests shorten them. */
 export const LIMITS: Limits = {
-  callMs: 60_000, confirmMs: 90_000, burst: 40, perSecond: 5, dailyCalls: DAILY_CALLS, budget: BUDGET, batch: BATCH,
-  pending: 4, queueMax: 40, queueWaitMs: 90_000, noticeMs: 3000, noteEveryMs: 60_000,
+  callMs: 60_000, confirmMs: 90_000, burst: 40, perSecond: 5, pending: 4, queueMax: 40, queueWaitMs: 90_000, noticeMs: 3000, noteEveryMs: 60_000,
 };
 
 type Answer = { ok: boolean; status?: number; result?: unknown; error?: string };
@@ -105,75 +68,14 @@ export class AppRelay extends DurableObject<Env> {
   private filled = Date.now();
   private heard = 0;
   private heardSince = 0;
-  private counted?: Day;
-  private written = 0;
-  /** the clock of the day's count; a test moves it */
-  now = () => Date.now();
+  /** a test makes the storage fail as it does when the day's quota is spent */
+  broken?: string;
   private readonly queue: Queued[] = [];
   private inFlight = 0;
   /** one that left the queue is still with the app: the next of the queue waits for it, so that they are done in order */
   private behind = false;
   private pumping?: ReturnType<typeof setTimeout>;
   private noted = 0;
-
-  // ---- the day's share
-
-  /** The calls of today: the most that memory, the app's socket or storage has. */
-  private async today(socket?: WebSocket): Promise<Day> {
-    const day = Math.floor(this.now() / DAY_MS);
-    if (this.counted?.day !== day) {
-      const stored = await this.ctx.storage.get<Day>("calls");
-      // another call may have got here first
-      if (this.counted?.day !== day) {
-        this.counted = stored?.day === day ? { ...stored } : { day, n: 0, spent: -1, owed: 0 };
-        this.written = this.counted.n;
-      }
-    }
-    const carried = (socket?.deserializeAttachment() as { calls?: Day } | null)?.calls;
-    if (carried?.day === day && carried.n > this.counted.n) Object.assign(this.counted, carried);
-    return this.counted;
-  }
-
-  private async write() {
-    if (!this.counted || this.counted.n === this.written) return;
-    this.written = this.counted.n;
-    await this.ctx.storage.put("calls", this.counted);
-  }
-
-  private keep(socket: WebSocket, today: Day) {
-    socket.serializeAttachment({ ...(socket.deserializeAttachment() as object), calls: today });
-  }
-
-  /** Tells the Gate what is owed to everybody's budget, and hears what is used of it. */
-  private async report(today: Day) {
-    const owed = today.owed;
-    today.owed = 0;
-    today.spent = await gate(this.env).spend(today.day, owed);
-  }
-
-  private cap(today: Day) {
-    return capFor(this.limits.dailyCalls, this.limits.budget, Math.max(0, today.spent + today.owed));
-  }
-
-  private allSpent(today: Day) {
-    return today.spent >= 0 && today.spent + today.owed >= this.limits.budget;
-  }
-
-  /** Why nothing more is done today, or null. */
-  private async over(today: Day): Promise<string | null> {
-    const all = this.allSpent(today);
-    if (!all && today.n < this.cap(today)) return null;
-    const kept = await this.ctx.storage.get<string>("app");
-    const offset = Number(kept ? JSON.parse(kept).utcOffset : 0) || 0;
-    return all ? allOver(offset) : deviceOver(this.cap(today), offset, this.cap(today) < this.limits.dailyCalls);
-  }
-
-  private tellUsage(socket: WebSocket, today: Day) {
-    const most = this.cap(today);
-    const all = this.allSpent(today);
-    if (!all && today.n < most * WARN_AT) return;
-    this.send(socket, { t: "usage", used: Math.min(today.n, most), most, all, seconds: Math.ceil(((today.day + 1) * DAY_MS - this.now()) / 1000) });
-  }
 
   // ---- turns: past the rate, or with [pending] calls under way, a call waits; those that waited are done one after another
 
@@ -257,6 +159,26 @@ export class AppRelay extends DurableObject<Env> {
   }
 
   override async fetch(request: Request): Promise<Response> {
+    try {
+      return await this.answer(request);
+    } catch (e) {
+      // the Worker answers Claude and the app; an app already connected is told on its socket
+      if (quotaSpent(e)) this.tellSpent();
+      throw e;
+    }
+  }
+
+  private tellSpent() {
+    this.send(this.socket(), { t: "quota", seconds: untilRenewed() });
+  }
+
+  private async offset(): Promise<number> {
+    const kept = await this.ctx.storage.get<string>("app");
+    return Number(kept ? JSON.parse(kept).utcOffset : 0) || 0;
+  }
+
+  private async answer(request: Request): Promise<Response> {
+    if (this.broken) throw new Error(this.broken);
     const url = new URL(request.url);
     if (url.pathname === "/app/socket") return this.accept(request.headers.get("x-app")!);
     if (request.headers.get("x-epoch") !== String((await this.state()).epoch)) {
@@ -276,18 +198,13 @@ export class AppRelay extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client! });
   }
 
-  private async drop(socket: WebSocket, code: number, why: string) {
+  private drop(socket: WebSocket, code: number, why: string) {
     try {
       socket.close(code, why);
     } catch {
       // closed already
     }
     this.lost(socket);
-    // the socket takes its copy of the count with it
-    const today = await this.today(socket);
-    if (today.owed > 0) await this.report(today);
-    this.written = -1;
-    if (today.n > 0) await this.write();
   }
 
   /** What was under way on [socket] is given up: it may have been done or not. */
@@ -324,6 +241,15 @@ export class AppRelay extends DurableObject<Env> {
       return this.drop(socket, 1007, "not JSON");
     }
     const { app } = socket.deserializeAttachment() as { app: string };
+    try {
+      await this.heardFrom(socket, app, m);
+    } catch (e) {
+      if (!quotaSpent(e)) throw e;
+      this.tellSpent();
+    }
+  }
+
+  private async heardFrom(socket: WebSocket, app: string, m: any) {
     switch (m?.t) {
       case "hello": {
         const version = String(m.version ?? "").slice(0, 100);
@@ -333,8 +259,6 @@ export class AppRelay extends DurableObject<Env> {
         // written only when it changed: a tablet that reconnects often costs no writes
         if ((await this.ctx.storage.get("app")) !== list) await this.ctx.storage.put("app", list);
         this.send(socket, { t: "linked", linked: (await this.state()).linked });
-        const today = await this.today(socket);
-        this.tellUsage(socket, today);
         break;
       }
       case "code": {
@@ -368,11 +292,11 @@ export class AppRelay extends DurableObject<Env> {
   }
 
   override async webSocketClose(socket: WebSocket) {
-    await this.drop(socket, 1000, "closed");
+    this.drop(socket, 1000, "closed");
   }
 
   override async webSocketError(socket: WebSocket) {
-    await this.drop(socket, 1011, "error");
+    this.drop(socket, 1011, "error");
   }
 
   // ---- pairing
@@ -422,29 +346,19 @@ export class AppRelay extends DurableObject<Env> {
   async callApp(tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     let socket = this.socket();
     if (!socket) throw new HxpadError(OFFLINE);
-    const before = await this.today(socket);
-    // one request to hear how everybody's budget stands, the first time of the day
-    if (before.spent < 0) await this.report(before);
-    const why = await this.over(before);
-    if (why) {
-      this.tellUsage(socket, before);
-      throw new HxpadError(why);
-    }
     const turn = await this.turn(socket, signal);
     try {
       if (signal?.aborted) throw new HxpadError(GIVEN_UP);
       if (socket !== this.socket()) throw new HxpadError(NOT_DONE);
-      const today = await this.today(socket);
-      if (today.spent < 0) await this.report(today);
-      const still = await this.over(today);
-      if (still) throw new HxpadError(still);
-      today.n++;
-      today.owed++;
-      if (today.owed >= this.limits.batch) await this.report(today);
-      this.keep(socket, today);
-      if (today.n - this.written >= WRITE_EVERY || today.n >= this.cap(today)) await this.write();
-      this.tellUsage(socket, today);
-      const result = await this.sent(socket, tool, args);
+      let result: unknown;
+      try {
+        if (this.broken) throw new Error(this.broken);
+        result = await this.sent(socket, tool, args);
+      } catch (e) {
+        if (!quotaSpent(e)) throw e;
+        this.tellSpent();
+        throw new HxpadError(spentText(await this.offset().catch(() => undefined as unknown as number)));
+      }
       if (turn.waited < this.limits.noticeMs || Date.now() - this.noted < this.limits.noteEveryMs) return result;
       if (!result || typeof result !== "object" || Array.isArray(result)) return result;
       this.noted = Date.now();
@@ -471,17 +385,6 @@ export class AppRelay extends DurableObject<Env> {
   private async mcp(request: Request): Promise<Response> {
     // no streams of its own: nothing to GET, and no session to DELETE
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-    // over the day's share: answered before anything is built, and the Worker is told to answer the next ones by itself
-    const socket = this.socket();
-    const today = await this.today(socket);
-    const why = await this.over(today);
-    if (why) {
-      const asked = (await request.clone().json().catch(() => null)) as { method?: string; id?: unknown } | null;
-      if (asked?.method === "tools/call") {
-        if (socket) this.tellUsage(socket, today);
-        return refusal(asked.id, why, { "x-over": encodeURIComponent(why) });
-      }
-    }
     const server = await openServer(new RelayClient(this, request.signal), { without: NOT_HERE, note: NOTE });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);

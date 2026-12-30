@@ -1,7 +1,6 @@
 // The relay in workerd, with the app played by a WebSocket here and Claude by plain requests.
 import { SELF, env, evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { vi, describe, expect, it } from "vitest";
-import { BUDGET, capFor } from "../src/budget.js";
 import { addressOf, sha256, type Env } from "../src/env.js";
 import { CUT_OFF } from "../../mcp/src/client.js";
 
@@ -380,54 +379,6 @@ describe("guessing does not lock everybody out", () => {
   });
 });
 
-describe("the day's share of one app", () => {
-  const most = async (app: FakeApp, dailyCalls: number): Promise<void> => {
-    const run = runInDurableObject as unknown as (stub: unknown, work: (object: any) => void) => Promise<void>;
-    await run(await appObject(app), (o) => void (o.limits.dailyCalls = dailyCalls));
-  };
-
-  it("refuses past it, tells the app once, and then answers from the Worker alone", async () => {
-    const app = await FakeApp.open("A");
-    const t = await pair(app);
-    await most(app, 3);
-    for (let i = 0; i < 3; i++) expect((await call(t.access_token, "set_tempo")).isError).toBe(false);
-    for (let i = 0; i < 2; i++) {
-      const refused = await call(t.access_token, "set_tempo");
-      expect(refused).toMatchObject({ isError: true });
-      expect(refused.text).toContain("Today's limit of 3 calls");
-      expect(refused.text).toContain("HXpad on a computer has no such limit");
-      expect(refused.text).toContain("Claude plan still has its own limits");
-      // were the app's object still asked, it would let this through
-      await most(app, 2000);
-    }
-    expect(app.calls).toHaveLength(3);
-    const usage = app.got.filter((m) => m.t === "usage");
-    // from 80 % on: the third of three
-    expect(usage.at(-1)).toMatchObject({ used: 3, most: 3 });
-    expect(usage.at(-1).seconds).toBeGreaterThan(0);
-    expect(await names(t.access_token)).toContain("set_tempo");
-  });
-
-  it("keeps the count through hibernation without a write for each call, and writes it when the app leaves", async () => {
-    const app = await FakeApp.open("A");
-    const t = await pair(app);
-    for (let i = 0; i < 3; i++) await call(t.access_token, "set_tempo");
-    const object = (await appObject(app)) as any;
-    const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any, state: DurableObjectState) => Promise<T>) => Promise<T>;
-    const stored = () => run(object, async (_, state) => (await state.storage.get<{ n: number }>("calls"))?.n);
-    expect(await stored()).toBeUndefined();
-    await evictDurableObject(object);
-    await call(t.access_token, "set_tempo");
-    expect(await run(object, async (o) => o.counted.n)).toBe(4);
-    app.ws.close(1000);
-    await vi.waitFor(async () => expect(await stored()).toBe(4));
-    const back = await FakeApp.open("A", app.secret);
-    await most(back, 4);
-    expect((await call(t.access_token, "set_tempo")).isError).toBe(true);
-    await vi.waitFor(() => expect(back.got.some((m) => m.t === "usage")).toBe(true));
-  });
-});
-
 /** Sets the limits of [app]'s object. */
 async function limit(app: FakeApp, limits: Record<string, number>): Promise<void> {
   const run = runInDurableObject as unknown as (stub: unknown, work: (object: any) => void) => Promise<void>;
@@ -534,68 +485,69 @@ describe("too many at once wait their turn", () => {
   });
 });
 
-describe("the day after", () => {
-  it("has its calls again, and the message gives the hour on the device", async () => {
+const SPENT = "Exceeded allowed volume of requests in Durable Objects free tier.";
+/** Makes an object fail as the runtime does once the day's quota is spent (or whole again). */
+async function broken(object: unknown, why: string | undefined) {
+  const run = runInDurableObject as unknown as (stub: unknown, work: (object: any) => void) => Promise<void>;
+  await run(object, (o) => void (o.broken = why));
+}
+
+describe("Cloudflare's quota for the day", () => {
+  it("is told to the app's connection by a header, with the seconds to 00:00 UTC", async () => {
+    await broken(gateObject(), SPENT);
+    const r = await SELF.fetch(`${URL_}/app/socket`, { headers: { Upgrade: "websocket", Authorization: `Bearer ${random()}`, "CF-Connecting-IP": address() } });
+    await broken(gateObject(), undefined);
+    expect(r.status).toBe(503);
+    expect(r.headers.get("x-hxpad-quota")).toBe("spent");
+    expect(Number(r.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(Number(r.headers.get("Retry-After"))).toBeLessThanOrEqual(86_400);
+  });
+
+  it("is told to Claude by the Worker when an object cannot answer, and another failure is not taken for it", async () => {
+    const app = await FakeApp.open("A");
+    const { access_token } = await pair(app);
+    await broken(await appObject(app), SPENT);
+    const refused = await call(access_token, "set_tempo");
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("free quota for today");
+    expect(refused.text).toContain("00:00 UTC");
+    expect(refused.text).toContain("HXpad on a computer does not go through the relay");
+    await app.until(() => app.got.some((m) => m.t === "quota"));
+    expect((await mcp(access_token, "tools/list")).headers.get("x-hxpad-quota")).toBe("spent");
+    await broken(await appObject(app), "something else broke");
+    const other = await mcp(access_token, "tools/list");
+    expect(other.status).toBe(503);
+    expect(other.headers.get("x-hxpad-quota")).toBeNull();
+    expect(app.calls).toHaveLength(0);
+  });
+
+  it("running out in the middle of a call is said in its answer, with the hour on the device, and to the app", async () => {
     const app = await FakeApp.open("A");
     app.send({ t: "hello", version: "test", utcOffset: -180, tools: [{ name: "set_tempo", title: "t", description: "d", inputSchema: { type: "object", properties: {} }, annotations: {} }] });
-    const t = await pair(app);
-    await limit(app, { dailyCalls: 1 });
-    expect((await call(t.access_token, "set_tempo")).isError).toBe(false);
-    expect((await call(t.access_token, "set_tempo")).text).toContain("renews at 21:00 on the device");
-    const run = runInDurableObject as unknown as (stub: unknown, work: (object: any) => void) => Promise<void>;
-    await run(await appObject(app), (o) => void (o.now = () => Date.now() + 86_400_000));
-    // a token the Worker has not refused: it keeps its refusal for ten minutes, and never past midnight
-    const next = await token({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: t.client_id });
-    const { access_token } = (await next.json()) as { access_token: string };
-    expect((await call(access_token, "set_tempo")).isError).toBe(false);
+    const { access_token } = await pair(app);
+    app.answer = () => null;
+    // held in the queue behind one under way: the quota runs out before its turn
+    await limit(app, { pending: 1 });
+    const first = call(access_token, "set_tempo");
+    await app.until(() => app.calls.length === 1);
+    const second = call(access_token, "set_tempo");
+    await vi.waitFor(async () => expect(await waiting(app)).toBe(1));
+    await broken(await appObject(app), SPENT);
+    done(app, 0);
+    expect((await second).text).toContain("00:00 UTC (21:00 on the device)");
+    await first;
+    await app.until(() => app.got.some((m) => m.t === "quota"));
+    expect(app.calls).toHaveLength(1);
   });
-});
 
-describe("everybody's budget of the day", () => {
-  const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any) => T) => Promise<T>;
-  /** An app on a day of its own, [ahead] of today, so that no test spends another's budget. */
-  async function on(ahead: number, limits: Record<string, number>) {
+  it("is told to an app already connected when what it asks cannot be done", async () => {
     const app = await FakeApp.open("A");
-    const t = await pair(app);
-    await limit(app, limits);
-    await run(await appObject(app), (o) => void (o.now = () => Date.now() + ahead * 86_400_000));
-    return { app, t, day: Math.floor((Date.now() + ahead * 86_400_000) / 86_400_000) };
-  }
-  const spent = async (day: number) => run(gateObject(), (g) => g.spend(day, 0) as number);
-
-  it("lowers a device's share as it runs out, and never below a floor", () => {
-    expect([capFor(2000, 28_000, 0), capFor(2000, 28_000, 14_000), capFor(2000, 28_000, 21_000), capFor(2000, 28_000, 27_999)]).toEqual([2000, 2000, 1000, 100]);
-    expect(capFor(50, 28_000, 27_999)).toBe(50);
-    expect(BUDGET).toBe(28_708);
+    await broken(gateObject(), SPENT);
+    app.send({ t: "code" });
+    await app.until(() => app.got.some((m) => m.t === "quota"));
+    await broken(gateObject(), undefined);
+    expect(app.got.find((m) => m.t === "quota").seconds).toBeGreaterThan(0);
+    expect(app.closed).toBe(0);
   });
 
-  it("is told of in batches, not call by call, and when the app leaves", async () => {
-    const { app, t, day } = await on(10, { batch: 3 });
-    for (let i = 0; i < 4; i++) await call(t.access_token, "set_tempo");
-    expect(await spent(day)).toBe(3);
-    app.ws.close(1000);
-    await vi.waitFor(async () => expect(await spent(day)).toBe(4));
-  });
-
-  it("refuses everybody once it is spent, with a message of its own", async () => {
-    const first = await on(11, { budget: 4, batch: 1 });
-    for (let i = 0; i < 4; i++) expect((await call(first.t.access_token, "set_tempo")).isError).toBe(false);
-    const late = await on(11, { budget: 4, batch: 1 });
-    const refused = await call(late.t.access_token, "set_tempo");
-    expect(refused.text).toContain("limit for everybody together");
-    expect(refused.text).toContain("HXpad on a computer has no such limit");
-    expect(late.app.calls).toHaveLength(0);
-    await vi.waitFor(() => expect(late.app.got.filter((m) => m.t === "usage").at(-1)).toMatchObject({ all: true }));
-    // the next day has it whole again
-    const next = await on(12, { budget: 4, batch: 1 });
-    expect((await call(next.t.access_token, "set_tempo")).isError).toBe(false);
-  });
-
-  it("gives who comes late a smaller share, and says it was lowered", async () => {
-    const { app, t, day } = await on(13, { budget: 1000, batch: 1, dailyCalls: 200 });
-    await run(gateObject(), (g) => g.spend(day, 990));
-    // 10 left of 1000: the floor, 100
-    await run(await appObject(app), (o) => void (o.counted = { day, n: 100, spent: -1, owed: 0 }));
-    expect((await call(t.access_token, "set_tempo")).text).toContain("limit of 100 calls for Claude on this Android device was reached, so this was not done. It is lower than usual");
-  });
 });

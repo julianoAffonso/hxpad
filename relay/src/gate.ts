@@ -23,8 +23,7 @@ export class Gate extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, meta TEXT, exp INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, app TEXT NOT NULL UNIQUE, exp INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS tries (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS spent (day INTEGER PRIMARY KEY, n INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS tries (bucket TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL) WITHOUT ROWID;`);
   }
 
   private now() {
@@ -46,7 +45,11 @@ export class Gate extends DurableObject<Env> {
 
   // ---- what the OAuth library asks of a KV namespace
 
+  /** a test makes the storage fail as it does when the day's quota is spent */
+  broken?: string;
+
   kvGet(key: string): { v: string; meta: string | null } | null {
+    if (this.broken) throw new Error(this.broken);
     const r = this.sql.exec<Row>("SELECT v, meta, exp FROM kv WHERE k = ?", key).toArray()[0];
     return r && (r.exp === null || r.exp > this.now()) ? { v: r.v, meta: r.meta } : null;
   }
@@ -59,12 +62,6 @@ export class Gate extends DurableObject<Env> {
   /** Removes [key] and says whether it was there and alive: what may be used once. */
   take(key: string): boolean {
     return this.sql.exec("DELETE FROM kv WHERE k = ? AND exp > ? RETURNING k", key, this.now()).toArray().length > 0;
-  }
-
-  /** [calls] more of everybody's budget on [day] were used: how many have been used now. */
-  spend(day: number, calls: number): number {
-    this.sql.exec("DELETE FROM spent WHERE day < ?", day);
-    return this.sql.exec<{ n: number }>("INSERT INTO spent VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET n = n + excluded.n RETURNING n", day, calls).one().n;
   }
 
   kvDelete(key: string) {
@@ -85,6 +82,7 @@ export class Gate extends DurableObject<Env> {
 
   /** One more attempt in [bucket]; false when it is over [most] in [seconds]. */
   async allow(bucket: string, most: number, seconds: number): Promise<boolean> {
+    if (this.broken) throw new Error(this.broken);
     if (!this.room(bucket, most)) return false;
     this.count(bucket, seconds);
     await this.sweepLater();
