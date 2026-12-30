@@ -505,7 +505,8 @@ export class AppRelay extends DurableObject<Env> {
         if (this.broken) throw new Error(this.broken);
         result = await this.sent(socket, tool, args);
       } catch (e) {
-        if (!quotaSpent(e)) throw e;
+        // what HXpad refused is in its own words, whatever they are
+        if (e instanceof HxpadError || !quotaSpent(e)) throw e;
         this.tellSpent();
         throw new HxpadError(spentText(await this.offset().catch(() => undefined)));
       }

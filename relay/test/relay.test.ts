@@ -905,3 +905,14 @@ describe("opening the sign-in page", () => {
     expect([to.searchParams.get("error"), to.searchParams.get("state"), to.searchParams.get("code")]).toEqual(["access_denied", "s1", null]);
   });
 });
+
+describe("what HXpad itself refused", () => {
+  it("is said in its words, and not taken for the relay's quota", async () => {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    const said = "TONE3000 says you have exceeded the daily limit of downloads.";
+    app.answer = () => ({ ok: false, status: 409, error: said });
+    expect(await call(t.access_token, "set_tempo", { bpm: 1 })).toEqual({ isError: true, text: said });
+    expect(app.got.some((m) => m.t === "quota")).toBe(false);
+  });
+});
