@@ -3,9 +3,12 @@
 //
 // What the page cannot know is who opened it: somebody can start connecting in their own Claude and send the address to
 // another person. So it says so, before anything is typed; it lives a few minutes; and it takes one try.
+//
+// Opening it writes nothing, so that opening it over and over spends nothing of the day: what was asked travels in the form,
+// signed by the relay, with its time and tied to a cookie of the browser that opened it. The first form sent is noted.
 
 import { AuthorizationError, type AuthRequest, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import { addressOf, appOf, gate, sha256, type Env } from "./env.js";
+import { addressOf, appOf, gate, hex, sha256, type Env } from "./env.js";
 
 export const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 /** how long the page can be sent */
@@ -157,6 +160,44 @@ function ours(request: AuthRequest) {
   return request.redirectUri === CALLBACK && claudeClient(request.clientId);
 }
 
+const b64url = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(bytes as ArrayBuffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64url = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+/** What the form carries: the request's query, the digest of the browser's cookie, when it ends and which page it is. */
+type Signed = { q: string; b: string; e: number; n: string };
+
+/** asked of the Gate once by each isolate */
+let key: CryptoKey | undefined;
+const signingKey = async (env: Env) =>
+  (key ??= await crypto.subtle.importKey("raw", new TextEncoder().encode(await gate(env).pageKey()), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]));
+const cookieName = (n: string) => `__Host-hxpad-${n}`;
+const cookie = (n: string, value: string, seconds: number) => `${cookieName(n)}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Lax`;
+
+async function sign(env: Env, search: string): Promise<{ handle: string; headers: Headers }> {
+  const binding = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const page: Signed = { q: search, b: await sha256(binding), e: Math.floor(Date.now() / 1000) + PAGE_SECONDS, n: hex(crypto.getRandomValues(new Uint8Array(12))) };
+  const body = b64url(new TextEncoder().encode(JSON.stringify(page)));
+  const mac = await crypto.subtle.sign("HMAC", await signingKey(env), new TextEncoder().encode(body));
+  return {
+    handle: `${body}.${b64url(mac)}`,
+    headers: new Headers({ "Set-Cookie": cookie(page.n, binding, PAGE_SECONDS), "X-Frame-Options": "DENY" }),
+  };
+}
+
+/** The form's signed part, when it is the relay's and of the browser that sends it; null when it is not. */
+async function signed(env: Env, req: Request, handle: string): Promise<Signed | null> {
+  const [body = "", mac = ""] = handle.split(".");
+  try {
+    if (!(await crypto.subtle.verify("HMAC", await signingKey(env), unb64url(mac), new TextEncoder().encode(body)))) return null;
+    const page = JSON.parse(new TextDecoder().decode(unb64url(body))) as Signed;
+    const name = `${cookieName(page.n)}=`;
+    const binding = (req.headers.get("Cookie") ?? "").split(/;\s*/).find((c) => c.startsWith(name))?.slice(name.length);
+    return binding && (await sha256(binding)) === page.b ? page : null;
+  } catch {
+    return null; // not base64, or not JSON
+  }
+}
+
 function back(to: string, headers: Headers) {
   headers.set("Location", to);
   return new Response(null, { status: 302, headers });
@@ -169,8 +210,7 @@ export async function authorize(req: Request, env: Env, oauth: OAuthHelpers): Pr
       const request = await oauth.parseAuthRequest(req);
       if (!ours(request)) return say(w, w.onlyClaude, 400);
       const details = await oauth.describeConsent(request);
-      const consent = await oauth.beginConsent(request);
-      await gate(env).kvPut(`page:${await sha256(consent.handle)}`, "1", Math.floor(Date.now() / 1000) + PAGE_SECONDS, null);
+      const consent = await sign(env, new URL(req.url).search);
       return form(w, consent.handle, details.redirectHost, consent.headers);
     }
     if (req.method !== "POST") return new Response(null, { status: 405 });
@@ -178,24 +218,30 @@ export async function authorize(req: Request, env: Env, oauth: OAuthHelpers): Pr
     if (origin && origin !== new URL(env.RELAY_URL).origin) return say(w, w.ownForm, 403);
     if (Number(req.headers.get("Content-Length") ?? 0) > 4096) return say(w, w.large, 413);
     const sent = await req.formData();
-    const handle = String(sent.get("handle") ?? "");
+    const opened = await signed(env, req, String(sent.get("handle") ?? ""));
+    if (!opened) return say(w, w.failed, 400);
+    const headers = new Headers({ "Set-Cookie": cookie(opened.n, "", 0) });
+    // read again from what the page was opened with, and checked again
+    const request = await oauth.parseAuthRequest(new Request(`${env.RELAY_URL}/authorize${opened.q}`));
+    if (!ours(request)) return say(w, w.onlyClaude, 400, headers);
+    if (opened.e <= Date.now() / 1000) return say(w, w.late, 400, headers);
+    // one form of a page, whatever comes of it
+    if (!(await gate(env).once(`page:${opened.n}`, opened.e))) return say(w, w.failed, 400, headers);
     if (sent.get("decision") !== "approve") {
-      const denied = await oauth.denyConsent(req, handle);
-      return back(denied.redirectTo, denied.headers);
+      const to = new URL(request.redirectUri);
+      to.searchParams.set("error", "access_denied");
+      if (request.state) to.searchParams.set("state", request.state);
+      if (request.issuer) to.searchParams.set("iss", request.issuer);
+      return back(to.toString(), headers);
     }
-    // the handle first: it ties this form to the browser that opened the page, and works once, whatever comes of it
-    const approved = await oauth.approveConsent(req, handle);
-    const request = approved.request;
-    if (!ours(request)) return say(w, w.onlyClaude, 400, approved.headers);
-    if (!(await gate(env).take(`page:${await sha256(handle)}`))) return say(w, w.late, 400, approved.headers);
     const code = String(sent.get("code") ?? "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
     const found = code.length === 10 ? await gate(env).takeCode(await sha256(code), addressOf(req)) : "wrong";
-    if (found === "too_many") return say(w, w.tooMany, 429, approved.headers);
-    if (found === "wrong") return say(w, w.wrong, 400, approved.headers);
+    if (found === "too_many") return say(w, w.tooMany, 429, headers);
+    if (found === "wrong") return say(w, w.wrong, 400, headers);
     const number = String(sent.get("number") ?? "").replace(/\D/g, "").slice(0, 4);
     const confirmed = await appOf(env, found.app).confirmPairing(number);
-    if (confirmed === "offline") return say(w, w.offline, 400, approved.headers);
-    if (confirmed === "no") return say(w, w.no, 400, approved.headers);
+    if (confirmed === "offline") return say(w, w.offline, 400, headers);
+    if (confirmed === "no") return say(w, w.no, 400, headers);
     const { redirectTo } = await oauth.completeAuthorization({
       request,
       userId: found.app,
@@ -205,7 +251,7 @@ export async function authorize(req: Request, env: Env, oauth: OAuthHelpers): Pr
       // the count in the app's object ends the earlier ones at once
       revokeExistingGrants: false,
     });
-    return back(redirectTo, approved.headers);
+    return back(redirectTo, headers);
   } catch (e) {
     if (e instanceof AuthorizationError) return e.redirectTo ? Response.redirect(e.redirectTo, 302) : say(w, w.failed, 400);
     if ((e as Error).name === "CimdFetchError") return say(w, w.unverified, 400);

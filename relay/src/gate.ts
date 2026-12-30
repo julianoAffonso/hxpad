@@ -59,9 +59,20 @@ export class Gate extends DurableObject<Env> {
     if (exp !== null) await this.sweepLater();
   }
 
-  /** Removes [key] and says whether it was there and alive: what may be used once. */
-  take(key: string): boolean {
-    return this.sql.exec("DELETE FROM kv WHERE k = ? AND exp > ? RETURNING k", key, this.now()).toArray().length > 0;
+  /** Notes [key] until [exp] and says whether it was not noted already: what may be used once. */
+  async once(key: string, exp: number): Promise<boolean> {
+    if (this.kvGet(key)) return false;
+    await this.kvPut(key, "1", exp, null);
+    return true;
+  }
+
+  /** What signs the sign-in page's form: made once, and kept. */
+  pageKey(): string {
+    const kept = this.kvGet("page-key");
+    if (kept) return kept.v;
+    const made = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    this.sql.exec("INSERT INTO kv (k, v) VALUES ('page-key', ?)", made);
+    return made;
   }
 
   kvDelete(key: string) {

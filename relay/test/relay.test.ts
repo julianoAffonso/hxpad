@@ -195,8 +195,9 @@ describe("pairing and calls", () => {
     expect((await submit(once, "AAAAA-AAAAA")).status).toBe(400);
     expect((await submit(once, await app.code())).status).toBe(400);
     const late = await opened();
-    await runInDurableObject(gateObject(), (_, state) => void state.storage.sql.exec("UPDATE kv SET exp = 1 WHERE k LIKE 'page:%'"));
-    const r = await submit(late, await app.code());
+    const code = await app.code();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 200_000 });
+    const r = await submit(late, code).finally(() => vi.useRealTimers());
     expect(r.status).toBe(400);
     expect(await r.text()).toContain("open for too long");
     expect(app.got.some((m) => m.t === "pair")).toBe(false);
@@ -860,5 +861,47 @@ describe("what a stranger's socket can spend", () => {
     await runDurableObjectAlarm((await appObject(app)) as any);
     expect((await kept(app)).epoch).toBe(2);
     expect(app.closed).toBe(0);
+  });
+});
+
+describe("opening the sign-in page", () => {
+  const rows = () =>
+    (runInDurableObject as unknown as (stub: unknown, work: (o: any, state: DurableObjectState) => number) => Promise<number>)(
+      gateObject(),
+      (_, state) => state.storage.sql.exec<{ n: number }>("SELECT (SELECT COUNT(*) FROM kv) + (SELECT COUNT(*) FROM tries) + (SELECT COUNT(*) FROM codes) AS n").one().n,
+    );
+
+  it("writes nothing, however often it is opened", async () => {
+    const first = await opened();
+    const before = await rows();
+    const q = new URLSearchParams({ response_type: "code", client_id: first.client_id, redirect_uri: CALLBACK, state: "s", code_challenge: "x".repeat(43), code_challenge_method: "S256", resource: `${URL_}/mcp` });
+    for (let i = 0; i < 100; i++) expect((await SELF.fetch(`${URL_}/authorize?${q}`)).status).toBe(200);
+    expect(await rows()).toBe(before);
+  }, 30_000);
+
+  it("takes no form whose signed part was changed, or whose cookie is another page's", async () => {
+    const app = await FakeApp.open("A");
+    const [one, other] = [await opened(), await opened()];
+    const code = await app.code();
+    const changed = { ...one, html: one.html.replace(/name="handle" value="([^.]*)\./, (_, body) => `name="handle" value="${body}A.`) };
+    expect(changed.html).not.toBe(one.html);
+    expect((await submit(changed, code)).status).toBe(400);
+    expect((await submit({ ...one, cookie: other.cookie }, code)).status).toBe(400);
+    expect((await submit(one, code)).status).toBe(302);
+  });
+
+  it("sends a Cancel back to Claude with its state, and nothing else", async () => {
+    const flow = await opened();
+    const handle = /name="handle" value="([^"]*)"/.exec(flow.html)![1]!;
+    const r = await SELF.fetch(`${URL_}/authorize`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: flow.cookie, Origin: URL_ },
+      body: new URLSearchParams({ handle, decision: "deny" }),
+    });
+    expect(r.status).toBe(302);
+    const to = new URL(r.headers.get("Location")!);
+    expect(to.origin + to.pathname).toBe(CALLBACK);
+    expect([to.searchParams.get("error"), to.searchParams.get("state"), to.searchParams.get("code")]).toEqual(["access_denied", "s1", null]);
   });
 });
