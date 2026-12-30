@@ -1,0 +1,138 @@
+// HXpad's relay: Claude on one side (a remote MCP server with OAuth), the person's HXpad on the other (a WebSocket the app
+// opens). No logging anywhere in it, on purpose. When the free plan's limits are reached, or anything here fails, the
+// answer is an error: nothing is let through unchecked.
+
+import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { authorize, CALLBACK, claudeClient } from "./authorize.js";
+import { appOf, gate, sha256, type Env, type Props } from "./env.js";
+import { kvOf } from "./gate.js";
+
+export { AppRelay } from "./app-relay.js";
+export { Gate } from "./gate.js";
+
+const BODY_MAX = 32 * 1024;
+const plain = (status: number, text: string, headers: Record<string, string> = {}) =>
+  new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", ...headers } });
+
+function provider(env: Env) {
+  const relay = env.RELAY_URL;
+  const resource = `${relay}/mcp`;
+  return new OAuthProvider<Env>({
+    apiRoute: "/mcp",
+    apiHandler: {
+      async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+        // the app is the token's, never anything the request says
+        const { app, epoch } = (ctx as ExecutionContext & { props: Props }).props;
+        const stub = appOf(env, app);
+        const headers = new Headers(request.headers);
+        headers.delete("Authorization"); // the app's object has no use for the token
+        headers.set("x-epoch", String(epoch)); // over anything the client sent by that name
+        return stub.fetch(new Request(request, { headers }));
+      },
+    },
+    defaultHandler: {
+      async fetch(request: Request, env: Env) {
+        return new URL(request.url).pathname === "/authorize" ? authorize(request, env, (env as Env & { OAUTH_PROVIDER: OAuthHelpers }).OAUTH_PROVIDER) : plain(404, "Not found.");
+      },
+    },
+    authorizeEndpoint: `${relay}/authorize`,
+    tokenEndpoint: `${relay}/token`,
+    clientRegistrationEndpoint: `${relay}/register`,
+    resourceMetadata: { resource, authorization_servers: [relay], resource_name: "HXpad" },
+    scopesSupported: ["offline_access"],
+    clientIdMetadataDocumentEnabled: true,
+    accessTokenTTL: 8 * 3600,
+    refreshTokenTTL: 90 * 24 * 3600,
+    refreshTokenIdleTTL: 90 * 24 * 3600,
+    clientRegistrationCallback: ({ clientMetadata }) => {
+      const uris = clientMetadata.redirect_uris;
+      if (!Array.isArray(uris) || uris.length !== 1 || uris[0] !== CALLBACK) {
+        return { code: "invalid_redirect_uri", description: "Only Claude can be connected to this relay." };
+      }
+    },
+    tokenExchangeCallback: async ({ props }) => {
+      const { app, epoch } = props as Props;
+      if ((await appOf(env, app).currentEpoch()) !== epoch) throw new OAuthError("invalid_grant", { description: "Revoked in HXpad." });
+    },
+    // the library would write warnings to the log
+    onError: () => {},
+  });
+}
+
+async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url);
+  const address = request.headers.get("CF-Connecting-IP") ?? "local";
+
+  if (url.pathname === "/app/socket") {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return plain(426, "A WebSocket is expected.");
+    // a browser always sends Origin, the app never does
+    if (request.headers.has("Origin")) return plain(403, "A web page may not use this.");
+    const secret = /^Bearer ([A-Za-z0-9_-]{43,128})$/.exec(request.headers.get("Authorization") ?? "")?.[1];
+    if (!secret) return plain(401, "Not allowed in.");
+    if (!(await gate(env).allow(`socket:${address}`, 120, 3600))) return plain(429, "Too many connections: wait.", { "Retry-After": "600" });
+    // the app's object is named by the digest of its secret, so one secret reaches one object and no other
+    const app = await sha256(secret);
+    const headers = new Headers(request.headers);
+    headers.delete("Authorization");
+    headers.set("x-app", app);
+    return appOf(env, app).fetch(new Request(request, { headers }));
+  }
+
+  const origin = request.headers.get("Origin");
+  if (url.pathname === "/mcp" && origin && origin !== "https://claude.ai" && origin !== env.RELAY_URL) return plain(403, "Wrong origin.");
+
+  if (url.pathname === "/register" && request.method === "POST") {
+    if (!(await gate(env).allow(`register:${address}`, 10, 3600)) || !(await gate(env).allow("register:all", 1000, 86400))) {
+      return plain(429, "Too many registrations: try later.", { "Retry-After": "3600" });
+    }
+  }
+  let body = request;
+  let form: URLSearchParams | undefined;
+  if (request.method === "POST") {
+    const bytes = await readUpTo(request, BODY_MAX);
+    if (!bytes) return plain(413, "Too large.");
+    body = new Request(request, { body: bytes });
+    if (url.pathname === "/token") form = new URLSearchParams(new TextDecoder().decode(bytes));
+  }
+  // before the library fetches a metadata document: only Claude's own
+  for (const named of [url.searchParams.get("client_id"), form?.get("client_id")]) {
+    if (named && !claudeClient(named)) return plain(400, "Only Claude can be connected to this relay.");
+  }
+  return provider(env).fetch(body, { ...env, OAUTH_KV: kvOf(gate(env)) } as Env, ctx);
+}
+
+/** The body, or null once it is over [most]: what says its own length is not taken at its word. */
+async function readUpTo(request: Request, most: number): Promise<Uint8Array | null> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = request.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > most) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.length;
+  }
+  return all;
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    try {
+      // one address and no other, whatever else might be pointed at this Worker
+      if (new URL(request.url).host !== new URL(env.RELAY_URL).host) return plain(421, "Not this address.");
+      return await handle(request, env, ctx);
+    } catch {
+      return plain(503, "The relay is over its limit for today or failed. Nothing was done.", { "Retry-After": "3600" });
+    }
+  },
+} satisfies ExportedHandler<Env>;
