@@ -5,6 +5,14 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env.js";
 
+// Guessing, in numbers. A code is 10 of 32 letters: 2^50, about 1.1e15. It lives 5 minutes, is taken once, and an app has one
+// at a time, so a right guess must fall on one of the codes alive just then. An address gets 5 wrong ones in 10 minutes; all
+// addresses together get 10,000, so 2,000 addresses, not 40, are needed to hold pairing up. At that ceiling there are 1.44
+// million guesses a day: with 100 codes alive at every moment, the chance of one being hit in a day is 1.44e6 x 100 / 1.1e15,
+// about 1 in 8 million. And a code guessed is still only a question on its owner's screen.
+export const WRONG_PER_ADDRESS = 5;
+export const WRONG_IN_ALL = 10_000;
+
 type Row = { v: string; meta: string | null; exp: number | null };
 
 export class Gate extends DurableObject<Env> {
@@ -99,7 +107,7 @@ export class Gate extends DurableObject<Env> {
   /** The app a code was made for, and the code is spent. Wrong guesses are counted, by address and in all. */
   async takeCode(hash: string, address: string): Promise<{ app: string } | "wrong" | "too_many"> {
     // only wrong guesses count, so a person who types it right is never kept out by their own earlier mistakes past the limit
-    if (!this.room(`code:${address}`, 5) || !this.room("code:all", 200)) return "too_many";
+    if (!this.room(`code:${address}`, WRONG_PER_ADDRESS) || !this.room("code:all", WRONG_IN_ALL)) return "too_many";
     const r = this.sql.exec<{ app: string }>("DELETE FROM codes WHERE hash = ? AND exp > ? RETURNING app", hash, this.now()).toArray()[0];
     if (r) return { app: r.app };
     this.count(`code:${address}`, 600);

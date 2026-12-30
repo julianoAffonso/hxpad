@@ -4,7 +4,7 @@
 
 import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { authorize, CALLBACK, claudeClient } from "./authorize.js";
-import { appOf, gate, sha256, type Env, type Props } from "./env.js";
+import { addressOf, appOf, gate, sha256, type Env, type Props } from "./env.js";
 import { kvOf } from "./gate.js";
 
 export { AppRelay } from "./app-relay.js";
@@ -61,7 +61,7 @@ function provider(env: Env) {
 
 async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
-  const address = request.headers.get("CF-Connecting-IP") ?? "local";
+  const address = addressOf(request);
 
   if (url.pathname === "/app/socket") {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return plain(426, "A WebSocket is expected.");

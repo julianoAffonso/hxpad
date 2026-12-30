@@ -13,6 +13,19 @@ export const gate = (env: Env) => env.GATE.get(env.GATE.idFromName("gate"));
 
 export const appOf = (env: Env, id: string) => env.APPS.get(env.APPS.idFromName(id));
 
+/**
+ * What attempts are counted by. One person with IPv6 has a whole /64 of addresses, often more: they count as one.
+ */
+export function addressOf(request: Request): string {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":");
+}
+
 /** What a token carries. The app is found by this and by nothing the client sends. */
 export interface Props {
   app: string;
