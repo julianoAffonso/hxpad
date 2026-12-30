@@ -193,6 +193,17 @@ class AssistantOutTest {
         assertArrayEquals(was, unit.stored[3]); assertNull(assistant.asked)
     }
 
+    @Test fun `nor by a file going into the open preset`() {
+        unit.moreSnapshots = true; unit.secondBank = true
+        connect()
+        vm.remove(st.blocks.first().cell); until("edited") { st.modified && !st.busy }
+        val was = unit.buffer
+        val said = refused("import_preset", "preset" to 0, "path" to presetFile().path)
+        assertTrue(said, "snapshots after the third" in said)
+        same(was, unit.buffer); assertTrue(st.modified); assertNull(assistant.asked)
+        assertEquals(emptyList<String>(), File(app.filesDir, "replaced").list().orEmpty().toList())
+    }
+
     @Test fun `a write that the unit does not take tells where the copy is`() {
         connect()
         unit.store(3, "Stored Three", FakeUnit.sample().let { it.withoutBlock(it.blocks.first().cell) })
