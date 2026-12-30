@@ -1027,6 +1027,7 @@
     <string name="claude_try_asking">Peça no Claude: \"Deixe este preset com menos reverb.\"</string>
     <string name="claude_pair_again">Parear de novo</string>
     <string name="claude_again_ends">Um novo pareamento encerra o atual, quando você permitir.</string>
+    <string name="claude_elsewhere">O HX Stomp está sendo editado de outro aparelho. Ligue o Claude lá ou retome o HX Stomp aqui.</string>
     <string name="claude_get_code">Gerar um código</string>
     <string name="claude_asking_code">Pedindo um código…</string>
     <string name="claude_code_left">Digite na página de entrada. Vale por %1$s.</string>

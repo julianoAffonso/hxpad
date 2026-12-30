@@ -39,6 +39,8 @@ internal class AssistantTools(
     private val askMs: Long = 15 * 60_000,
     /** the program itself, for two may give the same name */
     private val who: String = by,
+    /** the unit on this device's cable is being edited from another one (a phone's remote control): said instead of "none connected" */
+    private val elsewhere: () -> Boolean = { false },
 ) {
     internal val st get() = model.state.value
     internal val store = AssistantStore(model, assistant, who, personMs, askMs, unitMs)
@@ -55,6 +57,7 @@ internal class AssistantTools(
         if (tool == "tools") return told()
         // one at a time: what one says on the screen is not taken for another's
         if (!turn.tryLock(2, TimeUnit.SECONDS)) throw Refused("HXpad is still doing what was asked before (or is waiting for the person to answer). Try again in a moment.")
+        val away = elsewhere()
         try {
             return when (tool) {
                 "status" -> status()
@@ -90,6 +93,9 @@ internal class AssistantTools(
                 // everything else is in the app's own book
                 else -> { val t = byName[tool] ?: throw Refused("HXpad has no tool named $tool. Update HXpad or hxpad-mcp."); t.takes.check(a); t.run(a) }
             }
+        } catch (e: Refused) {
+            // taken by another device while this was under way: what of it reached the unit is not known here
+            if (!away && elsewhere()) throw Refused(TAKEN) else throw e
         } finally { turn.unlock() }
     }
 
@@ -116,7 +122,8 @@ internal class AssistantTools(
                 .put("tone3000", JSONObject().put("available", model.tone3000.available).put("signed_in", model.tone3000.signedIn))
             o.put("asked_for_a_tone", AssistantReference.ASK_FIRST)
             busy(s)?.let { o.put("busy", it) }
-        } else o.put("note", "No HX Stomp in this session: the person plugs it in, or taps \"Try without an HX Stomp connected\" to use the demonstration.")
+        } else if (elsewhere()) o.put("note", ELSEWHERE)
+        else o.put("note", "No HX Stomp in this session: the person plugs it in, or taps \"Try without an HX Stomp connected\" to use the demonstration.")
         return o
     }
 
@@ -135,6 +142,7 @@ internal class AssistantTools(
         val until = System.currentTimeMillis() + unitMs
         while (st.link == Link.Connected && st.target >= 0 && System.currentTimeMillis() < until) Thread.sleep(30)
         val s = st
+        if (s.link != Link.Connected && elsewhere()) throw Refused(ELSEWHERE)
         if (s.link != Link.Connected) throw Refused("HXpad has no HX Stomp connected right now (${s.link.name}${s.error.let { if (it.isEmpty()) "" else ": $it" }}). " +
             "Ask the person to plug it in, or to try the demonstration.")
         if (s.target >= 0) throw Refused("HXpad is still changing preset. Try again in a moment.")
@@ -744,6 +752,10 @@ internal class AssistantTools(
     private fun raw(v: Mp): String = when (v) { is Mp.Bool -> v.value.toString(); is Mp.Int -> v.value.toString(); is Mp.F32 -> Units.plain(v.value); else -> "?" }
 
     companion object {
+        const val ELSEWHERE = "Nothing was done: the HX Stomp is being edited from another device, through HXpad's remote control. " +
+            "Tell the person to turn on Claude on that device, or to take the HX Stomp back on this one."
+        const val TAKEN = "Another device took the HX Stomp, through HXpad's remote control, while this was under way: it may have been done or not. " +
+            "Do not repeat it here. Tell the person to turn on Claude on that device, or to take the HX Stomp back on this one, and then look with get_preset."
         /** one for every program that was let in */
         private val turn = ReentrantLock()
         private const val SNAPSHOTS = Preset.SNAPSHOT_SOURCE

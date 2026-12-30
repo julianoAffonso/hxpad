@@ -165,6 +165,37 @@ class ClaudeTest {
     @Config(qualifiers = LYING) @Test fun lying() = states("tablet-en")
     @Config(qualifiers = "pt-rBR-$LYING") @Test fun lyingPt() = states("tablet-pt")
 
+    private fun away(name: String) {
+        open(); connect(); relay.say("linked") { put("linked", true) }
+        until("linked") { claude.relay.state.value.linked }
+        UnitWork.away.value = true
+        try {
+            compose.waitForIdle()
+            shows(R.string.claude_elsewhere); limitsShow()
+            compose.onNodeWithText(text(R.string.claude_try_asking)).assertDoesNotExist()
+            captureScreenRoboImage("$dir/claude-$name-7-elsewhere.png")
+        } finally { UnitWork.away.value = false }
+    }
+
+    @Test fun `standing, the unit edited from another device is said`() = away("phone-en")
+    @Test @Config(qualifiers = "pt-rBR-$LYING") fun `lying, the unit edited from another device is said`() = away("tablet-pt")
+
+    /** The first try once the network is back waits for nothing, whatever the wait between tries had grown to. */
+    @Test fun `the connection is made at once when the network is back`() {
+        app.kept("relay").edit().clear().commit()
+        val one = Relay(app.kept("relay"), claude.assistant, { by, id -> AssistantTools(model, { claude.assistant }, by, who = id) }, relay.url, retryMs = 600_000, vault = PlainVault)
+        one.set(true)
+        until("connected") { one.state.value.connected }
+        one.network(false)
+        assertEquals(Trouble.NO_INTERNET, one.state.value.trouble)
+        val before = relay.tried
+        val from = System.currentTimeMillis()
+        one.network(true)
+        until("back") { one.state.value.connected }
+        assertTrue("${System.currentTimeMillis() - from} ms", System.currentTimeMillis() - from < 3000 && relay.tried == before + 1)
+        one.close()
+    }
+
     @Test fun `the renewal is the next 00 00 UTC, read on the device's clock`() {
         // 30/12/2026 10:05 and 23:59 UTC, and midnight itself
         val midnight = java.time.Instant.parse("2026-12-31T00:00:00Z").toEpochMilli()

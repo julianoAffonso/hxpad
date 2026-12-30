@@ -45,6 +45,7 @@ import kotlinx.coroutines.delay
 internal fun ClaudeDialog(claude: PhoneClaude, onClose: () -> Unit) {
     val st by claude.relay.state.collectAsState()
     val refused by claude.refused.collectAsState()
+    val away by UnitWork.away.collectAsState()
     val context = LocalContext.current
     // the notification is how a question reaches the person while they are in Claude; refused, the rest works the same
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -53,12 +54,12 @@ internal fun ClaudeDialog(claude: PhoneClaude, onClose: () -> Unit) {
         if (on && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             ask.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    ClaudeWindow(st, refused, turn, claude.relay::newCode, claude.relay::revoke, claude.relay::tryAgain, claude.relay::goOn, onClose)
+    ClaudeWindow(st, refused, away, turn, claude.relay::newCode, claude.relay::revoke, claude.relay::tryAgain, claude.relay::goOn, onClose)
 }
 
 /** The window as [st] has it. */
 @Composable
-internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> Unit, newCode: () -> Unit, revoke: () -> Unit, tryAgain: () -> Unit, goOn: () -> Unit, onClose: () -> Unit) {
+internal fun ClaudeWindow(st: RelayState, refused: Boolean, away: Boolean, turn: (Boolean) -> Unit, newCode: () -> Unit, revoke: () -> Unit, tryAgain: () -> Unit, goOn: () -> Unit, onClose: () -> Unit) {
     // a tablet lying down has no height for one column: what is done to pair goes beside the rest
     val window = windowClass()
     val beside = !window.compactWidth && window.width > window.height
@@ -79,7 +80,8 @@ internal fun ClaudeWindow(st: RelayState, refused: Boolean, turn: (Boolean) -> U
                 }
                 if (refused) Text(stringResource(R.string.claude_refused), color = MaterialTheme.colorScheme.error)
                 if (st.revoking) Waits(stringResource(R.string.claude_ending))
-                if (st.on) HowItGoes(st, tryAgain, goOn)
+                if (st.on && away) Text(stringResource(R.string.claude_elsewhere), color = MaterialTheme.colorScheme.error)
+                if (st.on) HowItGoes(st, away, tryAgain, goOn)
             }
             if (beside) Row(Modifier.rolling(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = gap) { state(); if (pairs) Limits() }
@@ -111,7 +113,7 @@ private fun Waits(text: String) = Row(horizontalArrangement = Arrangement.spaced
 }
 
 @Composable
-private fun HowItGoes(st: RelayState, tryAgain: () -> Unit, goOn: () -> Unit) {
+private fun HowItGoes(st: RelayState, away: Boolean, tryAgain: () -> Unit, goOn: () -> Unit) {
     if (st.spentUntil > System.currentTimeMillis()) {
         // nothing is being waited for: it says when, and tries again if asked
         val at = remember(st.spentUntil) { clockAt(st.spentUntil) }
@@ -133,7 +135,8 @@ private fun HowItGoes(st: RelayState, tryAgain: () -> Unit, goOn: () -> Unit) {
         st.pairing -> Waits(stringResource(R.string.claude_pairing))
         st.linked -> {
             Text(stringResource(R.string.claude_paired), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.claude_try_asking))
+            // nothing to ask for while the unit is another device's
+            if (!away) Text(stringResource(R.string.claude_try_asking))
         }
         else -> Text(stringResource(R.string.claude_ready), style = MaterialTheme.typography.titleMedium)
     }

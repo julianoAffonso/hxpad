@@ -478,6 +478,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     fun takeBack() {
         lent = false
+        givenAway = false
         connect()
     }
 
@@ -491,7 +492,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     @Volatile internal var serves: () -> Boolean = { false }
 
     /** [lend] for the remote control: out of a demonstration first, so the session that begins when the unit comes back is the real one's. */
-    fun lendAway() { if (_state.value.demo) leaveDemo(); lend() }
+    fun lendAway() { if (_state.value.demo) leaveDemo(); givenAway = true; lend() }
+
+    /** from the moment another device asks for the unit until it is back here */
+    @Volatile internal var givenAway = false
+        private set
 
     /** No session may begin: there is one, this object is gone, or a firmware, or a device through the remote control, has the unit's USB (for a screen made again meanwhile, another's). */
     private val busy get() = live != null || lent || gone || UnitWork.firmware.value > 0 || UnitWork.away.value

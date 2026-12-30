@@ -28,7 +28,7 @@ internal class PhoneClaude(
     private val kept = app.kept(KEPT)
     val assistant: Assistant = Assistant(app.kept("relay-assistant"), { by, id -> tools(by, id) }, listens = false)
     val relay: Relay = Relay(kept, assistant, ::tools, url, client, retryMs, vault)
-    private fun tools(by: String, id: String) = AssistantTools(model, { assistant }, by, who = id)
+    private fun tools(by: String, id: String) = AssistantTools(model, { assistant }, by, who = id, elsewhere = { UnitWork.away.value || model.givenAway })
 
     private val _refused = MutableStateFlow(false)
     /** Android did not let the service stay, and Claude was turned off: said in its window until it is turned on again */
