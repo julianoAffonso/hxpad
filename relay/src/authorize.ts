@@ -216,7 +216,8 @@ export async function authorize(req: Request, env: Env, oauth: OAuthHelpers): Pr
     if (req.method !== "POST") return new Response(null, { status: 405 });
     const origin = req.headers.get("Origin");
     if (origin && origin !== new URL(env.RELAY_URL).origin) return say(w, w.ownForm, 403);
-    if (Number(req.headers.get("Content-Length") ?? 0) > 4096) return say(w, w.large, 413);
+    // the request itself travels in the form
+    if (Number(req.headers.get("Content-Length") ?? 0) > 32_768) return say(w, w.large, 413);
     const sent = await req.formData();
     const opened = await signed(env, req, String(sent.get("handle") ?? ""));
     if (!opened) return say(w, w.failed, 400);

@@ -890,6 +890,15 @@ describe("opening the sign-in page", () => {
     expect((await submit(one, code)).status).toBe(302);
   });
 
+  it("takes the form of a long request, which travels inside it", async () => {
+    const app = await FakeApp.open("A");
+    const first = await opened();
+    const q = new URLSearchParams({ response_type: "code", client_id: first.client_id, redirect_uri: CALLBACK, state: "s".repeat(4000), code_challenge: "x".repeat(43), code_challenge_method: "S256", resource: `${URL_}/mcp` });
+    const r = await SELF.fetch(`${URL_}/authorize?${q}`);
+    const long = { ...first, html: await r.text(), cookie: r.headers.get("Set-Cookie")!.split(";")[0]! };
+    expect((await submit(long, await app.code())).status).toBe(302);
+  });
+
   it("sends a Cancel back to Claude with its state, and nothing else", async () => {
     const flow = await opened();
     const handle = /name="handle" value="([^"]*)"/.exec(flow.html)![1]!;
