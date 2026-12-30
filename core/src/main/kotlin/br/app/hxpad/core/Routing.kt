@@ -18,7 +18,13 @@ package br.app.hxpad.core
  * round; one side into a mono Send; both paths crossed; a compressor that is mono by its name taking a path across. One side in
  * and both out through stereo blocks alone sounded on that side only: hence the Gain (mono) there too.
  *
- * Not measured: a Return as a source, the A/B and the Dynamic split, an amp as the mono block, the Main and the Send at once.
+ * On HXtra 1.3, 30/12/2026, USB 5 or 6 in, the edit buffer of an empty preset:
+ *
+ * - A/B at 0.5 keeps each side where it came in; its balance at 0.0 sends to A alone, at 1.0 to B alone;
+ * - Dynamic at -15 dB: a weak signal (0.01) went to A alone, a strong one to both, B the louder;
+ * - an amp as the mono block (A30 Fawn Brt): one side in, both out, and across (in by 6, out by the left).
+ *
+ * Not measured: these three on Line 6's firmware, a Return as a source, the Main and the Send at once.
  */
 
 /** The pair of jacks path A comes in from, by the number the preset keeps ([Preset.INPUTS]). */

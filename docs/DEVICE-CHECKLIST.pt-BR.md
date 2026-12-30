@@ -29,9 +29,9 @@ Fazer primeiro, com a cabeça fresca. Depois de cada item, conferir no visor do 
 3. **[GRAVA]** Em V com uma alteração: seta › → pergunta Salvar / Descartar / Cancelar; conferir os três (Cancelar fica; Descartar perde; Salvar guarda).
 4. **[GRAVA]** Lista: segurar um preset seu com tempo próprio → Copiar; segurar W → Colar → W igual ao original, **inclusive o BPM** (comparar no visor).
 5. **[GRAVA]** Lista: segurar W → Renomear → nome novo na lista e no visor, sem carregar W.
-6. **[GRAVA]** **[1ª vez]** Restaurar tudo: abrir o backup feito agora (Abrir arquivo… → o zip) → Restaurar tudo… → confirmar → mensagem com W e V "gravados" e o resto "já iguais"; V e W vazios de novo; seu preset principal igual; BPM e VOLUME como anotados.
+6. **[GRAVA]** Restaurar tudo: abrir o backup feito agora (Abrir arquivo… → o zip) → Restaurar tudo… → confirmar → mensagem com W e V "gravados" e o resto "já iguais"; V e W vazios de novo; seu preset principal igual; BPM e VOLUME como anotados.
 7. **[GRAVA]** **[1ª vez]** Restaurar tudo de novo, sem mudar nada → "0 gravados", e nada pisca no aparelho.
-8. **[GRAVA]** **[1ª vez]** Restaurar tudo a partir do `.hxb` do próprio HX Edit, feito deste aparelho: antes, mude um botão de um preset que está no backup e salve; depois abra o `.hxb` → Restaurar tudo… → esse (e o que mais diferir) é gravado, o resto fica "já igual", uma posição vazia no backup fica como está, e o aparelho volta ao preset em que estava. Se parar, anote a posição e o motivo.
+8. **[GRAVA]** Restaurar tudo a partir do `.hxb` do próprio HX Edit, feito deste aparelho: antes, mude um botão de um preset que está no backup e salve; depois abra o `.hxb` → Restaurar tudo… → esse (e o que mais diferir) é gravado, o resto fica "já igual", uma posição vazia no backup fica como está, e o aparelho volta ao preset em que estava. Se parar, anote a posição e o motivo.
 9. **[GRAVA]** Configurações → Preferências: trocar uma opção e destrocar → o visor do aparelho acompanha as duas vezes.
 10. **[GRAVA]** Configurações → Global EQ: ligar com um corte forte de agudos → o som muda; desligar → volta. ("Ligado" tem de ser EQ atuando.)
 11. **[GRAVA]** Footswitch → Ao segurar (FS2): escolher "função do aparelho: Afinador" → o app avisa que vale para todos os presets e pede confirmação; segurar FS2 → afinador. Voltar ao que era.
@@ -47,16 +47,16 @@ Ao fim: `tools/unit-check.sh` do computador (ou a comparação com o backup) con
 Tudo em V, sem salvar. No fim, Menu → Descartar alterações….
 
 16. Adicionar bloco (Distorção), trocar o modelo, arrastar para outra posição e para a fileira de baixo, remover → a cadeia do app e o visor do aparelho iguais a cada passo.
-17. **[1ª vez]** Botão giratório: arrastar para cima e para baixo (faixa inteira em uns 200 dp), devagar (ajuste fino), começando de lado (segue o arco) → o som acompanha sem atraso; um toque só não muda nada.
-18. **[1ª vez]** Dois toques (ou segurar) num botão → janela do valor digitado com "Padrão: x"; digitar → o valor exato no visor.
+17. Botão giratório: arrastar para cima e para baixo (faixa inteira em uns 200 dp), devagar (ajuste fino), começando de lado (segue o arco) → o som acompanha sem atraso; um toque só não muda nada.
+18. Dois toques (ou segurar) num botão → janela do valor digitado com "Padrão: x"; digitar → o valor exato no visor.
 19. **[1ª vez]** Um botão que é uma escolha (o Mic de um cab, a divisão de nota de um delay) → os valores pelo nome, e o visor do aparelho mostra o mesmo nome para cada um escolhido.
 20. Cadeado fechado → arrastar não muda valor; rolar um modelo de muitos botões sem girar nenhum.
-21. **[1ª vez]** Bloco ⋯ → Copiar; segurar uma posição livre → Colar → modelo, valores e ligado/desligado iguais.
+21. Bloco ⋯ → Copiar; segurar uma posição livre → Colar → modelo, valores e ligado/desligado iguais.
 22. **[1ª vez]** Colar por cima de um bloco de outro modelo → confirmação; depois o bloco novo, sem as atribuições do antigo.
 23. **[1ª vez]** Copiar um bloco que tem footswitch e um botão no pedal, de um preset seu; colar em V → vêm o FS, a cor, o nome, o controlador com mínimo e máximo; pisar e mexer no pedal confirma.
-24. **[1ª vez]** Colar o mesmo bloco onde o FS já está em uso → o bloco entra e um aviso diz o que não veio e por quê.
-25. **[1ª vez]** Estrela num modelo da lista → prateleira "★ Favoritos" no topo; fechar e abrir o app → continua lá.
-26. **[1ª vez]** ⋯ → "Salvar como meu padrão" num modelo; adicionar o mesmo modelo em outra posição → nasce com esses valores; ⋯ → limpar → nasce de fábrica.
+24. Colar o mesmo bloco onde o FS já está em uso → o bloco entra e um aviso diz o que não veio e por quê.
+25. Estrela num modelo da lista → prateleira "★ Favoritos" no topo; fechar e abrir o app → continua lá.
+26. ⋯ → "Salvar como meu padrão" num modelo; adicionar o mesmo modelo em outra posição → nasce com esses valores; ⋯ → limpar → nasce de fábrica.
 27. Amp: "+ Cab" → par montado; alternar as metades; mexer no cab; "Cab…" → tirar.
 28. **[1ª vez]** Duas fileiras: S abre o split, trocar para Crossover e A/B; setas mudam a posição do split e do mix → o visor mostra o mesmo desenho; o som de cada lado confere. Depois, com cabos: IN → Roteamento → Duas, "Um em cada linha", um instrumento em Input L e outro em R, "A no L, B no R", um cabo em cada saída Main → cada saída traz só o seu instrumento.
 29. Painel IN: "De:" Return L/R e USB 5/6 → o som some/entra conforme a origem; gate, threshold e decay mudam o som. Painel OUT: level e pan.
@@ -86,7 +86,7 @@ Tudo em V, sem salvar. No fim, Menu → Descartar alterações….
 
 45. Lista → Exportar `.hxp` de um preset seu; em V, Abrir arquivo → a cadeia inteira; nada salvo.
 46. **[1ª vez]** Abrir em V um `.hlx` exportado pelo HX Edit de verdade → cadeia, valores, footswitches, snapshots; o aviso lista o que não veio; **ouvir** e conferir o BPM.
-47. **[1ª vez]** Abrir o backup `.hxb` do HX Edit → lista dos presets → um deles entra em V.
+47. Abrir o backup `.hxb` do HX Edit → lista dos presets → um deles entra em V.
 48. **[1ª vez]** Exportar `.hlx` daqui e abrir **no HX Edit** → abre sem erro e soa igual. (A última vez que o HX Edit é preciso.)
 49. Backup → escolher o Google Drive → progresso até o fim, "ok"; o zip abre de volta e lista os presets pelo nome.
 50. Do backup aberto, tocar num preset → entra em V, não salvo.
@@ -97,7 +97,7 @@ Tudo em V, sem salvar. No fim, Menu → Descartar alterações….
 52. **[1ª vez]** Girar um botão e trocar de preset → parece ao vivo, como no cabo.
 53. **[1ª vez]** Deixar parado 5 minutos → continua conectado.
 54. **[1ª vez]** Desligar o Wi-Fi do tablet 10 s e religar → mensagem clara; "Tentar de novo" reconecta.
-55. **[1ª vez]** Sobre → Desconectar → a ponte mostra a saída; um segundo aparelho Android consegue entrar. QR code pela câmera → o app pergunta antes de parear.
+55. Sobre → Desconectar → a ponte mostra a saída; um segundo aparelho Android consegue entrar. QR code pela câmera → o app pergunta antes de parear.
 
 ## 7. Telas e tamanhos (15 min)
 
@@ -111,11 +111,11 @@ Tudo em V, sem salvar. No fim, Menu → Descartar alterações….
 
 ## 8. Sobre, atualização, firmware (10 min; os dois últimos em sessão própria)
 
-63. **[1ª vez]** Sobre → Procurar atualização → "em dia" ou a oferta com as novidades; "Agora não" some até amanhã. (Precisa de uma versão publicada.)
+63. Sobre → Procurar atualização → "em dia" ou a oferta com as novidades; "Agora não" some até amanhã. (Precisa de uma versão publicada.)
 64. **[1ª vez]** Com um firmware que responde ao comando de recursos (v5): Sobre mostra a lista de recursos e os slots NAM. Com a v4: nada aparece e o app funciona igual.
-65. **[1ª vez]** Sobre → Experimentar um firmware pela RAM: os cinco arquivos, o plano, a execução; religar pela tomada desfaz. Sessão própria, depois de rodar pelo computador (`desk ramrun`).
-66. **[1ª vez]** O firmware original 3.80 pela RAM e uma volta pelas telas: nada do HXtra aparece (nem More Blocks, nem NAM, nem "Nada" no VOLUME, nem segurar), e nada do que aparece é recusado.
+65. Sobre → Experimentar um firmware pela RAM: os cinco arquivos, o plano, a execução; religar pela tomada desfaz. Sessão própria, depois de rodar pelo computador (`desk ramrun`).
+66. O firmware original 3.80 pela RAM e uma volta pelas telas: nada do HXtra aparece (nem More Blocks, nem NAM, nem "Nada" no VOLUME, nem segurar), e nada do que aparece é recusado.
 
 ## Conta
 
-66 itens; 15 gravam a memória; 37 nunca rodaram num aparelho. Sem os dois últimos: cerca de 2 h 20 min.
+66 itens; 15 gravam a memória; 24 nunca rodaram num aparelho. Sem os dois últimos: cerca de 2 h 20 min.

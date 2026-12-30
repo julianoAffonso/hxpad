@@ -69,7 +69,7 @@ SECTIONS = [
             "- **Arquivos do HX Edit:** presets, backups e [setlists](#setlists).",
             "- **O aparelho todo:** configurações globais, EQ global, IRs, [backup](#backup) e restauração.",
             "- **Firmware:** [instalar um arquivo `.hxf`](#install-firmware) pelo cabo ou pela rede.",
-            "O setlist, a restauração dele inteiro e os IRs já foram testados num HX Stomp de verdade. O HX Edit já abriu um preset do HXpad, e o HXpad já restaurou um backup do HX Edit. Falta trocar arquivos de setlist entre os dois.",
+            "O setlist, a restauração dele inteiro e os IRs já foram testados num HX Stomp de verdade. O HX Edit já abriu um preset do HXpad, e o HXpad já restaurou um backup do HX Edit. O HXpad também abriu um setlist exportado pelo HX Edit; falta o HX Edit abrir um do HXpad.",
             f"Ainda falta ler os favoritos e padrões que o HX Edit guarda no aparelho. A [comparação completa]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad), em inglês, mostra item por item.",
         ], [
             "HXpad does the work of two programs: HX Edit, which edits the presets, and Line 6 Updater, which installs the firmware. The screens are the same on Android and on a computer.",
@@ -78,7 +78,7 @@ SECTIONS = [
             "- **HX Edit's files:** presets, backups and [setlists](#setlists).",
             "- **The whole unit:** Global Settings, Global EQ, IRs, [backup](#backup) and restore.",
             "- **Firmware:** [install an `.hxf` file](#install-firmware) over the cable or the network.",
-            "Setlists, restoring a whole one, and the IR tools have been tried on a real HX Stomp. HX Edit has opened a preset from HXpad, and HXpad has restored a backup from HX Edit. Trading setlist files between the two is still to be tried.",
+            "Setlists, restoring a whole one, and the IR tools have been tried on a real HX Stomp. HX Edit has opened a preset from HXpad, and HXpad has restored a backup from HX Edit. HXpad has also opened a setlist exported by HX Edit; HX Edit opening one from HXpad is still to be tried.",
             f"Still missing: reading the favourites and defaults HX Edit keeps on the unit. The [full comparison]({REPO}/blob/main/docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) goes item by item.",
         ]),
         topic("install-app", "Instalar no Android", "Installing on Android", [
@@ -155,7 +155,7 @@ SECTIONS = [
         "- O HX Stomp não deixa a linha B ter um bloco de entrada próprio. Para o B entrar por outro conector, o HXpad põe um bloco **Return** no começo dela.",
         "- Se o preset usa um [split](#two-paths) Crossover, A/B ou Dynamic, ele fica como está quando você troca as saídas. Se uma escolha pede um split Y, a tela pergunta antes.",
         "- Se o preset foi roteado de outro jeito, a tela diz **Personalizado, fica como está**, com o motivo, e não troca as entradas e saídas dele.",
-        "- Testado num HX Stomp de verdade, com o firmware original da Line 6 e com o HXtra, medindo o som pelo USB. Nem todas as combinações foram medidas. Falta o som que entra pelo Return e os splits A/B e Dynamic.",
+        "- Testado num HX Stomp de verdade, com o firmware original da Line 6 e com o HXtra, medindo o som pelo USB. Nem todas as combinações foram medidas. Os splits A/B e Dynamic só foram medidos no HXtra; o som que entra pelo Return ainda não foi medido.",
     ], [
         "The HX Stomp has two lines of effects, A (the upper one) and B (the lower one). On the **Routing** screen you choose how many to use, what goes into each and where each goes out, with the path drawn above. You don't have to set the Split, the Mixer, the pans and the blocks one by one.",
         "- [Two instruments](#routing-two) at once, such as guitar and bass, each with its own chain.",
@@ -177,7 +177,7 @@ SECTIONS = [
         "- The HX Stomp does not let line B have an input block of its own. For B to come in by another jack, HXpad puts a **Return** block first on it.",
         "- If the preset has a Crossover, A/B or Dynamic [split](#two-paths), it stays as it is when you change the outputs. If a choice needs a Y split, the screen asks first.",
         "- If the preset is routed some other way, the screen says **Custom, left as it is**, with the reason, and does not change its inputs and outputs.",
-        "- Tried on a real HX Stomp, with Line 6's own firmware and with HXtra, the sound measured over USB. Not every combination was measured. The sound coming in by the Return and the A/B and Dynamic splits are still missing.",
+        "- Tried on a real HX Stomp, with Line 6's own firmware and with HXtra, the sound measured over USB. Not every combination was measured. The A/B and Dynamic splits were measured on HXtra only; the sound coming in by the Return has not been measured.",
     ], figs=[fig("routing_in", "O botão Roteamento nos controles do IN", "The Routing button on the IN controls")], subs=[
         topic("routing-two", "Dois instrumentos: guitarra e baixo", "Two instruments: guitar and bass", [
             "Vale também para duas guitarras.",
@@ -700,14 +700,14 @@ SECTIONS = [
             "- **Restaurar tudo…:** grava no aparelho os presets que estiverem diferentes, por cima dos que estão nessas posições. O app relê cada um depois de gravar e avisa se algum não ficou. Os substituídos ficam em [Cópias guardadas](#kept-copies).",
             "- Num bundle com mais de um setlist com presets, dá para pegar só um preset por vez.",
             "- **Exportar:** menu ⋮ → **Exportar a setlist (.hls)…** grava os presets do aparelho num arquivo. Se algum preset não fosse voltar igual, nada é gravado e o app diz quais são. **Exportar como bundle (.hlb)…** faz o mesmo, no formato de bundle.",
-            "A troca desses arquivos com o HX Edit ainda não foi testada.",
+            "O HXpad abriu um setlist exportado pelo HX Edit 3.82. Ainda não testamos um bundle exportado por ele, nem o HX Edit abrindo os nossos.",
         ], [
             "- **Open:** menu ⋮ → Open a file… and pick the `.hls` or `.hlb`. You'll see the presets in the file.",
             "- **A single preset:** tap it to open and listen. It isn't kept unless you save it.",
             "- **Restore everything…:** writes the presets that differ to the unit, over the ones in those positions. The app reads each one back after saving it and tells you if one was not kept. What is replaced goes to [Kept copies](#kept-copies).",
             "- From a bundle with presets in more than one setlist, you can only take one preset at a time.",
             "- **Export:** menu ⋮ → **Export the setlist (.hls)…** saves the unit's presets to a file. If any preset wouldn't come back the same, nothing is written and the app says which. **Export as a bundle (.hlb)…** does the same in the bundle format.",
-            "Exchanging these files with HX Edit hasn't been tried yet.",
+            "HXpad has opened a setlist exported by HX Edit 3.82. A bundle it exported, and HX Edit opening ours, have not been tried.",
         ], fig("setlist_restore", "Antes de restaurar um setlist", "Before restoring a setlist")),
     ]),
     section("backup", "Backup e restauração", "Backup and restore", [
@@ -979,7 +979,7 @@ SECTIONS = [
             "- **Conferir** percorre todo o processo sem gravar nada. Quando terminar, desligue e ligue o HX Stomp.",
             "- **Instalar** grava o firmware e leva vários minutos. É normal o aparelho reiniciar sozinho.",
             "- Não desligue nada nem tire o cabo até o app dizer que terminou.",
-            "Pela rede, o arquivo vai inteiro para o computador antes de começar, e a gravação continua mesmo se o Wi-Fi cair. Já instalamos um firmware assim. Com o cabo direto no tablet ou celular, o app trabalha com uma cópia própria do arquivo, que ele apaga no final: deixe uns 50 MB livres. Essa forma ainda não foi testada. No computador com o cabo, já instalamos um firmware uma vez, num Mac.",
+            "Pela rede, o arquivo vai inteiro para o computador antes de começar, e a gravação continua mesmo se o Wi-Fi cair. Já instalamos um firmware assim. Com o cabo direto no tablet ou celular, o app trabalha com uma cópia própria do arquivo, que ele apaga no final: deixe uns 50 MB livres. Instalar assim ainda não foi testado; experimentar um firmware sem instalar foi, num tablet, ainda não num celular. No computador com o cabo, já instalamos um firmware uma vez, num Mac.",
         ], [
             "! Only do this if you need to, and at your own risk. First read [Before anything else](#warning) and make a [backup](#backup).",
             "- Plug the HX Stomp into its own power supply, on a reliable outlet. If your power has been flickering, leave it for another day.",
@@ -987,7 +987,7 @@ SECTIONS = [
             "- **Check** runs through the whole process without writing anything. Turn the HX Stomp off and on afterwards.",
             "- **Install** writes the firmware and takes several minutes. The unit will restart by itself, which is normal.",
             "- Don't turn anything off or unplug the cable until the app says it has finished.",
-            "Over the network, the whole file is copied to the computer before it starts, so the install carries on even if the Wi-Fi drops. We have installed firmware this way. With the cable plugged straight into the tablet or phone, the app works from its own copy of the file and deletes it at the end, so keep about 50 MB free. This way hasn't been tested yet. From a computer over the cable, we have installed firmware once, on a Mac.",
+            "Over the network, the whole file is copied to the computer before it starts, so the install carries on even if the Wi-Fi drops. We have installed firmware this way. With the cable plugged straight into the tablet or phone, the app works from its own copy of the file and deletes it at the end, so keep about 50 MB free. Installing this way hasn't been tested yet; trying a firmware out without installing it was, on a tablet, not yet on a phone. From a computer over the cable, we have installed firmware once, on a Mac.",
         ], fig("install", "Antes de instalar", "Before installing"), fig("installing", "Durante a gravação", "During the install")),
         topic("recover", "Se a instalação parar no meio", "If the install stops halfway", [
             "- Desligue o HX Stomp.",

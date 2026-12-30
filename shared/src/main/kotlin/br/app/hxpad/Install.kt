@@ -54,7 +54,7 @@ import kotlin.concurrent.thread
 
 /**
  * Whether the app offers to write. The core's install was carried to its end on a unit on 2026-12-23, from a computer; from Android's
- * own USB not yet.
+ * own USB not yet (a run from memory did go that way, on 30/12/2026).
  */
 const val INSTALL_PROVEN = true
 

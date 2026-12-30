@@ -58,7 +58,7 @@ public manual for how the unit talks to a computer, so each command was worked o
 
 | Where | File | With a real HX Stomp |
 |---|---|---|
-| Android 9+ tablet or phone | `hxpad.apk` | Tried. Firmware install only over the network |
+| Android 9+ tablet or phone | `hxpad.apk` | Tried. A firmware was installed over the network only; with the cable, one was only run from memory, on a tablet |
 | Mac, Apple silicon | `hxpad-desktop-mac-arm64.zip` | Tried |
 | Mac, Intel | `hxpad-desktop-mac-x64.zip` | **Not tried** |
 | Windows 64-bit | `hxpad-desktop-windows-x64.zip` | **Never tried** |
@@ -174,14 +174,26 @@ Tried with a real HX Stomp:
   firmware from the tablet, over the network.
 - On Line 6's own 3.80.0, run from memory: editing and saving, routing, backup and restore, IR import and a Global Setting.
 - An Android tablet holding the unit's cable for remote control.
-- A preset exported by HXpad, imported by HX Edit 3.82.
+- A preset exported by HXpad, imported by HX Edit 3.82, and a setlist exported by HX Edit 3.82, opened by HXpad.
+- With the cable in an Android tablet, a firmware run from the unit's memory, not installed.
 - On a Mac with Apple silicon: the cable, editing and saving, routing, one firmware install, an IR from TONE3000 put into the
   unit, remote control with an Android tablet, and connecting over the network.
 - The AI assistant: reading a preset, building a tone, measuring it, and the volume and the settings changed and put back. It also saved, copied, renamed, swapped and deleted
   presets in empty positions, took one from a file and wrote one to a file.
+- Claude on a phone, through the relay, with the unit on a tablet whose screen was off: reading, copying, renaming, erasing,
+  changing a knob and both ends of a footswitch, and saving.
+- A Command Center command sent when a preset loads, received over USB MIDI.
 
-Still to be tried with a unit: Windows, Linux and Intel Macs; installing or trying out a firmware with the cable straight into
-the tablet; MIDI commands and MIDI Learn with real gear; and setlist files traded with HX Edit.
+Still to be tried with a unit:
+
+- Windows, Linux and Intel Macs.
+- HX Stomp XL, HX Effects and Helix.
+- A phone holding the cable.
+- Installing a firmware with the cable straight into the tablet or phone.
+- MIDI Learn with a real pedal, and a Command Center command fired by a footswitch.
+- The IN and OUT bars with a guitar.
+- HX Edit opening a setlist written by HXpad.
+- With unsaved edits on the unit: snapshots 4 to 9, a whole restore and a firmware install.
 
 [docs/COVERAGE.md](docs/COVERAGE.md) lists each capability and how it is known to work.
 

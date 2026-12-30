@@ -58,7 +58,7 @@ Não existe manual público de como o aparelho conversa com o computador, então
 
 | Onde | Arquivo | Com um HX Stomp de verdade |
 |---|---|---|
-| Tablet ou celular Android 9+ | `hxpad.apk` | Testado. Instalar firmware, só pela rede |
+| Tablet ou celular Android 9+ | `hxpad.apk` | Testado. Firmware instalado só pela rede; com o cabo, um só foi rodado da memória, num tablet |
 | Mac, Apple silicon | `hxpad-desktop-mac-arm64.zip` | Testado |
 | Mac, Intel | `hxpad-desktop-mac-x64.zip` | **Não testado** |
 | Windows 64 bits | `hxpad-desktop-windows-x64.zip` | **Nunca testado** |
@@ -178,14 +178,26 @@ Testado com um HX Stomp de verdade:
 - No 3.80.0 da própria Line 6, rodado da memória: editar e salvar, roteamento, backup e restauração, importar IR e uma
   configuração global.
 - Um tablet Android segurando o cabo do aparelho para o controle remoto.
-- Um preset exportado pelo HXpad, importado pelo HX Edit 3.82.
+- Um preset exportado pelo HXpad, importado pelo HX Edit 3.82, e um setlist exportado pelo HX Edit 3.82, aberto no HXpad.
+- Com o cabo num tablet Android, um firmware rodado da memória do aparelho, sem instalar.
 - Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, um IR do TONE3000 levado
   para o aparelho, o controle remoto com um tablet Android e a conexão pela rede.
 - O assistente de IA: ler um preset, montar um timbre, medi-lo, e mudar e devolver o volume e as configurações. Ele também salvou,
   copiou, renomeou, trocou e apagou presets em posições vazias, trouxe um de um arquivo e gravou um em arquivo.
+- O Claude no celular, pela ponte, com o aparelho num tablet de tela apagada: ler, copiar, renomear, apagar, mudar um botão
+  e as duas pontas de um footswitch, e salvar.
+- Um comando do Command Center enviado ao carregar um preset, recebido pelo MIDI do USB.
 
-Falta testar com um aparelho: Windows, Linux e Mac Intel; instalar ou experimentar um firmware com o cabo direto no tablet;
-comandos MIDI e o MIDI Aprender com equipamento de verdade; e trocar arquivos de setlist com o HX Edit.
+Falta testar com um aparelho:
+
+- Windows, Linux e Mac Intel.
+- HX Stomp XL, HX Effects e Helix.
+- Um celular segurando o cabo.
+- Instalar um firmware com o cabo direto no tablet ou celular.
+- O MIDI Aprender com um pedal de verdade, e um comando do Command Center disparado por um footswitch.
+- As barras IN e OUT com uma guitarra.
+- O HX Edit abrindo um setlist gravado pelo HXpad.
+- Com edições não salvas no aparelho: snapshots 4 a 9, uma restauração inteira e uma instalação de firmware.
 
 O [docs/COVERAGE.md](docs/COVERAGE.md) (em inglês) lista cada recurso e como se sabe que funciona.
 
