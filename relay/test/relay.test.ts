@@ -773,3 +773,19 @@ describe("a call that failed in the relay is not called undone when it may have 
     expect(app.calls).toHaveLength(0);
   });
 });
+
+describe("a batch of requests", () => {
+  it("is refused whole, so that none goes past the brake", async () => {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    const one = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "set_tempo", arguments: { bpm: 1 } } };
+    const r = await SELF.fetch(`${URL_}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-03-26", Authorization: `Bearer ${t.access_token}` },
+      body: JSON.stringify([one, { ...one, id: 2 }]),
+    });
+    expect(r.status).toBe(400);
+    await rest();
+    expect(app.calls).toHaveLength(0);
+  });
+});

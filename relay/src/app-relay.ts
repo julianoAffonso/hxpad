@@ -263,6 +263,8 @@ export class AppRelay extends DurableObject<Env> {
       return this.accept(request.headers.get("x-app")!);
     }
     const asked = request.method === "POST" ? ((await request.clone().json().catch(() => null)) as Asked | null) : null;
+    // several requests in one would go past the brake; no client of today sends them
+    if (Array.isArray(asked)) return new Response("One request at a time.", { status: 400 });
     let sent = false;
     try {
       if (this.broken) throw new Error(this.broken);
