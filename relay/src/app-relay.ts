@@ -5,7 +5,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { gate, sha256, type Env } from "./env.js";
-import { quotaSpent, spentText, untilRenewed } from "./quota.js";
+import { quotaSpent, refusal, spentText, untilRenewed } from "./quota.js";
 import { HOURLY_CALLS, paused, REPEATS, repeating, TOLD, WAITING_REPEATS, WAITS } from "./brake.js";
 import { RelayClient } from "./relay-client.js";
 import { openServer } from "../../mcp/src/server.js";
@@ -91,15 +91,18 @@ export class AppRelay extends DurableObject<Env> {
 
   // ---- the brake (brake.ts)
 
-  private carried(socket: WebSocket) {
-    const kept = socket.deserializeAttachment() as Carried;
-    this.run ??= kept.run;
-    this.minutes ??= kept.minutes ?? [];
-    return kept;
+  // It looks at Claude's tools/call requests themselves, so that those that never reach the app count too: a tool that is not
+  // there, arguments refused, no unit, no app. With an app connected, its socket carries the count through hibernation.
+
+  private carried(): void {
+    const kept = this.socket()?.deserializeAttachment() as Carried | undefined;
+    this.run ??= kept?.run;
+    this.minutes ??= kept?.minutes ?? [];
   }
 
-  private keep(socket: WebSocket) {
-    socket.serializeAttachment({ app: this.carried(socket).app, run: this.run, minutes: this.minutes });
+  private keep() {
+    const socket = this.socket();
+    socket?.serializeAttachment({ app: (socket.deserializeAttachment() as Carried).app, run: this.run, minutes: this.minutes });
   }
 
   private lately(): number {
@@ -113,39 +116,32 @@ export class AppRelay extends DurableObject<Env> {
     return this.ctx.storage.get<number>("paused");
   }
 
-  /** A call refused by the brake: said as the tool's answer a few times, then marked for the Worker to answer by itself. */
-  private stop(why: string): never {
-    this.refused++;
-    throw new HxpadError(why, this.refused > TOLD ? 429 : undefined);
-  }
-
-  private async brake(socket: WebSocket, tool: string, key: string) {
-    this.carried(socket);
+  /** What the call [key] of [tool] is refused with, or null when it may go on, counted. */
+  private async brake(tool: string, key: string): Promise<string | null> {
+    this.carried();
     const since = await this.pause();
-    if (since !== undefined) this.stop(paused(since));
+    if (since !== undefined) return paused(since);
     const most = WAITS.has(tool) ? this.limits.waitingRepeats : this.limits.repeats;
-    if (this.run?.key === key && this.run.times >= most) this.stop(repeating(this.run.times));
+    if (this.run?.key === key && this.run.times >= most) return repeating(this.run.times);
     const calls = this.lately();
     if (calls >= this.limits.hourly) {
       await this.ctx.storage.put("paused", calls);
-      this.send(socket, { t: "paused", count: calls });
-      this.stop(paused(calls));
+      this.send(this.socket(), { t: "paused", count: calls });
+      return paused(calls);
     }
-  }
-
-  private counted(socket: WebSocket) {
-    this.lately();
     const now = Math.floor(Date.now() / 60_000);
     const last = this.minutes!.at(-1);
     if (last?.[0] === now) last[1]++;
     else this.minutes!.push([now, 1]);
     this.refused = 0;
-    this.keep(socket);
+    this.keep();
+    return null;
   }
 
-  private ran(socket: WebSocket, key: string, outcome: string) {
+  /** How the call [key] was answered: the same again adds to its repetitions. */
+  private ran(key: string, outcome: string) {
     this.run = this.run?.key === key && this.run.outcome === outcome ? { key, outcome, times: this.run.times + 1 } : { key, outcome, times: 1 };
-    this.keep(socket);
+    this.keep();
   }
 
   /** The person says to go on, or ends the access: the pause is over and the hour starts anew. */
@@ -435,25 +431,16 @@ export class AppRelay extends DurableObject<Env> {
   async callApp(tool: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     let socket = this.socket();
     if (!socket) throw new HxpadError(OFFLINE);
-    const key = await sha256(JSON.stringify([tool, args]));
-    await this.brake(socket, tool, key);
     const turn = await this.turn(socket, signal);
     try {
       if (signal?.aborted) throw new HxpadError(GIVEN_UP);
       if (socket !== this.socket()) throw new HxpadError(NOT_DONE);
-      // those that waited their turn may have waited into a pause
-      await this.brake(socket, tool, key);
-      this.counted(socket);
       let result: unknown;
       try {
         if (this.broken) throw new Error(this.broken);
         result = await this.sent(socket, tool, args);
-        this.ran(socket, key, await sha256(JSON.stringify(result ?? null)));
       } catch (e) {
-        if (!quotaSpent(e)) {
-          this.ran(socket, key, await sha256(`error: ${(e as Error).message}`));
-          throw e;
-        }
+        if (!quotaSpent(e)) throw e;
         this.tellSpent();
         throw new HxpadError(spentText(await this.offset().catch(() => undefined as unknown as number)));
       }
@@ -483,14 +470,27 @@ export class AppRelay extends DurableObject<Env> {
   private async mcp(request: Request): Promise<Response> {
     // no streams of its own: nothing to GET, and no session to DELETE
     if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
-    let brake = false;
-    const server = await openServer(new RelayClient(this, request.signal, () => (brake = true)), { without: NOT_HERE, note: NOTE });
+    const asked = (await request.clone().json().catch(() => null)) as { method?: string; id?: unknown; params?: { name?: string; arguments?: unknown } } | null;
+    let key: string | undefined;
+    if (asked?.method === "tools/call") {
+      const tool = String(asked.params?.name);
+      key = await sha256(JSON.stringify([tool, asked.params?.arguments ?? {}]));
+      const why = await this.brake(tool, key);
+      if (why !== null) {
+        const answer = refusal(asked.id, why);
+        // said as the tool's answer a few times, then marked for the Worker to answer by itself
+        if (++this.refused > TOLD) answer.headers.set("x-brake", (await this.pause()) === undefined ? "call" : "all");
+        return answer;
+      }
+    }
+    const server = await openServer(new RelayClient(this, request.signal), { without: NOT_HERE, note: NOTE });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     const answer = await transport.handleRequest(request);
-    if (!brake) return answer;
-    const marked = new Response(answer.body, answer);
-    marked.headers.set("x-brake", (await this.pause()) === undefined ? "call" : "all");
-    return marked;
+    if (key) {
+      const said = (await answer.clone().json().catch(() => null)) as { result?: unknown; error?: unknown } | null;
+      this.ran(key, await sha256(JSON.stringify(said?.result ?? said?.error ?? null)));
+    }
+    return answer;
   }
 }

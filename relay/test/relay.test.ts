@@ -648,4 +648,20 @@ describe("the brake for an assistant in a loop", () => {
     expect((await mcp(t.access_token, "tools/list")).status).toBe(401);
     expect(await run(await appObject(app), (_, state) => state.storage.get("paused"))).toBeUndefined();
   });
+
+  it("counts what never reaches HXpad too: a tool that is not there, arguments refused, no HXpad connected", async () => {
+    const { app, t } = await paired();
+    const same = async (tool: string, args: Record<string, unknown>) => {
+      for (let i = 0; i < 10; i++) expect((await call(t.access_token, tool, args)).text).not.toContain("times in a row");
+      const eleventh = await call(t.access_token, tool, args);
+      expect(eleventh.text, tool).toContain("10 times in a row");
+    };
+    await same("get_tempo", {});
+    await same("set_block_bypass", { nothing: true });
+    app.answer = () => ({ ok: false, status: 409, error: "No HX Stomp connected." });
+    await same("list_presets", {});
+    app.ws.close(1000);
+    await same("get_preset", {});
+  });
+
 });
