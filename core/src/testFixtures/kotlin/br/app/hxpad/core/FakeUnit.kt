@@ -215,10 +215,24 @@ class FakeUnit(slots: Int = 126) : Link {
         if (left != 0 || liveBank != 0) sayWay(was, old = old)
     }
     /** A snapshot chosen on the unit itself, by a footswitch or MIDI: the editor is told as the firmware tells it. */
-    @Synchronized fun chosen(n: Int) { choose(n); tell(Mp.map(0x69L to Mp.Int(0x2e), 0x6aL to Mp.map(0x5cL to Mp.Int((n / 3).toLong())))) }
+    @Synchronized fun chosen(n: Int) { choose(n); modified = true; tell(Mp.map(0x69L to Mp.Int(0x2e), 0x6aL to Mp.map(0x5cL to Mp.Int((n / 3).toLong())))) }
 
     /** A knob of a block turned on the unit itself, in the snapshot that plays; the unit says so, as it says every value that changes. */
     @Synchronized fun turned(cell: Int, index: Int, value: Mp) { editor(0x1e, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1aL to Mp.Int(0), 0x1cL to Mp.Int(index.toLong()), 0x77L to value)); saidValue(cell, index, value) }
+
+    /**
+     * A footswitch of the unit pressed: each block on it goes on or off, each value on it to its other end. The unit says what
+     * changed and calls the preset edited, also once a second press has put everything back (seen on a unit, 30/12/2026).
+     */
+    @Synchronized fun stomped(switch: Int) {
+        for (n in buffer.switches.filter { it.switch == switch }) when (n.kind) {
+            1 -> { val on = !buffer.blocks.first { it.cell == n.cell }.on; editor(0x29, Mp.map(0x62L to Mp.Int(n.cell.toLong()), 0x3bL to Mp.Bool(on))); saidOn(n.cell, on) }
+            2 -> buffer.controllers.first { !it.bypass && it.source == 3 + switch && it.cell == n.cell && it.param == n.param && it.part == n.part }
+                .let { c -> turned(n.cell, n.param, if (buffer.pathValues(n.cell)[n.param] == c.max) c.min else c.max) }
+        }
+        modified = true
+        tell()
+    }
 
     /** What plays apart from the first bank's document: nothing in the first bank, the playing snapshot's own in the second. */
     private fun apart(): Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>> =

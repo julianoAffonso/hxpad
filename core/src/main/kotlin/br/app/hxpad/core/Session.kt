@@ -975,6 +975,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     private fun saveNow(preset: Int, name: String, setlist: Int) {
         ways.remove(preset)
+        forgetKept(preset, setlist)
         val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 10000), pendingMs ?: 4000)
         if (ended == null) {
@@ -1000,18 +1001,20 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * saved ones. Anything that cannot be told is false: with snapshots after the third, whose edits no document shows, unless they were [followed]: the caller has seen all that
      * the unit said since it called the preset not edited, and none of it was an edit.
      */
-    fun onlyRecalled(followed: Boolean = false, loaded: Preset? = null): Boolean = overSlot(followed, loaded) == null
+    fun onlyRecalled(followed: Boolean = false, loaded: Preset? = null, kept: Boolean = false, read: Preset? = null): Boolean = overSlot(followed, loaded, kept, read) == null
     /**
      * What [onlyRecalled] found that is no recall, in a few words with nothing of the preset's in them; null when it is one. [loaded]: the edit
      * buffer as it was read when the unit called it not edited. A customised firmware adds knobs of its own after a model's, which a preset
-     * saved before it lacks (kazt81, hxpad issue 7, 29/12/2026): those are as they were then, or it is an edit.
+     * saved before it lacks (kazt81, hxpad issue 7, 29/12/2026): those are as they were then, or it is an edit. [kept]: the slot's
+     * document as it was read before will do ([slotKept]), for a look that is made again and again while a preset is played.
+     * [read]: the edit buffer as the caller just read it, for one that goes on to remember what was compared.
      */
-    fun overSlot(followed: Boolean = false, loaded: Preset? = null): String? {
+    fun overSlot(followed: Boolean = false, loaded: Preset? = null, kept: Boolean = false, read: Preset? = null): String? {
         if (banks?.more == true && !followed) return "snapshots after the third, not followed"
         val at = current()
         // a preset the firmware opened empty has nothing of its slot's: what it opened as is what an edit would be over
-        val slot = stored(at.preset, at.setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
-        val now = preset()
+        val slot = (if (kept) slotKept(at.preset, at.setlist) else stored(at.preset, at.setlist))?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
+        val now = read ?: preset()
         // the unit's own word for which one plays: the document's need not follow a recall
         val n = currentRaw()[92]?.long?.toInt() ?: return "which snapshot plays was not said"
         // one tempo for every preset is no preset's own, and what runs then need not be what any of them has
@@ -1024,6 +1027,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         }
         return why.ifEmpty { "no snapshot of the slot was ever saved" }
     }
+    /** the last slot's document read for a comparison, by (setlist, preset) */
+    private var keptSlot: Pair<Pair<Int, Int>, ByteArray>? = null
+    private fun slotKept(preset: Int, setlist: Int): ByteArray? = keptSlot?.takeIf { it.first == setlist to preset }?.second
+        ?: stored(preset, setlist)?.also { keptSlot = (setlist to preset) to it }
+    /** Somebody may have written a slot (a save made on the unit itself): the next comparison reads it. */
+    fun forgetKept() { keptSlot = null }
+    private fun forgetKept(preset: Int, setlist: Int) { if (keptSlot?.first == setlist to preset) keptSlot = null }
+
     /** What keeps [now] from being [n] playing with what [slot] has for its snapshot [from]; [tempo]: the one that runs, null where it is no preset's. */
     private fun differsFrom(slot: Preset, now: Preset, n: Int, from: Int, tempo: Float?, loaded: Preset?): String? {
         if (differs(now, slot.withCommandsOf(from).withPlayOf(now))) return "the blocks, the path, an assignment, a command or a snapshot's name or colour"
@@ -1246,6 +1257,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** Gives a stored preset another name (the librarian's setPresetName); its blocks stay as they are. */
     fun rename(preset: Int, name: String, setlist: Int = 0) {
         librarianOpen = true
+        forgetKept(preset, setlist)
         librarian.request(0x06, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 8000), pendingMs ?: 3000)
             ?: confirm(librarian, 0x06, librarian.number, "the new name") { named(preset, name, setlist) }
