@@ -232,7 +232,7 @@ HXpad stands on the work of other people. Thank you.
 - **Services and data:** [TONE3000](https://www.tone3000.com) (its team, and the musicians who share captures and IRs), [Neural Amp Modeler](https://www.neuralampmodeler.com),
   by Steven Atkinson (MIT, the format of the captures), [HelixHelp](https://helixhelp.com), by Jason Shimmy (the real gear behind each model), GitHub, Cloudflare
   and ntfy.sh (new versions and error reports).
-- **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX and ZXing (Apache-2.0).
+- **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX, ZXing and OkHttp (Apache-2.0).
 - **Computers:** Kotlin, Compose Multiplatform, Skiko and AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 or LGPL-2.1-or-later),
   JSON-java (public domain) and OpenJDK (GPL-2.0 with the Classpath Exception).
 - **AI assistant:** the MCP TypeScript SDK and Zod (MIT); [Demucs](https://github.com/adefossez/demucs), by Alexandre Défossez and others at Meta (it takes an instrument out of a song), and ONNX Runtime, by Microsoft (both MIT).

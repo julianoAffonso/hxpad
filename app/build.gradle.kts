@@ -105,6 +105,7 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.zxing)
+    implementation(libs.okhttp)            // the WebSocket to the relay an assistant comes in by (Relay.kt)
     testImplementation(libs.junit)
     implementation(testFixtures(project(":core")))          // the fake unit: the tests' unit, and the one of "Try without a unit" (Demo.kt)
     testImplementation(libs.robolectric)
