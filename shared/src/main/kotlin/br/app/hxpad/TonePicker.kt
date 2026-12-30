@@ -87,6 +87,7 @@ internal fun TonePicker(st: UiState, model: HxViewModel, kind: String, now: Int,
                     Text(stringResource(R.string.importing, st.importing), Modifier.padding(top = 12.dp))
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
                 }
+                if (st.irArrived.isNotEmpty()) Text(st.irArrived, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 if (st.message.isNotEmpty()) AlertCard(st.message, model::clearMessage, Modifier.padding(top = 10.dp))
                 if (tab == 1 && tones) ToneSide(st, model, kind, online, onSite, if (low) 190.dp else 340.dp)
                 else UnitSide(st, kind, now, onPick, onMore, onFile, if (low) 170.dp else 360.dp)

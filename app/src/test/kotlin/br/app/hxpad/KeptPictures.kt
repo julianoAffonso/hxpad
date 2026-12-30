@@ -7,7 +7,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,10 +44,12 @@ class KeptPictures {
         val st = UiState(link = Link.Connected, preset = 0, names = List(126) { if (it == 12) "Rock Lead" else "New Preset" })
         compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { KeptScreen(st, model) {} } } } }
         for (text in listOf(say(R.string.kept_delete_all), say(R.string.kept_group), "Clean Verb", "Cab 4x12")) compose.onNodeWithText(text).assertIsDisplayed()
+        // every copy's row says that it can be put back: the three loose ones here
+        compose.onAllNodesWithText(say(R.string.kept_put_back)).assertCountEquals(3)
         captureScreenRoboImage("$dir/kept-$size.png")
         compose.onNodeWithText("Clean Verb").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(say(R.string.kept_put_back)).assertIsDisplayed().assertIsEnabled()
+        compose.onNode(hasText(say(R.string.kept_put_back)) and hasAnyAncestor(isDialog())).assertIsDisplayed().assertIsEnabled()
         compose.onNodeWithText(say(R.string.cancel)).assertIsDisplayed()
         captureScreenRoboImage("$dir/kept-back-$size.png")
     }

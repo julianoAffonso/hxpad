@@ -25,7 +25,7 @@ internal class AssistantKept(private val on: AssistantTools, private val model: 
     private val app: Application get() = model.getApplication()
 
     val tools = listOf(
-        Tool("list_kept_copies", "List the kept copies", "The copies HXpad kept of what an assistant replaced or erased in the unit: presets, edits not saved and User IRs, " +
+        Tool("list_kept_copies", "List the kept copies", "The copies HXpad kept of what was replaced or erased in the unit: presets, edits not saved and User IRs, " +
             "newest first, each with where it was and when. Kept whoever made the change, by hand or through an assistant. restore_kept_copy puts one back.",
             Tool.Kind.READ, Takes().whole("skip", 0..1_000_000, "How many of the newest to leave out, for the older ones.", must = false)) { a -> list(if (a.has("skip")) on.whole(a, "skip") else 0) },
         Tool("restore_kept_copy", "Put a kept copy back", "Puts one of list_kept_copies into the unit again: a preset or the edits not saved of one into a preset position (stored there), " +

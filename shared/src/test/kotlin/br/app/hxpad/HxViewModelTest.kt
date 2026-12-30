@@ -2195,6 +2195,9 @@ class HxViewModelTest {
         assertEquals(4 * 2048, unit.irs[1]!!.second.size)
         val v = unit.buffer.blocks.single().values[index]
         assertEquals("the value counts slots from 1", 2f, (v as? Mp.F32)?.value ?: (v as Mp.Int).value.toFloat())
+        // the window of the list stays open: it says what arrived and where, until the list is opened again
+        assertEquals(text(R.string.ir_arrived, "cab", 2), st.irArrived)
+        vm.importInto(1, index, "ir"); assertEquals("", st.irArrived)
         vm.renameIr(1, "Mine"); vm.deleteIr(0)
         until("renamed and deleted") { st.irs == listOf(Session.Ir(1, "Mine")) }
     }

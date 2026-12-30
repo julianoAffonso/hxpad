@@ -125,7 +125,12 @@ class PresetSafetyTest {
         vm.answerMoveLoss(false); done(); assertTrue("nothing is written unasked", stock.saves.isEmpty()); assertNotNull(Preset.decode(stock.stored[7]!!).secondBank)
         vm.carryPreset(7); vm.movePreset(8, swap = true); until("asked again", 60000) { !st.reordering && st.moveLoses != null }; done()
         assertTrue("no file is left behind", Reorder.files(app.filesDir).isEmpty())
+        val whole = stock.stored[7]!!.copyOf()
+        java.io.File(app.filesDir, "replaced").deleteRecursively()
         vm.answerMoveLoss(true); until("moved there", 60000) { !st.reordering && stock.saves.size == 2 && st.backup == null }; done()
+        // the one this firmware cannot move whole is kept as it was; the one that went whole to the other place is not
+        assertEquals(listOf(7 to "Six"), vm.keptCopies().map { it.at to it.name })
+        assertArrayEquals(whole, vm.keptCopies().single().file.readBytes())
         assertEquals(0, st.unfinishedMove); assertEquals(sample.blocks.size - 1, Preset.decode(stock.stored[8]!!).blocks.size)
     }
 

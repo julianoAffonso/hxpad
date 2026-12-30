@@ -97,6 +97,13 @@ class Pictures {
         for (id in listOf(R.string.clear_blocks, R.string.backup, R.string.kept_title, R.string.about)) compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).assertIsDisplayed()
     }
 
+    @Test fun theTwoIrLengthsAreNamedApartInTheModelList() {
+        val model = HxViewModel(RuntimeEnvironment.getApplication())
+        compose.setContent { androidx.compose.material3.MaterialTheme { Browser(model.catalog, model.labels, 0, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}) } }
+        compose.onNodeWithText("IR").performClick()
+        for (name in listOf("IR 1024  ·  Mono", "IR 2048  ·  Mono", "IR 1024  ·  Stereo")) compose.onNodeWithText(name, substring = true).assertExists()
+    }
+
     /** A ten inch tablet lying down, less Android's two bars: the second line of knobs was half under the lower one. */
     @Config(qualifiers = "w961dp-h528dp-tvdpi") @Test fun everyKnobIsInSightOnATabletLyingDown() = knobsInSight("panel-tablet-lying-bars")
 

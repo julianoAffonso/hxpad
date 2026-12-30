@@ -79,16 +79,16 @@ internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
         }
         HorizontalDivider()
         if (st.puttingBack) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text(stringResource(R.string.kept_about, Kept.MOST, Kept.SPARED_DAYS), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        Text(stringResource(R.string.kept_about, Kept.MOST), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (all.isEmpty()) Text(stringResource(R.string.kept_none), Modifier.padding(16.dp))
         else LazyColumn(Modifier.weight(1f)) {
             items(lines(all, open), key = { it.key }) { line ->
                 when (line) {
                     is Line.Group -> Entry(stringResource(R.string.kept_group), stringResource(R.string.kept_group_holds, line.copies.size, whenIs(line.copies.maxOf { it.time })) +
-                        (if (line.id in open) "  ▴" else "  ▾"), false, onClick = { open = if (line.id in open) open - line.id else open + line.id }, onDelete = { deleting = line.copies })
+                        (if (line.id in open) "  ▴" else "  ▾"), false, onClick = { open = if (line.id in open) open - line.id else open + line.id }, onPutBack = null, onDelete = { deleting = line.copies })
                     is Line.One -> Entry(line.copy.name, what(line.copy) + " · " + whenIs(line.copy.time), line.inGroup,
-                        onClick = { if (!st.puttingBack) picked = line.copy }, onDelete = { deleting = listOf(line.copy) })
+                        onClick = { if (!st.puttingBack) picked = line.copy }, onPutBack = { if (!st.puttingBack) picked = line.copy }, onDelete = { deleting = listOf(line.copy) })
                 }
                 HorizontalDivider()
             }
@@ -105,12 +105,13 @@ internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Entry(name: String, about: String, indented: Boolean, onClick: () -> Unit, onDelete: () -> Unit) =
+private fun Entry(name: String, about: String, indented: Boolean, onClick: () -> Unit, onPutBack: (() -> Unit)?, onDelete: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = if (indented) 32.dp else 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        onPutBack?.let { TextButton(onClick = it) { Text(stringResource(R.string.kept_put_back)) } }
         TextButton(onClick = onDelete) { Text(stringResource(R.string.kept_delete)) }
     }
 

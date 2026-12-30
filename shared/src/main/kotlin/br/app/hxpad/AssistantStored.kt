@@ -33,7 +33,7 @@ internal class AssistantStored(private val on: AssistantTools, private val model
         Tool("arrange_presets", "Rename, copy, move, swap or delete stored presets", "Changes what is stored in the unit's preset positions, up to $MOST steps in one call, done in order: " +
             "rename (preset, name), copy (preset over to), move (preset to to; the ones between shift by one), swap (preset and to), delete (preset). Numbers in a step are the " +
             "positions as the steps before it leave them. It returns one question for the person, for the whole list (answer_question); give every step of one request in one call. What is replaced or erased " +
-            "is kept by HXpad first (restore_kept_copy puts it back). Undo does not bring it back, edits not saved in the open preset are lost (except by rename), and anything that calls a preset by number does not follow it.",
+            "is kept by HXpad first (restore_kept_copy puts it back). Undo does not bring it back, edits not saved in the open preset leave it, a copy of them kept too (except by rename, which leaves them there), and anything that calls a preset by number does not follow it.",
             Tool.Kind.LOSES, Takes().each("steps", MOST, Takes().one("op", listOf("rename", "copy", "move", "swap", "delete"), "What to do.")
                 .whole("preset", 0..999, "The position acted on.").whole("to", 0..999, "For copy, move and swap: the other position.", must = false)
                 .text("name", 64, "For rename: the new name, ${AssistantStore.PRESET_NAME} plain characters.", must = false), "The steps, in order.")) { a -> once("arrange_presets", a, ::presets) },

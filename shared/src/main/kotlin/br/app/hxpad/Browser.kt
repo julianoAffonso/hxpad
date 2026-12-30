@@ -40,6 +40,8 @@ import java.util.Locale
 /** the favourites' own shelf, first in the list while there is any */
 private const val FAVOURITES = "\u2605"
 
+private val IR_LENGTH = Regex("ImpulseResponse(\\d+)")
+
 /** The models a cell may take, by category; each with the DSP it costs as the unit counts it. [limit] is the firmware's own ([br.app.hxpad.core.Firmware.dspLimit]). */
 @Composable
 fun Browser(catalog: Catalog, labels: Labels, counted: Int, limit: Int, current: Int?, onPick: (Int) -> Unit, onClose: () -> Unit, only: Set<String>? = null,
@@ -82,16 +84,18 @@ fun Browser(catalog: Catalog, labels: Labels, counted: Int, limit: Int, current:
             LazyColumn(Modifier.fillMaxSize()) {
                 items(groups.firstOrNull { it.first == category }?.second ?: emptyList()) { (id, m) ->
                     val stereo = m.symbol.endsWith("Stereo")
+                    // the catalogue calls every IR block "IR": the two lengths are told apart by what their symbol says
+                    val title = IR_LENGTH.find(m.symbol)?.let { "${m.name} ${it.groupValues[1]}" } ?: m.name
                     Row(Modifier.fillMaxWidth().clickable { onPick(id) }
                         .background(if (id == current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                         .heightIn(min = 48.dp).padding(start = if (narrow) 12.dp else 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         val ways = if (stereo) "Stereo" else if (m.symbol.endsWith("Mono")) "Mono" else ""
                         val cost = String.format(Locale.ROOT, "%.1f%%", m.cost / 100f)
                         if (narrow) Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                            Text(m.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(listOf(ways, cost).filter { it.isNotEmpty() }.joinToString("  ·  "), Modifier.alpha(0.7f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         } else {
-                            Text(m.name + if (ways.isNotEmpty()) "  ·  $ways" else "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(title + if (ways.isNotEmpty()) "  ·  $ways" else "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(cost, Modifier.alpha(0.7f))
                         }
                         // the star: this model on the favourites' shelf, or off it

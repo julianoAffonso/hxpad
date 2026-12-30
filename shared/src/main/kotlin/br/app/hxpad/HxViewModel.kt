@@ -107,6 +107,8 @@ data class UiState(
     val visits: Int = 0,
     /** a copy of what was to be written over could not be made: the screen asks ([HxViewModel.allowNoCopy]) */
     val noCopy: Boolean = false,
+    /** an IR or capture just stored for the block whose list is open, in words; empty otherwise */
+    val irArrived: String = "",
     /** goes up when the kept copies may be others */
     val keptChanged: Int = 0,
     /** a kept copy is on its way back */
@@ -2819,7 +2821,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val st = _state.value
         val t = Target(cell, index, kind, st.preset, st.blocks.firstOrNull { it.cell == cell }?.model ?: -1, live, demo)
         importTarget = t
-        _state.update { it.copy(tone = null) }        // one left from another slot is not this one's
+        _state.update { it.copy(tone = null, irArrived = "") }        // one left from another slot is not this one's
         // the demonstration ends with the app: there is no slot of its own to find again
         saved[TARGET] = if (demo) null else "${t.cell},${t.index},${t.kind},${t.preset},${t.model}"
     }
@@ -2916,7 +2918,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun import(target: Target, name: String, isNam: Boolean, read: () -> ByteArray) {
         val clean = name.take(IR_NAME_MAX)
         _state.update { it.copy(importing = "") }                // what was downloading has come
-        long({ it.copy(importing = clean, message = "") }, { it.copy(importing = "") }) { s ->
+        long({ it.copy(importing = clean, message = "", irArrived = "") }, { it.copy(importing = "") }) { s ->
             try {
                 val bytes = read()
                 val samples = if (isNam) br.app.hxpad.core.Nam.ir(br.app.hxpad.core.Nam.read(String(bytes))) else br.app.hxpad.core.Wav.ir(bytes)
@@ -2926,7 +2928,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val l = s.irs()
                 _state.update { it.copy(irs = l) }
                 // the block that asked for it may be gone: the import took its time, and the unit has its own footswitches
-                if (s.current().preset == target.preset && s.preset().blocks.any { it.cell == target.cell && it.model == target.model }) pick(s, target.cell, target.index, slot)
+                if (s.current().preset == target.preset && s.preset().blocks.any { it.cell == target.cell && it.model == target.model }) {
+                    pick(s, target.cell, target.index, slot)
+                    // the window stays open: it says that the file arrived, and where
+                    _state.update { it.copy(irArrived = getApplication<Application>().getString(R.string.ir_arrived, clean, slot + 1)) }
+                }
                 else { _state.update { it.copy(notice = getApplication<Application>().getString(R.string.ir_stored_elsewhere, clean, slot + 1)) }; refresh(s) }
             } catch (e: Exception) {
                 if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) throw e
@@ -2957,7 +2963,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun toneAsked(shown: String, ask: () -> Tone3000.Tone) {
         val wanted = importTarget
         val mine = Any().also(fetching::set)
-        _state.update { it.copy(importing = shown, message = "", tone = null) }
+        _state.update { it.copy(importing = shown, message = "", tone = null, irArrived = "") }
         thread(name = "tone3000") {
             try {
                 val found = ask()
@@ -2998,7 +3004,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         toneAsk.incrementAndGet()
         importTarget = null; saved[TARGET] = null
         val given = fetching.getAndSet(null) != null       // a file, or a tone already on its way to the unit, goes on
-        _state.update { it.copy(tone = null, toneCode = "", toneSearching = false, importing = if (given) "" else it.importing) }
+        _state.update { it.copy(tone = null, irArrived = "", toneCode = "", toneSearching = false, importing = if (given) "" else it.importing) }
     }
 
     /** From a tone's models back to the list it was in. */
