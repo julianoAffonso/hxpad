@@ -6,7 +6,7 @@ name: Check
 # required check that never runs would hold the pull request forever (a skip passes)
 on:
   pull_request:
-    branches: [main, dev]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
