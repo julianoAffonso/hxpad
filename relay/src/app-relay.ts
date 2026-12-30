@@ -149,6 +149,8 @@ export class AppRelay extends DurableObject<Env> {
     this.minutes = [];
     this.run = undefined;
     this.refused = 0;
+    // the socket's copy too: it is what comes back after a sleep
+    this.keep();
     await this.ctx.storage.delete("paused");
   }
 
@@ -267,9 +269,11 @@ export class AppRelay extends DurableObject<Env> {
 
   private accept(app: string): Response {
     const [client, server] = Object.values(new WebSocketPair());
+    // the brake's count goes over to the new socket: a reconnection is no new start
+    this.carried();
     for (const old of this.ctx.getWebSockets("app")) this.drop(old, 4000, "replaced");
     this.ctx.acceptWebSocket(server!, ["app"]);
-    server!.serializeAttachment({ app });
+    server!.serializeAttachment({ app, run: this.run, minutes: this.minutes });
     return new Response(null, { status: 101, webSocket: client! });
   }
 

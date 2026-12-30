@@ -675,3 +675,62 @@ describe("the brake for an assistant in a loop", () => {
   });
 
 });
+
+describe("what the brake forgets and what it keeps", () => {
+  const run = runInDurableObject as unknown as <T>(stub: unknown, work: (object: any) => T) => Promise<T>;
+  async function paired(limits: Record<string, number>) {
+    const app = await FakeApp.open("A");
+    const t = await pair(app);
+    app.answer = () => ({ ok: true, result: {} });
+    await limit(app, limits);
+    return { app, t };
+  }
+  const resumed = async (app: FakeApp) => {
+    app.got.length = 0;
+    app.send({ t: "continue" });
+    await app.until(() => app.got.some((m) => m.t === "resumed"));
+  };
+
+  it("a Continue clears the hour for good, the object put to sleep after it or not", async () => {
+    const { app, t } = await paired({ hourly: 2 });
+    for (const bpm of [1, 2]) expect((await call(t.access_token, "set_tempo", { bpm })).isError).toBe(false);
+    expect((await call(t.access_token, "set_tempo", { bpm: 3 })).text).toContain("Paused");
+    await resumed(app);
+    await evictDurableObject((await appObject(app)) as any);
+    await limit(app, { hourly: 2 });
+    expect((await call(t.access_token, "set_tempo", { bpm: 4 })).text).not.toContain("Paused");
+  });
+
+  it("a repeated call goes again after a Continue, and after a new pairing", async () => {
+    const { app, t } = await paired({ repeats: 2 });
+    const same = (access: string) => call(access, "set_tempo", { bpm: 1 });
+    await same(t.access_token);
+    await same(t.access_token);
+    expect((await same(t.access_token)).isError).toBe(true);
+    await resumed(app);
+    expect((await same(t.access_token)).isError).toBe(false);
+    await same(t.access_token);
+    expect((await same(t.access_token)).isError).toBe(true);
+    const again = await pair(app);
+    expect((await same(again.access_token)).isError).toBe(false);
+  });
+
+  it("a reconnection keeps the count, whether the first socket was still open or not", async () => {
+    for (const closed of [false, true]) {
+      const { app, t } = await paired({ repeats: 2 });
+      const same = () => call(t.access_token, "set_tempo", { bpm: 1 });
+      await same();
+      await same();
+      if (closed) {
+        app.ws.close(1000);
+        await vi.waitFor(async () => expect(await run(await appObject(app), (o) => o.socket())).toBeUndefined());
+      }
+      const back = await FakeApp.open("A", app.secret);
+      back.answer = () => ({ ok: true, result: {} });
+      expect((await same()).text, `closed ${closed}`).toContain("2 times in a row");
+      await evictDurableObject((await appObject(back)) as any);
+      await limit(back, { repeats: 2 });
+      expect((await same()).text, `closed ${closed}, then asleep`).toContain("2 times in a row");
+    }
+  });
+});
