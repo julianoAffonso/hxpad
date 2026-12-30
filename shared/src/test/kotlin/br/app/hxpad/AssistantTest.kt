@@ -383,7 +383,7 @@ class AssistantTest {
         val edited = unit.buffer.encode()
         val out = ok("open_preset", "number" to 2)
         assertEquals(2, st.preset); assertEquals("nobody was asked", -1, st.pendingPreset); assertNull(assistant.asked)
-        val copy = java.io.File(app.filesDir, out.getJSONObject("unsaved_edits_kept").getString("copy"))
+        val copy = java.io.File(app.filesDir, "replaced/" + out.getJSONObject("unsaved_edits_kept").getString("copy"))
         assertTrue("the edits are in it", edited.contentEquals(copy.readBytes()))
         assertTrue(out.getString("note"), "tell the person" in out.getString("note"))
         assertTrue(unit.saves.isEmpty())

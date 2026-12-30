@@ -243,7 +243,7 @@ function build(client: HxpadClient, over: Over = {}): { server: McpServer; app: 
     "open_preset",
     "Open a preset",
     "Selects another preset, which the unit then plays. Edits of the open one that were not saved are " +
-      "kept in a file, which the answer names: tell the person. If the edits are worth keeping in the unit, ask about save_preset first.",
+      "kept by HXpad, and the answer names the copy and how to have it back: tell the person. If the edits are worth keeping in the unit, ask about save_preset first.",
     {
       number: z.number().int().min(0).describe("From list_presets."),
       drop_edits: z.boolean().optional().describe("Only after this was refused for edits a file cannot hold, and the person said to drop them."),
@@ -314,7 +314,7 @@ function build(client: HxpadClient, over: Over = {}): { server: McpServer; app: 
     "Save the preset",
     "Stores the open preset in a preset slot. It answers with a question for the person, where it goes included: an empty " +
       "slot, or the preset's own when it is still that preset. For any other slot that holds something the question tells its " +
-      "blocks, and the old one is kept in a file. If the preset is left or the unit goes away meanwhile, " +
+      "blocks, and the old one is kept by HXpad first. If the preset is left or the unit goes away meanwhile, " +
       "nothing is written. Call it only when the person asked to save, then answer_question.",
     {
       preset: PRESET,
@@ -438,7 +438,7 @@ function build(client: HxpadClient, over: Over = {}): { server: McpServer; app: 
     "import_tone",
     "Bring a tone into the unit",
     "Downloads one model, checks that the block can play it, then answers with a question for the person: into which User IR slot " +
-      "it goes (a free one is suggested; for one in use the question names what is lost, and it is kept in a file first). After their yes it stores it and " +
+      "it goes (a free one is suggested; for one in use the question names what is lost, and HXpad keeps it first). After their yes it stores it and " +
       "points the block at it. The block must already be an IR block or NAM A2 Lite. If it is still downloading, call job_status. " +
       "block_plays_it tells whether the block points at it: if the preset changed meanwhile, the IR is stored and the block is " +
       "left alone. repeated means it had been done before and nothing was done now.",

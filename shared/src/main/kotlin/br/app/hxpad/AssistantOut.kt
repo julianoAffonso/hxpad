@@ -44,7 +44,7 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
                 .text("name", 80, "The file's name without extension, if the person gave one.", must = false)) { a -> export(a) },
         Tool("import_preset", "Import a preset file", "Brings a preset file (.hxp or .hlx) of this computer into the unit, by the whole path the person gave. " +
             "Without slot: into the open preset, not saved, one step of undo (changes not saved in snapshots 4 to 9 are lost). With slot (.hxp only): stored in that position, once the person " +
-            "said yes in the conversation (answer_question), what was there copied to a file first; not undone by undo. An .hlx goes into the open preset, then save_preset.",
+            "said yes in the conversation (answer_question), what was there kept by HXpad first (restore_kept_copy); not undone by undo. An .hlx goes into the open preset, then save_preset.",
             Tool.Kind.LOSES, Takes().preset().text("path", 4096, "The file's whole path.")
                 .whole("slot", 0..999, "Only the position the person said (0 is the first).", must = false)
                 .text("name", 40, "With slot: the preset's name. Without it, the file's. 16 plain characters.", must = false)) { a -> import(a) },
@@ -178,7 +178,10 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
             return intoOpen(a, bytes, if (hlx) "hlx" else "hxp", file)
         }
         if (hlx) throw Refused("An .hlx is built in the open preset: import it without slot, then use save_preset.")
-        return intoSlot(a, AssistantStore.whole(a, "slot"), bytes, preset!!, file)
+        val slot = AssistantStore.whole(a, "slot")
+        return intoSlot(a, slot, bytes, preset!!, "import_preset", app.getString(R.string.assistant_put_title), file.name.replace(Regex("^\\d{3} "), ""), "imported") { name ->
+            app.getString(R.string.assistant_put_step, file.shown, label(slot), name)
+        }
     }
 
     private fun intoOpen(a: JSONObject, bytes: ByteArray, type: String, file: AssistantFiles.Local): JSONObject {
@@ -196,19 +199,23 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
 
     private data class There(val name: String, val doc: List<Byte>, /** the open preset's, which the write drops; null: none */ val edits: List<Byte>?)
 
-    private fun intoSlot(a: JSONObject, slot: Int, bytes: ByteArray, preset: Preset, file: AssistantFiles.Local): JSONObject {
+    /**
+     * A preset document stored in a position, once the person said yes: a file's, or a copy HXpad kept ([AssistantKept]).
+     * [own] is its name when none is given, [step] the question's first line for the name it gets, [done] the answer's word.
+     */
+    internal fun intoSlot(a: JSONObject, slot: Int, bytes: ByteArray, preset: Preset, action: String, title: String, own0: String, done: String, step: (String) -> String): JSONObject {
         on.ready(edit = true)
         on.settle()
-        on.openAs(a, st)
+        if (a.has("preset")) on.openAs(a, st)
         if (slot !in st.names.indices) throw Refused("The preset slots are numbered 0 to ${st.names.lastIndex}.")
         try { st.runs.require(preset) } catch (e: Exception) { throw Refused("This unit cannot hold that preset: ${e.message}. Nothing was written.") }
         val asked = if (a.has("name")) a.getString("name") else null
-        val name = plain(asked ?: file.name.replace(Regex("^\\d{3} "), ""), AssistantStore.PRESET_NAME).ifEmpty { if (asked != null) throw Refused("A preset's name is 1 to ${AssistantStore.PRESET_NAME} plain characters.") else "Preset" }
+        val name = plain(asked ?: own0, AssistantStore.PRESET_NAME).ifEmpty { if (asked != null) throw Refused("A preset's name is 1 to ${AssistantStore.PRESET_NAME} plain characters.") else "Preset" }
         val own = st.preset
         val open = "${label(st.preset)} ${told(st.name, 40)}"
         fun empty(t: There) = (t.name.isBlank() || t.name.trim() == HxbRestore.NEW) &&
             runCatching { Preset.decode(t.doc.toByteArray()).let { p -> p.blocks.isEmpty() && p.controllers.isEmpty() && p.commands.all { it.type == 0 } && p.switches.all { it.custom.isBlank() } } }.getOrDefault(false)
-        return store.plan("import_preset", a,
+        return store.plan(action, a,
             shown = { s ->
                 val there = s.stored(slot) ?: throw Refused("Position ${label(slot)} could not be read, so it counts as taken. Nothing was written.")
                 There(s.presetNames()[slot], there.toList(), store.edits(s)?.toList())
@@ -220,15 +227,15 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
                     loses += app.getString(R.string.assistant_put_holds, "${label(slot)} \"${told(t.name, 40)}\"", blocks.ifEmpty { app.getString(R.string.assistant_no_blocks) })
                 }
                 if (t.edits != null) loses += app.getString(R.string.assistant_put_unsaved, open)
-                Ask.Plan(app.getString(R.string.assistant_put_title),
-                    listOf(app.getString(R.string.assistant_put_step, file.shown, label(slot), name), app.getString(R.string.assistant_put_stays, label(slot))),
+                Ask.Plan(title,
+                    listOf(step(name), app.getString(R.string.assistant_put_stays, label(slot))),
                     loses, loses.isNotEmpty())
             },
         ) { _, at, t ->
-            val copy = if (empty(t)) null else store.keep("preset-${label(slot)}-${store.safe(t.name)}", "hxp", t.doc.toByteArray())
-            val edits = t.edits?.let { store.keep("edits-${label(own)}-${store.safe(st.name)}", "hxp", it.toByteArray()) }
-            val kept = copy?.let { " What position ${label(slot)} held is kept in replaced/${it.name}." }.orEmpty() +
-                edits?.let { " The edits of the open preset are kept in replaced/${it.name}." }.orEmpty()
+            val copy = if (empty(t)) null else store.keep("preset", slot, t.name, "hxp", t.doc.toByteArray())
+            val edits = t.edits?.let { store.keep("edits", own, st.name, "hxp", it.toByteArray()) }
+            val kept = copy?.let { " What position ${label(slot)} held is ${store.keptAs(it)}." }.orEmpty() +
+                edits?.let { " The edits of the open preset are ${store.keptAs(it)}." }.orEmpty()
             val unsure = "position ${label(slot)} may hold what it had or the file's preset. Tell the person to look at it."
             // however it ends, where the copies are is told
             val arrived = try {
@@ -242,9 +249,9 @@ internal class AssistantOut(private val on: AssistantTools, private val model: H
             } catch (e: NotTakenException) { throw Refused("The unit did not take it: $unsure$kept")
             } catch (e: NotAppliedException) { throw Refused("The unit did not take it: $unsure$kept") }
             if (!arrived || st.names.getOrNull(slot) != name) throw Refused("The unit did not confirm it: $unsure$kept")
-            JSONObject().put("imported", true).put("preset", slot).put("label", label(slot)).put("name", name).put("open_preset", st.preset)
-                .also { o -> if (copy != null) o.put("replaced", JSONObject().put("name", t.name).put("copy", "replaced/${copy.name}")) }
-                .also { o -> if (edits != null) o.put("edits_kept", "replaced/${edits.name}") }
+            JSONObject().put(done, true).put("preset", slot).put("label", label(slot)).put("name", name).put("open_preset", st.preset)
+                .also { o -> if (copy != null) o.put("replaced", store.replaced(t.name, copy)) }
+                .also { o -> if (edits != null) o.put("edits_kept", edits.name) }
                 .also { o -> if (asked != null && name != asked.trim()) o.put("name_note", "The unit takes ${AssistantStore.PRESET_NAME} plain characters: the name is \"$name\".") }
         }
     }

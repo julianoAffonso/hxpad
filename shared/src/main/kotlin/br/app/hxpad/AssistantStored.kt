@@ -34,13 +34,13 @@ internal class AssistantStored(private val on: AssistantTools, private val model
         Tool("arrange_presets", "Rename, copy, move, swap or delete stored presets", "Changes what is stored in the unit's preset positions, up to $MOST steps in one call, done in order: " +
             "rename (preset, name), copy (preset over to), move (preset to to; the ones between shift by one), swap (preset and to), delete (preset). Numbers in a step are the " +
             "positions as the steps before it leave them. It returns one question for the person, for the whole list (answer_question); give every step of one request in one call. What is replaced or erased " +
-            "is kept in files first. Undo does not bring it back, edits not saved in the open preset are lost (except by rename), and anything that calls a preset by number does not follow it.",
+            "is kept by HXpad first (restore_kept_copy puts it back). Undo does not bring it back, edits not saved in the open preset are lost (except by rename), and anything that calls a preset by number does not follow it.",
             Tool.Kind.LOSES, Takes().each("steps", MOST, Takes().one("op", listOf("rename", "copy", "move", "swap", "delete"), "What to do.")
                 .whole("preset", 0..999, "The position acted on.").whole("to", 0..999, "For copy, move and swap: the other position.", must = false)
                 .text("name", 64, "For rename: the new name, ${AssistantStore.PRESET_NAME} plain characters.", must = false), "The steps, in order.")) { a -> once("arrange_presets", a, ::presets) },
         Tool("arrange_irs", "Rename, copy, move or delete User IRs", "Changes the unit's User IR slots (1 to ${HxViewModel.IR_SLOTS}; NAM captures use them too), up to $MOST steps in one call, done in order: " +
             "rename (slot, name), copy (slot over to), move (slot to to), delete (slot). It returns one question for the person, for the whole list (answer_question). Presets use an IR by its slot number and do not " +
-            "follow it, and HXpad does not know which presets use a slot. What is replaced or erased is kept as .wav files first. Undo does not bring it back.",
+            "follow it, and HXpad does not know which presets use a slot. What is replaced or erased is kept by HXpad first (restore_kept_copy puts it back). Undo does not bring it back.",
             Tool.Kind.LOSES, Takes().each("steps", MOST, Takes().one("op", listOf("rename", "copy", "move", "delete"), "What to do.")
                 .whole("slot", 1..HxViewModel.IR_SLOTS, "The slot acted on, as list_irs gives it.").whole("to", 1..HxViewModel.IR_SLOTS, "For copy and move: the other slot.", must = false)
                 .text("name", 64, "For rename: the new name, ${HxViewModel.IR_NAME_MAX} plain characters.", must = false), "The steps, in order.")) { a -> once("arrange_irs", a, ::irs) },
@@ -120,7 +120,7 @@ internal class AssistantStored(private val on: AssistantTools, private val model
                 fun list(l: List<T>) = l.joinToString("; ") { told(it) }
                 throw Refused("Stopped at step ${i + 1} of ${steps.size} (${told(step)}): ${e.message?.trimEnd('.')}. " +
                     "Done: ${if (i == 0) "none" else list(steps.take(i))}. Not done: ${list(steps.drop(i + 1)).ifEmpty { "none" }}; the step that stopped may be half done: look at it." + stopped() +
-                    if (copies.isEmpty()) "" else " What was there before is kept in ${copies.joinToString { "replaced/$it" }}.")
+                    if (copies.isEmpty()) "" else " What was there before is kept by HXpad as ${copies.joinToString { "\"$it\"" }} (restore_kept_copy puts one back).")
             }
         }
     }
@@ -271,9 +271,9 @@ internal class AssistantStored(private val on: AssistantTools, private val model
             for ((n, x) in read.spots) {
                 val p = x.preset ?: continue
                 val end = looked.end.getValue(n)
-                if (end.of != n && !free(x.name, p)) copies += store.keep("preset-${on.label(n)}-${store.safe(x.name)}", "hxp", x.doc!!).name
+                if (end.of != n && !free(x.name, p)) copies += store.keep("preset", n, x.name, "hxp", x.doc!!).name
             }
-            read.buffer?.let { copies += store.keep("edits-${on.label(read.open)}-${store.safe(read.openName)}", "hxp", it).name }
+            read.buffer?.let { copies += store.keep("edits", read.open, read.openName, "hxp", it).name }
             val spots = HashMap(read.spots)
             /** the position whose content each one holds now, to find the open preset again */
             val of = read.spots.keys.associateWith { it }.toMutableMap()
@@ -358,8 +358,7 @@ internal class AssistantStored(private val on: AssistantTools, private val model
             JSONObject().put("done", JSONArray(steps.map(::told))).put("open_preset", JSONObject().put("number", on.st.preset).put("name", on.st.name))
                 .also { o ->
                     if (!back) o.put("warning", "All of it was done. Then the session with the unit ended, before the preset that was open was opened again.")
-                    if (copies.isNotEmpty()) o.put("copies", JSONArray(copies.map { "replaced/$it" }))
-                        .put("restore", "In HXpad: open the position to restore into, then Import preset and pick the file from its data folder, and save.")
+                    if (copies.isNotEmpty()) o.put("copies", JSONArray(copies)).put("restore", AssistantStore.RESTORE)
                     steps.filter { it.op == "rename" && it.name != it.asked.trim() }.takeIf { it.isNotEmpty() }?.let { l ->
                         o.put("name_note", l.joinToString(" ") { "A preset takes ${AssistantStore.PRESET_NAME} plain characters: \"${it.asked}\" became \"${it.name}\"." })
                     }
@@ -444,7 +443,7 @@ internal class AssistantStored(private val on: AssistantTools, private val model
                         throw Refused("The IR in slot ${n + 1} could not be read to be kept (${e.message}). Nothing was written.")
                     }
                 }
-                copies += store.keep("ir-%03d-%s".format(n + 1, store.safe(ir.name)), "wav", Wav.file(data.samples)).name
+                copies += store.keep("ir", n + 1, ir.name, "wav", Wav.file(data.samples)).name
             }
             val now = HashMap(read)
 
@@ -473,8 +472,7 @@ internal class AssistantStored(private val on: AssistantTools, private val model
                 now.putAll(got)
             }
             JSONObject().put("done", JSONArray(steps.map(::told))).also { o ->
-                if (copies.isNotEmpty()) o.put("copies", JSONArray(copies.map { "replaced/$it" }))
-                    .put("restore", "In HXpad: pick the slot in an IR block and import the file from its data folder (import_file).")
+                if (copies.isNotEmpty()) o.put("copies", JSONArray(copies)).put("restore", AssistantStore.RESTORE)
                 if (changed.isNotEmpty()) o.put("note", "Presets use an IR by its slot number: look at those that use slot ${changed.joinToString { "${it + 1}" }}.")
                 steps.filter { it.op == "rename" && it.name != it.asked.trim() }.takeIf { it.isNotEmpty() }?.let { l ->
                     o.put("name_note", l.joinToString(" ") { "An IR takes ${HxViewModel.IR_NAME_MAX} plain characters: \"${it.asked}\" became \"${it.name}\"." })
@@ -484,7 +482,7 @@ internal class AssistantStored(private val on: AssistantTools, private val model
     }
 
     /** The blocks of the open preset that play a User IR, and which slot (from 0): the only preset whose use the app knows. */
-    private fun openUses(): List<Pair<Int, Int>> = on.st.blocks.flatMap { b ->
+    internal fun openUses(): List<Pair<Int, Int>> = on.st.blocks.flatMap { b ->
         fun of(id: Int, values: List<Mp>, second: Boolean) = model.catalog.knobs(id, b.kind, values, second).mapIndexedNotNull { i, k ->
             if (k.display != "dynamicList") return@mapIndexedNotNull null
             val v = values.getOrNull(i)

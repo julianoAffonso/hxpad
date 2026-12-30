@@ -912,6 +912,9 @@
     <string name="assistant_volume_title">Change the HX Stomp’s volume</string>
     <string name="assistant_volume_level">Level: %1$s dB → %2$s dB</string>
     <string name="assistant_volume_controls">The VOLUME knob controls: %1$s → %2$s</string>
+    <string name="assistant_kept_title">Put a kept copy back</string>
+    <string name="assistant_kept_step">Put back the copy of “%1$s” kept on %2$s, into position %3$s, with the name %4$s</string>
+    <string name="assistant_kept_ir_step">Put back the copy of the IR “%1$s” kept on %2$s, into IR slot %3$d</string>
     <string name="assistant_put_title">Store a preset file in the unit</string>
     <string name="assistant_put_step">Store the file %1$s in position %2$s, with the name %3$s</string>
     <string name="assistant_put_stays">The unit then has position %1$s loaded</string>

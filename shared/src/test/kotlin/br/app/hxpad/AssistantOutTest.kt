@@ -159,7 +159,7 @@ class AssistantOutTest {
         assertTrue(q.loses.toString(), q.loses.any { "Old One" in it })
         assertEquals("A Tone", unit.names[3]); same(FakeUnit.sample(), Preset.decode(unit.stored[3]!!))
         assertEquals(3, o.getInt("open_preset"))
-        assertArrayEquals(was, File(app.filesDir, o.getJSONObject("replaced").getString("copy")).readBytes())
+        assertArrayEquals(was, File(app.filesDir, "replaced/" + o.getJSONObject("replaced").getString("copy")).readBytes())
     }
 
     @Test fun `the open preset's edits, dropped by an import into a position, are in the question and kept`() {
@@ -170,7 +170,7 @@ class AssistantOutTest {
         val o = ok("import_preset", "preset" to 0, "path" to presetFile().path, "slot" to 9)
         val q = asked()
         assertTrue(q.loses.toString(), q.loses.single().contains("unsaved")); assertTrue(q.copy)
-        same(edits, Preset.decode(File(app.filesDir, o.getString("edits_kept")).readBytes()))
+        same(edits, Preset.decode(File(app.filesDir, "replaced/" + o.getString("edits_kept")).readBytes()))
     }
 
     @Test fun `edits made while the question waits are not written over`() {
@@ -200,7 +200,7 @@ class AssistantOutTest {
         val asked = person<Ask.Plan>()
         val said = refused("import_preset", "preset" to 0, "path" to presetFile().path, "slot" to 3); asked()
         unit.after = null; unit.pulled = false
-        assertTrue(said, "kept in replaced/preset-003 Stored Three.hxp" in said || "kept in replaced/preset-003-Stored Three.hxp" in said)
+        assertTrue(said, "kept by HXpad as \"preset-003-Stored Three.hxp\"" in said)
     }
 
     @Test fun `the person's own folder is told as ~, and taken so`() {

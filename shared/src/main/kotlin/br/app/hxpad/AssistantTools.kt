@@ -21,7 +21,7 @@ import org.json.JSONObject
  * ones the screens use, so it shows at once, it is in the app's undo, and the unit is sent nothing it is not sent by a tap.
  *
  * The limits are here, not in the program that asks: edits go to the open preset, named by number so one the person changed
- * meanwhile is not written; unsaved edits are kept in a file before another preset is opened; what is
+ * meanwhile is not written; unsaved edits are kept by HXpad before another preset is opened; what is
  * written into the unit's storage, moved or erased in it is asked of the person in the conversation, one question for a whole request,
  * where it goes included ([AssistantStore]); so is each change of a setting of the whole unit, one the app's own screen offers
  * ([AssistantSettings]); a file goes out without a question, always a new one ([AssistantOut]); and there is nothing here for
@@ -104,8 +104,10 @@ internal class AssistantTools(
 
     /** What is told to the assistant by the app itself ([Tool]), each part of the app in a file of its own. */
     internal val book: List<Tool> by lazy {
-        AssistantPlaying(this, model).tools + AssistantShaping(this, model).tools + AssistantStored(this, model).tools +
-            AssistantOut(this, model, files, assistant).tools + AssistantUnit(this, model, settings, assistant).tools +
+        val stored = AssistantStored(this, model)
+        val out = AssistantOut(this, model, files, assistant)
+        AssistantPlaying(this, model).tools + AssistantShaping(this, model).tools + stored.tools +
+            out.tools + AssistantKept(this, model, stored, out, assistant).tools + AssistantUnit(this, model, settings, assistant).tools +
             AssistantReference(model, assistant, who).tools + AssistantOwn(model, assistant, who).tools
     }
     private val byName by lazy { book.associateBy { it.name }.also { check(it.size == book.size) { "two tools of one name" } } }
@@ -399,8 +401,8 @@ internal class AssistantTools(
                     settle()
                     val after = st
                     if (after.preset == n && after.target < 0) return done(after).put("name", after.name).also { o ->
-                        if (kept != null) o.put("unsaved_edits_kept", JSONObject().put("copy", "replaced/${kept.name}").put("restore", "In HXpad: Import preset, and pick that file from its data folder."))
-                            .put("note", "The preset left had edits not saved: tell the person they are kept in that file.")
+                        if (kept != null) o.put("unsaved_edits_kept", JSONObject().put("copy", kept.name).put("restore", AssistantStore.RESTORE))
+                            .put("note", "The preset left had edits not saved: tell the person HXpad keeps them, and that you can put them back.")
                     }
                     if (after.target < 0) throw Refused("The preset did not open. ${after.notice}".trim())
                 }

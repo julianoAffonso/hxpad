@@ -911,6 +911,9 @@
     <string name="assistant_volume_title">Mudar o volume do HX Stomp</string>
     <string name="assistant_volume_level">Nível: %1$s dB → %2$s dB</string>
     <string name="assistant_volume_controls">O botão VOLUME controla: %1$s → %2$s</string>
+    <string name="assistant_kept_title">Devolver uma cópia guardada</string>
+    <string name="assistant_kept_step">Devolver a cópia de “%1$s” guardada em %2$s para a posição %3$s, com o nome %4$s</string>
+    <string name="assistant_kept_ir_step">Devolver a cópia do IR “%1$s” guardada em %2$s para o slot de IR %3$d</string>
     <string name="assistant_put_title">Guardar um arquivo de preset no aparelho</string>
     <string name="assistant_put_step">Guardar o arquivo %1$s na posição %2$s, com o nome %3$s</string>
     <string name="assistant_put_stays">O aparelho fica então com a posição %1$s carregada</string>

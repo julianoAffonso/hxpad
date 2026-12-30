@@ -196,7 +196,7 @@ class AssistantStoredTest {
         connect(); val was = was()
         unit.savesKept = 1
         val asked = person(); val said = refused("arrange_presets", steps("copy 2 8", "copy 3 9", "rename 2 Never")); asked()
-        assertTrue(said, "Stopped at step 2 of 3" in said && "Done: copy 002 to 008" in said && "Not done: rename 002" in said && "replaced/" !in said)
+        assertTrue(said, "Stopped at step 2 of 3" in said && "Done: copy 002 to 008" in said && "Not done: rename 002" in said && "kept by HXpad" !in said)
         holds(8, was, 2); assertEquals("New Preset", unit.names[9]); assertEquals("Two", unit.names[2])
         assertTrue(said, "Open now: 000" in said); assertEquals(0, st.preset); assertEquals(0, unit.current)
     }
@@ -284,7 +284,7 @@ class AssistantStoredTest {
     @Test fun `an IR the unit does not let go stops the list, with the copy named`() {
         connect(); unit.keepsIrs = true
         val asked = person(); val said = refused("arrange_irs", irSteps("delete 1", "rename 2 Never")); asked()
-        assertTrue(said, "Stopped at step 1 of 2" in said && "replaced/ir-001-Ir 1.wav" in said)
+        assertTrue(said, "Stopped at step 1 of 2" in said && "kept by HXpad as \"ir-001-Ir 1.wav\"" in said)
         assertEquals("Ir 2", unit.irs[1]!!.first)
     }
 }

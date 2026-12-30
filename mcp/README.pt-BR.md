@@ -70,7 +70,8 @@ Os limites estão no app, não só neste pacote.
 - **O seu sim chega ao HXpad pelo assistente.** O HXpad não tem como ver quem o deu: permita só um programa em que você confia. A
   maioria dos assistentes também pode perguntar antes de cada chamada; deixe isso ligado para `answer_question` se quiser conferir de novo.
 - **A cópia vem antes.** O que é substituído ou apagado ao salvar, importar, mover ou apagar é copiado antes para a pasta `replaced`
-  dos dados do HXpad, de onde você pode importar de volta; sem a cópia, nada é gravado. A posição é lida de novo logo antes de gravar, e
+  dos dados do HXpad; sem a cópia, nada é gravado. Peça ao assistente para devolver uma (`list_kept_copies`, `restore_kept_copy`), o que
+  ele pergunta como qualquer gravação. As cópias não têm prazo nem limite, e remover o programa não as apaga. A posição é lida de novo logo antes de gravar, e
   uma que não se consegue ler nunca é gravada. O Desfazer não traz de volta. Outros presets podem usar um IR que você substituir.
 - Abrir outro preset com edições não salvas: as edições ficam num arquivo nessa mesma pasta, e o assistente avisa.
 - **Configurações globais, o volume e o que acontece ao segurar um footswitch** valem para todos os presets: a pergunta diz o valor de

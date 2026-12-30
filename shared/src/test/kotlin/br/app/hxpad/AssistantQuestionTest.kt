@@ -91,7 +91,7 @@ class AssistantQuestionTest {
         assertEquals("waiting_for_person", second.getString("state"))
         assertFalse("a new question", first.getString("question_id") == second.getString("question_id"))
         val asked = second.getJSONObject("question")
-        assertEquals(7, asked.getInt("into_slot")); assertTrue("Solo" in asked.getString("lost")); assertEquals("the folder replaced, in HXpad's data", asked.getString("copy_kept_first_in"))      // never the path: it has the account's name
+        assertEquals(7, asked.getInt("into_slot")); assertTrue("Solo" in asked.getString("lost")); assertEquals("HXpad's kept copies, from where restore_kept_copy puts it back", asked.getString("copy_kept_first_in"))      // never the path: it has the account's name
         assertTrue("the first yes is not for it", "question is over" in refused("answer_question", "job" to first.getString("job"), "question_id" to first.getString("question_id"), "yes" to true))
         assertTrue("only a yes or a no" in refused("answer_question", "job" to second.getString("job"), "question_id" to second.getString("question_id"), "yes" to true, "slot" to 8))
         assertArrayEquals(solo, unit.stored[7]); assertTrue(unit.saves.isEmpty())
@@ -147,7 +147,7 @@ class AssistantQuestionTest {
         assertTrue("ALL presets" in hold.getString("do")); assertEquals(l("Bank Up"), hold.getString("will_do"))
         assertTrue("$hold", "FS2" in hold.getJSONArray("also").getString(0) && "A1" in hold.getJSONArray("also").getString(1) && "FS6" in hold.getString("other_presets"))
         val plan = Ask.Plan("Rearrange", listOf("Delete 003"), listOf("The preset 003"), true).told(vm)
-        assertEquals("Delete 003", plan.getJSONArray("steps").getString(0)); assertEquals("The preset 003", plan.getJSONArray("lost").getString(0)); assertEquals("the folder replaced, in HXpad's data", plan.getString("copy_kept_first_in"))
+        assertEquals("Delete 003", plan.getJSONArray("steps").getString(0)); assertEquals("The preset 003", plan.getJSONArray("lost").getString(0)); assertEquals("HXpad's kept copies, from where restore_kept_copy puts it back", plan.getString("copy_kept_first_in"))
         assertEquals("/Users/me/IRs", Ask.Folder("/Users/me/IRs").told(vm).getString("folder"))
     }
 }
