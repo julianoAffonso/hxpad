@@ -152,7 +152,8 @@ class AssistantToneTest {
         unit.models[NAM_MODEL] = listOf(Mp.F32(0.5f), Mp.F32(0.5f), Mp.F32(0.5f), Mp.Int(0), Mp.F32(0.5f), Mp.F32(0.5f), Mp.F32(1f), Mp.F32(0.5f), Mp.Int(0), Mp.F32(0.5f))
     }
     private fun ir(seed: Float) = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN).also { b -> repeat(2048) { b.putFloat(if (it == 0) seed else 0f) } }.array()
-    private fun kept() = File(app.filesDir, "replaced").listFiles().orEmpty().filter { !it.isHidden }.toList()
+    /** The copies, without the names written beside them: a leading dot hides a file on a Mac and on Linux, not on Windows. */
+    private fun kept() = File(app.filesDir, "replaced").listFiles().orEmpty().filter { !it.name.startsWith(".") }.toList()
 
     // ---- gear
 
