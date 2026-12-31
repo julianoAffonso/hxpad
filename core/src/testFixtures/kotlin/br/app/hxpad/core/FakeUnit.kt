@@ -339,6 +339,57 @@ class FakeUnit(slots: Int = 126) : Link {
     }
 
     /**
+     * The unit's USB audio with a sound that goes by what the edit buffer holds, so that "Match volumes" can be run whole: the
+     * output block's level and pan, the mixer's two levels, pans and level over two paths, and a loudness of each path's own
+     * made of its blocks (the first value of each one that is on, as if it were its volume). Linear up to full scale, where it
+     * clips. As with [sound], only an input on USB 5/6 hears what is played. [listen] gives [playing] as the person's own
+     * instrument would come in on the dry input. It is no model of how a preset sounds.
+     */
+    fun levelled(playing: () -> FloatArray = { DrySignal.make() }) = object : Reamp {
+        override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
+            if (stopped()) throw Reamp.Failed(Reamp.Problem.STOPPED)
+            val n = dry.size + (tailSeconds * Audio.RATE).toInt()
+            val (left, right) = gains()
+            fun side(g: Float) = FloatArray(n) { if (it < dry.size) (dry[it] * g).coerceIn(-1f, 1f) else 0f }
+            return Audio(listOf(side(left), side(right)))
+        }
+        override fun listen(heard: (FloatArray, FloatArray) -> Boolean) {
+            val x = playing()
+            val quiet = FloatArray(480)
+            repeat(100) { if (!heard(quiet, quiet)) return }
+            var at = 0
+            // round and round, for as long as it is listened to
+            while (heard(FloatArray(480) { x[(at + it) % x.size] }, FloatArray(480) { x[(at + it) % x.size] })) { at += 480; if (at > 60 * Audio.RATE) return }
+        }
+    }
+
+    /** What [levelled] multiplies the left and the right output by. */
+    @Synchronized fun gains(): Pair<Float, Float> {
+        val p = buffer
+        if (p.inputSource != 6) return 0f to 0f
+        fun amount(db: Float) = Math.pow(10.0, db / 20.0).toFloat()
+        fun value(v: Mp?) = (v as? Mp.F32)?.value
+        fun colour(blocks: List<Preset.Block>) = amount(blocks.filter { it.on }.sumOf { b -> value(b.values.firstOrNull())?.takeIf { it in 0f..1f }?.let { (it - 0.5) * 6.0 } ?: 0.0 }.toFloat())
+        /** how much of a side each output gets at that pan */
+        fun panned(x: Float, pan: Float) = x * minOf(1f, 2 * (1 - pan)) to x * minOf(1f, 2 * pan)
+        val (a, b) = p.blocks.partition { it.row == 0 }
+        var (l, r) = if (b.isEmpty()) colour(a).let { it to it } else {
+            val join = p.routingPosition(Preset.MERGE)
+            val mixer = p.routing(Preset.MERGE)!!.values
+            val level = amount(value(mixer.getOrNull(5)) ?: 0f)
+            val upper = panned(colour(a.filter { it.cell < join }) * amount(value(mixer[0])!!) * level, value(mixer[1])!!)
+            val lower = panned(colour(b) * amount(value(mixer[2])!!) * level, value(mixer[3])!!)
+            val after = colour(a.filter { it.cell >= join })
+            (upper.first + lower.first) * after to (upper.second + lower.second) * after
+        }
+        val out = p.endValues(9)
+        val level = amount(value(out.getOrNull(1)) ?: 0f)
+        val pan = value(out.getOrNull(0)) ?: 0.5f
+        l *= level * minOf(1f, 2 * (1 - pan)); r *= level * minOf(1f, 2 * pan)
+        return l to r
+    }
+
+    /**
      * Where a sound sent into one side of the input, or both, comes out of the edit buffer: "Main L", "Main R", "Send L" and
      * "Send R", as measured on a unit's own USB outputs (27/12/2026, HXtra 3.80; docs/COVERAGE.md, Routing). It knows the
      * sides alone, no level: a Pan at an end, a mono block, the Sends of the first two jacks, the split Y, the mixer's
