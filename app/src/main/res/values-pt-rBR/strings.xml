@@ -482,6 +482,7 @@
     <string name="install_confirm_bridge">Leva vários minutos, e o HX Stomp fica sem som durante esse tempo.\n\n• Ligue o HX Stomp na fonte dele.\n• Não desligue o HX Stomp nem o computador.\n• Não desconecte o cabo entre os dois.</string>
     <string name="install_step_send">Enviando o arquivo para o computador</string>
     <string name="install_bridge_goes_on">Quem grava é o computador: não o desligue nem o deixe dormir.</string>
+    <string name="about_board">O HXpad Bridge leva só a edição. Para instalar firmware, medir ou gravar o som, ligue o cabo USB do HX Stomp neste dispositivo.</string>
     <string name="install_bridge_old">não dá para instalar firmware por esse dispositivo. Se for um computador, atualize o HXpad nele; por um celular ou tablet não se instala</string>
     <string name="install_bridge_closed">o programa foi fechado no computador antes de começar. Abra de novo e tente outra vez</string>
     <string name="install_bridge_lost">Perdemos contato com o computador, mas a instalação continua lá. Não desligue nada: veja o resultado na tela dele.</string>

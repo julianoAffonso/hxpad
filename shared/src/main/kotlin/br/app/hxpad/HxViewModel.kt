@@ -575,6 +575,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The bridge a firmware install goes through: the one in use, unless an HX Stomp (running or in update mode) is on this device's own USB. */
     fun installBridge(): Bridges.Bridge? = bridge?.takeIf { !cable.any(listOf(RamRun.UNIT, RamRun.UNIT_XL, RamRun.DFU)) }
 
+    /** Whether the unit is reached through the ESP32 board (bridge/esp32) and by nothing better: it carries the editor's channel alone, no sound and no firmware. */
+    val onBoard: Boolean get() = isBoard(lastBridge?.bridgeVersion) && installBridge() != null
+
     /** A paired bridge no longer known: with no session through it, "Try again" does not look for it either. */
     fun forgetBridge(b: Bridges.Bridge) {
         bridges.forget(b)

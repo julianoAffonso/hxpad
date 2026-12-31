@@ -483,6 +483,7 @@
     <string name="install_confirm_bridge">It takes several minutes, and the HX Stomp has no sound meanwhile.\n\n• Power the HX Stomp from its own supply.\n• Do not turn off the HX Stomp or the computer.\n• Do not unplug the cable between them.</string>
     <string name="install_step_send">Sending the file to the computer</string>
     <string name="install_bridge_goes_on">The computer does the writing: do not turn it off or let it sleep.</string>
+    <string name="about_board">The HXpad Bridge carries the editing only. To install a firmware, or to measure or record the sound, connect the HX Stomp\'s USB cable to this device.</string>
     <string name="install_bridge_old">no firmware can be installed through that device. If it is a computer, update HXpad there; a phone or tablet does not do it</string>
     <string name="install_bridge_closed">the program was closed on the computer before it began. Open it again and try again</string>
     <string name="install_bridge_lost">Contact with the computer was lost, but the install goes on there. Do not turn anything off: see the result on its screen.</string>
