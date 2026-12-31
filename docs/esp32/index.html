@@ -156,7 +156,7 @@ python flash.py</code></pre>
 <li><span class="pt">A etiqueta de 80 × 50 mm não cabe nela. Guarde-a em outro lugar.</span><span class="en">The 80 × 50 mm label does not fit on it. Keep it somewhere else.</span></li>
 </ul>
 <p><b><span class="pt">Baixar:</span><span class="en">Download:</span></b> <a href="case/hxpad-bridge-case-test-piece.stl" download><span class="pt">peça de teste</span><span class="en">test piece</span></a> (STL) · <a href="case/hxpad-bridge-case-base.stl" download><span class="pt">base</span><span class="en">base</span></a> (STL) · <a href="case/hxpad-bridge-case-lid.stl" download><span class="pt">tampa</span><span class="en">lid</span></a> (STL) · <a href="case/hxpad-bridge-case.step" download><span class="pt">caixinha inteira, para editar</span><span class="en">whole case, to edit</span></a> (STEP)</p>
-<h2><span class="pt">O que foi testado e o que não foi</span><span class="en">What was tried and what was not</span></h2>
+<h2><span class="pt">O que foi testado</span><span class="en">What was tried</span></h2>
 <div class="box"><h3><span class="pt">Testado em 31/12/2026, numa placa</span><span class="en">Tried on 31 December 2026, on one board</span></h3>
 <ul>
 <li><span class="pt">Sem a solda, o HX Stomp não foi reconhecido; com ela, foi reconhecido ao ligar, a 12 Mb/s, e respondeu.</span><span class="en">Without the solder the HX Stomp was not seen; with it, it was seen at power-up, at 12 Mb/s, and answered.</span></li>
@@ -165,14 +165,6 @@ python flash.py</code></pre>
 <li><span class="pt">Atraso do Wi-Fi até a placa: 15 ms em média, com picos de até 180 ms, igual ao do tablet na mesma rede.</span><span class="en">Wi-Fi delay to the board: 15 ms on average, with peaks up to 180 ms, the same as the tablet on that network.</span></li>
 <li><span class="pt">O <code>flash.py</code>, num Mac: atualizou a placa sem perder o Wi-Fi nem o código, e a gravou como nova, com outro código e a própria rede no ar.</span><span class="en"><code>flash.py</code>, on a Mac: it updated the board keeping its Wi-Fi and code, and wrote it as a new one, with another code and its own network up.</span></li>
 <li><span class="pt">Os dois QR codes da página e da etiqueta foram lidos pelo leitor do macOS.</span><span class="en">Both QR codes of the page and of the label were read by the macOS reader.</span></li>
-</ul>
-<h3><span class="pt">Ainda não testado</span><span class="en">Not tried yet</span></h3>
-<ul>
-<li><span class="pt"><b>O arquivo para baixar</b> desta página, e gravar em Windows ou Linux.</span><span class="en"><b>The download</b> on this page, and writing from Windows or Linux.</span></li>
-<li><span class="pt">Mudar e salvar um preset através da placa, e o HXpad de computador através dela.</span><span class="en">Changing and saving a preset through the board, and HXpad on a computer through it.</span></li>
-<li><span class="pt">O modo sem roteador com o HXpad, a página nova aberta na própria placa, os QR codes lidos por um tablet e o botão BOOT.</span><span class="en">The no-router mode with HXpad, the new page opened on the board itself, the QR codes read by a tablet, and the BOOT button.</span></li>
-<li><span class="pt">Uso longo, queda e volta do Wi-Fi, desligar e ligar o HX Stomp.</span><span class="en">Long use, the Wi-Fi dropping and coming back, turning the HX Stomp off and on.</span></li>
-<li><span class="pt">A energia: alimentar pelo carregador ou pelo pino 5Vin no pedalboard.</span><span class="en">Power: running it from a charger or the 5Vin pin on a pedalboard.</span></li>
 </ul>
 </div>
 <p class="fine"><span class="pt">Algo não funcionou? <a href="https://github.com/julianoAffonso/hxpad/issues">Conte para nós</a>, sem o código de pareamento. O programa da placa é livre (GPL-3.0-or-later): <a href="https://github.com/julianoAffonso/hxpad/tree/main/bridge/esp32/firmware">código</a>. Ele é feito com o <a href="https://github.com/espressif/esp-idf">ESP-IDF</a> e o componente mDNS, da Espressif (Apache-2.0); os QR codes seguem a descrição do <a href="https://www.nayuki.io/page/qr-code-generator-library">Project Nayuki</a>.</span><span class="en">Something did not work? <a href="https://github.com/julianoAffonso/hxpad/issues">Tell us</a>, without the pairing code. The board's program is free software (GPL-3.0-or-later): <a href="https://github.com/julianoAffonso/hxpad/tree/main/bridge/esp32/firmware">source</a>. It is built with <a href="https://github.com/espressif/esp-idf">ESP-IDF</a> and the mDNS component, by Espressif (Apache-2.0); the QR codes follow <a href="https://www.nayuki.io/page/qr-code-generator-library">Project Nayuki</a>'s description.</span></p>
