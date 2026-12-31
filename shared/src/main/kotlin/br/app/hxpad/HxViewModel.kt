@@ -2747,7 +2747,6 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
     @Volatile private var lastBridge: br.app.hxpad.core.NetLink? = null
     /** whether the bridge of the last session said it is the ESP32 board, not a computer or a phone */
-    internal val viaBoard: Boolean get() = lastBridge?.bridgeVersion?.startsWith("ESP32") == true
     private fun versionOf(link: br.app.hxpad.core.NetLink): String? {
         val end = System.currentTimeMillis() + BRIDGE_SAYS_MS
         while (link.bridgeVersion == null && System.currentTimeMillis() < end) Thread.sleep(50)

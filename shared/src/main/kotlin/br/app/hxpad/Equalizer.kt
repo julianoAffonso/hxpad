@@ -116,7 +116,7 @@ internal class Equalizer(private val model: HxViewModel) {
 
     /** The session goes through another device or through the board: no sound passes there, only the editing. */
     val elsewhere get() = !model.state.value.demo && model.measure.away()
-    internal var viaBoard: () -> Boolean = { model.viaBoard }
+    internal var viaBoard: () -> Boolean = { model.onBoard }
 
     /** What keeps a measurement or a write from being made now; null: it can be. */
     fun barred(): Said? {
