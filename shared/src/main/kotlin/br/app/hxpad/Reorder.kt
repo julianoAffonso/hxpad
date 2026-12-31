@@ -1,5 +1,6 @@
 package br.app.hxpad
 
+import br.app.hxpad.core.Keeper
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.Session
@@ -45,12 +46,16 @@ object Reorder {
      */
     fun apply(s: Session, places: List<Place>, fit: (Preset) -> Preset, progress: (done: Int, of: Int) -> Unit) {
         val names = s.presetNames()
+        fun fitted(p: Place): ByteArray { val read = Preset.decode(p.doc); val f = fit(read); return if (f === read) p.doc else f.encode() }
+        // what goes to a position whole: a preset found here that is one of these is not lost by being written over
+        val going = places.map(::fitted)
         for ((i, p) in places.withIndex()) {
             progress(i, places.size)
-            val read = Preset.decode(p.doc); val fitted = fit(read)
-            val doc = if (fitted === read) p.doc else fitted.encode()
-            if (s.stored(p.slot)?.contentEquals(doc) != true) {
-                s.restore(p.slot, p.name, doc)
+            val doc = going[i]
+            val there = s.stored(p.slot)
+            if (there?.contentEquals(doc) != true) {
+                val elsewhere = there != null && going.any { it.contentEquals(there) } && runCatching { !Backup.lacks(s, Preset.decode(there)) }.getOrDefault(false)
+                s.restore(p.slot, p.name, doc, was = Keeper.Was(there, names.getOrNull(p.slot).orEmpty()), keep = !elsewhere)
                 if (!Backup.arrived(s, p.slot, doc)) throw ProtocolException("position ${p.slot} is not as it was written")
             } else if (names.getOrNull(p.slot).orEmpty().trim() != p.name) s.rename(p.slot, p.name)
         }

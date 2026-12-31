@@ -29,9 +29,9 @@ Do these first, with a fresh head. After each item, look at the unit's own scree
 3. **[WRITES]** In V with an edit: the › arrow → the question Save / Discard / Cancel; try all three (Cancel stays; Discard loses; Save keeps).
 4. **[WRITES]** List: hold a preset of yours that has its own tempo → Copy; hold W → Paste → W equals the original, **its BPM included** (compare on the unit's screen).
 5. **[WRITES]** List: hold W → Rename → the new name in the list and on the unit, without W being loaded.
-6. **[WRITES]** **[first time]** Restore all: open the backup just made (Open a file… → the zip) → Restore all… → confirm → the message counts W and V as "written" and the rest as "already the same"; V and W are empty again; your main preset is the same; BPM and VOLUME as noted.
+6. **[WRITES]** Restore all: open the backup just made (Open a file… → the zip) → Restore all… → confirm → the message counts W and V as "written" and the rest as "already the same"; V and W are empty again; your main preset is the same; BPM and VOLUME as noted.
 7. **[WRITES]** **[first time]** Restore all again, with nothing changed → "0 written", and nothing flickers on the unit.
-8. **[WRITES]** **[first time]** Restore all from HX Edit's own `.hxb`, made from this unit: first change one knob of a preset the backup holds and save it, then open the `.hxb` → Restore all… → that one (and what else differs) is written, the rest "already the same", a position empty in the backup is left as it is, and the unit is back on the preset it was on. If it stops, note the position and the reason.
+8. **[WRITES]** Restore all from HX Edit's own `.hxb`, made from this unit: first change one knob of a preset the backup holds and save it, then open the `.hxb` → Restore all… → that one (and what else differs) is written, the rest "already the same", a position empty in the backup is left as it is, and the unit is back on the preset it was on. If it stops, note the position and the reason.
 9. **[WRITES]** Settings → Preferences: change an option and change it back → the unit's screen follows both times.
 10. **[WRITES]** Settings → Global EQ: switch it on with a strong treble cut → the sound changes; off → it comes back. ("On" must be the EQ acting.)
 11. **[WRITES]** Footswitch → On hold (FS2): pick "a function of the unit: Tuner" → the app says it holds for every preset and asks; hold FS2 → the tuner. Put it back.
@@ -47,16 +47,16 @@ At the end: `tools/unit-check.sh` from the computer (or the comparison with the 
 All in V, without saving. Menu → Discard changes at the end.
 
 16. Add a block (Distortion), change its model, drag it to another position and to the lower row, remove it → the app's chain and the unit's screen the same at each step.
-17. **[first time]** A rotary knob: drag up and down (the whole range in about 200 dp), slowly (fine), starting sideways (follows the arc) → the sound follows with no lag; a single tap changes nothing.
-18. **[first time]** Two taps (or a hold) on a knob → the typed value's window with "Default: x"; type → the exact value on the unit.
+17. A rotary knob: drag up and down (the whole range in about 200 dp), slowly (fine), starting sideways (follows the arc) → the sound follows with no lag; a single tap changes nothing.
+18. Two taps (or a hold) on a knob → the typed value's window with "Default: x"; type → the exact value on the unit.
 19. **[first time]** A knob that is a choice (a cab's Mic, a delay's note division) → its values by name, and the unit's screen names the same one for each picked.
 20. The lock closed → dragging changes no value; scroll a model of many knobs without turning one.
-21. **[first time]** Block ⋯ → Copy; hold a free position → Paste → the same model, values and on/off.
+21. Block ⋯ → Copy; hold a free position → Paste → the same model, values and on/off.
 22. **[first time]** Paste over a block of another model → a confirmation; then the new block, without the old one's assignments.
 23. **[first time]** Copy a block that has a footswitch and a knob on the pedal, from a preset of yours; paste it in V → the FS, its colour and name and the controller with its two ends come along; a step and the pedal confirm.
-24. **[first time]** Paste the same block where its FS is already in use → the block comes in and a notice says what did not come and why.
-25. **[first time]** The star on a model of the list → the "★ Favourites" shelf at the top; close and open the app → still there.
-26. **[first time]** ⋯ → "Save as my default" on a model; add the same model elsewhere → it starts with those values; ⋯ → clear → it starts as the factory has it.
+24. Paste the same block where its FS is already in use → the block comes in and a notice says what did not come and why.
+25. The star on a model of the list → the "★ Favourites" shelf at the top; close and open the app → still there.
+26. ⋯ → "Save as my default" on a model; add the same model elsewhere → it starts with those values; ⋯ → clear → it starts as the factory has it.
 27. Amp: "+ Cab" → the pair; switch between the halves; change the cab; "Cab…" → take it away.
 28. **[first time]** Two rows: S opens the split, change it to Crossover and A/B; the arrows move the split and the mix → the unit's screen draws the same; the sound on each side agrees. Then, with cables: IN → Routing → Two, "One in each line", an instrument in Input L and another in R, "A left, B right", one cable in each Main output → each output carries only its own instrument.
 29. The IN panel: "From:" Return L/R and USB 5/6 → the sound goes and comes as the source says; gate, threshold and decay change the sound. The OUT panel: level and pan.
@@ -86,7 +86,7 @@ All in V, without saving. Menu → Discard changes at the end.
 
 45. List → export a preset of yours as `.hxp`; in V, Open file → the whole chain; nothing saved.
 46. **[first time]** Open in V an `.hlx` exported by HX Edit itself → chain, values, footswitches, snapshots; the notice lists what did not come; **listen**, and check the BPM.
-47. **[first time]** Open HX Edit's `.hxb` backup → the list of presets → one of them comes into V.
+47. Open HX Edit's `.hxb` backup → the list of presets → one of them comes into V.
 48. **[first time]** Export an `.hlx` from here and open it **in HX Edit** → it opens with no error and sounds the same. (The last time HX Edit is needed.)
 49. Backup → pick Google Drive → the progress to its end, "ok"; the zip opens again and lists the presets by name.
 50. From the opened backup, tap a preset → it comes into V, not saved.
@@ -97,7 +97,7 @@ All in V, without saving. Menu → Discard changes at the end.
 52. **[first time]** Turn a knob and change preset → it feels live, as on the cable.
 53. **[first time]** Leave it alone for 5 minutes → still connected.
 54. **[first time]** Switch the tablet's Wi-Fi off for 10 s and on → a clear message; "Try again" reconnects.
-55. **[first time]** About → Disconnect → the bridge prints the leaving; a second Android device can come in. The QR code by the camera → the app asks before pairing.
+55. About → Disconnect → the bridge prints the leaving; a second Android device can come in. The QR code by the camera → the app asks before pairing.
 
 ## 7. Screens and sizes (15 min)
 
@@ -111,11 +111,11 @@ All in V, without saving. Menu → Discard changes at the end.
 
 ## 8. About, update, firmware (10 min; the last two in a session of their own)
 
-63. **[first time]** About → Check for updates → "up to date" or the offer with what is new; "Not now" hides it until tomorrow. (Needs a published version.)
+63. About → Check for updates → "up to date" or the offer with what is new; "Not now" hides it until tomorrow. (Needs a published version.)
 64. **[first time]** With a firmware that answers the features command (v5): About lists the features and the NAM slots. With v4: nothing shows and the app works the same.
-65. **[first time]** About → Try a firmware from RAM: the five files, the plan, the run; switching the unit off and on undoes it. A session of its own, after it ran from the computer (`desk ramrun`).
-66. **[first time]** The stock firmware 3.80 from RAM and a walk through the screens: nothing of HXtra's is offered (no More Blocks, no NAM, no "Nothing" on VOLUME, no hold), and nothing offered is refused.
+65. About → Try a firmware from RAM: the five files, the plan, the run; switching the unit off and on undoes it. A session of its own, after it ran from the computer (`desk ramrun`).
+66. The stock firmware 3.80 from RAM and a walk through the screens: nothing of HXtra's is offered (no More Blocks, no NAM, no "Nothing" on VOLUME, no hold), and nothing offered is refused.
 
 ## Count
 
-66 items; 15 write the storage; 37 have never run on a unit. Without the last two: about 2 h 20 min.
+66 items; 15 write the storage; 24 have never run on a unit. Without the last two: about 2 h 20 min.

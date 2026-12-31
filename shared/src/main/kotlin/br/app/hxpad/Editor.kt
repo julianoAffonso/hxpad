@@ -1,10 +1,26 @@
 package br.app.hxpad
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,9 +41,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,7 +66,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -72,6 +84,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -81,6 +94,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -96,6 +110,7 @@ import java.util.Locale
 
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: (Int, Boolean) -> Unit = { _, _ -> }, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
+           /** what was kept of what was replaced or erased */ onKept: () -> Unit = {},
            /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null,
            /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null,
            /** the list of presets is over it, and says itself what is going on */ covered: Boolean = false,
@@ -134,6 +149,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var part by remember(st.preset, st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
     var cabMenu by remember(st.preset) { mutableStateOf(false) }
     var inputPick by remember(st.preset) { mutableStateOf(false) }
+    var makingSnaps by remember(st.preset) { mutableStateOf(false) }    // asked before snapshots 4 to 6, or 7 to 9, are made
     var snapMenu by remember(st.preset) { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember(st.preset) { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var fsPanel by remember(st.preset) { mutableStateOf(0) }         // the footswitch whose press and hold are open, from that window
@@ -274,6 +290,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Item(stringResource(R.string.setlist_export)) { model.exportSetlist() }
                 Item(stringResource(R.string.bundle_export)) { model.exportSetlist(bundle = true) }
                 Item(stringResource(R.string.backup)) { onBackup() }
+                Item(stringResource(R.string.kept_title)) { onKept() }
             }
             @Composable
             fun TheApp() {
@@ -291,27 +308,26 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             } else { ThePreset(); TheUnit(); TheApp() }
         }
     }
-    // in the middle of the width while they fit it, rolling from the left when they do not
+    // in the middle of the width while they fit it; when they do not, the line is dragged, with the one that plays always in sight
     @Composable
-    fun Snapshots(modifier: Modifier) = Box(modifier, contentAlignment = Alignment.Center) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // one way of writing for all of them: a snapshot never named reads the same in both banks, and shorter when there
-        // are more than three, so that they fit a tablet's width
-        val more = st.secondBank != null || st.thirdBank != null
-        // the one that plays comes into sight when it changes, wherever it was changed; between two changes the line stays where the user rolled it
-        val playing = remember { BringIntoViewRequester() }
-        LaunchedEffect(st.preset, st.snapshot, st.snapshots.size, st.secondBank != null, st.thirdBank != null) { withFrameNanos { }; playing.bringIntoView() }
-        fun Modifier.asPlaying(i: Int) = if (i == st.snapshot) bringIntoViewRequester(playing) else this
-        st.snapshots.forEachIndexed { i, snap ->
-            FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
-                label = { Text(snapshotLabel(snap.name, i, more)) })
-        }
-        // HXtra's second bank and third, when the preset has them: chosen from here too, and the one that plays opens the same menu
-        for (i in 3..8) st.snapshotName(i)?.let { name ->
-            FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
-                label = { Text(snapshotLabel(name, i, more)) })
-        }
-    } }
+    fun Snapshots(modifier: Modifier) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val (brief, fits) = snapshotShort(st, maxWidth)
+        val whole = (1..9).map { stringResource(R.string.snapshot_n, it) }
+        val chips = (0..8).filter { st.snapshotName(it) != null } + listOfNotNull(st.snapsToMake?.let { MAKE })
+        @Composable
+        fun Chip(i: Int) = if (i == MAKE) st.snapsToMake?.let { first ->
+            // the firmware can give this preset three more
+            val what = stringResource(R.string.snapshots_make, first + 1, first + 3)
+            FilterChip(modifier = Modifier.semantics { contentDescription = what }, selected = false, onClick = { makingSnaps = true }, label = { Text("+ ${first + 1}–${first + 3}") })
+        } ?: Unit
+        else FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) }, label = {
+            val said = snapshotLabel(st.snapshotName(i).orEmpty(), i, brief)
+            // a number alone is said whole to who does not see it
+            Text(said, if (said == "${i + 1}") Modifier.semantics { contentDescription = whole[i] } else Modifier)
+        })
+        if (fits) Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { for (i in chips) Chip(i) }
+        else SnapshotsLine(chips, chips.indexOf(st.snapshot), st.preset) { Chip(it) }
+    }
     val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty() && snapsShown
     val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
     // a window too narrow for all of it on one line: the preset on the first, the levels and the DSP on a second, which
@@ -500,12 +516,12 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     if (undoing) AppDialog(onDismissRequest = { undoing = false },
         title = { Text(stringResource(R.string.undo_title)) },
-        text = { Text(stringResource(R.string.undo_text)) },
+        text = { Text(stringResource(R.string.undo_text) + editsNote(st, R.string.preset_paste_edits)) },
         confirmButton = { TextButton(onClick = { undoing = false; model.selectPreset(st.preset) }) { Text(stringResource(R.string.discard)) } },
         dismissButton = { TextButton(onClick = { undoing = false }) { Text(stringResource(R.string.cancel)) } })
     if (st.pendingPreset >= 0) AppDialog(onDismissRequest = { model.answerPending(null) },
         title = { Text(stringResource(R.string.leave_title)) },
-        text = { Text(stringResource(R.string.leave_text, st.name)) },
+        text = { Text(stringResource(R.string.leave_text, st.name) + editsNote(st, R.string.leave_edits)) },
         confirmButton = { TextButton(onClick = { model.answerPending(true) }) { Text(stringResource(R.string.save)) } },
         dismissButton = {
             Row {
@@ -663,6 +679,13 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { inputPick = false }) { Text(stringResource(R.string.cancel)) } })
+    if (makingSnaps) st.snapsToMake?.let { first ->
+        AppDialog(onDismissRequest = { makingSnaps = false },
+            title = { Text(stringResource(R.string.snapshots_make, first + 1, first + 3)) },
+            text = { Text(stringResource(R.string.snapshots_make_text, first + 1, first + 3)) },
+            confirmButton = { TextButton(onClick = { makingSnaps = false; model.makeSnapshots() }) { Text(stringResource(R.string.snapshots_make_ok)) } },
+            dismissButton = { TextButton(onClick = { makingSnaps = false }) { Text(stringResource(R.string.cancel)) } })
+    }
     if (snapMenu) {
         val i = st.snapshot
         AppDialog(onDismissRequest = { snapMenu = false },
@@ -885,13 +908,14 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
     val end = 40.dp
     // a tablet lying down is short once Android's bars have their share: the room is the knobs'
     val low = window.expandedWidth && window.height < 620.dp
-    val padY = if (low) 6.dp else 12.dp
+    val padY = if (low) 4.dp else 12.dp
     val foldHeight = 44.dp
     BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         val (cellWidth, gap) = chainCells(maxWidth - 16.dp, window)
         val width = end * 2 + cellWidth * 8 + gap * 9
         val padX = (maxWidth - width) / 2
-        val lineHeight = maxOf(cellWidth / if (low) 1.3f else 1.15f, end)
+        val ratio = if (low) 1.45f else CELL_RATIO
+        val lineHeight = maxOf(cellWidth / ratio, end)
         val rowsHeight = if (showB) lineHeight * 2 + inner else lineHeight
         // the middle of the first and of the second row, and the gap before a column (after the last: 8)
         val yA = lineHeight / 2
@@ -960,7 +984,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                         // a free place of the second row where nothing flows (before the split, past the merge) is not drawn:
                         // it comes up while a block is on its way, which may be put there
                         if (block == null && row == 1 && idleOutside(cell % 10)) { Spacer(Modifier.weight(1f)); continue }
-                        Cell(block, catalog, selected = st.selected == cell, moving = st.moving == cell,
+                        Cell(block, catalog, ratio = ratio, selected = st.selected == cell, moving = st.moving == cell,
                             target = (st.movesBlock || carry.cell != 0) && block == null, aim = over == cell && block == null,
                             full = full, text = if (cellWidth > 130.dp) 13f else 11f, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
                                 .onGloballyPositioned { bounds[cell] = it.boundsInRoot() }
@@ -1001,6 +1025,8 @@ internal fun chainCells(room: Dp, window: WindowClass): Pair<Dp, Dp> {
     return if (fill <= most) fill to gap else most to minOf((rows - most * 8) / 9, 48.dp)
 }
 private val CELL_FULL = 120.dp
+/** A block's width over its height; on a tablet lying down it is flatter. */
+private const val CELL_RATIO = 1.15f
 
 /** A line through [points] with its corners rounded, each by [radius] or by what the shorter of its two sides allows. */
 internal fun route(points: List<Offset>, radius: Float) = Path().apply {
@@ -1031,12 +1057,12 @@ internal fun End(label: String, colour: Color, selected: Boolean, size: Dp = 40.
 }
 
 @Composable
-internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, /** the name's size, in sp */ text: Float = 11f, onHold: () -> Unit = {}, onClick: () -> Unit) {
+internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, moving: Boolean, target: Boolean, full: Boolean, modifier: Modifier, aim: Boolean = false, ratio: Float = CELL_RATIO, /** the name's size, in sp */ text: Float = 11f, onHold: () -> Unit = {}, onClick: () -> Unit) {
     val m = block?.let { catalog.named(it.model) }
     val shape = RoundedCornerShape(12.dp)
     if (block == null) {
         // a free cell is a bead on the rail; while a block is moving, the places it may go to light up. Held, it takes the copied block
-        Box(modifier.aspectRatio(1.15f).clip(shape).combinedClickable(onClick = onClick, onLongClick = onHold), contentAlignment = Alignment.Center) {
+        Box(modifier.aspectRatio(ratio).clip(shape).combinedClickable(onClick = onClick, onLongClick = onHold), contentAlignment = Alignment.Center) {
             val c = if (target) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             // with every block the preset may hold in place, a free cell is a plain point of the rail: nothing to add there
             if (full && !target) Box(Modifier.size(8.dp).clip(CircleShape).background(c.copy(alpha = 0.6f)))
@@ -1048,7 +1074,7 @@ internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, mov
     val tint = colour(m?.category ?: "")
     val lit = block.on
     Column(
-        modifier.aspectRatio(1.15f)
+        modifier.aspectRatio(ratio)
             .shadow(if (selected) 10.dp else 2.dp, shape, ambientColor = tint, spotColor = tint)
             .clip(shape)
             .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainer)))
@@ -1201,7 +1227,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
         fun go(swap: Boolean) { placing = -1; onMove(i, swap) }
         AppDialog(onDismissRequest = { placing = -1 },
             title = { Text(stringResource(R.string.move_title, st.names.getOrNull(st.carried).orEmpty(), i)) },
-            text = { Text(stringResource(R.string.move_text, i, st.names.getOrNull(i).orEmpty()) + if (st.modified) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "", Modifier.rolling()) },
+            text = { Text(stringResource(R.string.move_text, i, st.names.getOrNull(i).orEmpty()) + editsNote(st, R.string.preset_paste_edits), Modifier.rolling()) },
             confirmButton = { TextButton(onClick = { go(false) }) { Text(stringResource(R.string.move_go)) } },
             dismissButton = {
                 Row {
@@ -1214,7 +1240,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
         val i = erasing
         AppDialog(onDismissRequest = { erasing = -1 },
             title = { Text(stringResource(R.string.preset_erase_title, i, st.names.getOrNull(i).orEmpty())) },
-            text = { Text(stringResource(R.string.preset_erase_text) + if (st.modified && st.preset != i) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "") },
+            text = { Text(stringResource(R.string.preset_erase_text) + editsNote(st, R.string.preset_paste_edits)) },
             confirmButton = { TextButton(onClick = { onErase(i); erasing = -1; onClose() }) { Text(stringResource(R.string.preset_erase_go), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { erasing = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
@@ -1223,7 +1249,7 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
         AppDialog(onDismissRequest = { pasting = -1 },
             title = { Text(stringResource(R.string.preset_paste_title)) },
             text = { Text(stringResource(R.string.preset_paste_text, i, st.names.getOrNull(i).orEmpty(), st.copied, st.names.getOrNull(st.copied).orEmpty()) +
-                if (st.modified) "\n\n" + stringResource(R.string.preset_paste_edits, st.name) else "") },
+                editsNote(st, R.string.preset_paste_edits)) },
             confirmButton = { TextButton(onClick = { onPaste(i); pasting = -1; onClose() }) { Text(stringResource(R.string.preset_paste_go)) } },
             dismissButton = { TextButton(onClick = { pasting = -1 }) { Text(stringResource(R.string.cancel)) } })
     }
@@ -1234,12 +1260,70 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
  * words for every one of them, shorter when the bar holds six.
  */
 @Composable
-internal fun snapshotLabel(name: String, index: Int, six: Boolean): String =
+internal fun snapshotLabel(name: String, index: Int, short: Int): String =
     when {
-        six && (name.isBlank() || UNNAMED_SNAPSHOT.matches(name.trim())) -> stringResource(R.string.snapshot_short, index + 1)
+        short == 2 && (name.isBlank() || UNNAMED_SNAPSHOT.matches(name.trim())) -> "${index + 1}"
+        short == 1 && (name.isBlank() || UNNAMED_SNAPSHOT.matches(name.trim())) -> stringResource(R.string.snapshot_short, index + 1)
         name.isBlank() -> stringResource(R.string.snapshot_n, index + 1)
         else -> name          // with the unit's three, as the unit writes them
     }
+
+/**
+ * How short the snapshots never named are written: whole (0) while there are three, SNAP and the number (1) with more, and the number
+ * alone (2). One way for all of them, the first of these with which the line fits [room], or the shortest: nothing is put out of sight
+ * that a shorter word would show.
+ */
+@Composable
+private fun snapshotShort(st: UiState, room: Dp): Pair<Int, Boolean> {
+    val measure = rememberTextMeasurer(); val style = MaterialTheme.typography.labelLarge; val density = LocalDensity.current
+    val names = (0..8).mapNotNull { i -> st.snapshotName(i)?.let { i to it } }
+    for (short in (if (names.size > 3) 1 else 0)..2) {
+        val said = names.map { (i, name) -> snapshotLabel(name, i, short) } + listOfNotNull(st.snapsToMake?.let { "+ ${it + 1}–${it + 3}" })
+        val wide = with(density) { said.fold(0) { sum, t -> sum + measure.measure(t, style).size.width }.toDp() }
+        // each chip's own margins and what is between two of them, and the line's ends
+        if (wide + 40.dp * said.size + 16.dp <= room) return short to true
+    }
+    return 2 to false
+}
+
+/** in the snapshots' line, what is no snapshot: the way to make more */
+private const val MAKE = -1
+
+/**
+ * [chips], wider together than the line, dragged sideways. When the one at [playing] changes, or its name, the line moves just as much as it takes to have
+ * it whole in sight, with a bit of its neighbour; between two changes it stays where the user left it.
+ */
+@Composable
+private fun SnapshotsLine(chips: List<Int>, playing: Int, preset: Int, chip: @Composable (Int) -> Unit) {
+    val line = rememberScrollState()
+    val sight = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val beside = with(LocalDensity.current) { 28.dp.toPx() }
+    LaunchedEffect(playing, chips.size, preset, size) { withFrameNanos { }; sight.bringIntoView(Rect(-beside, 0f, size.width + beside, size.height.toFloat())) }
+    Row(Modifier.turnedByMouse(line).horizontalScroll(line).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        chips.forEachIndexed { at, i -> Box(if (at == playing) Modifier.bringIntoViewRequester(sight).onSizeChanged { size = it } else Modifier) { chip(i) } }
+    }
+}
+
+/** A line that rolls sideways takes a finger and a trackpad by itself, and neither the wheel of a mouse nor its drag: here it takes both. */
+private fun Modifier.turnedByMouse(line: ScrollState) = pointerInput(line) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.type != PointerEventType.Scroll) continue
+            val by = event.changes.first().scrollDelta
+            if (by.x == 0f && by.y != 0f) { line.dispatchRawDelta(by.y * 24.dp.toPx()); event.changes.forEach { it.consume() } }
+        }
+    }
+}.pointerInput(line) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.type != PointerType.Mouse) return@awaitEachGesture
+        val from = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over -> change.consume(); line.dispatchRawDelta(-over) } ?: return@awaitEachGesture
+        horizontalDrag(from.id) { line.dispatchRawDelta(-it.positionChange().x); it.consume() }
+    }
+}
+
 
 private val UNNAMED_SNAPSHOT = Regex("(?i)snapshot ?[1-9]")
 
@@ -1249,3 +1333,8 @@ private fun MenuGroup(name: String, first: Boolean = false) {
     if (!first) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
     Text(name, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 }
+
+/** What a question adds when it would drop edits not saved: that they are kept, and what of them no copy holds. Empty with none. */
+@Composable
+internal fun editsNote(st: UiState, id: Int): String = if (!st.modified) "" else
+    "\n\n" + stringResource(id, st.name) + if (st.editsHidden) " " + stringResource(R.string.kept_edits_45) else ""

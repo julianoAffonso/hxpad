@@ -174,7 +174,7 @@ class RowsTest {
         val uri = android.net.Uri.parse("content://test/one.hxp")
         org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStream(uri, FakeUnit.sample().encode().inputStream())
         vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() }; rested()
-        assertEquals(text(R.string.import_done), st.notice); assertEquals(FakeUnit.sample().blocks, unit.buffer.blocks); assertEquals(20, unit.current)
+        assertTrue(st.notice, st.notice.startsWith(text(R.string.import_done))); assertEquals(FakeUnit.sample().blocks, unit.buffer.blocks); assertEquals(20, unit.current)
         vm.undo(); rested()
         assertEquals(was.blocks, unit.buffer.blocks)
     }
@@ -187,7 +187,9 @@ class RowsTest {
         unit.guardsColumns = true
         val uri = android.net.Uri.parse("content://test/over.hxp")
         org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStream(uri, FakeUnit.sample().encode().inputStream())
-        vm.clearNotice(); vm.importPreset(uri); until("opened", 60000) { st.notice.isNotEmpty() }; rested()
+        vm.clearNotice(); vm.importPreset(uri)
+        // edits of snapshots 4 to 6, which no copy holds, would be dropped: asked first
+        until("asked", 60000) { st.dropAsk }; vm.answerDrop(true); until("opened", 60000) { st.notice.isNotEmpty() }; rested()
         vm.clearNotice(); vm.undo(); rested()
         assertEquals(st.message, was, unit.buffer.blocks.map { it.cell }); assertEquals(text(R.string.later_values_lost), st.notice)
     }

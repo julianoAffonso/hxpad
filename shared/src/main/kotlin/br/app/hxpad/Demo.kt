@@ -17,6 +17,18 @@ object Demo {
     /** the IR block that takes one of the two places for IRs; the other two take both (a unit, 28/12/2026) */
     private const val IR_1024 = 149
 
+    /** A few copies as if things had been replaced, so that the screen of them can be seen and tried. */
+    internal fun copies(kept: Kept) {
+        kept.folder().deleteRecursively()
+        val sample = FakeUnit.sample()
+        val day = 86_400_000L
+        val ir = ByteArray(8192) { i -> if (i % 4 == 3) 0x3c else 0 }
+        listOf(Triple(Kept.PRESET, 12, "Clean Verb"), Triple(Kept.EDITS, 3, "Solo Lead"), Triple(Kept.IR, 5, "Cab 4x12")).forEachIndexed { n, (kind, at, name) ->
+            val file = if (kind == Kept.IR) kept.write(kind, at, name, "wav", br.app.hxpad.core.Wav.file(ir)) else kept.write(kind, at, name, "hxp", sample.encode())
+            file.setLastModified(System.currentTimeMillis() - (n + 1) * day)
+        }
+    }
+
     fun unit(catalog: Catalog, settings: List<Settings.Def>): FakeUnit {
         val unit = FakeUnit()
         val sample = FakeUnit.sample()

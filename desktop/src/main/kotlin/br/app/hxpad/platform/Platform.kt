@@ -22,6 +22,9 @@ import java.io.OutputStream
 import java.util.Locale
 import java.util.Properties
 
+/** Whether the person can open the folders HXpad keeps things in: on a computer yes, on a phone or tablet nobody can. */
+const val COMPUTER = true
+
 open class Context {
     val resources = Resources
     val assets = Assets

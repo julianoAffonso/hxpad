@@ -18,6 +18,7 @@ class CreditsTest {
         module.startsWith("org.jetbrains.compose") -> "Compose Multiplatform"
         module.startsWith("org.jetbrains.kotlinx") -> "Kotlin"
         module.startsWith("com.google.zxing") -> "ZXing"
+        module.startsWith("com.squareup.okhttp3") -> "OkHttp"
         module.startsWith("net.java.dev.jna") -> "JNA"
         module.startsWith("org.json") -> "JSON-java"
         module.startsWith("com.microsoft.onnxruntime") -> "ONNX Runtime"

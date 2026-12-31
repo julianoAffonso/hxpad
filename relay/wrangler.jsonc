@@ -1,0 +1,25 @@
+// HXpad's relay. Deploying it is described in README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hxpad-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"],
+  // nothing of anyone's requests is kept, Cloudflare's own request logs included
+  "observability": { "enabled": false },
+  // THE public address: one setting. The issuer, the resource metadata and the tokens' audience are made from it, and only its
+  // host is answered. Change it together with "routes" below.
+  "vars": { "RELAY_URL": "https://ai.hxpad.app.br" },
+  // a Custom Domain on this name alone (Cloudflare makes its DNS record and certificate): nothing of the apex or of www
+  "routes": [{ "pattern": "ai.hxpad.app.br", "custom_domain": true }],
+  // and no second address: not on workers.dev, and none for previews
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "APPS", "class_name": "AppRelay" },
+      { "name": "GATE", "class_name": "Gate" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppRelay", "Gate"] }]
+}

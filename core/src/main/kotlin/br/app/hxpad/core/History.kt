@@ -95,6 +95,9 @@ class History(private val limit: Int = 50) {
         rebase(snapshot, held)
     }
 
+    /** whether a step, to undo or to redo, came of something asked for here and not of the unit alone */
+    val askedHere get() = back.any { !it.onUnit } || forward.any { !it.onUnit }
+
     fun undo(): Step? = back.lastOrNull()
     fun redo(): Step? = forward.lastOrNull()
 

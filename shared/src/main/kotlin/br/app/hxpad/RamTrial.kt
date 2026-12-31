@@ -107,7 +107,8 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
 
     private fun open(file: TrialFile): () -> java.io.InputStream {
         val uri = _state.value.files.getValue(file).first
-        return { getApplication<Application>().contentResolver.openInputStream(uri) ?: throw IOException("the file could not be opened") }
+        // one chosen another day may have been deleted or moved since: Android's own words for that are nothing to show
+        return { (try { getApplication<Application>().contentResolver.openInputStream(uri) } catch (e: Exception) { null }) ?: throw RamRunException(text(R.string.ram_trial_gone, text(file.label))) }
     }
 
     private fun small(file: TrialFile): ByteArray = open(file)().use { s ->
@@ -189,7 +190,7 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun RamTrialScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, model: RamTrialModel = lasting { RamTrialModel(it) }) {
+fun RamTrialScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, edits: String = "", model: RamTrialModel = lasting { RamTrialModel(it) }) {
     val st by model.state.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf<TrialFile?>(null) }
     var confirm by remember { mutableStateOf(false) }
@@ -197,7 +198,7 @@ fun RamTrialScreen(lend: () -> Unit, takeBack: () -> Unit, onClose: () -> Unit, 
     BackHandler { if (!st.busy) onClose() }       // a run is not left half way
     if (confirm) AppDialog(onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.ram_trial_start)) },
-        text = { Text(stringResource(R.string.ram_trial_confirm)) },
+        text = { Text(stringResource(R.string.ram_trial_confirm) + edits) },
         confirmButton = { TextButton(onClick = { confirm = false; model.start(lend, takeBack) }) { Text(stringResource(R.string.ram_trial_start)) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } })
     Column(Modifier.fillMaxSize()) {

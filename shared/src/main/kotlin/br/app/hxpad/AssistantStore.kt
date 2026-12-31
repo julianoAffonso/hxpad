@@ -19,7 +19,7 @@ import org.json.JSONObject
  * What an assistant may write into the unit's storage: the open preset into a slot, and a tone from TONE3000 into a User IR
  * slot. Nothing is written blindly. The person says where in the conversation, with an empty place suggested; a place that
  * holds something is read then, told, and asked about by what it holds; it is read again right before the write; and what is
- * about to be replaced is kept in a file on this computer first. A place that could not be read counts as taken. All of it is
+ * about to be replaced is kept by HXpad first ([keep]), and can be put back ([AssistantKept]). A place that could not be read counts as taken. All of it is
  * about one stay on one preset in one session ([At]): with that over the question is taken back and nothing is written.
  */
 internal class AssistantStore(
@@ -188,20 +188,20 @@ internal class AssistantStore(
                 // what the person saw is what is replaced, or nothing is
                 val now = read(s, to, s.presetNames()[to])
                 if (!now.sameAs(there)) return@onUnit null
-                val copy = old?.let { keep("preset-${label(to)}-${safe(it.name)}", "hxp", it.doc) }
                 job.write()
+                val mark = model.kept.mark()
                 val said = model.takeSaid()
                 try {
                     val end = model.saveHere(s, number, to, typed)
-                    val kept = copy?.let { " What slot ${label(to)} held is kept in replaced/${it.name}." }.orEmpty()
+                    val copy = model.kept.since(mark).firstOrNull()
+                    val kept = copy?.let { " What slot ${label(to)} held is ${keptAs(it)}." }.orEmpty()
                     if (end == HxViewModel.Saved.NO) throw Refused("Not saved. ${st.message} ${st.notice}".trim() + kept)
                     if (end == HxViewModel.Saved.UNSURE || st.names.getOrNull(to) != typed) throw Refused("The unit did not confirm the save: slot ${label(to)} may hold what it had " +
                         "or the new preset. Tell the person, and look at it before saving again.$kept")
                 } finally { model.giveBack(said) }
                 val out = JSONObject().put("ok", true).put("saved", true).put("preset", to).put("label", label(to)).put("name", typed)
                     .put("unsaved_edits", st.modified)
-                if (old != null) out.put("replaced", JSONObject().put("name", old.name).put("copy", "replaced/${copy!!.name}")
-                    .put("restore", "In HXpad: Import preset, and pick that file from its data folder."))
+                if (old != null) model.kept.since(mark).firstOrNull()?.let { out.put("replaced", replaced(old.name, it)) }
                 nameNote(typed, name, ask.asked, ask.name, PRESET_NAME)?.let { out.put("name_note", it) }
                 if (st.demo) out.put("demo", true)
                 out
@@ -316,23 +316,17 @@ internal class AssistantStore(
                 val open = s.current().preset == number && s.preset().blocks.any { it.cell == cell && it.model == blockModel }
                 if (!open) throw Refused("Not imported: the open preset or the block changed meanwhile. Nothing was written.")
                 if (irList(s).firstOrNull { it.slot == to } != there) return@onUnit null
-                val copy = there?.let { old ->
-                    val data = try { s.readIr(to) } catch (e: ProtocolException) {
-                        // a unit that is gone ends the session; an IR of a kind that cannot be copied is only not replaced
-                        if (lost(e)) throw e
-                        throw Refused("Not imported: the IR in slot ${to + 1} could not be read to be kept (${e.message}). Nothing was written.")
-                    }
-                    keep("ir-%03d-%s".format(to + 1, safe(old.name)), "wav", Wav.file(data.samples))
-                }
-                val kept = copy?.let { " The IR that was there is kept in replaced/${it.name}." }.orEmpty()
+                val mark = model.kept.mark()
+                fun kept() = model.kept.since(mark).firstOrNull()?.let { " The IR that was there is ${keptAs(it)}." }.orEmpty()
                 job.write()
                 try {
                     if (there != null) s.deleteIr(to)
                     s.sendIr(to, name, samples)
                 } catch (e: ProtocolException) {
-                    throw Refused("The unit did not confirm the IR in slot ${to + 1} (${e.message}). ${irNow(s, to, e)}$kept")
+                    if (e.limit == ProtocolException.Limit.NO_COPY) throw Refused("Not imported: the IR in slot ${to + 1} could not be read to be kept. Nothing was written.")
+                    throw Refused("The unit did not confirm the IR in slot ${to + 1} (${e.message}). ${irNow(s, to, e)}${kept()}")
                 } catch (e: RefusedException) {
-                    throw Refused("The unit refused the IR: ${e.message}. ${irNow(s, to)}$kept")
+                    throw Refused("The unit refused the IR: ${e.message}. ${irNow(s, to)}${kept()}")
                 }
                 model.irsSeen(s.irs())
                 if (ask.capture) app.kept("assistant").let { p -> p.edit().putStringSet(CAPTURES, p.getStringSet(CAPTURES, emptySet()).orEmpty() + s.irSumOf(samples).toString()).apply() }
@@ -341,8 +335,7 @@ internal class AssistantStore(
                 val out = JSONObject().put("ok", true).put("imported", true).put("slot", to + 1).put("name", name).put("block", place(cell))
                     .put("block_plays_it", pointed).put("unsaved_edits", st.modified)
                     .put("note", "The IR is stored in the unit now. " + (if (pointed) "The preset points at it; the preset itself is not saved." else "The block was not pointed at it: $why."))
-                if (there != null) out.put("replaced", JSONObject().put("name", there.name).put("copy", "replaced/${copy!!.name}")
-                    .put("restore", "In HXpad: pick the slot in an IR block and import that file from its data folder."))
+                if (there != null) model.kept.since(mark).firstOrNull()?.let { out.put("replaced", replaced(there.name, it)) }
                 nameNote(name, suggested, ask.asked, ask.name, HxViewModel.IR_NAME_MAX)?.let { out.put("name_note", it) }
                 if (st.demo) out.put("demo", true)
                 out
@@ -490,19 +483,14 @@ internal class AssistantStore(
         if (s.working || s.restoring || UnitWork.running.value > 1 || s.unfinishedMove > 0) throw Refused("Nothing was written: HXpad is at work on the unit.")
     }
 
-    fun folder() = File(if (st.demo) app.cacheDir else app.filesDir, "replaced")
+    /** What is about to be lost that no write of the unit's storage keeps (edits not saved): [Kept.write], or nothing is done. */
+    fun keep(kind: String, at: Int, real: String, type: String, bytes: ByteArray): File =
+        runCatching { model.kept.write(kind, at, real, type, bytes) }.getOrNull() ?: throw Refused("Nothing was written: a copy of what is there could not be kept.")
 
-    /** What is about to be replaced, kept and read back before the write. */
-    fun keep(name: String, type: String, bytes: ByteArray): File {
-        val file = runCatching {
-            val dir = folder().apply { mkdirs() }
-            var f = File(dir, "$name.$type"); var n = 2
-            while (f.exists()) f = File(dir, "$name ($n).$type").also { n++ }
-            f.writeBytes(bytes)
-            f.takeIf { it.readBytes().contentEquals(bytes) }
-        }.getOrNull()
-        return file ?: throw Refused("Nothing was written: a copy of what is there could not be kept on this computer.")
-    }
+    /** How an answer says that [file] is kept: by name, for on a phone nobody can open the folder it is in. */
+    fun keptAs(file: File) = "kept by HXpad as \"${file.name}\" (restore_kept_copy puts it back)"
+
+    fun replaced(name: String, copy: File): JSONObject = JSONObject().put("name", name).put("copy", copy.name).put("restore", RESTORE)
 
     /**
      * The open preset's edits not saved, kept in a file before it is left; null: there are none, all undone again included. A file has no place for
@@ -512,8 +500,7 @@ internal class AssistantStore(
         if (!edited(s) || model.onlyRecalled(s)) return@onUnit null
         if (!drop && s.banks?.let { it.more || it.other } == true) throw Refused("Nothing was done: the open preset has edits not saved and uses snapshots after the third, whose edits a copy " +
             "in a file would not have. Ask the person, here: save it first (save_preset), or drop those edits (open_preset again with drop_edits true, only if they said so).")
-        val number = s.current().preset
-        keep("edits-${label(number)}-${safe(s.presetNames().getOrElse(number) { "" })}", "hxp", s.preset().encode())
+        model.keepOpenEdits(s, sure = true)
     }
 
     /** The open preset's edits not saved, as a file would keep them, for what is about to load another over them; null: none to lose. */
@@ -524,8 +511,6 @@ internal class AssistantStore(
         return s.preset().encode()
     }
 
-    fun safe(name: String) = name.replace(Regex("[^A-Za-z0-9 _-]"), "_").trim().take(31).ifEmpty { "unnamed" }
-
     companion object {
         /** how many empty preset slots are read for and suggested */
         private const val SUGGESTED = 6
@@ -535,6 +520,8 @@ internal class AssistantStore(
         private const val IMPORT_WAIT_MS = 15_000L
         private const val SAVE_WAIT_MS = 35_000L
         const val PRESET_NAME = 16
+        /** how every answer that kept a copy says it is had back */
+        const val RESTORE = "HXpad keeps it. To have it back, call restore_kept_copy with this copy's name; list_kept_copies shows all of them."
         /** what an assistant is told with every question */
         private const val ASKED = "Nothing is written yet. Tell the person HERE, in the conversation and in their language, all that `question` says: what will be done, where, and what " +
             "is lost. Wait for their own answer to it, then call answer_question with this job, question_id and what they said. What they asked for before is not the answer, and you " +

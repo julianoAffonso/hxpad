@@ -3,8 +3,8 @@ package br.app.hxpad
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Told so and not by its whole path, which has the name of the person's account in it and goes to the AI service. */
-private const val KEPT = "the folder replaced, in HXpad's data"
+/** No folder is named: on a phone nobody can open it, and on a computer its path has the person's account in it. */
+private const val KEPT = "HXpad's kept copies, from where restore_kept_copy puts it back"
 
 /** The question as the assistant is given it to put to the person: everything a yes would do, and what it would lose. */
 internal fun Ask.told(model: HxViewModel): JSONObject {

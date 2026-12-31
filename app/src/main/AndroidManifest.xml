@@ -49,6 +49,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="${cleartext}"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -81,6 +82,8 @@
         </activity>
         <!-- keeps the app alive while the unit is being worked on, and only then -->
         <service android:name=".WorkService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <!-- Claude by the relay: keeps the unit and the connection to it while the screen is off, from when the user turns it on -->
+        <service android:name=".ClaudeService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <!-- the remote control: the unit on this device's USB, edited from another one; from when the user turns it on to when they turn it off -->
         <service android:name=".RemoteService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <!-- what Android answers about an update being installed -->

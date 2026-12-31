@@ -162,6 +162,8 @@ internal class Assistant(
     private val quietMs: Long = 60_000,
     /** brings the app's window in front when there is something to answer */
     var attention: () -> Unit = {},
+    /** false: it opens no port, and calls come in by another way ([Relay]), which lets in whom it lets in */
+    private val listens: Boolean = true,
 ) : AutoCloseable {
     private val _state = MutableStateFlow(AssistantState(programs = programs().map { it.name }))
     val state: StateFlow<AssistantState> = _state.asStateFlow()
@@ -305,6 +307,7 @@ internal class Assistant(
     }
 
     @Synchronized private fun start() {
+        if (!listens) return _state.update { it.copy(on = true) }
         val socket = ports.firstNotNullOfOrNull { port -> runCatching { ServerSocket(port, 16, InetAddress.getByName(HOST)) }.getOrNull() }
         if (socket == null) return _state.update { it.copy(on = true, port = null, failed = true) }
         server = socket
@@ -481,17 +484,19 @@ internal class Assistant(
         // only a program let in is listened to about this: the window is not for any program on the computer to write on
         val old = !current(r.headers["x-hxpad-package"])
         _state.update { if (it.on) it.copy(outdated = old) else it }
-        return try {
-            val result = tools(p.name, p.id).call(tool, args)
-            // in status alone, which is asked at the start of a conversation: said once is enough
-            if (old && tool == "status") result.put("update_your_connection", UPDATE)
-            200 to JSONObject().put("result", result)
-        }
+        val (status, body) = run(p.name, p.id, tool, args)
+        // in status alone, which is asked at the start of a conversation: said once is enough
+        if (old && tool == "status") body.optJSONObject("result")?.put("update_your_connection", UPDATE)
+        return status to body
+    }
+
+    /** One call of a program that was let in: the status and what is answered, the refusals in their own words. */
+    fun run(by: String, id: String, tool: String, args: JSONObject): Pair<Int, JSONObject> =
+        try { 200 to JSONObject().put("result", tools(by, id).call(tool, args)) }
         catch (e: Refused) { 409 to JSONObject().put("error", e.message) }
         catch (e: org.json.JSONException) { 409 to JSONObject().put("error", "A value is missing or of the wrong kind: ${e.message}") }
         // a fault of the app's own: said as one, and reported as any other, not taken for HXpad being gone
         catch (e: Exception) { ErrorReports.background(e); 500 to JSONObject().put("error", "HXpad failed while doing this. Call get_preset to see what was done.") }
-    }
 
     private fun programs() = kept.getStringSet(PROGRAMS, emptySet()).orEmpty().mapNotNull { line ->
         line.split('\t', limit = 3).takeIf { it.size == 3 }?.let { Program(it[0], it[1], it[2]) } }.sortedBy { it.name }

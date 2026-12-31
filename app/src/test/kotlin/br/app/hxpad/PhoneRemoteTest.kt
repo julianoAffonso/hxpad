@@ -51,6 +51,8 @@ class PhoneRemoteTest {
     private val app = testApp()
     private val unit = FakeUnit().also { it.buffer = FakeUnit.sample() }
     @Volatile private var plugged = true
+    /** writes to the unit that wait on [slow] */
+    @Volatile private var waiting = 0
     /** the system does not say whether there is a unit */
     @Volatile private var untold = false
     @Volatile private var addresses = listOf(HOME)
@@ -88,7 +90,9 @@ class PhoneRemoteTest {
 
     /** This phone's own editor, with the same unit on the cable. */
     private fun editor() = HxViewModel(app, cable = object : Cable {
-        override fun find() = if (!plugged) null else object : Cable.Plugged { override val allowed = true; override fun open() = unit.also { it.again() }; override fun ask() {} }
+        override fun find() = if (!plugged) null else object : Cable.Plugged { override val allowed = true; override fun open(): br.app.hxpad.core.Link = object : br.app.hxpad.core.Link by unit.also({ it.again() }) {
+            override fun write(data: ByteArray) { slow?.let { waiting++; it.await(5, java.util.concurrent.TimeUnit.SECONDS) }; unit.write(data) }
+        }; override fun ask() {} }
         override fun any(ids: List<RamRun.UsbId>) = false
         override fun watch(arrived: (Boolean) -> Unit, gone: () -> Unit) {}
         override fun close() {}
@@ -240,6 +244,152 @@ class PhoneRemoteTest {
     }
 
     private val none = object : Cable { override fun find() = null; override fun any(ids: List<RamRun.UsbId>) = false; override fun watch(arrived: (Boolean) -> Unit, gone: () -> Unit) {}; override fun close() {} }
+
+    // ---- Claude, with the unit changing hands (PhoneClaude.kt)
+
+    /** what the unit is told waits here, when it is set */
+    @Volatile private var slow: java.util.concurrent.CountDownLatch? = null
+
+    private fun claudeOn(model: HxViewModel, relay: FakeRelay): PhoneClaude {
+        app.kept("relay").edit().clear().commit()
+        return PhoneClaude.put(PhoneClaude(app, model, relay.url, vault = PlainVault, retryMs = 100))
+    }
+    private fun PhoneClaude.does(tool: String, args: org.json.JSONObject) = assistant.run("Claude", "relay", tool, args)
+    /** a call of Claude's that switches [cell] of [model]'s preset */
+    private fun switch(model: HxViewModel, cell: Int, on: Boolean) =
+        org.json.JSONObject().put("preset", model.state.value.preset).put("block", AssistantStore.place(cell)).put("on", on)
+    private fun open(cell: Int) = unit.buffer.blocks.first { it.cell == cell }.on
+
+    @Test fun `Claude edits on the device that has the unit over the network, and the one with the cable says where it is`() {
+        FakeRelay().use { relay ->
+            val here = editor(); until("this phone's own session") { here.state.value.link == Link.Connected }
+            val onA = claudeOn(here, relay)
+            val r = remote().up(); r.attach(here)
+            val s = r.control.view.value.serving!!
+            val there = HxViewModel(app, cable = none).quick().also { models += it }
+            lateinit var assistantB: Assistant
+            assistantB = Assistant(app.kept("assistant-b"), { by, id -> AssistantTools(there, { assistantB }, by, who = id) }, listens = false)
+            there.connectBridge(Bridges.Bridge("phone", s.address, s.port, s.code))
+            until("B has it") { there.state.value.link == Link.Connected && there.state.value.blocks.isNotEmpty() }
+            val block = there.state.value.blocks.first()
+            val on = block.on
+            // Claude on B edits
+            val done = assistantB.run("Claude", "relay", "set_block_on", switch(there, block.cell, !on))
+            assertEquals("${done.second}", 200, done.first)
+            assertEquals(!on, open(block.cell))
+            // Claude on A is told where the unit is, by a read, an edit and the status, and touches nothing
+            for ((tool, args) in listOf("get_preset" to org.json.JSONObject(), "set_block_on" to switch(there, block.cell, on))) {
+                val (status, body) = onA.does(tool, args)
+                assertEquals(409, status)
+                assertEquals(AssistantTools.ELSEWHERE, body.getString("error"))
+            }
+            assertEquals(AssistantTools.ELSEWHERE, onA.does("status", org.json.JSONObject()).second.getJSONObject("result").getString("note"))
+            assertEquals(!on, open(block.cell))
+            // taken back on A: the two Claudes change places
+            there.leaveBridge()
+            until("back") { !r.control.away.value && here.state.value.link == Link.Connected && here.state.value.blocks.isNotEmpty() }
+            val again = onA.does("set_block_on", switch(here, block.cell, on))
+            assertEquals("${again.second}", 200, again.first)
+            assertEquals(on, open(block.cell))
+            assertEquals(409, assistantB.run("Claude", "relay", "set_block_on", switch(here, block.cell, !on)).first)
+            assertEquals(on, open(block.cell))
+            assistantB.close(); PhoneClaude.forget()
+        }
+    }
+
+    @Test fun `a unit taken in the middle of Claude's call is said as maybe done, and those waiting are not sent`() {
+        FakeRelay().use { relay ->
+            val here = editor(); until("this phone's own session") { here.state.value.link == Link.Connected && here.state.value.blocks.isNotEmpty() }
+            val onA = claudeOn(here, relay)
+            val r = remote().up(); r.attach(here)
+            val block = here.state.value.blocks.first()
+            val args = switch(here, block.cell, !block.on)
+            val held = java.util.concurrent.CountDownLatch(1)
+            slow = held
+            val answers = java.util.concurrent.LinkedBlockingQueue<Pair<Int, org.json.JSONObject>>()
+            fun ask(tool: String, a: org.json.JSONObject) = kotlin.concurrent.thread { answers.put(onA.does(tool, a)) }
+            ask("set_block_on", args)
+            until("under way") { waiting > 0 }
+            ask("get_preset", org.json.JSONObject())
+            val s = r.control.view.value.serving!!
+            val there = HxViewModel(app, cable = none).quick().also { models += it }
+            there.connectBridge(Bridges.Bridge("phone", s.address, s.port, s.code))
+            until("asked for") { here.givenAway }
+            slow = null; held.countDown()
+            until("both answered") { answers.size == 2 }
+            val said = answers.map { it.second.optString("error") }.toSet()
+            assertEquals(answers.toString(), setOf(AssistantTools.TAKEN, AssistantTools.ELSEWHERE), said)
+            until("B has it") { there.state.value.link == Link.Connected }
+            there.leaveBridge(); until("back") { !r.control.away.value }
+            PhoneClaude.forget()
+        }
+    }
+
+    @Test fun `an edit that waited its turn is not done after the access ended or the switch went off`() {
+        for (end in listOf<Pair<String, (PhoneClaude) -> Unit>>("ended" to { it.relay.revoke() }, "off" to { it.turn(false) })) {
+            FakeRelay().use { relay ->
+                val here = editor(); until("connected") { here.state.value.link == Link.Connected && here.state.value.blocks.size > 1 }
+                val onA = claudeOn(here, relay); onA.turn(true)
+                until("on the relay") { onA.relay.state.value.connected }
+                val (first, second) = here.state.value.blocks
+                val was = open(second.cell)
+                val held = java.util.concurrent.CountDownLatch(1)
+                waiting = 0; slow = held
+                fun say(id: String, tool: String, args: org.json.JSONObject) = relay.say("call") { put("id", id); put("tool", tool); put("args", args) }
+                say("1", "set_block_on", switch(here, first.cell, !first.on))
+                until("under way") { waiting > 0 }
+                // three wait for their turn and hold the other threads; the edit is behind them, not yet begun
+                for (id in listOf("2", "3", "4")) say(id, "get_preset", org.json.JSONObject())
+                say("5", "set_block_on", switch(here, second.cell, !second.on))
+                val answers = java.util.concurrent.LinkedBlockingQueue<Pair<Int, org.json.JSONObject>>()
+                kotlin.concurrent.thread { answers.put(onA.does("set_block_on", switch(here, second.cell, !second.on))) }
+                Thread.sleep(400)
+                end.second(onA)
+                slow = null; held.countDown()
+                until("the waiting one answered") { answers.size == 1 }
+                assertEquals(end.first, AssistantTools.ENDED, answers.poll()!!.second.optString("error"))
+                Thread.sleep(1500); idle()
+                assertEquals("${end.first}: not done", was, open(second.cell))
+                PhoneClaude.forget(); here.lend()
+            }
+        }
+    }
+
+    @Test fun `both services at once hold each their own, and stopping one leaves the other`() {
+        FakeRelay().use { relay ->
+            val here = editor(); until("connected") { here.state.value.link == Link.Connected }
+            val claude = claudeOn(here, relay); claude.turn(true)
+            val r = remote().up(); r.attach(here)
+            val manager = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+            val wifi = shadowOf(app.getSystemService(android.net.wifi.WifiManager::class.java))
+            ShadowPowerManager.clearWakeLocks()
+            val remoteService = service().startCommand(0, 1)
+            until("remote holds") { ShadowPowerManager.getLatestWakeLock()?.isHeld == true }
+            val remoteLock = ShadowPowerManager.getLatestWakeLock()
+            val claudeService = Robolectric.buildService(ClaudeService::class.java).create().startCommand(0, 1)
+            until("claude holds") { ShadowPowerManager.getLatestWakeLock() !== remoteLock && ShadowPowerManager.getLatestWakeLock().isHeld }
+            val claudeLock = ShadowPowerManager.getLatestWakeLock()
+            assertTrue(remoteLock.isHeld); assertEquals(2, wifi.activeLockCount)
+            fun shows(id: Int, service: android.app.Service) = manager.getNotification(id) != null || shadowOf(service).lastForegroundNotificationId == id
+            assertTrue(shows(2, remoteService.get())); assertTrue(shows(4, claudeService.get()))
+            // Claude is turned off: the remote control goes on
+            claude.turn(false)
+            until("claude gone") { shadowOf(claudeService.get()).isStoppedBySelf }
+            assertFalse(claudeLock.isHeld); assertTrue(remoteLock.isHeld); assertEquals(1, wifi.activeLockCount)
+            assertTrue(r.control.on.value); r.device().close()
+            claudeService.destroy()
+            // and the other way round
+            until("free") { !r.control.away.value && here.state.value.link == Link.Connected }
+            claude.turn(true)
+            val again = Robolectric.buildService(ClaudeService::class.java).create().startCommand(0, 1)
+            until("claude holds") { ShadowPowerManager.getLatestWakeLock() !== remoteLock && ShadowPowerManager.getLatestWakeLock().isHeld }
+            r.turn(false)
+            until("remote gone") { shadowOf(remoteService.get()).isStoppedBySelf }
+            assertFalse(remoteLock.isHeld); assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld); assertEquals(1, wifi.activeLockCount)
+            assertTrue(claude.relay.state.value.on)
+            again.destroy(); PhoneClaude.forget()
+        }
+    }
 
     @Test fun `work of this phone's on the unit is not cut short for a device`() {
         val r = remote().up()

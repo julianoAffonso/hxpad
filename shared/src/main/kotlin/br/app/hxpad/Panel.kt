@@ -93,16 +93,18 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
         // nothing is left out of sight while a smaller size shows it: the largest knobs whose lines all fit in the height there is
         // (a tablet lying down is short once Android's bars have their share). Where not even the smallest do, the size of the width, and it rolls
         fun marked(i: Int) = controls[i] != null || onControl != null && values[i] is Mp.Bool      // a line more under the name
+        val letters = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val under = 12.dp + 21.dp * letters; val mark1 = 17.dp * letters      // what a knob has under its ring, and a mark's line, as measured
         fun fits(size: KnobSize): Boolean {
             val across = ((maxWidth - 16.dp) / size.cell).toInt().coerceAtLeast(1)
-            var tall = if (tight) 64.dp else 72.dp      // the name's line and the list's own margins
+            var tall = if (tight) 61.dp else 69.dp      // the name's line and the list's own margins
             var free = 0; var mark = false
             for (i in drawn) {
                 val span = if (slots[i] != null) minOf(3, across) else 1
-                if (span > free) { if (mark) tall += 18.dp; mark = false; tall += size.ring + 38.dp; free = across }
+                if (span > free) { if (mark) tall += mark1; mark = false; tall += size.ring + under; free = across }
                 free -= span; if (marked(i)) mark = true
             }
-            return tall + (if (mark) 18.dp else 0.dp) <= maxHeight
+            return tall + (if (mark) mark1 else 0.dp) <= maxHeight
         }
         val usual = if (narrow) KnobSize(60.dp, 84.dp) else if (wide) KNOB_SIZES[0] else KNOB_SIZES[2]
         val size = if (narrow) usual else KNOB_SIZES.filter { it.ring <= usual.ring }.let { all -> all.firstOrNull(::fits) ?: if (wide) all[2] else usual }

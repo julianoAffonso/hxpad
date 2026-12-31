@@ -370,6 +370,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val nine get() = names.size > 6 || third
         /** snapshot 1..9 by its number less one is one the preset has: asked for another, the unit would make its bank */
         fun has(index: Int) = when (index / 3) { 0 -> true; 1 -> second; 2 -> third; else -> false }
+        /** the first snapshot, by its number less one, of the next three this build can give the preset; null when it has them all */
+        val toMake: Int? get() = if (!second) 3 else if (nine && !third) 6 else null
     }
 
     /** What the unit last said of its banks; null on a firmware without them, and before it was asked. */
@@ -861,6 +863,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         editor.request(0x29, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x3bL to Mp.Bool(on)))
     }
 
+    /** Whether two presets differ in anything a player sets. */
+    fun differ(a: Preset, b: Preset) = differs(a, b)
+
+    /** asked before anything stored is written over or erased */
+    var keeper: Keeper? = null
+
     /** What the unit reported on its notify stream within the time, e.g. a knob turned on the unit itself. */
     fun notifications(ms: Long): List<Mp> = hear(ms)
 
@@ -962,8 +970,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * the slot is then read, and the save is done once it holds the edit buffer under that name. One refused late, or that never
      * shows, is an exception; the command is not sent again.
      */
-    fun save(preset: Int, name: String, setlist: Int = current().setlist) {
+    fun save(preset: Int, name: String, setlist: Int = current().setlist, /** the editing visit it belongs to ([Keeper.preset]) */ stay: Any? = null) {
+        keeper?.preset(this, setlist, preset, name, null, stay, null)
+        saveNow(preset, name, setlist)
+    }
+
+    private fun saveNow(preset: Int, name: String, setlist: Int) {
         ways.remove(preset)
+        forgetKept(preset, setlist)
         val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 10000), pendingMs ?: 4000)
         if (ended == null) {
@@ -989,18 +1003,20 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * saved ones. Anything that cannot be told is false: with snapshots after the third, whose edits no document shows, unless they were [followed]: the caller has seen all that
      * the unit said since it called the preset not edited, and none of it was an edit.
      */
-    fun onlyRecalled(followed: Boolean = false, loaded: Preset? = null): Boolean = overSlot(followed, loaded) == null
+    fun onlyRecalled(followed: Boolean = false, loaded: Preset? = null, kept: Boolean = false, read: Preset? = null): Boolean = overSlot(followed, loaded, kept, read) == null
     /**
      * What [onlyRecalled] found that is no recall, in a few words with nothing of the preset's in them; null when it is one. [loaded]: the edit
      * buffer as it was read when the unit called it not edited. A customised firmware adds knobs of its own after a model's, which a preset
-     * saved before it lacks (kazt81, hxpad issue 7, 29/12/2026): those are as they were then, or it is an edit.
+     * saved before it lacks (kazt81, hxpad issue 7, 29/12/2026): those are as they were then, or it is an edit. [kept]: the slot's
+     * document as it was read before will do ([slotKept]), for a look that is made again and again while a preset is played.
+     * [read]: the edit buffer as the caller just read it, for one that goes on to remember what was compared.
      */
-    fun overSlot(followed: Boolean = false, loaded: Preset? = null): String? {
+    fun overSlot(followed: Boolean = false, loaded: Preset? = null, kept: Boolean = false, read: Preset? = null): String? {
         if (banks?.more == true && !followed) return "snapshots after the third, not followed"
         val at = current()
         // a preset the firmware opened empty has nothing of its slot's: what it opened as is what an edit would be over
-        val slot = stored(at.preset, at.setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
-        val now = preset()
+        val slot = (if (kept) slotKept(at.preset, at.setlist) else stored(at.preset, at.setlist))?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
+        val now = read ?: preset()
         // the unit's own word for which one plays: the document's need not follow a recall
         val n = currentRaw()[92]?.long?.toInt() ?: return "which snapshot plays was not said"
         // one tempo for every preset is no preset's own, and what runs then need not be what any of them has
@@ -1013,6 +1029,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         }
         return why.ifEmpty { "no snapshot of the slot was ever saved" }
     }
+    /** the last slot's document read for a comparison, by (setlist, preset) */
+    private var keptSlot: Pair<Pair<Int, Int>, ByteArray>? = null
+    private fun slotKept(preset: Int, setlist: Int): ByteArray? = keptSlot?.takeIf { it.first == setlist to preset }?.second
+        ?: stored(preset, setlist)?.also { keptSlot = (setlist to preset) to it }
+    /** Somebody may have written a slot (a save made on the unit itself): the next comparison reads it. */
+    fun forgetKept() { keptSlot = null }
+    private fun forgetKept(preset: Int, setlist: Int) { if (keptSlot?.first == setlist to preset) keptSlot = null }
+
     /** What keeps [now] from being [n] playing with what [slot] has for its snapshot [from]; [tempo]: the one that runs, null where it is no preset's. */
     private fun differsFrom(slot: Preset, now: Preset, n: Int, from: Int, tempo: Float?, loaded: Preset?): String? {
         if (differs(now, slot.withCommandsOf(from).withPlayOf(now))) return "the blocks, the path, an assignment, a command or a snapshot's name or colour"
@@ -1211,14 +1235,17 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * reads: the unit stopped answering on USB, and after a power cycle every slot from 28 up had no document left. They were
      * put back from a backup with this routine.
      */
-    fun restore(preset: Int, name: String, document: ByteArray, setlist: Int = current().setlist) {
+    fun restore(preset: Int, name: String, document: ByteArray, setlist: Int = current().setlist,
+                /** what is there, when the caller has just read it */ was: Keeper.Was? = null,
+                /** false only where the caller knows that nothing is lost by it ([Keeper]) */ keep: Boolean = true) {
         val doc = Preset.decode(document)
+        if (keep) keeper?.preset(this, setlist, preset, name, document, null, was)
         val before = global(TEMPO)
         makeWay()
         write(doc, whole = true)
         settle(1000)                     // it goes into the storage next: no hurry there
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
-        try { save(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
+        try { saveNow(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
         settle(500)
     }
 
@@ -1232,6 +1259,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** Gives a stored preset another name (the librarian's setPresetName); its blocks stay as they are. */
     fun rename(preset: Int, name: String, setlist: Int = 0) {
         librarianOpen = true
+        forgetKept(preset, setlist)
         librarian.request(0x06, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
             maxOf(timeoutMs, 8000), pendingMs ?: 3000)
             ?: confirm(librarian, 0x06, librarian.number, "the new name") { named(preset, name, setlist) }
@@ -1304,8 +1332,10 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     fun sendIr(slot: Int, name: String, samples: ByteArray) {
         if (samples.size != 4 * 2048 && samples.size != 4 * 1024) throw ProtocolException("an IR is 1,024 or 2,048 samples")
         val clean = name.replace("\u0000", "").trim().take(31).ifEmpty { "IR ${slot + 1}" }
-        if (irs().any { it.slot == slot && it.name.trim() == clean }) {       // the same name there would look finished before the write
-            deleteIr(slot)
+        val there = irs().firstOrNull { it.slot == slot }
+        if (there != null) keeper?.ir(this, there, samples)
+        if (there?.name?.trim() == clean) {       // the same name there would look finished before the write
+            removeIr(slot)
         }
         val sum = irSumOf(samples)
         irTransfer { librarian.request(0x09, Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to Mp.Str(clean + "\u0000"), 0x72L to Mp.Int(1),
@@ -1351,7 +1381,12 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     }
 
     /** Takes an IR out of its slot, and says so when the unit still lists it a while after: what follows would be about the old one. */
-    fun deleteIr(slot: Int) {
+    fun deleteIr(slot: Int, /** false only where the caller knows that it is in another slot too ([Keeper]) */ keep: Boolean = true) {
+        if (keep) keeper?.let { k -> irs().firstOrNull { it.slot == slot }?.let { k.ir(this, it, null) } }
+        removeIr(slot)
+    }
+
+    private fun removeIr(slot: Int) {
         irTransfer { librarian.request(0x0f, Mp.map(0x70L to Mp.Int(slot.toLong())), maxOf(timeoutMs, 8000)) }
         if (!waitIrs(goneMs) { l -> l.none { it.slot == slot } }) throw ProtocolException("the unit accepted, but IR ${slot + 1} is still in its slot")
     }
