@@ -216,7 +216,7 @@ class HelpPictures {
             routingShot("routing_side", "side"),
             routingShot("routing_return", "joined"),
             Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, st.blocks.first { it.cell == 1 }.let { stock.catalog[it.model]?.name }.orEmpty(), blockRefs(st, stock.catalog), { _, _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },
-            Shot("snapshot", { compose.onNodeWithText("Lead").performScrollTo().performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("snapshot", { compose.onNodeWithText("Lead").performClick() }) { EditorOf(preset(stock, chain)) },
             Shot("irs", { compose.onNode(hasText("4x12 SM57", substring = true)).performScrollTo().performClick() }) { EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1)) },
             Shot("tones") {
                 EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1))

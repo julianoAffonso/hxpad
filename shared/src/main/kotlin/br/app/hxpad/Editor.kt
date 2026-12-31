@@ -1,10 +1,16 @@
 package br.app.hxpad
 
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,9 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,7 +56,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -296,35 +298,26 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             } else { ThePreset(); TheUnit(); TheApp() }
         }
     }
-    // in the middle of the width while they fit it, rolling from the left when they do not
+    // in the middle of the width while they fit it; when they do not, they go round, with the one that plays in the middle
     @Composable
     fun Snapshots(modifier: Modifier) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val brief = snapshotShort(st, maxWidth)
+        val (brief, fits) = snapshotShort(st, maxWidth)
         val whole = (1..9).map { stringResource(R.string.snapshot_n, it) }
-        // a number alone is said whole to who does not see it
+        val chips = (0..8).filter { st.snapshotName(it) != null } + listOfNotNull(st.snapsToMake?.let { MAKE })
         @Composable
-        fun Label(name: String, i: Int) = snapshotLabel(name, i, brief).let { said -> Text(said, if (said == "${i + 1}") Modifier.semantics { contentDescription = whole[i] } else Modifier) }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // the one that plays comes into sight when it changes, wherever it was changed; between two changes the line stays where the user rolled it
-        val playing = remember { BringIntoViewRequester() }
-        LaunchedEffect(st.preset, st.snapshot, st.snapshots.size, st.secondBank != null, st.thirdBank != null) { withFrameNanos { }; playing.bringIntoView() }
-        fun Modifier.asPlaying(i: Int) = if (i == st.snapshot) bringIntoViewRequester(playing) else this
-        st.snapshots.forEachIndexed { i, snap ->
-            FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
-                label = { Label(snap.name, i) })
-        }
-        // HXtra's second bank and third, when the preset has them: chosen from here too, and the one that plays opens the same menu
-        for (i in 3..8) st.snapshotName(i)?.let { name ->
-            FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
-                label = { Label(name, i) })
-        }
-        // the firmware can give this preset three more
-        st.snapsToMake?.let { first ->
+        fun Chip(i: Int) = if (i == MAKE) st.snapsToMake?.let { first ->
+            // the firmware can give this preset three more
             val what = stringResource(R.string.snapshots_make, first + 1, first + 3)
             FilterChip(modifier = Modifier.semantics { contentDescription = what }, selected = false, onClick = { makingSnaps = true }, label = { Text("+ ${first + 1}–${first + 3}") })
-        }
-    } }
+        } ?: Unit
+        else FilterChip(selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) }, label = {
+            val said = snapshotLabel(st.snapshotName(i).orEmpty(), i, brief)
+            // a number alone is said whole to who does not see it
+            Text(said, if (said == "${i + 1}") Modifier.semantics { contentDescription = whole[i] } else Modifier)
+        })
+        if (fits) Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { for (i in chips) Chip(i) }
+        else SnapshotsRound(chips, chips.indexOf(st.snapshot), st.preset) { Chip(it) }
+    }
     val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty() && snapsShown
     val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
     // a window too narrow for all of it on one line: the preset on the first, the levels and the DSP on a second, which
@@ -1271,17 +1264,47 @@ internal fun snapshotLabel(name: String, index: Int, short: Int): String =
  * that a shorter word would show.
  */
 @Composable
-private fun snapshotShort(st: UiState, room: Dp): Int {
+private fun snapshotShort(st: UiState, room: Dp): Pair<Int, Boolean> {
     val measure = rememberTextMeasurer(); val style = MaterialTheme.typography.labelLarge; val density = LocalDensity.current
     val names = (0..8).mapNotNull { i -> st.snapshotName(i)?.let { i to it } }
-    for (short in (if (names.size > 3) 1 else 0)..1) {
+    for (short in (if (names.size > 3) 1 else 0)..2) {
         val said = names.map { (i, name) -> snapshotLabel(name, i, short) } + listOfNotNull(st.snapsToMake?.let { "+ ${it + 1}–${it + 3}" })
         val wide = with(density) { said.fold(0) { sum, t -> sum + measure.measure(t, style).size.width }.toDp() }
         // each chip's own margins and what is between two of them, and the line's ends
-        if (wide + 40.dp * said.size + 16.dp <= room) return short
+        if (wide + 40.dp * said.size + 16.dp <= room) return short to true
     }
-    return 2
+    return 2 to false
 }
+
+/** in the snapshots' line, what is no snapshot: the way to make more */
+private const val MAKE = -1
+
+/**
+ * [chips], wider together than the line, going round without an end: after the last comes the first. The one at [playing] comes to the middle
+ * whenever it changes, by the shorter way; between two changes the line stays where the user rolled it.
+ */
+@Composable
+private fun SnapshotsRound(chips: List<Int>, playing: Int, preset: Int, chip: @Composable (Int) -> Unit) {
+    val many = chips.size
+    val line = rememberLazyListState(TURNS / 2 * many + maxOf(playing, 0))
+    LaunchedEffect(playing, many, preset) {
+        if (playing < 0) return@LaunchedEffect
+        val seen = snapshotFlow { line.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
+        fun middle(info: LazyListLayoutInfo) = (info.viewportStartOffset + info.viewportEndOffset) / 2
+        fun LazyListItemInfo.off(info: LazyListLayoutInfo) = offset + size / 2 - middle(info)
+        val now = seen.visibleItemsInfo.minBy { abs(it.off(seen)) }.index
+        val ahead = (playing - now).mod(many)
+        val to = now + if (ahead > many / 2) ahead - many else ahead
+        if (seen.visibleItemsInfo.none { it.index == to }) line.animateScrollToItem(to)
+        line.layoutInfo.let { info -> info.visibleItemsInfo.firstOrNull { it.index == to }?.let { line.animateScrollBy(it.off(info).toFloat()) } }
+    }
+    LazyRow(Modifier.fillMaxWidth(), line, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        items(TURNS * many) { chip(chips[it % many]) }
+    }
+}
+
+/** how many times round the snapshots' line goes: more than anyone rolls it, half to each side */
+private const val TURNS = 10_000
 
 private val UNNAMED_SNAPSHOT = Regex("(?i)snapshot ?[1-9]")
 

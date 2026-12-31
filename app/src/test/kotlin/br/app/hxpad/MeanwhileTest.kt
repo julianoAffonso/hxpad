@@ -23,6 +23,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
@@ -377,16 +379,21 @@ class MeanwhileTest {
 
     private fun nine(n: Int) = UiState(link = Link.Connected, preset = 7, name = "Sample", snapshots = sample.snapshots, snapshot = n, secondBank = List(3) { "" }, thirdBank = List(3) { "" })
 
-    @Test @Config(qualifiers = "w411dp-h891dp-mdpi") fun `the snapshot that plays is in sight on a phone, and the bar stays where the user puts it`() {
+    @Test @Config(qualifiers = "w411dp-h891dp-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `snapshots that do not fit a phone go round, with the one that plays in the middle`() {
         var shown by mutableStateOf(nine(8))
         compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
-        fun chip(n: Int) = compose.onNodeWithContentDescription(text(R.string.snapshot_n, n))
-        compose.waitForIdle(); chip(9).assertIsDisplayed()
-        shown = shown.copy(snapshot = 3); compose.waitForIdle(); chip(4).assertIsDisplayed()
-        chip(9).performScrollTo(); compose.waitForIdle(); chip(9).assertIsDisplayed()
-        shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle()
-        chip(9).assertIsDisplayed()
-        shown = shown.copy(snapshot = 7); compose.waitForIdle(); chip(8).assertIsDisplayed()
+        fun chip(n: Int) = compose.onNode(hasContentDescription(text(R.string.snapshot_n, n)) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        fun inTheMiddle(n: Int) = assertEquals("snapshot $n", 411f / 2, chip(n).center.x, 2f)
+        // the last has the first after it, and the first the last before it
+        compose.waitForIdle(); inTheMiddle(9); assertTrue(chip(1).left > chip(9).right); assertTrue(chip(8).right < chip(9).left)
+        shown = shown.copy(snapshot = 0); compose.waitForIdle(); inTheMiddle(1); assertTrue(chip(9).right < chip(1).left)
+        for (n in listOf(4, 8, 3, 7)) { shown = shown.copy(snapshot = n - 1); compose.waitForIdle(); inTheMiddle(n) }
+        // rolled by hand it stays, until another plays
+        compose.onNode(hasContentDescription(text(R.string.snapshot_n, 7)) and hasClickAction()).performTouchInput { swipeLeft(startX = right, endX = right - 150f) }
+        compose.waitForIdle(); val left = chip(8).left
+        shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle(); assertEquals(left, chip(8).left, 1f)
+        shown = shown.copy(snapshot = 1); compose.waitForIdle(); inTheMiddle(2)
     }
 
     /** The Chuwi standing up is 600 dp wide: 8 and 9 were out of sight there (30/12/2026). */
