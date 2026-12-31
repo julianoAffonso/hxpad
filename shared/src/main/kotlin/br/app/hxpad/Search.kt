@@ -66,7 +66,8 @@ import br.app.hxpad.platform.stringResource
 import java.text.Normalizer
 
 /** A text as it is looked for: without its accents, in small letters. */
-internal fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+internal fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
+private val ACCENTS = Regex("\\p{M}+")
 
 /** The field that looks for something by its name ([hint] says what): on the title's line, a finger high. */
 @Composable

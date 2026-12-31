@@ -151,10 +151,12 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: 
 /** The settings whose name has [query] in it, of every page, each page's under its name and in its colour. */
 @Composable
 private fun Found(query: String, pages: List<String>, defs: List<Settings.Def>, shown: List<Settings.Def>, labels: Labels, look: SettingsLook, columns: Int) {
-    val wanted = fold(query)
-    // by the name in the reader's language and by the one the unit writes
-    val own = defs.associate { it.id to it.name }
-    val found = shown.filter { wanted in fold(it.name) || wanted in fold(own[it.id].orEmpty()) }
+    val found = remember(query, defs, shown) {
+        val wanted = fold(query)
+        // by the name in the reader's language and by the one the unit writes
+        val own = defs.associate { it.id to it.name }
+        shown.filter { wanted in fold(it.name) || wanted in fold(own[it.id].orEmpty()) }
+    }
     if (found.isEmpty()) { Text(stringResource(R.string.settings_search_none, query), Modifier.padding(8.dp).alpha(0.8f)); return }
     val by = pages.map { p -> p to found.filter { it.page == p } }.filter { it.second.isNotEmpty() }
     Columns(columns, by.map { it.second.size }) { i ->

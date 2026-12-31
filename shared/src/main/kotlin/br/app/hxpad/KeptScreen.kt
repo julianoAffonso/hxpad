@@ -91,9 +91,9 @@ internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
             items(lines(all, open), key = { it.key }) { line ->
                 when (line) {
                     is Line.Group -> Entry(stringResource(R.string.kept_group), stringResource(R.string.kept_group_holds, line.copies.size, whenIs(line.copies.maxOf { it.time })) +
-                        (if (line.id in open) "  ▴" else "  ▾"), false, onClick = { open = if (line.id in open) open - line.id else open + line.id }, onPutBack = null, onDelete = { deleting = line.copies })
+                        (if (line.id in open) "  ▴" else "  ▾"), false, onClick = { open = if (line.id in open) open - line.id else open + line.id }, onPutBack = null, still = !st.puttingBack, onDelete = { deleting = line.copies })
                     is Line.One -> Entry(line.copy.name, what(line.copy) + " · " + whenIs(line.copy.time), line.inGroup,
-                        onClick = { if (!st.puttingBack) picked = line.copy }, onPutBack = { if (!st.puttingBack) picked = line.copy }, onDelete = { deleting = listOf(line.copy) })
+                        onClick = { if (!st.puttingBack) picked = line.copy }, onPutBack = { if (!st.puttingBack) picked = line.copy }, still = !st.puttingBack, onDelete = { deleting = listOf(line.copy) })
                 }
                 HorizontalDivider()
             }
@@ -111,7 +111,7 @@ internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
 
 /** A copy, with the way back for it. Deleting it has no way back: it is in red and stands away from that, at the other end of its line on a phone. */
 @Composable
-private fun Entry(name: String, about: String, indented: Boolean, onClick: () -> Unit, onPutBack: (() -> Unit)?, onDelete: () -> Unit) {
+private fun Entry(name: String, about: String, indented: Boolean, onClick: () -> Unit, onPutBack: (() -> Unit)?, /** no copy is on its way back */ still: Boolean, onDelete: () -> Unit) {
     val narrow = windowClass().compactWidth
     @Composable
     fun Told(modifier: Modifier) = Column(modifier) {
@@ -121,7 +121,7 @@ private fun Entry(name: String, about: String, indented: Boolean, onClick: () ->
     @Composable
     fun Back() { onPutBack?.let { TextButton(onClick = it) { Text(stringResource(R.string.kept_put_back)) } } }
     @Composable
-    fun Delete() = TextButton(onClick = onDelete) { Text(stringResource(R.string.kept_delete), color = MaterialTheme.colorScheme.error) }
+    fun Delete() = TextButton(onClick = onDelete, enabled = still, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.kept_delete)) }
     val line = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = if (indented) 32.dp else 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
     if (narrow) Column(line) {
         Told(Modifier.fillMaxWidth())

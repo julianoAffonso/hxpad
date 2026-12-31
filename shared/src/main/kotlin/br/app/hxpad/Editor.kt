@@ -309,7 +309,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         }
     }
     // the keyboard's own keys for them, while the preset is what is on the screen and its buttons can be reached
-    Shortcuts.Here(!behind) {
+    Shortcuts.Here(!behind && !menu) {
         val free = st.target < 0 && !st.busy && st.backup == null
         Shortcuts.Set(save = if (free && st.modified) ({ saving = st.preset }) else null, undo = if (free && st.canUndo) model::undo else null, redo = if (free && st.canRedo) model::redo else null)
     }

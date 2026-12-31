@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en" class="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- hxpad.app.br/: the front page, in Portuguese and English in one file; no network call besides its own images -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<!-- hxpad.app.br/: the front page, in Portuguese and English in one file; no network call besides its own images and, once play is pressed, its own film -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>HXpad: free HX Stomp editor for Android, Mac, Windows and Linux</title>
 <meta name="description" content="Edit your Line 6 HX Stomp from an Android tablet or phone, or a Mac, Windows or Linux computer: presets, routing, footswitches, backups and firmware. Free, no ads, no account.">
 <link rel="canonical" href="https://hxpad.app.br/">
@@ -58,10 +58,6 @@ h1 em { font-style:normal; color:var(--accent); display:block; }
 .btn.primary { background:var(--accent); color:var(--on-accent); } .btn.primary:hover { background:#E3D6FF; }
 .btn.ghost { background:var(--raised); color:var(--fg); } .btn.ghost:hover { background:#38323F; }
 .fine { color:var(--muted); font-size:14px; margin:16px 0 0; }
-.devices { position:relative; margin:clamp(48px, 7vw, 80px) auto 0; max-width:1040px; padding:0 8% 9% 8%; }
-.devices .c { width:100%; border-radius:16px; border:1px solid var(--line); box-shadow:0 30px 90px rgba(0,0,0,.6), 0 0 140px rgba(150,110,255,.16); }
-.devices .t { position:absolute; left:0; bottom:0; width:42%; border-radius:16px; border:5px solid #2F2A38; box-shadow:0 24px 60px rgba(0,0,0,.75); }
-.devices .p { position:absolute; right:0; bottom:0; width:19%; border-radius:20px; border:5px solid #2F2A38; box-shadow:0 24px 60px rgba(0,0,0,.75); }
 
 /* an example conversation with the assistant */
 .chat { display:flex; flex-direction:column; gap:12px; max-width:620px; margin:clamp(28px, 4vw, 44px) auto; text-align:left; }
@@ -70,6 +66,11 @@ h1 em { font-style:normal; color:var(--accent); display:block; }
 .chat .it { align-self:flex-start; background:#2F2A38; color:#F0EAF5; border-bottom-left-radius:6px; }
 
 /* the cable: from IN, under the hero, to OUT, over the download, one block a section, in the colours of the app's blocks */
+.film { position:relative; max-width:1040px; margin:clamp(32px, 5vw, 56px) auto 0; border-radius:28px; overflow:hidden; background:#000; border:1px solid var(--line); box-shadow:0 30px 90px rgba(106,69,214,.35); }
+.film video { display:block; width:100%; height:auto; aspect-ratio:16/9; }
+.film button { position:absolute; inset:0; margin:auto; width:clamp(64px, 9vw, 96px); height:clamp(64px, 9vw, 96px); border:0; border-radius:50%; background:var(--accent); color:var(--on-accent); cursor:pointer; box-shadow:0 10px 40px rgba(0,0,0,.6); }
+.film button[hidden] { display:none; } .film button { padding:0; } .film button svg { width:62%; height:62%; display:block; margin:auto; }
+@media (max-width:640px) { .film { border-radius:18px; } }
 .cable { --c:var(--accent); display:flex; flex-direction:column; align-items:center; }
 .cable i { width:3px; height:clamp(40px, 6vw, 72px); background:linear-gradient(180deg, #4A4358 0 40%, var(--accent) 50%, #4A4358 60% 100%); background-size:100% 300%; animation:signal 3.2s linear infinite; }
 .cable b { display:grid; place-items:center; width:56px; height:56px; border-radius:14px; background:color-mix(in srgb, var(--c) 16%, var(--surface)); border:2px solid var(--c); border-top-width:7px; color:var(--c); font-size:13px; letter-spacing:.04em; }
@@ -116,7 +117,6 @@ h2 { font-size:clamp(32px, 5.4vw, 54px); line-height:1.06; letter-spacing:-.028e
 footer { border-top:1px solid var(--line); margin-top:64px; padding:28px 0 max(28px, env(safe-area-inset-bottom, 0px)); color:var(--muted); font-size:15px; }
 footer .wrap { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; } footer a { color:var(--fg); text-decoration:none; padding:8px 0; } footer a:hover { color:var(--accent); }
 @media (max-width:640px) {
-  .devices { padding:0; } .devices .c, .devices .t { display:none; } .devices .p { position:static; width:min(300px, 100%); margin:0 auto; }
   .wide { display:none; } .narrow { display:block; } .frame { width:min(300px, 100%); max-height:440px; margin:0 auto; border-radius:26px; }
   .frame.pc { width:100%; max-height:none; border-radius:18px; }
   .bar nav a.gh, .bar nav a.sec { display:none; } .bar nav { gap:12px; }
@@ -135,7 +135,7 @@ footer .wrap { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; }
   <div class="actions"><a class="btn primary" href="download/"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 4h2v9.170l3.590-3.580L18 11l-6 6-6-6 1.410-1.410L11 13.170zM5 19h14v2H5z"/></svg><span class="pt">Baixar o HXpad</span><span class="en">Download HXpad</span></a><a class="btn ghost pt" href="ajuda/">Ver a ajuda</a><a class="btn ghost en" href="help/">Read the help</a><a class="btn ghost" href="https://github.com/julianoAffonso/hxpad"><span class="pt">Código no GitHub</span><span class="en">Source on GitHub</span></a></div>
   <p class="fine"><span class="pt">Para guitarristas e baixistas que tocam com um HX Stomp no firmware 3.80. As versões de Windows e Linux ainda não foram testadas com um aparelho.</span><span class="en">For guitar and bass players who use an HX Stomp on firmware 3.80. The Windows and Linux versions have not been tried with a unit yet.</span></p>
   <p class="fine"><span class="pt">Sem o HX Stomp por perto? O HXpad abre num aparelho de demonstração: mexa em tudo, sem nada em risco.</span><span class="en">No HX Stomp at hand? HXpad opens on a demo unit: try it out, with nothing at risk.</span></p>
-  <div class="devices"><img class="c" src="help/img/pc_editor.jpg" data-pt="ajuda/img/pc_editor.jpg" width="1400" height="925" alt="HXpad on a computer, with an amp selected" data-alt-pt="O HXpad no computador, com um amp escolhido"><img class="t" src="help/img/tablet_editor.jpg" data-pt="ajuda/img/tablet_editor.jpg" width="1280" height="800" alt="A preset open on a tablet" data-alt-pt="Um preset aberto no tablet"><img class="p" src="help/img/phone_editor.jpg" data-pt="ajuda/img/phone_editor.jpg" width="681" height="1400" alt="A preset open on a phone" data-alt-pt="Um preset aberto no celular"></div>
+  <div id="video"><div class="film pt"><video poster="video/hxpad-pt.jpg" width="1920" height="1080" preload="none" playsinline controls aria-label="O HXpad em 46 segundos, com música e sem narração"><source src="video/hxpad-pt.mp4" type="video/mp4"></video><button type="button" aria-label="Ver o vídeo: 46 segundos, com música"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button></div><div class="film en"><video poster="video/hxpad-en.jpg" width="1920" height="1080" preload="none" playsinline controls aria-label="HXpad in 46 seconds, with music and no speech"><source src="video/hxpad-en.mp4" type="video/mp4"></video><button type="button" aria-label="Watch the film: 46 seconds, with music"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button></div></div>
 </div>
 <div class="cable" aria-hidden="true"><i></i><b class="end">IN</b><i></i></div>
 <section class="wrap more" id="whole"><h2><span class="pt">Chega de agachar para mexer no som.</span><span class="en">No more crouching to change your sound.</span></h2>
@@ -239,10 +239,19 @@ footer .wrap { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; }
   var title = { pt: "HXpad: editor grátis do HX Stomp para Android, Mac, Windows e Linux", en: document.title };
   imgs.forEach(function (i) { i.dataset.en = i.getAttribute("src"); i.dataset.altEn = i.alt; });
   function show(lang) {
+    if (root.className !== lang) document.querySelectorAll("video").forEach(function (v) { v.pause(); });
     root.className = lang; root.lang = lang === "pt" ? "pt-BR" : "en"; document.title = title[lang];
     imgs.forEach(function (i) { if (i.getAttribute("src") !== i.dataset[lang]) i.src = i.dataset[lang]; i.alt = lang === "pt" ? i.dataset.altPt : i.dataset.altEn; });
     keys.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.set === lang)); });
   }
+  // the film is asked for only when play is pressed; one in the other language stops with its page
+  document.querySelectorAll(".film").forEach(function (f) {
+    var v = f.querySelector("video"), b = f.querySelector("button");
+    v.controls = false;
+    b.onclick = function () { b.hidden = true; v.controls = true; v.play(); v.focus(); };
+    v.onplay = function () { b.hidden = true; v.controls = true; };
+    v.onended = function () { v.controls = false; b.hidden = false; v.load(); };
+  });
   keys.forEach(function (b) { b.onclick = function () { try { localStorage.setItem("hxpad-lang", b.dataset.set); } catch (e) {} show(b.dataset.set); }; });
   show(root.className === "pt" ? "pt" : "en");
 })();

@@ -88,6 +88,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         dismissButton = { TextButton(onClick = { model.allowNoCopy(false) }) { Text(stringResource(R.string.cancel)) } },
         confirmButton = { TextButton(onClick = { model.allowNoCopy(true) }) { Text(stringResource(R.string.kept_no_copy_go)) } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
+    // the backup it was asked for went with its session
+    if (st.restore.isEmpty()) restoreAll = false
     if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false }, list = st.restoreList, settings = st.restoreSettings, edits = editsNote(st, R.string.preset_paste_edits))
     else if (st.restore.isNotEmpty()) AppDialog(onDismissRequest = { model.restorePreset(null) },
         title = { androidx.compose.material3.Text(br.app.hxpad.platform.stringResource(if (st.restoreList) R.string.restore_pick_list else R.string.restore_pick)) },

@@ -135,4 +135,47 @@ class InSightTest {
         val before = places(s(R.string.save)).size
         scene.sendPointerEvent(PointerEventType.Move, at); draw(80); picture("named"); assertEquals(before + 1, places(s(R.string.save)).size)
     }
+
+    @Test fun `with the unit's menu open the keyboard changes nothing under it`() {
+        open(1100, 760)
+        model.setOn(st.blocks.first().cell, !st.blocks.first().on); until("a step to undo") { st.canUndo }
+        click(s(R.string.menu)); assertFalse(Shortcuts.pressed('z', false)); assertTrue(st.canUndo)
+    }
+
+    @Test fun `the title closes a screen, what stands beside it does not`() {
+        open(1100, 760); click(s(R.string.menu)); click(s(R.string.settings)); until("read") { !st.settingsLoading }
+        // the keys of a field go up to what holds it: nothing that holds this one may take a tap
+        val field = nodes().first { n -> s(R.string.settings_search) in said(n) && n.config.contains(SemanticsActions.SetText) }
+        val holders = generateSequence(field.parent) { it.parent }.filter { it.config.contains(SemanticsActions.OnClick) }.toList()
+        assertTrue("${holders.map { said(it) }}", holders.isEmpty())
+        click("‹  " + s(R.string.settings)); assertTrue(places(st.name).isNotEmpty())
+    }
+
+    @Test fun `both lines of the routing are in sight on a tablet lying down`() {
+        open(961, 528); click(s(R.string.menu)); click(s(R.string.routing)); picture("routing-lying")
+        // the jacks themselves, not only the names over them; 24 less than the window, for a bar of the system's
+        val jacks = nodes().filter { n -> said(n).any { it.matches(Regex("(Main|Return|USB|Send) [LR56], .*")) } }
+        assertEquals("${jacks.map { said(it) }}", 2 * 3 + 2 * 2 * 2, jacks.size)
+        jacks.forEach { n -> n.boundsInRoot.let { r -> assertTrue("${said(n)} at $r", r.height >= 61f && r.right <= wide && r.bottom <= tall - 24f) } }
+        assertEquals(2, places("Send").size)
+    }
+
+    @Test fun `a setting changed while they are read again stays as it was changed`() {
+        open(1100, 760); model.loadSettings(); until("read") { !st.settingsLoading && st.settings.isNotEmpty() }
+        val id = br.app.hxpad.core.Mp.Int(1); val last = st.settings.entries.last { it.value is br.app.hxpad.core.Mp.Int }
+        val other = br.app.hxpad.core.Mp.Int(if ((last.value as br.app.hxpad.core.Mp.Int) == id) 0 else 1)
+        model.loadSettings(); model.setSetting(last.key, other)
+        until("read again") { !st.settingsLoading }; assertEquals(other, st.settings[last.key])
+    }
+
+    @Test fun `the mouse's right button opens a block's menu and never carries it away`() {
+        open(1100, 760)
+        val was = st.blocks.map { it.cell to it.model }; val from = place(st.blocks.first().let { model.catalog.named(it.model)!!.name }).center; val to = from + Offset(260f, 0f)
+        val held = PointerButtons(isSecondaryPressed = true)
+        scene.sendPointerEvent(PointerEventType.Move, from); draw(2)
+        scene.sendPointerEvent(PointerEventType.Press, from, buttons = held, button = PointerButton.Secondary); draw(60)
+        for (n in 1..10) { scene.sendPointerEvent(PointerEventType.Move, from + (to - from) * (n / 10f), buttons = held); draw(2) }
+        scene.sendPointerEvent(PointerEventType.Release, to, buttons = PointerButtons(), button = PointerButton.Secondary); draw()
+        assertEquals(was, st.blocks.map { it.cell to it.model })
+    }
 }

@@ -14,6 +14,8 @@
 <a href="https://buymeacoffee.com/julianoaffonso"><img src="https://img.shields.io/badge/Me_pague_um-caf%C3%A9-FFB829?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=1B1530" alt="Me pague um café"></a>
 </p>
 
+<p align="center"><a href="https://hxpad.app.br/#video"><img src="docs/video/hxpad-pt.jpg" width="760" alt="Veja o HXpad em 46 segundos"></a><br><a href="https://hxpad.app.br/#video"><b>▶ Veja o vídeo: 46 segundos, com música</b></a></p>
+
 <table>
 <tr><td width="50%"><img src="docs/ajuda/img/tablet_two_paths.jpg" alt="Um preset com dois caminhos"><br><b>A cadeia inteira de uma vez</b></td>
 <td width="50%"><img src="docs/ajuda/img/tablet_commands.jpg" alt="Footswitches e pedais do preset aberto"><br><b>O que cada pedal faz</b></td></tr>

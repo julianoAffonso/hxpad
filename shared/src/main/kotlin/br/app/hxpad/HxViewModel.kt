@@ -701,7 +701,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun allowNoCopy(yes: Boolean) { if (yes) kept.allow() else kept.forgetRefused(); _state.update { it.copy(noCopy = false) } }
 
     internal fun keptCopies(): List<Kept.Copy> = kept.list()
-    internal fun deleteKept(copies: List<Kept.Copy>) { kept.delete(copies); _state.update { it.copy(keptChanged = it.keptChanged + 1) } }
+    /** Not while one is on its way back: it is read when its turn comes. */
+    internal fun deleteKept(copies: List<Kept.Copy>) { if (_state.value.puttingBack) return; kept.delete(copies); _state.update { it.copy(keptChanged = it.keptChanged + 1) } }
 
     /**
      * A kept copy back into the unit: a preset or a preset's edits into the position [to], an IR into the slot [to], counted
@@ -788,6 +789,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             meter.reset()
             link = open()
             session = newSession(link).also { kept.newSession(); it.keeper = kept }
+            opened = null; openedHxb = null      // the list of a backup was of the session before, and so what it would write
             val s = session
             // what the unit runs, before anything of it is shown: its catalogs depend on it
             val unit = s.running()
@@ -2559,6 +2561,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val backup = opened ?: return
         val app = getApplication<Application>()
         long({ it.copy(restore = emptyList(), backup = 0 to backup.irs.size + backup.presets.size + 1, restoring = true) }, { kept.group = null; it.copy(backup = null, restoring = false) }) { s ->
+            if (opened === backup) opened = null
             // before anything is written, and outside the group
             keepOpenEdits(s)
             kept.beginGroup()
@@ -2626,7 +2629,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** One preset of the opened backup into the edit buffer (null: none, the list is closed). */
     fun restorePreset(doc: ByteArray?) {
         _state.update { it.copy(restore = emptyList()) }
-        openedHxb = null
+        opened = null; openedHxb = null
         if (doc == null || doc === NO_DOC) return
         val app = getApplication<Application>()
         jobs += { s ->
@@ -3322,15 +3325,17 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             for (d in settingDefs) {
                 if (live !== run) return@long       // another session was asked for meanwhile: these are not its unit's
                 val v = s.global(d.id) ?: continue
-                _state.update { if (live === run) it.copy(settings = it.settings + (d.id to v)) else it }
+                // one changed on the screen since is not taken back by what the unit had before it
+                _state.update { if (live === run && !run.latest.containsKey(-1 to d.id)) it.copy(settings = it.settings + (d.id to v)) else it }
             }
+            run.settled = true          // read, nothing asked for
         }
     }
 
     /** For the assistant: these settings as the unit has them now, on the screens too. One it does not have is left out. */
     internal fun readSettings(s: Session, ids: Collection<Int>): Map<Int, Mp> {
         val read = ids.mapNotNull { id -> s.global(id)?.let { id to it } }.toMap()
-        _state.update { it.copy(settings = it.settings + read) }
+        _state.update { it.copy(settings = it.settings + read.filterKeys { id -> live?.latest?.containsKey(-1 to id) != true }) }
         // the top bar's level and what the knob moves, how many blocks there may be and whose tempo plays come from settings too
         if (read.keys.any { it == VOLUME || it == VOLUME_CONTROLS || it == VOLUME_CONTROLS_CUSTOM || it == MORE_BLOCKS || it == TEMPO_SELECT }) volume(s)
         return read
@@ -3339,6 +3344,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun setSetting(id: Int, value: Mp) {
         if (unknownFirmware()) return
         val before = _state.value.settings[id]
+        coming(-1 to id, value)
         _state.update { it.copy(settings = it.settings + (id to value)) }
         send(-1 to id, value) { s, v ->
             try { s.setGlobal(id, v) } catch (e: RefusedException) {
