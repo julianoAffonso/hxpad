@@ -313,6 +313,15 @@ class ClaudeTest {
             assertFalse("$e", lostForGood(e))
     }
 
+    /** The relay does not list to Claude what the app refuses, and the other way round: the list is written in both. */
+    @Test fun `the relay and the app leave out the same tools`() {
+        val source = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.map { java.io.File(it, "relay/src/app-relay.ts") }.first { it.isFile }.readText()
+        val list = Regex("export const NOT_HERE = new Set\\(\\[(.*?)]\\)", RegexOption.DOT_MATCHES_ALL).find(source)!!.groupValues[1]
+        val names = Regex("\"(\\w+)\"").findAll(list).map { it.groupValues[1] }.toList()
+        assertTrue(names.isNotEmpty())
+        assertEquals(names.toSortedSet(), Relay.NOT_HERE.toSortedSet())
+    }
+
     @Test fun `no internet, a relay that refuses and no relay are each said`() {
         open()
         relay.refuses = 503
