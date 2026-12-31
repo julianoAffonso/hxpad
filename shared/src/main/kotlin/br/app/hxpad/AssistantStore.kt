@@ -328,7 +328,7 @@ internal class AssistantStore(
                 } catch (e: RefusedException) {
                     throw Refused("The unit refused the IR: ${e.message}. ${irNow(s, to)}${kept()}")
                 }
-                model.irsSeen(s.irs())
+                model.seeIrs(s)
                 if (ask.capture) app.kept("assistant").let { p -> p.edit().putStringSet(CAPTURES, p.getStringSet(CAPTURES, emptySet()).orEmpty() + s.irSumOf(samples).toString()).apply() }
                 var why = "the open preset or the block changed meanwhile, so nothing of it was touched. Call get_preset"
                 val pointed = try { model.pickHere(s, number, cell, blockModel, index, to) } catch (e: RefusedException) { why = "the unit refused it. Set IR Select to ${to + 1}"; false }

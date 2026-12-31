@@ -610,7 +610,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private fun old(number: Int): Boolean {
         val at = here()
         if (!leftRead) {
-            stored(at.preset, at.setlist)?.let { d -> runCatching { Preset.decode(d) }.getOrNull() }?.let(::came)
+            documentTold(at.preset, at.setlist)?.let { d -> runCatching { Preset.decode(d) }.getOrNull() }?.let(::came)
             leftRead = true
         }
         return number in left
@@ -1015,7 +1015,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (banks?.more == true && !followed) return "snapshots after the third, not followed"
         val at = current()
         // a preset the firmware opened empty has nothing of its slot's: what it opened as is what an edit would be over
-        val slot = (if (kept) slotKept(at.preset, at.setlist) else stored(at.preset, at.setlist))?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
+        val slot = (if (kept) slotKept(at.preset, at.setlist) else documentTold(at.preset, at.setlist))?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
         val now = read ?: preset()
         // the unit's own word for which one plays: the document's need not follow a recall
         val n = currentRaw()[92]?.long?.toInt() ?: return "which snapshot plays was not said"
@@ -1032,7 +1032,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** the last slot's document read for a comparison, by (setlist, preset) */
     private var keptSlot: Pair<Pair<Int, Int>, ByteArray>? = null
     private fun slotKept(preset: Int, setlist: Int): ByteArray? = keptSlot?.takeIf { it.first == setlist to preset }?.second
-        ?: stored(preset, setlist)?.also { keptSlot = (setlist to preset) to it }
+        ?: documentTold(preset, setlist)?.also { keptSlot = (setlist to preset) to it }
     /** Somebody may have written a slot (a save made on the unit itself): the next comparison reads it. */
     fun forgetKept() { keptSlot = null }
     private fun forgetKept(preset: Int, setlist: Int) { if (keptSlot?.first == setlist to preset) keptSlot = null }
@@ -1208,13 +1208,17 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     /**
      * A preset as it is stored in a slot, without loading it (the librarian's getPreset), or null for a slot with no document
-     * (a deleted one). The bytes are the same document the edit buffer travels as.
+     * (a deleted one). The bytes are the same document the edit buffer travels as. An answer that did not come throws: it is no
+     * position without one, and what would be written there, or kept of it, is not known.
      */
-    fun stored(preset: Int, setlist: Int = 0): ByteArray? {
+    fun stored(preset: Int, setlist: Int = 0): ByteArray? = document(slotAnswer(preset, setlist) ?: throw notEnded("the document of position $preset"))
+    /** The same for a look that decides nothing to write or to keep: null also when the answer did not come. */
+    private fun documentTold(preset: Int, setlist: Int): ByteArray? = slotAnswer(preset, setlist)?.let(::document)
+    private fun slotAnswer(preset: Int, setlist: Int): Mp? {
         librarianOpen = true
-        val r = librarian.request(0x04, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000)) ?: return null
-        return document(r)
+        return librarian.request(0x04, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000))
     }
+    private fun notEnded(what: String) = ProtocolException("the unit took the question and did not give $what", ProtocolException.Limit.NOT_ENDED)
 
     /** The document in an answer: the answer itself, or the value of one of its keys. */
     private fun document(v: Mp): ByteArray? = when (v) {
@@ -1281,14 +1285,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         irPrepared = true
     }
 
-    /** The User IR slots in use. */
-    fun irs(): List<Ir> = irsRead().orEmpty()
+    /** The User IR slots in use, for what is written, erased or backed up by them: when the answer did not come this throws, and no slot is known to be free. */
+    fun irs(): List<Ir> = irsRead() ?: throw notEnded("its User IR list")
 
-    /** The same, or null when the unit gave no list: then no slot is known to be free. */
+    /** The same, or null when the answer did not come. One that came with no list in it says there is none: whether a unit with no IR gives an empty list or nothing is not known. */
     fun irsRead(): List<Ir>? {
         irReady()
-        val r = librarian.request(0x0d, Mp.map(0x65L to Mp.Int(2)), maxOf(timeoutMs, 10000))?.list ?: return null
-        return r.mapNotNull { e -> e.map?.let { m -> Ir(m[0x70]?.long?.toInt() ?: return@let null, (m[NAME] as? Mp.Str)?.text?.substringBefore('\u0000').orEmpty()) } }
+        val r = librarian.request(0x0d, Mp.map(0x65L to Mp.Int(2)), maxOf(timeoutMs, 10000)) ?: return null
+        return r.list.orEmpty().mapNotNull { e -> e.map?.let { m -> Ir(m[0x70]?.long?.toInt() ?: return@let null, (m[NAME] as? Mp.Str)?.text?.substringBefore('\u0000').orEmpty()) } }
     }
 
     /** What HX Edit sends before an IR operation: END, the lists, BEGIN. Without END after the operation the unit stays on "transferring data". */
@@ -1321,7 +1325,11 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     private fun waitIrs(ms: Long, done: (List<Ir>) -> Boolean): Boolean {
         val end = System.nanoTime() / 1_000_000 + ms
-        while (System.nanoTime() / 1_000_000 < end) { if (done(irs())) return true; notify.drain(400) }
+        while (System.nanoTime() / 1_000_000 < end) {
+            // a list that did not come shows nothing, neither that an IR is there nor that it is gone
+            if (irsRead()?.let(done) == true) return true
+            notify.drain(400)
+        }
         return false
     }
 

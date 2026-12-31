@@ -397,6 +397,10 @@ class FakeUnit(slots: Int = 126) : Link {
     var keepsIrs = false
     /** the next preset rename is only acknowledged, and not done */
     var renamePending = false
+    /** (service, command) to how many times more it is only acknowledged (status 1), neither done nor ever ended: a question whose answer does not come */
+    val unended = HashMap<Pair<Int, Int>, Int>()
+    /** with no IR in it, it answers the list with nothing instead of an empty list: which of the two a unit does is not known */
+    var noListOfNone = false
     /** what the customised firmware's commands answer; null: a firmware without them, which refuses */
     var extras: Mp? = null
     var buildInfo: Mp? = null
@@ -557,7 +561,9 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun answer(p: Port, seq: Mp, command: Int, params: Mp) {
         val answer = try {
             refuse[p.service to command]?.let { no(it.second, it.first) }
-            if (p.service == EDITOR && command == 0x47 && savePending) { if (saveFails == null) editor(command, params); null }
+            val owed = unended[p.service to command] ?: 0
+            if (owed > 0) { unended[p.service to command] = owed - 1; null }
+            else if (p.service == EDITOR && command == 0x47 && savePending) { if (saveFails == null) editor(command, params); null }
             else if (p.service == LIBRARIAN && command == 0x06 && renamePending) null
             else Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(0), Channel.RESULT to (if (p.service == LIBRARIAN) librarian(command, params) else editor(command, params)))
         } catch (r: Refusal) {
@@ -1036,7 +1042,7 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to text(ir?.first.orEmpty()), 0x72L to Mp.Int(if (ir == null) 0 else 1),
                 0x73L to Mp.Int(when (ir?.second?.size) { 8192 -> 3; 4096 -> 2; else -> 1 })) }
         0x0b -> { inTransfer("an IR was read"); Mp.Str(irs[int(params, 0x70)]?.second ?: no(), 0xda) }
-        0x0d -> Mp.Arr(irs.map { (slot, ir) -> Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to text(ir.first)) }, 0xdc)
+        0x0d -> if (irs.isEmpty() && noListOfNone) Mp.Nil else Mp.Arr(irs.map { (slot, ir) -> Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to text(ir.first)) }, 0xdc)
         0x0f -> { inTransfer("an IR was deleted"); val slot = int(params, 0x70); if (!keepsIrs) irs.remove(slot); Mp.Nil }
         0x70 -> Mp.Nil
         0xfe -> { irTransfer = false; Mp.Nil }

@@ -746,6 +746,8 @@
     <string name="why_not_kept">o HX Stomp respondeu à gravação, mas o preset lido de volta não é o que foi gravado</string>
     <string name="why_no_second_bank">os snapshots do 4 em diante que este firmware não tem</string>
     <string name="why_bank_kept">o HX Stomp manteve os snapshots do 4 em diante do preset que estava carregado, e por isso o outro não entrou</string>
+    <string name="why_not_ended">o HX Stomp não terminou de dizer o que tem guardado</string>
+    <string name="why_left">o HX Stomp foi para outro preset no meio, então isto não foi salvo</string>
     <string name="why_unexpected">erro inesperado (%1$s)</string>
     <string name="why_no_presets">este backup não tem presets</string>
     <string name="why_irs_full">os 128 slots de IR estão ocupados</string>

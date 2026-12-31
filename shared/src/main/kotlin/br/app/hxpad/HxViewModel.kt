@@ -808,7 +808,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val names = s.presetNames()
             _state.update { it.copy(link = Link.Connected, error = "", names = names, demo = demo) }
             since = System.currentTimeMillis()
-            runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
+            runCatching { seeIrs(s) }
             // a unit may already call the preset edited, with nothing to hear or ask that would have it compared
             lookLater(run)
             if (!demo) lookForUnfinishedMove(s)      // a made-up unit has no presets of anybody's
@@ -823,6 +823,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     runCatching { refresh(s) }
                 } catch (e: br.app.hxpad.core.NotTakenException) {
                     // the unit dropped a whole preset it had said yes to, twice: the session goes on, and the user is told
+                    _state.update { it.copy(message = why(e), moving = 0) }
+                    runCatching { refresh(s) }
+                } catch (e: ProtocolException) {
+                    // the unit is there, and this one thing was not done: a question it did not answer, a foot on a switch in the middle of a save
+                    if (!e.goesOn) throw e
                     _state.update { it.copy(message = why(e), moving = 0) }
                     runCatching { refresh(s) }
                 } catch (e: br.app.hxpad.core.NotAppliedException) {
@@ -1035,7 +1040,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             } catch (e: Exception) {
                 out = Result.failure(e)
                 // a unit that stopped answering ends the session, as for any work; a refusal is only the asker's matter
-                if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) { if (writes) run.cut = e; throw e }
+                if (e is ProtocolException && !e.goesOn) { if (writes) run.cut = e; throw e }
                 if (e is RefusedException && ran) runCatching { refresh(s) }
             } finally {
                 if (writes) run.long.decrementAndGet()
@@ -1806,6 +1811,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** The IR list as the unit just gave it, on the screens too. */
     internal fun irsSeen(list: List<Session.Ir>) = _state.update { it.copy(irs = list) }
+    /** The list read again, for the screens: one that does not come changes nothing there. */
+    internal fun seeIrs(s: Session) { s.irsRead()?.let(::irsSeen) }
 
     /** [UNSURE]: the unit took the save and nothing showed that it was done, nor that it was not. */
     internal enum class Saved { YES, NO, UNSURE }
@@ -2977,7 +2984,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
-    fun loadIrs() { val run = live ?: return; run.jobs += { s -> run.settled = true; val l = s.irs(); _state.update { it.copy(irs = l) } } }
+    fun loadIrs() { val run = live ?: return; run.jobs += { s -> run.settled = true; seeIrs(s) } }
 
     /** The block's value that picks a User IR slot, and the kind of file it takes: set when its list opens. */
     private class Target(val cell: Int, val index: Int, val kind: String, val preset: Int, val model: Int, /** the session it was chosen in, and whether of the demonstration */ val run: Run? = null, val demo: Boolean = false)
@@ -3070,12 +3077,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                         if (first < 0) first = slot
                     } catch (e: Exception) {
                         // a unit that stopped answering ends the whole of it; a file that would not do is only its own matter
-                        if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) throw e
+                        if (e is ProtocolException && !e.goesOn) throw e
                         failed += "$file: ${why(e)}"
                     }
                 }
-                val l = s.irs()
-                _state.update { it.copy(irs = l, notice = app.getString(R.string.irs_imported, stored) + if (failed.isEmpty()) "" else "\n\n• " + failed.joinToString("\n• ")) }
+                seeIrs(s)
+                _state.update { it.copy(notice = app.getString(R.string.irs_imported, stored) + if (failed.isEmpty()) "" else "\n\n• " + failed.joinToString("\n• ")) }
                 if (first >= 0 && s.current().preset == target.preset && s.preset().blocks.any { it.cell == target.cell && it.model == target.model }) pick(s, target.cell, target.index, first)
             }
         }
@@ -3092,8 +3099,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val used = s.irs().map { it.slot }.toSet()
                 val slot = (0 until 128).firstOrNull { it !in used } ?: throw java.io.IOException(getApplication<Application>().getString(R.string.why_irs_full))
                 s.sendIr(slot, clean, samples)
-                val l = s.irs()
-                _state.update { it.copy(irs = l) }
+                seeIrs(s)
                 // the block that asked for it may be gone: the import took its time, and the unit has its own footswitches
                 if (s.current().preset == target.preset && s.preset().blocks.any { it.cell == target.cell && it.model == target.model }) {
                     pick(s, target.cell, target.index, slot)
@@ -3102,7 +3108,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 }
                 else { _state.update { it.copy(notice = getApplication<Application>().getString(R.string.ir_stored_elsewhere, clean, slot + 1)) }; refresh(s) }
             } catch (e: Exception) {
-                if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) throw e
+                if (e is ProtocolException && !e.goesOn) throw e
                 _state.update { it.copy(message = why(e)) }
             }
         }
@@ -3237,8 +3243,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     fun pickIr(cell: Int, index: Int, slot: Int) { here { s -> pick(s, cell, index, slot) } }
 
-    fun renameIr(slot: Int, name: String) { jobs += { s -> saying { s.renameIr(slot, name.take(IR_NAME_MAX)) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
-    fun deleteIr(slot: Int) { jobs += { s -> saying { s.deleteIr(slot) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
+    fun renameIr(slot: Int, name: String) { jobs += { s -> saying { s.renameIr(slot, name.take(IR_NAME_MAX)) }; seeIrs(s) } }
+    fun deleteIr(slot: Int) { jobs += { s -> saying { s.deleteIr(slot) }; seeIrs(s) } }
 
     /** The IR of a slot to a .wav file, read from the unit; nothing on it is changed. */
     fun exportIr(slot: Int) {
@@ -3252,7 +3258,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val slot = e.ir
         long { s ->
             onlyRead()
-            if (e.run !== live && s.irs().firstOrNull { it.slot == slot }?.name.orEmpty() != e.name) return@long nothingFor(uri, R.string.export_again)
+            if (e.run !== live && s.irsRead().let { l -> l == null || l.firstOrNull { it.slot == slot }?.name.orEmpty() != e.name }) return@long nothingFor(uri, R.string.export_again)
             val made = isEmpty(uri)
             val said = try {
                 val data = s.readIr(slot)
@@ -3283,8 +3289,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 if (s.irSum(to) != s.irSumOf(data.samples)) throw ProtocolException("the unit holds something else in slot ${to + 1}")
                 if (move) s.deleteIr(from, keep = false)      // it is in the other slot now
             } catch (e: ProtocolException) { _state.update { it.copy(notice = why(e)) } }
-            val l = s.irs()
-            _state.update { it.copy(irs = l) }
+            seeIrs(s)
         }
     }
 

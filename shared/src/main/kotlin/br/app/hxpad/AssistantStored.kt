@@ -449,7 +449,7 @@ internal class AssistantStored(private val on: AssistantTools, private val model
                 waitForUnit()
                 val words = said()
                 session()
-                val got = store.onUnit(false) { s -> irsAt(s, places).also { model.irsSeen(s.irs()) } }
+                val got = store.onUnit(false) { s -> irsAt(s, places).also { model.seeIrs(s) } }
                 val ok = when (x.op) {
                     "rename" -> got[x.at]?.let { it.name.trim() == x.name && it.sum == from.sum } == true
                     "delete" -> got[x.at] == null

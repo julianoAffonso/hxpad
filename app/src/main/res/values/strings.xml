@@ -747,6 +747,8 @@
     <string name="why_not_kept">the HX Stomp answered the save, but the preset read back is not the one that was saved</string>
     <string name="why_no_second_bank">the snapshots from 4 up that this firmware does not have</string>
     <string name="why_bank_kept">the HX Stomp kept the snapshots from 4 up of the preset that was loaded, so the other one was not put in</string>
+    <string name="why_not_ended">the HX Stomp did not finish telling what it holds</string>
+    <string name="why_left">the HX Stomp went to another preset in the middle, so this was not saved</string>
     <string name="why_unexpected">something the app did not expect (%1$s)</string>
     <string name="why_no_presets">there are no presets in this backup</string>
     <string name="why_irs_full">the 128 IR slots are all taken</string>
