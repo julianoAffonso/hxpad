@@ -439,6 +439,7 @@
     <string name="ram_trial_denied">O dispositivo USB não foi permitido</string>
     <string name="ram_trial_cancelled">Cancelado</string>
     <string name="ram_trial_not_loader">O arquivo do carregador não é o firmware-ramboot.dfu do HXtra</string>
+    <string name="ram_trial_gone">Este arquivo não está mais onde estava. Escolha-o de novo: %1$s</string>
     <string name="ram_trial_not_small">Este arquivo é grande demais: %1$s</string>
     <string name="ram_trial_usb_failed">A conexão USB falhou (%1$s)</string>
     <string name="ram_trial_no_memory">Não há memória livre suficiente para ler os arquivos de firmware</string>

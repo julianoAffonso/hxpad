@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -296,23 +298,26 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     }
     // in the middle of the width while they fit it, rolling from the left when they do not
     @Composable
-    fun Snapshots(modifier: Modifier) = Box(modifier, contentAlignment = Alignment.Center) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+    fun Snapshots(modifier: Modifier) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val brief = snapshotShort(st, maxWidth)
+        val whole = (1..9).map { stringResource(R.string.snapshot_n, it) }
+        // a number alone is said whole to who does not see it
+        @Composable
+        fun Label(name: String, i: Int) = snapshotLabel(name, i, brief).let { said -> Text(said, if (said == "${i + 1}") Modifier.semantics { contentDescription = whole[i] } else Modifier) }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        // one way of writing for all of them: a snapshot never named reads the same in both banks, and shorter when there
-        // are more than three, so that they fit a tablet's width
-        val more = st.secondBank != null || st.thirdBank != null
         // the one that plays comes into sight when it changes, wherever it was changed; between two changes the line stays where the user rolled it
         val playing = remember { BringIntoViewRequester() }
         LaunchedEffect(st.preset, st.snapshot, st.snapshots.size, st.secondBank != null, st.thirdBank != null) { withFrameNanos { }; playing.bringIntoView() }
         fun Modifier.asPlaying(i: Int) = if (i == st.snapshot) bringIntoViewRequester(playing) else this
         st.snapshots.forEachIndexed { i, snap ->
             FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
-                label = { Text(snapshotLabel(snap.name, i, more)) })
+                label = { Label(snap.name, i) })
         }
         // HXtra's second bank and third, when the preset has them: chosen from here too, and the one that plays opens the same menu
         for (i in 3..8) st.snapshotName(i)?.let { name ->
             FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
-                label = { Text(snapshotLabel(name, i, more)) })
+                label = { Label(name, i) })
         }
         // the firmware can give this preset three more
         st.snapsToMake?.let { first ->
@@ -1252,12 +1257,31 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
  * words for every one of them, shorter when the bar holds six.
  */
 @Composable
-internal fun snapshotLabel(name: String, index: Int, six: Boolean): String =
+internal fun snapshotLabel(name: String, index: Int, short: Int): String =
     when {
-        six && (name.isBlank() || UNNAMED_SNAPSHOT.matches(name.trim())) -> stringResource(R.string.snapshot_short, index + 1)
+        short == 2 && (name.isBlank() || UNNAMED_SNAPSHOT.matches(name.trim())) -> "${index + 1}"
+        short == 1 && (name.isBlank() || UNNAMED_SNAPSHOT.matches(name.trim())) -> stringResource(R.string.snapshot_short, index + 1)
         name.isBlank() -> stringResource(R.string.snapshot_n, index + 1)
         else -> name          // with the unit's three, as the unit writes them
     }
+
+/**
+ * How short the snapshots never named are written: whole (0) while there are three, SNAP and the number (1) with more, and the number
+ * alone (2). One way for all of them, the first of these with which the line fits [room], or the shortest: nothing is put out of sight
+ * that a shorter word would show.
+ */
+@Composable
+private fun snapshotShort(st: UiState, room: Dp): Int {
+    val measure = rememberTextMeasurer(); val style = MaterialTheme.typography.labelLarge; val density = LocalDensity.current
+    val names = (0..8).mapNotNull { i -> st.snapshotName(i)?.let { i to it } }
+    for (short in (if (names.size > 3) 1 else 0)..1) {
+        val said = names.map { (i, name) -> snapshotLabel(name, i, short) } + listOfNotNull(st.snapsToMake?.let { "+ ${it + 1}–${it + 3}" })
+        val wide = with(density) { said.fold(0) { sum, t -> sum + measure.measure(t, style).size.width }.toDp() }
+        // each chip's own margins and what is between two of them, and the line's ends
+        if (wide + 40.dp * said.size + 16.dp <= room) return short
+    }
+    return 2
+}
 
 private val UNNAMED_SNAPSHOT = Regex("(?i)snapshot ?[1-9]")
 

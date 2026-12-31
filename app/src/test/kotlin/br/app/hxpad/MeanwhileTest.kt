@@ -24,6 +24,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -379,13 +380,27 @@ class MeanwhileTest {
     @Test @Config(qualifiers = "w411dp-h891dp-mdpi") fun `the snapshot that plays is in sight on a phone, and the bar stays where the user puts it`() {
         var shown by mutableStateOf(nine(8))
         compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
-        fun chip(n: Int) = compose.onNodeWithText(text(R.string.snapshot_short, n))
+        fun chip(n: Int) = compose.onNodeWithContentDescription(text(R.string.snapshot_n, n))
         compose.waitForIdle(); chip(9).assertIsDisplayed()
         shown = shown.copy(snapshot = 3); compose.waitForIdle(); chip(4).assertIsDisplayed()
         chip(9).performScrollTo(); compose.waitForIdle(); chip(9).assertIsDisplayed()
         shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle()
         chip(9).assertIsDisplayed()
         shown = shown.copy(snapshot = 7); compose.waitForIdle(); chip(8).assertIsDisplayed()
+    }
+
+    /** The Chuwi standing up is 600 dp wide: 8 and 9 were out of sight there (30/12/2026). */
+    @Test @Config(qualifiers = "w600dp-h912dp-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) fun `the snapshots are written shorter before any of them is out of sight`() {
+        var shown by mutableStateOf(nine(0).copy(thirdBank = null))
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
+        compose.onNodeWithText(text(R.string.snapshot_short, 6)).assertIsDisplayed()
+        shown = nine(0); compose.waitForIdle()
+        val right = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
+        for (n in 1..9) compose.onNodeWithContentDescription(text(R.string.snapshot_n, n)).fetchSemanticsNode().let { assertTrue("$n is whole", it.boundsInRoot.right <= right && it.boundsInRoot.width > 40f) }
+        compose.onNodeWithText(text(R.string.snapshot_short, 9)).assertDoesNotExist()
+        // one with a name keeps it
+        shown = nine(0).copy(thirdBank = listOf("Solo", "", "")); compose.waitForIdle()
+        compose.onNodeWithText("Solo").assertIsDisplayed()
     }
 
     @Test fun `three more snapshots are offered at the end of the line, and asked about before they are made`() {

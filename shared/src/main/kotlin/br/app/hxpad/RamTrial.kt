@@ -107,7 +107,8 @@ class RamTrialModel(app: Application) : AndroidViewModel(app) {
 
     private fun open(file: TrialFile): () -> java.io.InputStream {
         val uri = _state.value.files.getValue(file).first
-        return { getApplication<Application>().contentResolver.openInputStream(uri) ?: throw IOException("the file could not be opened") }
+        // one chosen another day may have been deleted or moved since: Android's own words for that are nothing to show
+        return { (try { getApplication<Application>().contentResolver.openInputStream(uri) } catch (e: Exception) { null }) ?: throw RamRunException(text(R.string.ram_trial_gone, text(file.label))) }
     }
 
     private fun small(file: TrialFile): ByteArray = open(file)().use { s ->
