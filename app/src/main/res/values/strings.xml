@@ -141,6 +141,7 @@
     <string name="preset_paste_title">Replace this preset?</string>
     <string name="preset_paste_text">A copy of %3$03d “%4$s” will replace %1$03d “%2$s”. What is there now is kept in ⋮ → Kept copies.</string>
     <string name="preset_paste_edits">The edits not saved in “%1$s” are kept in ⋮ → Kept copies.</string>
+    <string name="leave_edits">If you discard them, the edits not saved in “%1$s” stay in ⋮ → Kept copies.</string>
     <string name="preset_paste_go">Replace</string>
     <string name="preset_move">Move to another position…</string>
     <string name="move_carrying">Moving %1$03d “%2$s”. Tap the position where you want it.</string>

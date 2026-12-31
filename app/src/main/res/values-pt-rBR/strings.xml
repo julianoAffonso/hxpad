@@ -140,6 +140,7 @@
     <string name="preset_paste_title">Substituir este preset?</string>
     <string name="preset_paste_text">Uma cópia de %3$03d “%4$s” vai substituir %1$03d “%2$s”. O que está lá agora fica em ⋮ → Cópias guardadas.</string>
     <string name="preset_paste_edits">As alterações não salvas em “%1$s” ficam em ⋮ → Cópias guardadas.</string>
+    <string name="leave_edits">Se você descartar, as alterações não salvas em “%1$s” ficam em ⋮ → Cópias guardadas.</string>
     <string name="preset_paste_go">Substituir</string>
     <string name="preset_move">Mover para outra posição…</string>
     <string name="move_carrying">Movendo %1$03d “%2$s”. Toque na posição onde quer deixá-lo.</string>

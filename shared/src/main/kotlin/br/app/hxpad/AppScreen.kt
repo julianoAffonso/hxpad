@@ -79,7 +79,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         confirmButton = { TextButton(onClick = model::finishMove) { Text(stringResource(R.string.move_finish)) } })
     // only for what has no question of its own: opening a file over edits of snapshots 4 to 9, which no copy holds
     if (st.dropAsk) AppDialog(onDismissRequest = { model.answerDrop(false) },
-        title = { Text(stringResource(R.string.leave_title)) }, text = { Text(stringResource(R.string.leave_text, st.name) + editsNote(st, R.string.preset_paste_edits)) },
+        title = { Text(stringResource(R.string.leave_title)) }, text = { Text(stringResource(R.string.leave_text, st.name) + editsNote(st, R.string.leave_edits)) },
         dismissButton = { TextButton(onClick = { model.answerDrop(false) }) { Text(stringResource(R.string.cancel)) } },
         confirmButton = { TextButton(onClick = { model.answerDrop(true) }) { Text(stringResource(R.string.discard)) } })
     // nothing was written for want of its copy: the person may say it goes without one, once
