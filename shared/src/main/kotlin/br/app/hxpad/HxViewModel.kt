@@ -1820,7 +1820,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The open preset saved to [slot] on the session's thread, the way [save] does it. */
     internal fun saveHere(s: Session, from: Int, slot: Int, name: String): Saved {
         var end = Saved.NO
-        if (saveFrom(s, from, slot, name) { if (it is ProtocolException) end = Saved.UNSURE }) end = Saved.YES
+        if (saveFrom(s, from, slot, name) { if (it is ProtocolException && it.limit != ProtocolException.Limit.NO_COPY && it.limit != ProtocolException.Limit.NOT_ENDED) end = Saved.UNSURE }) end = Saved.YES
         if (end != Saved.NO) { val names = s.presetNames(); _state.update { it.copy(names = names) } }
         refresh(s, renumbered = end == Saved.YES)
         return end
@@ -2138,12 +2138,16 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Whether it was saved; if not, the user is told why, and what is edited still counts as edited. */
     private fun saveFrom(s: Session, from: Int, slot: Int, name: String, failed: (Exception) -> Unit = {}): Boolean {
         if (s.current().preset != from) { presetChanged(); return false }
-        // a preset this firmware opened with none of its blocks (a model it lacks, over the DSP limit): saved, nothing of it would be left
-        if (asLoaded?.blocks?.isEmpty() == true && s.stored(from)?.let { runCatching { emptied(Preset.decode(it), s.preset()) }.getOrDefault(false) } == true) {
-            _state.update { it.copy(message = getApplication<Application>().getString(R.string.save_opened_empty)) }; return false
-        }
-        try { s.save(slot, name, stay = _state.value.visits) } catch (e: Exception) {
+        try {
+            // a preset this firmware opened with none of its blocks (a model it lacks, over the DSP limit): saved, nothing of it would be left
+            if (asLoaded?.blocks?.isEmpty() == true && s.stored(from)?.let { runCatching { emptied(Preset.decode(it), s.preset()) }.getOrDefault(false) } == true) {
+                _state.update { it.copy(message = getApplication<Application>().getString(R.string.save_opened_empty)) }; return false
+            }
+            s.save(slot, name, stay = _state.value.visits, from = from)
+        } catch (e: Exception) {
             if (e !is ProtocolException && e !is RefusedException) throw e
+            // nothing went out: no save the unit might have made
+            if (e is ProtocolException && e.limit == ProtocolException.Limit.LEFT) { presetChanged(); return false }
             failed(e)
             _state.update { it.copy(message = why(e)) }; return false
         }
@@ -2932,7 +2936,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             try {
                 keepOpenEdits(s)
                 s.load(from, catalog::fit); touched = false
-                saying { s.save(to, name) }
+                saying { s.save(to, name, from = from) }
                 val names = s.presetNames()
                 _state.update { it.copy(names = names) }
                 live?.history?.clear()      // the buffer was taken elsewhere: its steps are gone

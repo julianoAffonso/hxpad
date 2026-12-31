@@ -970,12 +970,22 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * the slot is then read, and the save is done once it holds the edit buffer under that name. One refused late, or that never
      * shows, is an exception; the command is not sent again.
      */
-    fun save(preset: Int, name: String, setlist: Int = current().setlist, /** the editing visit it belongs to ([Keeper.preset]) */ stay: Any? = null) {
-        keeper?.preset(this, setlist, preset, name, null, stay, null)
-        saveNow(preset, name, setlist)
+    fun save(preset: Int, name: String, setlist: Int? = null, /** the editing visit it belongs to ([Keeper.preset]) */ stay: Any? = null,
+             /** the position the unit is meant to be on; null: the one it is on as this begins */ from: Int? = null) {
+        val open = current()
+        if (from != null && open.preset != from) throw left()
+        val to = setlist ?: open.setlist
+        keeper?.preset(this, to, preset, name, null, stay, null)
+        saveNow(preset, name, to, open.preset)
     }
+    private fun left() = ProtocolException("the unit is on another preset now: nothing was saved", ProtocolException.Limit.LEFT)
 
-    private fun saveNow(preset: Int, name: String, setlist: Int) {
+    /**
+     * The save itself, of whatever the edit buffer has as it arrives: so the unit is asked right before it whether it is still on
+     * [from], for its footswitches and its MIDI take it elsewhere at any moment. What is left between the two is one question's way.
+     */
+    private fun saveNow(preset: Int, name: String, setlist: Int, from: Int) {
+        if (current().preset != from) throw left()
         ways.remove(preset)
         forgetKept(preset, setlist)
         val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
@@ -1246,10 +1256,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (keep) keeper?.preset(this, setlist, preset, name, document, null, was)
         val before = global(TEMPO)
         makeWay()
+        val on = current().preset
         write(doc, whole = true)
         settle(1000)                     // it goes into the storage next: no hurry there
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
-        try { saveNow(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
+        var gone = false
+        try { saveNow(preset, name, setlist, on) } catch (e: ProtocolException) { gone = e.limit == ProtocolException.Limit.LEFT; throw e
+        // the preset it went to meanwhile runs at its own tempo, unless what runs is still this one's
+        } finally { if (before is Mp.F32) runCatching { if (!gone || global(TEMPO) == Mp.F32(doc.tempo)) setGlobal(TEMPO, before) } }
         settle(500)
     }
 
