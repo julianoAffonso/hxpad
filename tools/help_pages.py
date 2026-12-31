@@ -699,7 +699,7 @@ SECTIONS = [
             "- Outside Stereo, a preset whose sides are not apart up to the output (a single path, the Send, a mixer that blends them, or after the mixer anything but a stereo EQ, gain or volume) is left as it is. With **L and R**, a solo raises L only.",
             "- What is already within 1 dB of the volume to follow shows as **0 dB** and is not saved. A volume held by a pedal, a footswitch or MIDI is not changed.",
             "! **The HX Stomp will sound.** Turn the speakers down or off before **Measure**. Measuring saves nothing. **Save** keeps a copy of each preset in [Kept copies](#kept-copies) first.",
-        ]),
+        ], fig("equalize", "Igualar volumes", "Match volumes")),
         topic("files", "Arquivos e HX Edit", "Files and HX Edit", [
             "- **Exportar para arquivo** guarda o preset em `.hxp`, no formato do próprio aparelho.",
             "- **Exportar para o HX Edit** guarda em `.hlx`. Esse formato só tem os snapshots 1 a 3: se o preset tiver do 4 em diante, o app avisa que eles não vão junto. As duas linhas em série também não vão: no arquivo elas ficam em paralelo, e o app avisa.",
