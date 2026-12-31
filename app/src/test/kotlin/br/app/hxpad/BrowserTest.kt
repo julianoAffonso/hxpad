@@ -28,7 +28,7 @@ class BrowserTest {
         // written out, not worked out: Line 6's and HXtra's own refuse above 90%, the builds with the real costs above 95%
         for ((i, says) in listOf("90%", "90%", "95%", "95%", "95%").withIndex()) {
             on.intValue = i; compose.waitForIdle()
-            compose.onNodeWithText("counted 88% of $says").assertIsDisplayed()
+            compose.onNodeWithText("DSP 88% of $says").assertIsDisplayed()
         }
     }
 }

@@ -65,8 +65,8 @@ internal fun ClaudeWindow(st: RelayState, refused: Boolean, away: Boolean, turn:
     val beside = !window.compactWidth && window.width > window.height
     // in one column, while Claude is being paired only what pairs it is there: the rest is read before and after
     val pairingNow = !beside && st.on && st.connected && st.spentUntil == 0L && st.paused == null && (!st.linked || st.code != null)
-    AppDialog(onDismissRequest = onClose, widest = if (beside) 840.dp else 560.dp, title = { Text(stringResource(R.string.assistant)) },
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+    AppDialog(onDismissRequest = onClose, widest = if (beside) 840.dp else 560.dp, title = { DialogTitle(stringResource(R.string.assistant), onClose) },
+        confirmButton = {},
         dismissButton = if (st.linked) ({ TextButton(onClick = revoke) { Text(stringResource(R.string.claude_end)) } }) else null,
         text = {
             val gap = Arrangement.spacedBy(if (window.compactHeight) 8.dp else 12.dp)

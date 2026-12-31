@@ -35,8 +35,8 @@ import br.app.hxpad.platform.stringResource
 @Composable
 internal fun AssistantDialog(assistant: Assistant, claude: ClaudeSetup? = null, separator: Separator? = null, recorder: Recorder? = null, onClose: () -> Unit) {
     val st by assistant.state.collectAsState()
-    AppDialog(onDismissRequest = onClose, title = { Text(stringResource(R.string.assistant)) },
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+    AppDialog(onDismissRequest = onClose, title = { DialogTitle(stringResource(R.string.assistant), onClose) },
+        confirmButton = {},
         dismissButton = { if (st.programs.isNotEmpty()) TextButton(onClick = assistant::forget) { Text(stringResource(R.string.assistant_forget)) } },
         text = {
             Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -273,10 +273,9 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     val gap = Arrangement.spacedBy(if (window.height < 900.dp) 8.dp else 12.dp)
     val jacks = shown?.takeIf { st.rows == Preset.PARALLEL }
     @Composable
-    fun Close() = TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-    // where it is wide the way out stands beside the title, or beside the tabs lying down: a line of its own is room for the jacks
-    val above = lying || standing || window.width >= 840.dp
-    val title: (@Composable () -> Unit)? = if (lying) null else { { Row(verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.routing), Modifier.weight(1f)); if (above) Close() } } }
+    fun Close() = DialogTitle("", onDismiss)
+    // the way out is on the title, and beside the tabs lying down, where there is no room for a title
+    val title: (@Composable () -> Unit)? = if (lying) null else { { DialogTitle(stringResource(R.string.routing), onDismiss) } }
     if (standing) return WholeWindow(onDismiss, narrow = window.width < 344.dp, title!!) {
         Strip(small = true); Picture()
         if (jacks != null) Tabs()
@@ -288,13 +287,13 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
         No()
     }
     AppDialog(onDismissRequest = onDismiss, title = title, widest = 1200.dp,
-        confirmButton = { if (!above || lying && route == null) Close() },
+        confirmButton = { if (lying && route == null) Close() },
         text = {
             when {
                 route == null -> {}
                 lying -> Row(horizontalArrangement = gap) {
                     Column(Modifier.weight(0.8f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Column(Modifier.weight(1f, fill = false).rolling(), verticalArrangement = Arrangement.spacedBy(8.dp)) { Strip(small = true); Picture(); Sizes(); Told() }; No() }
-                    if (jacks == null) Close() else Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Tabs() }; Close() }; Column(Modifier.rolling().padding(top = 4.dp)) { if (out) Outs(jacks) else Ins(jacks) } }
+                    if (jacks == null) Close() else Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Close(); Box(Modifier.weight(1f)) { Tabs() } }; Column(Modifier.rolling().padding(top = 4.dp)) { if (out) Outs(jacks) else Ins(jacks) } }
                 }
                 window.width < 840.dp -> Column(verticalArrangement = gap) {
                     Strip(small = true); Picture()

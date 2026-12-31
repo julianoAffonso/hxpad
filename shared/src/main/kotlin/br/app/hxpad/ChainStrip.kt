@@ -127,7 +127,7 @@ internal class StripLayout(val viewport: Float, fontScale: Float, val showB: Boo
  * brought into sight, and a block held and carried to either side of the window rolls it along.
  */
 @Composable
-internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onPlace: (Int, Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit, onCell: (Int, Preset.Block?) -> Unit) {
+internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onPlace: (Int, Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit, onMenu: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
     val usesB = st.blocks.any { it.row == 1 }
     var openB by rememberSaveable { mutableStateOf(false) }
     val showB = usesB || openB || st.moving != 0 || st.wish != null
@@ -241,7 +241,7 @@ internal fun ChainStrip(st: UiState, catalog: Catalog, onEnd: (Int) -> Unit, onP
                             modifier = Modifier.offset(strip.left(position).dp, strip.top(row).dp).zIndex(if (held) 1f else 0f).width(strip.cellWidth.dp)
                                 .then(if (block == null) Modifier else Modifier.carries(cell, carry, ::under, { from, to -> drop.value(from, to) }) { picked = scroll.value })
                                 .graphicsLayer { if (held) lifted(carried()) }
-                                .semantics { contentDescription = said },
+                                .semantics { contentDescription = said }.rightClick { if (block == null) onHold(cell) else onMenu(cell) },
                             onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                     // the split and the merge themselves, each on its own junction between the rows: a tap opens its values

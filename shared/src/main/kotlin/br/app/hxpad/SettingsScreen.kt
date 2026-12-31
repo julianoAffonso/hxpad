@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,11 +102,11 @@ fun SettingsScreen(st: UiState, model: HxViewModel, onClose: () -> Unit, start: 
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { searching = false; query = "" }.semantics { contentDescription = closeSearch }, contentAlignment = Alignment.Center) {
                     Text("‹", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.headlineSmall)
                 }
-                SearchField(query, { query = it }, Modifier.weight(1f), focused = true)
+                SearchField(stringResource(R.string.settings_search), query, { query = it }, Modifier.weight(1f), focused = true)
             }
         } else ScreenTitle(stringResource(R.string.settings), onClose) {
             if (defs.isEmpty()) Unit
-            else if (wide) SearchField(query, { query = it }, Modifier.width(if (window.expandedWidth) 300.dp else 220.dp))
+            else if (wide) SearchField(stringResource(R.string.settings_search), query, { query = it }, Modifier.width(if (window.expandedWidth) 300.dp else 220.dp))
             else Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { searching = true }.semantics { contentDescription = search }, contentAlignment = Alignment.Center) {
                 Glyph("search", MaterialTheme.colorScheme.primary, Modifier.size(22.dp).clearAndSetSemantics {})
             }
@@ -162,9 +163,6 @@ private fun Found(query: String, pages: List<String>, defs: List<Settings.Def>, 
     }
 }
 
-/** A text as it is looked for: without its accents, in small letters. */
-private fun fold(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
-
 /** Of a setting that is an on and off (the unit's texts for its two values say so), the value that is "on". */
 private fun onValue(d: Settings.Def): Int? {
     if (d.options.size != 2) return null
@@ -174,33 +172,6 @@ private fun onValue(d: Settings.Def): Int? {
         setOf("Bypassed", "Active") -> d.options.first { it.second == "Active" }.first
         else -> null
     }
-}
-
-/** The field that looks for a setting: on the title's line, a finger high. */
-@Composable
-private fun SearchField(query: String, onChange: (String) -> Unit, modifier: Modifier, focused: Boolean = false) {
-    val hint = stringResource(R.string.settings_search)
-    val clear = stringResource(R.string.settings_search_clear)
-    val ink = MaterialTheme.colorScheme.onSurface
-    // opened by its key, it is ready to be typed in
-    val focus = remember { FocusRequester() }
-    if (focused) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    BasicTextField(query, { onChange(it.take(40)) }, modifier.height(44.dp).focusRequester(focus).semantics { contentDescription = hint }, singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        decorationBox = { field ->
-            Row(Modifier.fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape).padding(start = 14.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Glyph("search", ink.copy(alpha = 0.7f), Modifier.size(18.dp).clearAndSetSemantics {})
-                Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text(hint, Modifier.alpha(0.5f).clearAndSetSemantics {}, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    field()
-                }
-                if (query.isNotEmpty()) Box(Modifier.size(44.dp).clip(CircleShape).clickable { onChange("") }.semantics { contentDescription = clear }, contentAlignment = Alignment.Center) {
-                    Text("×", style = MaterialTheme.typography.titleLarge)
-                }
-            }
-        })
 }
 
 /**
@@ -239,22 +210,32 @@ private fun PageRail(pages: List<String>, page: String?, labels: Labels, names: 
     }
 }
 
-/** The pages along the top of a narrow one: the line rolls, and opens with the chosen page in sight. */
+/** The pages along the top of a narrow one, all in sight: on one line up to five, on two past that. */
 @Composable
 private fun PageStrip(pages: List<String>, page: String, labels: Labels, onPick: (String) -> Unit) {
     val said = stringResource(R.string.settings_pages)
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = pages.indexOf(page).coerceAtLeast(0))
-    // the chosen page in the middle of the line, where the line has more to either side
-    LaunchedEffect(page) {
-        val i = pages.indexOf(page).takeIf { it >= 0 } ?: return@LaunchedEffect
-        if (state.layoutInfo.visibleItemsInfo.none { it.index == i }) state.scrollToItem(i)
-        val tile = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i } ?: return@LaunchedEffect
-        val room = state.layoutInfo.viewportSize.width - state.layoutInfo.beforeContentPadding - state.layoutInfo.afterContentPadding
-        state.animateScrollToItem(i, -((room - tile.size) / 2).coerceAtLeast(0))
+    val across = if (pages.size <= 5) pages.size else (pages.size + 1) / 2
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).selectableGroup().semantics { contentDescription = said }.padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (line in pages.chunked(across)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (p in line) PageCell(p, labels(p), p == page, Modifier.weight(1f)) { onPick(p) }
+            repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
+        }
     }
-    LazyRow(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest).selectableGroup().semantics { contentDescription = said },
-        state = state, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(pages, key = { it }) { p -> PageTile(p, labels(p), p == page, true, Modifier) { onPick(p) } }
+}
+
+/** A page as a cell of the chain: its colour as a lit strip, its drawing, and its name under it. */
+@Composable
+private fun PageCell(page: String, name: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val tint = SettingsPages.colour(page)
+    val shape = RoundedCornerShape(10.dp)
+    Column(modifier.height(56.dp).clip(shape).background(if (chosen) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer)
+        .border(if (chosen) 2.dp else 1.dp, if (chosen) tint else tint.copy(alpha = 0.3f), shape)
+        .selectable(selected = chosen, role = Role.Tab, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = name },
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(4.dp).background(if (chosen) tint else tint.copy(alpha = 0.25f)))
+        Glyph(page, tint.copy(alpha = if (chosen) 1f else 0.8f), Modifier.padding(top = 4.dp).size(18.dp))
+        Box(Modifier.weight(1f).padding(horizontal = 2.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) { WholeWords(name, MaterialTheme.colorScheme.onSurface.copy(alpha = if (chosen) 1f else 0.8f), 11f) }
     }
 }
 

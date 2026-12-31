@@ -23,6 +23,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import br.app.hxpad.Shortcuts
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -138,7 +143,9 @@ fun main(given: Array<String>) {
         // an error of the window's own is taken here while the window is still there to be drawn; then Compose does what it does
         CompositionLocalProvider(LocalWindowExceptionHandlerFactory provides reporting) {
         Window(onCloseRequest = close, title = "HXpad", state = place, visible = !hidden, icon = remember { windowIcon() },
-            onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && Back.go() }) {
+            onKeyEvent = { it.type == KeyEventType.KeyDown && (it.key == Key.Escape && Back.go() || shortcut(it)) }) {
+            // the size a phone standing has: smaller than that nothing was drawn for
+            remember { window.minimumSize = java.awt.Dimension(LEAST_WIDE, LEAST_TALL) }
             // back from TONE3000's page, or a bridge's own link: the window comes to the front with it
             remember { onLinks { taken(it, model); show() } }
             remember { single?.listen { link -> onMain { link?.let { taken(Uri.parse(it), model) }; show() } } }
@@ -172,6 +179,16 @@ private const val TOLD = "told-stays"
 
 /** Links of the program's own kind (hxpad://), which a Mac hands to the one that runs. */
 private fun onLinks(take: (Uri) -> Unit) { runCatching { java.awt.Desktop.getDesktop().setOpenURIHandler { e -> onMain { take(Uri.parse("${e.uri}")) } } } }
+
+internal const val LEAST_WIDE = 400
+internal const val LEAST_TALL = 600
+
+/** Cmd on a Mac, Ctrl elsewhere, with S, Z, Shift+Z or Y: saving, undoing and doing again, as their buttons on the screen. */
+internal fun shortcut(e: androidx.compose.ui.input.key.KeyEvent, mac: Boolean = System.getProperty("os.name").startsWith("Mac")): Boolean {
+    if (e.isAltPressed || !(if (mac) e.isMetaPressed else e.isCtrlPressed)) return false
+    val key = when (e.key) { Key.S -> 's'; Key.Z -> 'z'; Key.Y -> 'y'; else -> return false }
+    return Shortcuts.pressed(key, e.isShiftPressed)
+}
 
 internal fun taken(link: Uri, model: HxViewModel) {
     br.app.hxpad.platform.warn("a link came: ${link.scheme}://${link.host}")
@@ -211,9 +228,9 @@ internal fun Content(app: Application, model: HxViewModel, remote: RemoteControl
                 br.app.hxpad.OwnPlayingDialog(model.recorder)
                 if (onWindows) WindowsOffer()
                 if (onRefusedSeen != null) AppDialog(onDismissRequest = onRefusedSeen, title = {}, text = { Text(words.wait) },
-                    confirmButton = { TextButton(onClick = onRefusedSeen) { Text(stringResource(R.string.close)) } })
+                    confirmButton = { TextButton(onClick = onRefusedSeen) { Text(stringResource(R.string.ok)) } })
                 if (onToldStays != null) AppDialog(onDismissRequest = onToldStays, title = {}, text = { Text(words.stays) },
-                    confirmButton = { TextButton(onClick = onToldStays) { Text(stringResource(R.string.close)) } })
+                    confirmButton = { TextButton(onClick = onToldStays) { Text(stringResource(R.string.ok)) } })
             }
         }
     }

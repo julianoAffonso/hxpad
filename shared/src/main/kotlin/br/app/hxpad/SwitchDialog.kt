@@ -1,7 +1,6 @@
 package br.app.hxpad
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -64,7 +62,7 @@ internal fun SwitchDialog(st: UiState, defs: List<Settings.Def>, labels: Labels,
         title = { Text(stringResource(R.string.fs_block_title, name)) },
         text = {
             Column(Modifier.rolling()) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (i in -1..4) FilterChip(selected = chosen == i, onClick = { chosen = i }, label = { Text(if (i < 0) stringResource(R.string.control_none) else "FS${i + 1}") })
                 }
                 if (chosen >= 0) {

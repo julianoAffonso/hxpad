@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -115,7 +116,7 @@ fun Knob(
     val typeText = stringResource(R.string.type_value)
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val ink = MaterialTheme.colorScheme.onSurface
-    val lit = if (enabled) tint else tint.copy(alpha = 0.55f)
+    val lit = if (enabled) tint else tint.copy(alpha = 0.9f)
     Box(
         modifier.size(size)
             .semantics(mergeDescendants = true) {
@@ -140,6 +141,8 @@ fun Knob(
                     else -> false
                 }
             }
+            // the mouse's right button asks to type the value, as a finger held does
+            .rightClick(enabled) { type?.invoke() }
             .pointerInput(enabled, lo, span, steps) {
                 if (!enabled) return@pointerInput
                 val slop = viewConfiguration.touchSlop
@@ -149,6 +152,7 @@ fun Knob(
                 var tappedAt = -1L                 // when the tap before this one was let go
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (currentEvent.buttons.isSecondaryPressed) { tappedAt = -1; return@awaitEachGesture }      // it asked to type the value
                     // what this touch turns out to be: a tap (let go in place), a hold (kept in place) or a drag (moved away)
                     var moved: Offset? = null
                     var up = -1L

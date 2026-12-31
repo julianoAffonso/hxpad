@@ -1,26 +1,15 @@
 package br.app.hxpad
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.horizontalDrag
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,8 +28,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -82,8 +75,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -92,10 +90,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,6 +106,7 @@ import br.app.hxpad.platform.BackHandler
 import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.stringResource
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: (Int, Boolean) -> Unit = { _, _ -> }, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
@@ -215,12 +215,12 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     // the preset before and the one after, each in its place on a side of the name; the name itself opens the whole list
     val arrow = if (count > 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
     @Composable
-    fun Step(kind: String, text: String, by: Int) = Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.stepPreset(by) }
-        .semantics { contentDescription = text }, contentAlignment = Alignment.Center) { ActionIcon(kind, arrow, Modifier.size(22.dp)) }
+    fun Step(kind: String, text: String, by: Int) = Named(text) { Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = count > 1) { model.stepPreset(by) }
+        .semantics { contentDescription = text }, contentAlignment = Alignment.Center) { ActionIcon(kind, arrow, Modifier.size(22.dp)) } }
     // a tap opens the list; held, the name can be written again. A name longer than its place is written smaller, down to a
     // size still read at arm's length, and past that it ends in "…": never cut through a letter. The number keeps its size
     @Composable
-    fun Name(modifier: Modifier) = Row(modifier.combinedClickable(onClick = onPresets, onLongClick = { naming = st.preset }).padding(horizontal = 4.dp, vertical = 6.dp),
+    fun Name(modifier: Modifier) = Row(modifier.rightClick { naming = st.preset }.combinedClickable(onClick = onPresets, onLongClick = { naming = st.preset }).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         val style = if (narrow) MaterialTheme.typography.titleMedium else if (window.expandedWidth) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
         // a preset on its way is named at once: the taps are counted, though the unit still takes its time
@@ -246,25 +246,25 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         val off = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
         val on = MaterialTheme.colorScheme.primary
         // on a phone standing the line has no room for a fourth button: there the menu has it
-        if (st.snapshots.isNotEmpty() && cameraInBar) Box(Modifier.size(44.dp).clip(CircleShape).clickable { snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() }
+        if (st.snapshots.isNotEmpty() && cameraInBar) Named(snapsText) { Box(Modifier.size(44.dp).clip(CircleShape).clickable { snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() }
             .semantics { contentDescription = snapsText }, contentAlignment = Alignment.Center) {
             ActionIcon("snaps", if (snapsShown) on else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), Modifier.size(24.dp))
-        }
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.canUndo) { model.undo() }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
+        } }
+        Named(undoText) { Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.canUndo) { model.undo() }.semantics { contentDescription = undoText }, contentAlignment = Alignment.Center) {
             ActionIcon("undo", if (here && st.canUndo) on else off, Modifier.size(24.dp))
-        }
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.canRedo) { model.redo() }.semantics { contentDescription = redoText }, contentAlignment = Alignment.Center) {
+        } }
+        Named(redoText) { Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.canRedo) { model.redo() }.semantics { contentDescription = redoText }, contentAlignment = Alignment.Center) {
             ActionIcon("redo", if (here && st.canRedo) on else off, Modifier.size(24.dp))
-        }
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.modified) { saving = st.preset }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
+        } }
+        Named(saveText) { Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = here && st.modified) { saving = st.preset }.semantics { contentDescription = saveText }, contentAlignment = Alignment.Center) {
             ActionIcon("save", if (here && st.modified) on else off, Modifier.size(24.dp))
-        }
+        } }
     }
     @Composable
     fun Menu() = Box {
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = menuText }, contentAlignment = Alignment.Center) {
+        Named(menuText) { Box(Modifier.size(44.dp).clip(CircleShape).clickable { menu = true }.semantics { contentDescription = menuText }, contentAlignment = Alignment.Center) {
             Text("⋮", fontSize = 22.sp, color = MaterialTheme.colorScheme.primary)
-        }
+        } }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             @Composable
             fun Item(text: String, enabled: Boolean = true, under: String = "", onClick: () -> Unit) = DropdownMenuItem(enabled = enabled, onClick = { menu = false; onClick() },
@@ -307,6 +307,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                 Column(Modifier.width(IntrinsicSize.Max)) { TheApp() }
             } else { ThePreset(); TheUnit(); TheApp() }
         }
+    }
+    // the keyboard's own keys for them, while the preset is what is on the screen and its buttons can be reached
+    Shortcuts.Here(!behind) {
+        val free = st.target < 0 && !st.busy && st.backup == null
+        Shortcuts.Set(save = if (free && st.modified) ({ saving = st.preset }) else null, undo = if (free && st.canUndo) model::undo else null, redo = if (free && st.canRedo) model::redo else null)
     }
     // in the middle of the width while they fit it; when they do not, the line is dragged, with the one that plays always in sight
     @Composable
@@ -369,6 +374,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         Edits()
         Menu()
     }
+    // the block whose actions the mouse's right button asked for
+    var blockMenu by remember(st.preset) { mutableStateOf(0) }
     val block = st.blocks.firstOrNull { it.cell == st.selected }
     // from here down is the preset itself: while another one is on its way, what is still here is the one that was left
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
@@ -376,7 +383,8 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     if (st.snapshots.isNotEmpty() && !alone && !snapshotsInBar && snapsShown) Snapshots(Modifier.fillMaxWidth())
     HorizontalDivider()
     if (!alone) Chain(st, model.catalog, window, onEnd = model::selectEnd, onPlace = model::setRoutingPosition, onDrop = model::drop,
-        onHold = { cell -> if (clip != null && st.moving == 0) pasteAt = cell }) { cell, block ->
+        onHold = { cell -> if (clip != null && st.moving == 0) pasteAt = cell },
+        onMenu = { cell -> if (st.moving == 0) { if (st.selected != cell) model.select(cell); blockMenu = cell } }) { cell, block ->
         when {
             st.moving != 0 -> if (block == null && st.movesBlock) model.moveTo(cell) else model.startMove(st.moving)
             block != null -> model.select(cell)
@@ -390,10 +398,10 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     val aloneText = stringResource(R.string.values_alone)
     // before the block's name: the way back to the chain while the values have its place, and on a phone standing the way there
     val lead: (@Composable () -> Unit)? = when {
-        alone -> ({ Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = back).semantics { contentDescription = backText }, contentAlignment = Alignment.Center) {
-            ActionIcon("prev", MaterialTheme.colorScheme.primary, Modifier.size(22.dp)) } })
-        narrow -> ({ Box(Modifier.size(44.dp).clip(CircleShape).clickable { focus = true }.semantics { contentDescription = aloneText }, contentAlignment = Alignment.Center) {
-            ActionIcon("prev", MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), Modifier.size(20.dp).rotate(90f)) } })
+        alone -> ({ Named(backText) { Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = back).semantics { contentDescription = backText }, contentAlignment = Alignment.Center) {
+            ActionIcon("prev", MaterialTheme.colorScheme.primary, Modifier.size(22.dp)) } } })
+        narrow -> ({ Named(aloneText) { Box(Modifier.size(44.dp).clip(CircleShape).clickable { focus = true }.semantics { contentDescription = aloneText }, contentAlignment = Alignment.Center) {
+            ActionIcon("prev", MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), Modifier.size(20.dp).rotate(90f)) } } })
         else -> null
     }
     // a finger still on a knob is let go when another preset, another block or another model takes the place of what it was turning
@@ -461,7 +469,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     add(PanelAction(stringResource(R.string.model), keep = 5) { onBrowse(st.selected) })
                     add(PanelAction(stringResource(R.string.move), keep = 4) { model.startMove(st.selected) })
                     add(PanelAction(stringResource(R.string.block_copy), keep = 3) { model.copyBlock(st.selected); model.tell(app.getString(R.string.block_copied, half?.name ?: "#$shownModel")) })
-                    add(PanelAction(stringResource(R.string.remove), keep = 2) { removing = st.selected })
+                    add(PanelAction(stringResource(R.string.remove), keep = 5) { removing = st.selected })
                 }
                 // paste over, and this model's starting values: always in the "⋯" menu
                 val more = buildList {
@@ -488,7 +496,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
                     onSlot = { i, kind -> model.loadIrs(); model.importInto(st.selected, i, kind); model.toneOpen(kind); pickingTones = false; picking = Triple(st.selected, i, kind) },
                     controls = if (part == 1) emptyMap() else tags(st.selected),
                     onControl = if (part == 1) null else ({ controlling = it }),
-                    tint = colour(model.catalog.named(block.model)?.category ?: ""), lead = lead, actions = actions, more = more)
+                    tint = colour(model.catalog.named(block.model)?.category ?: ""), lead = lead, actions = actions, more = more, menu = blockMenu == st.selected, onMenuSeen = { blockMenu = 0 })
             }
         }
     }
@@ -725,7 +733,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             },
             confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { if (name.trim() != ir.name) model.renameIr(ir.slot, name.trim()); irNaming = null }) { Text(stringResource(R.string.ok)) } },
             dismissButton = { Row {
-                TextButton(onClick = { deleting = ir; irNaming = null }) { Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { deleting = ir; irNaming = null }) { Text(stringResource(R.string.kept_delete), color = MaterialTheme.colorScheme.error) }
                 TextButton(onClick = { irNaming = null }) { Text(stringResource(R.string.cancel)) }
             } })
     }
@@ -734,7 +742,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         AppDialog(onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.delete_ir_title)) },
             text = { Text(stringResource(R.string.delete_ir_text, ir.slot + 1, ir.name)) },
-            confirmButton = { TextButton(onClick = { model.deleteIr(ir.slot); deleting = null }) { Text(stringResource(R.string.remove)) } },
+            confirmButton = { TextButton(onClick = { model.deleteIr(ir.slot); deleting = null }) { Text(stringResource(R.string.kept_delete), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
     }
     if (saving >= 0) SaveDialog(st, onDismiss = { saving = -1 }, onSave = { slot, name -> val from = saving; saving = -1; model.save(slot, name, from) })
@@ -889,8 +897,8 @@ fun colour(category: String) = when (category) {
  * output as its way would go, that opens it; it is whole while a block is being moved, so every free position shows.
  */
 @Composable
-private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (Int) -> Unit, onPlace: (Int, Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
-    if (window.compactWidth) return ChainStrip(st, catalog, onEnd, onPlace, onDrop, onHold, onCell)
+private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (Int) -> Unit, onPlace: (Int, Int) -> Unit, onDrop: (Int, Int) -> Unit, onHold: (Int) -> Unit = {}, onMenu: (Int) -> Unit = {}, onCell: (Int, Preset.Block?) -> Unit) {
+    if (window.compactWidth) return ChainStrip(st, catalog, onEnd, onPlace, onDrop, onHold, onMenu, onCell)
     val rail = MaterialTheme.colorScheme.outline
     val usesB = st.blocks.any { it.row == 1 }
     val full = st.blocks.size >= st.maxBlocks
@@ -989,7 +997,7 @@ private fun Chain(st: UiState, catalog: Catalog, window: WindowClass, onEnd: (In
                             full = full, text = if (cellWidth > 130.dp) 13f else 11f, modifier = Modifier.weight(1f).zIndex(if (carried) 1f else 0f)
                                 .onGloballyPositioned { bounds[cell] = it.boundsInRoot() }
                                 .graphicsLayer { if (carried) lifted(carry.by) }
-                                .then(if (block == null) Modifier else Modifier.carries(cell, carry, ::under, onDrop)), onHold = { onHold(cell) }) { onCell(cell, block) }
+                                .then(if (block == null) Modifier else Modifier.carries(cell, carry, ::under, onDrop)).rightClick { if (block == null) onHold(cell) else onMenu(cell) }, onHold = { onHold(cell) }) { onCell(cell, block) }
                     }
                 }
                 // the output stands where the signal ends: on the second row when the rows run one after the other
@@ -1096,7 +1104,7 @@ internal fun Cell(block: Preset.Block?, catalog: Catalog, selected: Boolean, mov
  * in two ("Transisto" over "r Tape"); at the smallest size it ends in "…".
  */
 @Composable
-private fun WholeWords(text: String, color: Color, largest: Float) {
+internal fun WholeWords(text: String, color: Color, largest: Float) {
     var size by remember(text, largest) { mutableStateOf(largest) }
     Text(text, fontSize = size.sp, lineHeight = (size + 1).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, color = color, fontWeight = FontWeight.SemiBold,
         onTextLayout = { r ->
@@ -1181,8 +1189,13 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
     var pasting by remember { mutableStateOf(-1) }        // the row waiting for the paste to be confirmed
     var renaming by remember { mutableStateOf(-1) }       // the row whose name is being written
     var placing by remember { mutableStateOf(-1) }        // the row the carried preset was put on
+    var query by rememberSaveable { mutableStateOf("") }
+    val found = rememberLazyListState()
+    val wanted = fold(query.trim())
+    val rows = remember(st.names, wanted) { st.names.indices.filter { wanted.isEmpty() || wanted in fold(st.names[it]) || wanted in "%03d".format(it) } }
+    LaunchedEffect(wanted) { found.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
-        ScreenTitle(stringResource(R.string.presets), onClose)
+        TitleWithSearch(stringResource(R.string.presets), stringResource(R.string.preset_search), query, { query = it }, onClose)
         // what is being moved, and that a tap puts it down
         if (st.carried >= 0) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -1190,13 +1203,20 @@ fun PresetList(st: UiState, onPick: (Int) -> Unit, onClose: () -> Unit, onCopy: 
             TextButton(onClick = { onCarry(-1) }) { Text(stringResource(R.string.cancel)) }
         }
         HorizontalDivider()
-        LazyColumn(Modifier.fillMaxSize(), state = list) {
-            itemsIndexed(st.names) { i, name ->
-                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { if (st.carried < 0) onPick(i) else if (st.carried == i) onCarry(-1) else placing = i }, onLongClick = { if (st.carried < 0) held = i })
+        if (rows.isEmpty() && wanted.isNotEmpty()) Text(stringResource(R.string.preset_search_none, query.trim()), Modifier.padding(16.dp))
+        LazyColumn(Modifier.fillMaxSize(), state = if (wanted.isEmpty()) list else found) {
+            items(rows, key = { it }) { i ->
+                val name = st.names.getOrNull(i).orEmpty()
+                val more = stringResource(R.string.preset_more, i)
+                Row(Modifier.fillMaxWidth().rightClick(st.carried < 0) { held = i }.combinedClickable(onClick = { if (st.carried < 0) onPick(i) else if (st.carried == i) onCarry(-1) else placing = i }, onLongClick = { if (st.carried < 0) held = i })
                     .background(when (i) { st.carried -> MaterialTheme.colorScheme.tertiaryContainer; st.copied -> MaterialTheme.colorScheme.secondaryContainer; st.preset -> MaterialTheme.colorScheme.primaryContainer; else -> Color.Transparent })
-                    .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("%03d".format(i), Modifier.width(56.dp), fontWeight = FontWeight.Bold)
-                    Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    .heightIn(min = 48.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // an empty position gives way to the ones that hold something
+                    val ink = if (name.trim() == br.app.hxpad.core.HxbRestore.NEW) 0.6f else 1f
+                    Text("%03d".format(i), Modifier.width(56.dp).alpha(ink), fontWeight = FontWeight.Bold)
+                    Text(name, Modifier.weight(1f).alpha(ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // while one is being moved a tap anywhere puts it down
+                    if (st.carried < 0) Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = more) { held = i }.semantics { contentDescription = more }, contentAlignment = Alignment.Center) { Text("⋮", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge) }
                 }
             }
         }

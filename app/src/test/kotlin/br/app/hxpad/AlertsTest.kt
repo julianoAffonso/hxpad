@@ -56,7 +56,7 @@ class AlertsTest {
     @Test fun `a message inside another keeps its title as a heading`() {
         val s = Said.of(app.getString(R.string.file_failed, app.getString(R.string.not_applied)))
         assertEquals("Não deu certo", s.title)
-        assertEquals(Said.Kind.HEAD to "O aparelho não aceitou esta mudança", s.lines.first().let { it.kind to it.text })
+        assertEquals(Said.Kind.HEAD to "O HX Stomp não aceitou esta mudança", s.lines.first().let { it.kind to it.text })
         assertTrue(s.lines.none { it.text.startsWith("!") || it.text.startsWith("→") })
     }
 
@@ -85,7 +85,7 @@ class AlertsTest {
     @Config(qualifiers = "en-w360dp-h740dp") @Test fun `good news in a line or two pass, the rest waits to be read`() {
         for (s in listOf(R.string.import_done, R.string.setlist_done, R.string.default_saved, R.string.undone_unit, R.string.backup_done, R.string.export_done, R.string.ir_exported, R.string.irs_imported))
             assertTrue(app.resources.getResourceEntryName(s), Said.of(app.getString(s, 3)).passing != null)
-        assertEquals("Preset loaded from the file. Save it to keep it on the unit.", Said.of(app.getString(R.string.import_done)).passing)
+        assertEquals("Preset loaded from the file. Save it to keep it on the HX Stomp.", Said.of(app.getString(R.string.import_done)).passing)
         for (s in listOf(R.string.preset_changed, R.string.not_connected, R.string.backup_done_but)) assertEquals(app.resources.getResourceEntryName(s), null, Said.of(app.getString(s, 3)).passing)
         assertEquals("a restore's account", null, Said.of(app.getString(R.string.restore_done, 1, 2, 3, 4, 5, 6)).passing)
         assertEquals("some did not come", null, Said.of(app.getString(R.string.irs_imported, 3) + "\n\n• x.wav").passing)
