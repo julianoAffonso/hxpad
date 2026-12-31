@@ -60,7 +60,7 @@ def main() -> int:
     os.chmod(a.out, 0o600)
 
     if a.flash:
-        subprocess.run([sys.executable, "-m", "esptool", "--port", a.flash, "write-flash", NVS_OFFSET, a.out], check=True)
+        subprocess.run([sys.executable, "-m", "esptool", "--port", a.flash, "write_flash", NVS_OFFSET, a.out], check=True)
     dashed = "-".join(sym[i:i + 5] for i in range(0, 25, 5))
     print()
     print(f"  Pairing code  {dashed}")

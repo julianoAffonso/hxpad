@@ -1,7 +1,9 @@
 # Ponte em ESP32: a "antena burra"
 
-> **Experimento encerrado (27/12/2026).** Nunca rodou numa placa e não vai adiante: o caminho pela rede é o Controle remoto do HXpad.
-> Fica aqui como registro. · **Ended experiment.** It never ran on a board and will not go on; kept as a record.
+> **Retomado em 31/12/2026**, como um adaptador ("dongle") que fica no pedalboard, na USB do HX Stomp, para um tablet com o
+> HXpad. Encerrado em 27/12/2026, voltou quatro dias depois. O firmware compila e foi provado no computador; **numa placa,
+> nunca rodou**. O primeiro passo com a placa é o diagnóstico (seção "Passo 1").
+> · **Resumed on 31/12/2026** as a dongle for a tablet. It builds and was tried on a computer; it has never run on a board.
 
 Uma placa pequena ligada à porta USB do HX Stomp que faz uma coisa só: leva os dois endpoints bulk do aparelho (OUT 0x01 e
 IN 0x81 da interface 0) pelo Wi-Fi até o app, nos dois sentidos. Ela **não sabe** o que é um preset, uma sessão, um comando:
@@ -12,11 +14,12 @@ não lê o que passa. Toda a inteligência fica no app. O formato no fio é o qu
 de computador (a prova de cada lado é um HMAC-SHA-256 sobre os dois sorteios e a impressão digital do certificado; o código
 nunca passa pela rede).
 
-**Estado, com franqueza (23/12/2026).** Existe um esboço de firmware em [`firmware/`](firmware/) que **compila** para ESP32-S3 e
-para ESP32-S31 (ESP-IDF v6.1.1, num diretório próprio, sem instalar nada no sistema). **Nada disso rodou numa placa**: não
-foi gravado, não falou com o app, não viu o HX Stomp. O que está escrito é a leitura do protocolo e da documentação da
-Espressif; cada "deve funcionar" abaixo é isso mesmo, uma leitura. O que se sabe e o que não se sabe está na seção
-"Estado" mais embaixo.
+**Estado, com franqueza (31/12/2026).** O firmware em [`firmware/`](firmware/) compila para ESP32-S3 com o ESP-IDF v5.5.5 e
+fala o protocolo de hoje. O servidor, o pareamento, o TLS e o código de USB foram compilados no computador e testados contra o
+lado do app (`core/.../BoardTest.kt`), com um USB de mentira por baixo. **Nada foi gravado numa placa nem viu o HX Stomp**, e o
+Wi-Fi não foi testado de forma nenhuma. Detalhes em "Estado", mais embaixo.
+
+A placa é uma **ESP32-S3 N8R2** (8 MB de flash, 2 MB de PSRAM).
 
 ## Como é a peça
 
@@ -78,24 +81,101 @@ placa fica com você). O firmware **nunca** escreve o código no log. Para ter o
 um código antigo numa placa de reposição). O arquivo `nvs.bin` que o script deixa tem o código: apague depois de gravar.
 (O script gera a imagem do NVS e foi rodado sem placa; a gravação em placa não foi.)
 
-LEDs (um LED, GPIO 2 por padrão; muda em `idf.py menuconfig` → HXpad bridge): pisca rápido = rede própria no ar (modo de
-configuração); um piscar curto por segundo = sem Wi-Fi ainda; dois piscares = Wi-Fi, mas sem HX Stomp na USB; aceso fixo =
-pronto; aceso com dois apagões = um app conectado.
+LEDs (um LED comum, GPIO 2 por padrão; muda em `idf.py menuconfig` → HXpad bridge. O LED da DevKitC-1 é RGB endereçável, que
+este firmware não acende: sem um LED seu no GPIO 2, olhe o log): pisca rápido = rede própria no ar; um piscar curto por segundo
+= sem Wi-Fi ainda; dois piscares = Wi-Fi, mas sem HX Stomp na USB; aceso fixo = pronto; aceso com dois apagões = um app
+conectado.
 
-## Gravar e atualizar
+Se a rede de casa cair por 30 s, a rede própria sobe; a de casa é procurada de novo a cada 30 s, só enquanto ninguém está na
+própria. Quando ela volta e não há ninguém na própria, a própria (e a página de configuração dela) é desligada.
 
-Primeira vez (precisa do ESP-IDF; o v6.1.1 foi o usado, e baixa a biblioteca de USB host `espressif/usb` e o `mdns` no
-primeiro build, do registro de componentes da Espressif):
+## Compilar e gravar
+
+Precisa do ESP-IDF 5.5 (o que foi usado; o 6 também deve servir, mas as mudanças de 31/12/2026 não foram compiladas nele). A
+única biblioteca de fora é o `mdns` da Espressif.
 
     cd bridge/esp32/firmware
-    idf.py set-target esp32s3        # ou esp32s31
-    idf.py build
-    idf.py -p /dev/ttyUSB0 flash
-    python tools/provision.py ...   # acima
+    . ~/esp/esp-idf/export.sh
+    # sem baixar nada: o mdns já copiado para uma pasta local, ~/esp/hxpad-components/espressif__mdns
+    export IDF_COMPONENT_MANAGER=0
+    idf.py -D IDF_TARGET=esp32s3 -D EXTRA_COMPONENT_DIRS=$HOME/esp/hxpad-components build
 
-Atualizar: o mesmo `idf.py flash` pelo cabo; o NVS (código e Wi-Fi) fica. **Atualização pelo ar (OTA) não existe ainda**, e
-quando existir tem que ser assinada, senão é a porta de entrada mais fácil da peça. Também não estão ligados a criptografia
-de flash nem o boot seguro: quem tem a placa na mão lê o código do NVS.
+Sem essas duas coisas, o `idf.py set-target esp32s3 && idf.py build` de sempre baixa o `mdns` do registro de componentes.
+
+A imagem de diagnóstico (passo 1) é outra pasta de build, sem mexer na normal:
+
+    idf.py -B build-diag -D IDF_TARGET=esp32s3 -D EXTRA_COMPONENT_DIRS=$HOME/esp/hxpad-components \
+        -D SDKCONFIG=sdkconfig-diag -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.diag" build
+
+O alvo vai junto em `-D IDF_TARGET`; os ajustes da N8R2 (8 MB, PSRAM) estão em `sdkconfig.defaults.esp32s3`.
+
+Para gravar, ligue a tomada **"UART"** da placa ao computador (a "USB" são os pinos do aparelho) e ache a porta com
+`ls /dev/cu.usb*` (antes e depois de plugar, para saber qual é).
+
+Atualizar é o mesmo comando pelo cabo; o código e o Wi-Fi gravados ficam. **Atualização pelo ar (OTA) não existe**, e quando
+existir tem que ser assinada. Criptografia de flash e boot seguro também não estão ligados: quem tem a placa lê o código do NVS.
+
+## Passo 1: o HX Stomp aparece e responde?
+
+1. Gravar o diagnóstico, com a porta achada acima:
+
+       idf.py -B build-diag -p /dev/cu.usbserial-XXXX flash monitor
+
+2. Ligar o HX Stomp (fonte dele) e o cabo USB dele à tomada ligada aos GPIO19/20, com 5 V no VBUS. Nada mais deve estar
+   usando o aparelho. Ele não precisa de Wi-Fi nem de código.
+3. Esperar a linha `RESULT`, repetida a cada 5 s (sair do monitor: Ctrl+]):
+
+| Linha | Quer dizer | O que fazer |
+|---|---|---|
+| `enumerated=YES answered=YES` | A S3 serve: o aparelho se apresentou a 12 Mb/s e respondeu | Passo 2 |
+| `enumerated=YES answered=NO` | Apareceu, mas não respondeu ao primeiro pacote | Guardar o log inteiro; tirar e pôr o cabo e repetir |
+| `enumerated=NO (...)` | Não apareceu, ou apareceu sem a interface do editor (a frase diz) | Conferir VBUS, D−/D+ e GND antes de concluir; guardar o log |
+
+O que ele manda ao aparelho é o começo de uma sessão (o SYN do canal do editor) e, logo depois, o fechamento dele. Não lê nem
+grava preset.
+
+## Passo 2: com o app
+
+1. Gravar a imagem normal e o código (e a rede, se quiser):
+
+       idf.py -p /dev/cu.usbserial-XXXX flash
+       python tools/provision.py --ssid MINHA_REDE --password SENHA --flash /dev/cu.usbserial-XXXX
+
+2. `idf.py -p ... monitor` mostra `pairing self-test ok`, o endereço e `listening on port 4246`.
+3. No app: conectar pela rede, escolher a ponte, digitar o código.
+4. Antes do app, se quiser, os testes que não escrevem no aparelho:
+   `HXPAD_BOARD=endereço:4246 HXPAD_BOARD_CODE=CÓDIGO ./gradlew :core:test --tests '*BoardTest' --rerun`
+
+## O que mudou no protocolo desde o esboço, e o que o firmware faz agora
+
+O formato dos quadros e o pareamento são os mesmos (versão 1). O que mudou foi o que o app espera de quem serve o aparelho:
+
+| No app (Kotlin) | No firmware |
+|---|---|
+| `ABOUT`, o primeiro quadro depois do `READY`, diz a versão. Sem ele o app acha que é uma ponte antiga e oferece atualizar | Manda `ESP32.1`, que não é comparado com as versões da ponte de computador, e sem `update` |
+| Versão 3 (atualizar a ponte) e versão 2 (instalar firmware) no `HELLO` | Recusa as duas com a frase exata de onde o app lê a versão |
+| Antes da prova do código, quadro de no máximo 1024 bytes | Igual |
+| O app reconhece o motivo de "sem aparelho" pelas palavras (`no HX Stomp on USB`, `left the USB port`) | Usa essas palavras |
+| "Ocupado" diz quem está conectado | Igual |
+| `GONE` diz `the unit left the bridge's USB (...)` | Igual |
+| Quem tem o cabo acorda um aparelho cuja USB parou (`Waker.kt`: escrita presa há 1 s → `GET_STATUS`) | Igual; se não voltar em 5 s, encerra, e desliga e religa a porta USB. Enquanto espera, continua mandando `PING` |
+| Ao abrir o aparelho, o computador joga fora 500 ms de dados velhos | Igual, no começo de cada sessão |
+| Tipo de quadro desconhecido é ignorado | Igual, mesmo maior que 4096 bytes (um `OUT` maior que isso encerra) |
+
+## Memória e limites (lido no código e no build; não medido numa placa)
+
+- Imagem: ≈ 1,0 MB dos 1,5 MB da partição (36% livre). RAM interna estática: 121 KB de 342 KB (o resto é pilha, Wi-Fi,
+  filas e sessões).
+- PSRAM de 2 MB: os buffers do TLS (16 KB de entrada, 4 KB de saída), o quadro de cada conexão e parte do Wi-Fi vão para
+  ela. Se ela não responder, a placa liga assim mesmo.
+- Maior mensagem: do aparelho para o app, 512 bytes; do app para o aparelho o firmware aceita 4096 (o app escreve no máximo o
+  que o aparelho anuncia, 512). O protocolo permite 65535.
+- Um app por vez; até 4 conexões ainda provando o código (12 KB de pilha cada, mais o TLS), com 10 s para provar. Quem fica
+  2,5 s sem dar notícia é trocado por quem chega; 6 s de silêncio encerra.
+- Fila de entrada da USB: 32 transferências (16 KB). Se a rede não der conta, a sessão é encerrada, não a placa.
+- Aparelho tirado ou desligado: a sessão recebe `GONE`; o aparelho que volta é aberto em até 1 s. Wi-Fi caído: a sessão
+  acaba pelo silêncio e a placa fica pronta para a próxima.
+- No fim de cada sessão o log diz o heap livre e o menor já visto: é a medida a fazer no passo 2.
 
 ## A pergunta em aberto: o HX Stomp funciona a 12 Mb/s?
 
@@ -167,31 +247,29 @@ vista em 2026, sem data confiável; quad-core Cortex-A53 de 1 GHz e 512 MB de RA
 
 ## Estado
 
-**Compilado (verdade):** `idf.py build` passou para `esp32s3` e `esp32s31` com o ESP-IDF v6.1.1 (mbedTLS 4.1 e a biblioteca
-`espressif/usb` 1.x do registro de componentes). O `esp32p4` não foi compilado.
-Os consertos de 24/12/2026 (prazo para provar o código, envio que não espera para sempre, a corrida entre escrever e o
-aparelho sair, nome de rede e chave no tamanho máximo) só foram compilados arquivo por arquivo com o ESP-IDF v5.5.5, para
-`esp32s3`: o `tls_identity.c` pede o mbedTLS do v6, então a imagem inteira ainda falta compilar de novo com o v6.
+**Compilado (verdade):** as duas imagens para `esp32s3` com o ESP-IDF v5.5.5 (mbedTLS 3.6.6), sem avisos no código do
+firmware. `esp32s31` passou em 23/12/2026 com o v6.1.1, antes das mudanças; `esp32p4` nunca.
 
-**Rodado: nada em placa.** Isto é, **não testado**, e precisa de uma placa e de uma pessoa: (1) se grava e liga; (2) o
-autoteste do pareamento no início (compara a prova HMAC com um valor que o teste do app, `PairingVectorTest`, também fixa);
-(3) o handshake TLS com o app de verdade (o app aceita TLS 1.2; a placa aceita 1.2, e 1.3 se estiver ligado no sdkconfig); (4) o host USB achar o HX Stomp
-a 12 Mb/s; (5) o `desk rt --bridge` e o app passando pela placa; (6) uma sessão de horas sem cair; (7) memória (heap livre
-durante uma sessão); (8) a recuperação quando o aparelho é desligado e ligado; (9) a segunda conexão ser recusada como "ocupada".
+**Testado no computador** (`IDF_PATH=~/esp/esp-idf firmware/host/run.sh`): o C do firmware (servidor, quadros, pareamento,
+certificado, USB host e diagnóstico) com o mbedTLS e o código de sockets do ESP-IDF, FreeRTOS imitado por threads e um USB de
+mentira que ecoa, sai da porta, trava uma escrita e enche a fila. Do outro lado, o `NetLink` do app: 12 testes.
 
-**Deliberadamente simples (a revisar):** uma conexão por vez, igual à ponte do computador; quem fica 2,5 s sem dar notícia é
-trocado por quem chega. O que o firmware faz com um quadro `OUT` é entregá-lo ao USB sem olhar; um quadro maior que 4096 bytes
-encerra a conexão (o protocolo permite 65535; as transferências do aparelho são de 512). Não há o "descarte de dados velhos por
-500 ms" que o `UsbLink` faz ao abrir o aparelho: a fila de IN é só esvaziada no início da sessão.
+**Não testado, precisa da placa:** ligar; a PSRAM; o host USB de verdade (inclusive desligar e religar a porta); o HX Stomp a
+12 Mb/s; o Wi-Fi inteiro (rede de casa, rede própria, volta da rede, mDNS, página de configuração); o app num tablet; horas sem
+cair; o heap.
 
-**Fraquezas conhecidas:** sem boot seguro nem criptografia de flash (o código está em claro no NVS); sem OTA; o certificado é
-gerado a cada início (como na ponte do computador), então a primeira conexão depois de ligar custa a geração de uma chave
-P-256 (não medido); o código também é a senha da rede própria, então quem a vê tem as duas coisas.
+**Riscos conhecidos:**
+
+- A 12 Mb/s o pacote tem 64 bytes. A placa lê transferências de 512, que terminam num pacote curto: uma resposta de exatamente
+  64, 128… bytes sem o pacote vazio no fim ficaria presa até vir mais alguma coisa. O log do diagnóstico mostra os tamanhos.
+- A placa diz ao app que a transferência é de 512 (como o computador). Se o aparelho não gostar disso a 12 Mb/s, testar 64.
+- Sem boot seguro, sem criptografia de flash, sem OTA. O código é também a senha da rede própria.
+- O certificado é gerado a cada início, como na ponte de computador.
 
 ## Próximos passos
 
-1. Fazer o teste do hub full speed (acima). É o que decide o chip.
-2. Com uma placa na mão: gravar, ver o autoteste, o log do USB (tamanho de pacote), e uma conexão do `desk rt --bridge`.
-3. Medir: tempo de boot até aceitar conexão, heap livre, ida e volta no Wi-Fi.
-4. Se a S3 falhar: S31 com uma placa de high speed conferida no esquema, com o mesmo firmware.
+1. Fotos da placa (as duas faces) e de como o USB do aparelho vai ser ligado, para conferir a fiação e o VBUS.
+2. Passo 1 (acima). Se for `YES`/`YES`, passo 2.
+3. Medir: tempo de boot até aceitar conexão, heap livre, ida e volta no Wi-Fi, uma sessão de horas.
+4. Se a S3 falhar: S31 com uma placa de high speed conferida no esquema.
 5. Depois: caixa, LED melhor, OTA assinada, criptografia de flash.

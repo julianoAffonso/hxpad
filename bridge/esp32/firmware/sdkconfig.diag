@@ -1,0 +1,2 @@
+# The diagnostic build (PROJETO.md, step 1): added to sdkconfig.defaults
+CONFIG_HXB_DIAG=y
