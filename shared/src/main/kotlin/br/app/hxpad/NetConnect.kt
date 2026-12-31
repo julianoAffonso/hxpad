@@ -120,6 +120,20 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
 }
 
+/** The paired device used last, where the network says it is now; looked for only while this is on screen, and asking for nothing. Null with none paired. */
+@Composable
+internal fun lastPaired(model: HxViewModel): Bridges.Bridge? {
+    val saved by model.bridges.saved.collectAsStateWithLifecycle()
+    val found by model.bridgeFinder.found.collectAsStateWithLifecycle()
+    val network = rememberNetworkAccess {}
+    val any = saved.isNotEmpty()
+    LifecycleStartEffect(any) {
+        if (any && network.allowed()) model.bridgeFinder.start()
+        onStopOrDispose { if (any) model.bridgeFinder.stop() }
+    }
+    return saved.firstOrNull()?.let { whereItIs(it, found) }
+}
+
 /** What the ESP32 board says of itself where a computer's bridge says its version. */
 internal fun isBoard(says: String?) = says?.startsWith("ESP32") == true
 

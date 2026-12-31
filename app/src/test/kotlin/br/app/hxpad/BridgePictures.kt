@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -62,6 +63,31 @@ class BridgePictures {
         assertEquals("not here: its own network", printed, whereItIs(printed, listOf(other, nameless)))
         val here = BridgeFinder.Found("HXpad bridge (ESP32)", "192.168.0.31", 4300, PairingCode.parse(code)!!.id)
         assertEquals(Bridges.Bridge("HXpad bridge (ESP32)", "192.168.0.31", 4300, code), whereItIs(printed, listOf(other, nameless, here)))
+    }
+
+    /** A paired device is one tap away on the first screen, at the address the network says now; with none paired there is no such button. */
+    @Test fun theLastPairedIsOneTapAway() {
+        val model = HxViewModel(RuntimeEnvironment.getApplication())
+        val asked = mutableListOf<Bridges.Bridge>()
+        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onRemote = {}, onDemo = {}, last = lastPaired(model), onLast = { asked += it }) } } }
+        fun button(name: String) = compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.net_connect_last, name))
+        button("HXpad Bridge").assertDoesNotExist()
+        model.bridges.remember(Bridges.Bridge("the studio", "192.168.0.10", BridgeWire.PORT, "1123A-BCDEF-GHJKM-NPQRS-TVWXY"))
+        model.bridges.remember(Bridges.Bridge("HXpad Bridge", "192.168.4.1", BridgeWire.PORT, code))
+        compose.waitForIdle()
+        button("the studio").assertDoesNotExist()
+        model.bridgeFinder.found.value = listOf(BridgeFinder.Found("HXpad Bridge", "192.168.0.31", 4300, PairingCode.parse(code)!!.id))
+        compose.waitForIdle()
+        button("HXpad Bridge").performClick()
+        assertEquals(listOf(Bridges.Bridge("HXpad Bridge", "192.168.0.31", 4300, code)), asked)
+        captureScreenRoboImage("$dir/first-screen-paired.png")
+    }
+
+    /** It fits the lowest screens with every button in sight. */
+    @Config(qualifiers = "w961dp-h480dp-mdpi") @Test fun theFirstScreenFitsLyingDown() {
+        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onRemote = {}, onDemo = {}, last = Bridges.Bridge("HXpad Bridge", "h", 1, code)) } } }
+        for (id in listOf(R.string.no_unit, R.string.retry, R.string.net_connect, R.string.remote_control, R.string.demo_try, R.string.about)) compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).assertIsDisplayed()
+        captureScreenRoboImage("$dir/first-screen-low.png")
     }
 
     /** The ESP32 board carries no sound and no firmware: the two are off, and why is said; a computer's bridge installs. */

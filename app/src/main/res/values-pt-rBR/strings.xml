@@ -506,6 +506,7 @@
     <string name="qr_broken">A câmera não abriu. Digite o endereço e o código.</string>
     <string name="qr_other">Este QR code não é do Controle remoto do HXpad.</string>
     <string name="net_saved">Dispositivos já pareados</string>
+    <string name="net_connect_last">Conectar: %1$s</string>
     <string name="net_found">Encontrados nesta rede (toque em um e leia o QR code dele)</string>
     <string name="net_searching">Procurando dispositivos nesta rede…</string>
     <string name="net_forget">Esquecer</string>
