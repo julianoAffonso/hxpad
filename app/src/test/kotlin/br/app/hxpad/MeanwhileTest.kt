@@ -24,7 +24,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
@@ -380,20 +380,38 @@ class MeanwhileTest {
     private fun nine(n: Int) = UiState(link = Link.Connected, preset = 7, name = "Sample", snapshots = sample.snapshots, snapshot = n, secondBank = List(3) { "" }, thirdBank = List(3) { "" })
 
     @Test @Config(qualifiers = "w411dp-h891dp-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    fun `snapshots that do not fit a phone go round, with the one that plays in the middle`() {
+    fun `snapshots that do not fit a phone are dragged, and the one that plays is whole in sight`() {
         var shown by mutableStateOf(nine(8))
         compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
-        fun chip(n: Int) = compose.onNode(hasContentDescription(text(R.string.snapshot_n, n)) and hasClickAction()).fetchSemanticsNode().boundsInRoot
-        fun inTheMiddle(n: Int) = assertEquals("snapshot $n", 411f / 2, chip(n).center.x, 2f)
-        // the last has the first after it, and the first the last before it
-        compose.waitForIdle(); inTheMiddle(9); assertTrue(chip(1).left > chip(9).right); assertTrue(chip(8).right < chip(9).left)
-        shown = shown.copy(snapshot = 0); compose.waitForIdle(); inTheMiddle(1); assertTrue(chip(9).right < chip(1).left)
-        for (n in listOf(4, 8, 3, 7)) { shown = shown.copy(snapshot = n - 1); compose.waitForIdle(); inTheMiddle(n) }
-        // rolled by hand it stays, until another plays
-        compose.onNode(hasContentDescription(text(R.string.snapshot_n, 7)) and hasClickAction()).performTouchInput { swipeLeft(startX = right, endX = right - 150f) }
-        compose.waitForIdle(); val left = chip(8).left
-        shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle(); assertEquals(left, chip(8).left, 1f)
-        shown = shown.copy(snapshot = 1); compose.waitForIdle(); inTheMiddle(2)
+        fun node(n: Int) = compose.onNode(hasContentDescription(text(R.string.snapshot_n, n)) and hasClickAction())
+        fun left(n: Int) = node(n).fetchSemanticsNode().positionInRoot.x
+        fun whole(n: Int) { compose.waitForIdle(); val at = left(n); val wide = node(n).fetchSemanticsNode().size.width; assertTrue("$n at $at, $wide wide", at >= 0f && at + wide <= 411f) }
+        whole(9)
+        for (n in listOf(1, 8, 3, 9, 2, 7)) { shown = shown.copy(snapshot = n - 1); whole(n) }
+        // one already in sight moves nothing
+        val was = left(7); shown = shown.copy(snapshot = 5); compose.waitForIdle(); assertEquals(was, left(7), 1f)
+        // dragged by hand it stays, until another plays
+        node(6).performTouchInput { swipeRight(startX = left, endX = left + 200f) }
+        compose.waitForIdle(); val left = left(6); assertTrue("dragged: $left", left(7) > was + 20f)
+        shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle(); assertEquals(left, left(6), 1f)
+        shown = shown.copy(snapshot = 8); whole(9)
+    }
+
+    /** A name is measured as it is written: what stops fitting is dragged, what fits again rests, and the one that plays is whole whatever it is called. */
+    @Test @Config(qualifiers = "w411dp-h891dp-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `a renamed snapshot is still whole in sight`() {
+        val three = nine(2).copy(secondBank = null, thirdBank = null)
+        var shown by mutableStateOf(three)
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
+        fun chip(name: String) = compose.onNode(hasText(name) and hasClickAction()).fetchSemanticsNode().let { it.positionInRoot.x to it.positionInRoot.x + it.size.width }
+        fun whole(name: String) { compose.waitForIdle(); val (from, to) = chip(name); assertTrue("$name from $from to $to", from >= 0f && to <= 411f) }
+        fun named(vararg names: String) { shown = three.copy(snapshots = names.map { Preset.Snapshot(it, true) }) }
+        named("Base", "Solo", "Final"); for (n in listOf("Base", "Solo", "Final")) whole(n)
+        named("WWWWWWWWWWWWWWWW", "MMMMMMMMMMMMMMMM", "WMWMWMWMWMWMWMWM"); whole("WMWMWMWMWMWMWMWM")
+        named("Base", "Solo", "Final"); for (n in listOf("Base", "Solo", "Final")) whole(n)
+        // nine of them, the one that plays renamed at the edge
+        shown = nine(6); compose.waitForIdle()
+        for (name in listOf("Refrao final alto", "MMMMMMMMMMMMMMMM", "Solo")) { shown = nine(6).copy(thirdBank = listOf(name, "", "")); whole(name) }
     }
 
     /** The Chuwi standing up is 600 dp wide: 8 and 9 were out of sight there (30/12/2026). */

@@ -1,12 +1,22 @@
 package br.app.hxpad
 
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.lazy.LazyListItemInfo
-import androidx.compose.foundation.lazy.LazyListLayoutInfo
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import kotlinx.coroutines.flow.first
-import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -298,7 +308,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             } else { ThePreset(); TheUnit(); TheApp() }
         }
     }
-    // in the middle of the width while they fit it; when they do not, they go round, with the one that plays in the middle
+    // in the middle of the width while they fit it; when they do not, the line is dragged, with the one that plays always in sight
     @Composable
     fun Snapshots(modifier: Modifier) = BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val (brief, fits) = snapshotShort(st, maxWidth)
@@ -316,7 +326,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             Text(said, if (said == "${i + 1}") Modifier.semantics { contentDescription = whole[i] } else Modifier)
         })
         if (fits) Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { for (i in chips) Chip(i) }
-        else SnapshotsRound(chips, chips.indexOf(st.snapshot), st.preset) { Chip(it) }
+        else SnapshotsLine(chips, chips.indexOf(st.snapshot), st.preset) { Chip(it) }
     }
     val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty() && snapsShown
     val bar = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
@@ -1280,31 +1290,40 @@ private fun snapshotShort(st: UiState, room: Dp): Pair<Int, Boolean> {
 private const val MAKE = -1
 
 /**
- * [chips], wider together than the line, going round without an end: after the last comes the first. The one at [playing] comes to the middle
- * whenever it changes, by the shorter way; between two changes the line stays where the user rolled it.
+ * [chips], wider together than the line, dragged sideways. When the one at [playing] changes, or its name, the line moves just as much as it takes to have
+ * it whole in sight, with a bit of its neighbour; between two changes it stays where the user left it.
  */
 @Composable
-private fun SnapshotsRound(chips: List<Int>, playing: Int, preset: Int, chip: @Composable (Int) -> Unit) {
-    val many = chips.size
-    val line = rememberLazyListState(TURNS / 2 * many + maxOf(playing, 0))
-    LaunchedEffect(playing, many, preset) {
-        if (playing < 0) return@LaunchedEffect
-        val seen = snapshotFlow { line.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
-        fun middle(info: LazyListLayoutInfo) = (info.viewportStartOffset + info.viewportEndOffset) / 2
-        fun LazyListItemInfo.off(info: LazyListLayoutInfo) = offset + size / 2 - middle(info)
-        val now = seen.visibleItemsInfo.minBy { abs(it.off(seen)) }.index
-        val ahead = (playing - now).mod(many)
-        val to = now + if (ahead > many / 2) ahead - many else ahead
-        if (seen.visibleItemsInfo.none { it.index == to }) line.animateScrollToItem(to)
-        line.layoutInfo.let { info -> info.visibleItemsInfo.firstOrNull { it.index == to }?.let { line.animateScrollBy(it.off(info).toFloat()) } }
-    }
-    LazyRow(Modifier.fillMaxWidth(), line, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        items(TURNS * many) { chip(chips[it % many]) }
+private fun SnapshotsLine(chips: List<Int>, playing: Int, preset: Int, chip: @Composable (Int) -> Unit) {
+    val line = rememberScrollState()
+    val sight = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val beside = with(LocalDensity.current) { 28.dp.toPx() }
+    LaunchedEffect(playing, chips.size, preset, size) { withFrameNanos { }; sight.bringIntoView(Rect(-beside, 0f, size.width + beside, size.height.toFloat())) }
+    Row(Modifier.turnedByMouse(line).horizontalScroll(line).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        chips.forEachIndexed { at, i -> Box(if (at == playing) Modifier.bringIntoViewRequester(sight).onSizeChanged { size = it } else Modifier) { chip(i) } }
     }
 }
 
-/** how many times round the snapshots' line goes: more than anyone rolls it, half to each side */
-private const val TURNS = 10_000
+/** A line that rolls sideways takes a finger and a trackpad by itself, and neither the wheel of a mouse nor its drag: here it takes both. */
+private fun Modifier.turnedByMouse(line: ScrollState) = pointerInput(line) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            if (event.type != PointerEventType.Scroll) continue
+            val by = event.changes.first().scrollDelta
+            if (by.x == 0f && by.y != 0f) { line.dispatchRawDelta(by.y * 24.dp.toPx()); event.changes.forEach { it.consume() } }
+        }
+    }
+}.pointerInput(line) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.type != PointerType.Mouse) return@awaitEachGesture
+        val from = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over -> change.consume(); line.dispatchRawDelta(-over) } ?: return@awaitEachGesture
+        horizontalDrag(from.id) { line.dispatchRawDelta(-it.positionChange().x); it.consume() }
+    }
+}
+
 
 private val UNNAMED_SNAPSHOT = Regex("(?i)snapshot ?[1-9]")
 
