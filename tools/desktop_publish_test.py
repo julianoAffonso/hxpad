@@ -16,6 +16,8 @@ class Kept(d.Release):
     def __init__(self, folder, ends):
         self.folder, self.ends, self.has, self.log, self.unproven = pathlib.Path(folder), list(ends), {}, [], set()
         self.version = 0
+        self.lost = None        # a file whose upload takes the old one away and then fails, once, as gh's --clobber can
+        self.title = self.text = ''
 
     def names(self):
         return list(self.has)
@@ -25,11 +27,25 @@ class Kept(d.Release):
 
     def upload(self, *paths):
         for p in paths:
+            if p.name == self.lost:
+                self.lost = None
+                self.has.pop(p.name, None)
+                raise subprocess.CalledProcessError(1, ['gh', 'release', 'upload'], stderr='the connection was lost')
             self.has[p.name] = p.read_text(encoding='utf-8')
             self.log.append(p.name)
 
     def describe(self, title, text, commit):
         self.title, self.text, self.commit = title, text, commit
+
+    def described(self):
+        return self.title, self.text
+
+    def package(self, name):
+        if name in self.unproven:
+            raise subprocess.CalledProcessError(1, ['gh', 'attestation'], stderr='no proof')
+        path = self.folder / f'published-{name}'
+        path.write_text(self.has[name], encoding='utf-8')
+        return path
 
     def jobs(self, run):
         return self.ends.pop(0) if len(self.ends) > 1 else self.ends[0]
@@ -131,6 +147,69 @@ class DesktopPublishTest(unittest.TestCase):
         self.assertEqual([['New', 'Newer', 'Last']], [v['en'] for v in mac['notes'][:1]])
         self.assertEqual(40, self.code(d.ALL))
 
+    def loses(self, name, code, *ends):
+        """A run that takes [name] away and fails before the new one is there."""
+        self.release.lost = name
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_(code, *ends)
+        self.assertNotIn(name, self.release.has)
+
+    def third(self):
+        self.run_(20, ENDS)
+        self.commit('three\n\nRelease-Note: Newer · Mais novo')
+
+    def test_sums_lost_in_the_middle_are_made_again_for_every_system(self):
+        self.third()
+        self.loses(d.SUMS, 30, {'Windows x64': 'success'})
+        self.run_(30, {**dict.fromkeys(ENDS, 'cancelled'), 'Windows x64': 'success'})
+        names = [line.split()[1] for line in self.release.has[d.SUMS].splitlines()]
+        self.assertEqual(sorted(f for s in d.SYSTEMS for f in d.files(s)), names)
+        self.sums_hold()
+
+    def test_lost_sums_are_made_again_by_a_run_with_nothing_newer_too(self):
+        self.run_(20, ENDS)
+        del self.release.has[d.SUMS]
+        self.run_(20, ENDS)
+        self.assertEqual(9, len(self.release.has[d.SUMS].splitlines()))
+        self.sums_hold()
+
+    def test_lost_sums_are_not_made_of_a_package_without_its_proof(self):
+        self.third()
+        self.loses(d.SUMS, 30, {'Windows x64': 'success'})
+        self.release.unproven = {'hxpad-desktop-linux-x64.deb'}
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_(30, ENDS)
+        self.assertEqual([], self.release.log)
+
+    def test_a_systems_version_lost_in_the_middle_is_not_taken_for_an_older_one(self):
+        self.run_(20, NO_MAC)
+        self.commit('three\n\nRelease-Note: Newer · Mais novo')
+        self.loses(d.own('windows-x64'), 30, {'Windows x64': 'success'})
+        # the release goes on saying which one Windows has, whatever others publish, and older programs are told of no other
+        self.run_(30, {**dict.fromkeys(ENDS, 'cancelled'), 'Linux x64': 'success'})
+        self.assertIn('- Windows: 0.1.20', self.release.text)
+        self.assertEqual(10, self.code(d.ALL))
+        # an older run takes nothing back
+        with self.assertRaisesRegex(ValueError, 'desktop-version-windows-x64.json is missing.*0.1.20'):
+            self.run_(15, {'Windows x64': 'success'})
+        self.assertEqual([], self.release.log)
+        # the run done again puts it back, with every note since the version that is known
+        self.run_(30, {**dict.fromkeys(ENDS, 'cancelled'), 'Windows x64': 'success'})
+        windows = json.loads(self.release.has[d.own('windows-x64')])
+        self.assertEqual((30, ['New', 'Newer']), (windows['versionCode'], windows['notes'][0]['en']))
+
+    def test_the_version_of_all_lost_in_the_middle_comes_back(self):
+        self.third()
+        self.loses(d.ALL, 30, ENDS)
+        self.run_(30, ENDS)
+        self.assertEqual(30, self.code(d.ALL))
+        # with a system's own lost too nothing tells what its notes go from: it stops, and does not start anew
+        del self.release.has[d.ALL], self.release.has[d.own('mac-x64')]
+        self.commit('four\n\nRelease-Note: Last · Último')
+        with self.assertRaisesRegex(ValueError, 'desktop-version-mac-x64.json and desktop-version.json are missing'):
+            self.run_(40, {'macOS x64': 'success'})
+        self.assertEqual([], self.release.log)
+
     def test_an_old_run_repeated_takes_nothing_back(self):
         self.run_(20, NO_MAC)
         self.commit('three\n\nRelease-Note: Newer · Mais novo')
@@ -156,6 +235,19 @@ class DesktopPublishTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no release notes'):
             self.run_(30, ENDS)
         self.assertEqual([], self.release.log)
+
+    def test_gh_is_asked_for_the_text_and_for_a_packages_proof(self):
+        asked = []
+
+        class Asked(d.Release):
+            def gh(self, *args):
+                asked.append(args[:2])
+                return json.dumps({'name': 'HXpad for computers 0.1.663', 'body': d.LATE + '\r\n- Mac, Intel: 0.1.660\r\n\r\n- Windows: 0.1.1'})
+        release = Asked('o/n', pathlib.Path(self.dir.name) / 'out')
+        self.assertEqual({**dict.fromkeys(d.SYSTEMS, 663), 'mac-x64': 660}, d.told(release))
+        asked.clear()
+        self.assertEqual('a.zip', release.package('a.zip').name)
+        self.assertEqual([('release', 'download'), ('attestation', 'verify')], asked)
 
     def test_the_workflow_has_these_jobs_and_files(self):
         text = (d.desktop_release.ROOT / '.github/workflows/desktop-packages.yml').read_text(encoding='utf-8')
