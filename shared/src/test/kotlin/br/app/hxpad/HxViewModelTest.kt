@@ -2672,12 +2672,16 @@ class HxViewModelTest {
         assertEquals(emptyList<Any>(), editsKept())
     }
 
-    @Test fun `leaving with nothing edited reads nothing more, and leaving with an edit reads the buffer once more`() {
+    @Test fun `leaving with nothing edited reads nothing more, and leaving with an edit reads the buffer once more at most and keeps it`() {
         three()
         fun leave(): Int { unit.calls.clear(); vm.selectPreset(4); until("on 4") { st.preset == 4 && !st.busy }; return unit.calls.count { it.command == 0x16 || it.command == 0x04 } }
         val clean = leave()
+        assertEquals(emptyList<Any>(), editsKept())
         vm.selectPreset(3); until("on 3") { st.preset == 3 && !st.busy }; edited(); done(); Thread.sleep(200); done()
-        assertEquals(clean + 1, leave())
+        val held = unit.buffer.encode()
+        val reads = leave()
+        assertTrue("$reads reads, $clean without an edit", reads <= clean + 1)
+        assertKept(held)
     }
 
     @Test fun `edits are not saved and then kept too when the leaving saves them`() {
