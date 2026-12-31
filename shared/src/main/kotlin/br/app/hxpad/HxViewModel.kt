@@ -844,8 +844,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 }
                 else if (run.lookAt != 0L && System.currentTimeMillis() >= run.lookAt && run.due == 0L && !calm.owed && !Grip.on) { run.lookAt = 0L; asStored(run, s) }
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
-                else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
-                else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
+                else if (System.currentTimeMillis() - volumeRead > if (metersSeen) 700 else 2000) volume(s)             // the knob tells nobody when it turns
+                else if (extras && System.currentTimeMillis() - extrasRead > if (metersSeen) 120 else 1000) extras(s)             // the knob tells nobody when it turns
             }
         } catch (e: Exception) {
             val pulled = (e as? ProtocolException)?.limit == ProtocolException.Limit.GONE
@@ -922,6 +922,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal var stepPauseMs = 700L
 
     private fun lookLater(run: Run) { run.lookAt = System.currentTimeMillis() + stepPauseMs }
+
+    /** Said by a job that asks nothing of the unit but what it holds: the preset is as it was, and Save stays as it is. */
+    private fun onlyRead() { live?.settled = true }
 
     /** Something was asked of the unit: what was found to be as stored may not be any more, and is marked until looked at again. */
     private fun edited() {
@@ -1194,6 +1197,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     @Volatile private var firmwareSays: String? = null
     /** false once the unit said it has no such command: a stock firmware is asked once */
     @Volatile private var extras = true
+    /** the levels and the VOLUME are on the screen; behind another one they are asked for seldom, and the screen is not drawn again for them */
+    @Volatile internal var metersSeen = true
 
     private fun extras(s: Session, told: Session.Extras? = s.extras()) {
         extrasRead = System.currentTimeMillis()
@@ -1263,6 +1268,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Reads everything from the unit into a zip at the place the user picked (the tablet's storage, Google Drive…). */
     fun backup(uri: Uri) = onceThere(uri) {
         long({ it.copy(backup = 0 to it.names.size, backupResult = "") }, { it.copy(backup = null) }) { s ->
+            onlyRead()
             val app = getApplication<Application>()
             val made = isEmpty(uri)
             val result = try {
@@ -2214,6 +2220,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val app = getApplication<Application>()
         val names = _state.value.names
         long({ it.copy(backup = 0 to names.size, listing = true) }, { it.copy(backup = null, listing = false) }) { s ->
+            onlyRead()
             var written = false
             // a file that was there before, picked to be written over, is the user's: only one the picker just made may go
             val made = isEmpty(uri)
@@ -2277,6 +2284,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun presetTo(uri: Uri, slot: Int, exportingHlx: Boolean) {
         val app = getApplication<Application>()
         long { s ->
+            onlyRead()
             val made = isEmpty(uri)
             val said = try {
                 val doc = s.stored(slot) ?: throw java.io.IOException("the unit gave no preset for position $slot")
@@ -2969,7 +2977,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
-    fun loadIrs() { val run = live ?: return; run.jobs += { s -> val l = s.irs(); _state.update { it.copy(irs = l) } } }
+    fun loadIrs() { val run = live ?: return; run.jobs += { s -> run.settled = true; val l = s.irs(); _state.update { it.copy(irs = l) } } }
 
     /** The block's value that picks a User IR slot, and the kind of file it takes: set when its list opens. */
     private class Target(val cell: Int, val index: Int, val kind: String, val preset: Int, val model: Int, /** the session it was chosen in, and whether of the demonstration */ val run: Run? = null, val demo: Boolean = false)
@@ -3243,6 +3251,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val app = getApplication<Application>()
         val slot = e.ir
         long { s ->
+            onlyRead()
             if (e.run !== live && s.irs().firstOrNull { it.slot == slot }?.name.orEmpty() != e.name) return@long nothingFor(uri, R.string.export_again)
             val made = isEmpty(uri)
             val said = try {
@@ -3328,7 +3337,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 // one changed on the screen since is not taken back by what the unit had before it
                 _state.update { if (live === run && !run.latest.containsKey(-1 to d.id)) it.copy(settings = it.settings + (d.id to v)) else it }
             }
-            run.settled = true          // read, nothing asked for
+            onlyRead()
         }
     }
 

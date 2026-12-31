@@ -7,7 +7,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["docs/index.html", "docs/sitemap.xml", "docs/robots.txt", "docs/logo.svg", "docs/bridge.sh", "docs/download/**", "docs/readme/social-en.png", "docs/stagebook/**", "docs/ajuda/**", "docs/help/**", ".github/workflows/pages.yml"]
+    paths: ["docs/index.html", "docs/sitemap.xml", "docs/robots.txt", "docs/logo.svg", "docs/bridge.sh", "docs/download/**", "docs/video/**", "docs/readme/social-en.png", "docs/stagebook/**", "docs/ajuda/**", "docs/help/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
       url: ${{ steps.again.outputs.page_url || steps.first.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
-      - run: mkdir site && cp -R docs/index.html docs/sitemap.xml docs/robots.txt docs/logo.svg docs/bridge.sh docs/download docs/stagebook docs/ajuda docs/help site/
+      - run: mkdir site && cp -R docs/index.html docs/sitemap.xml docs/robots.txt docs/logo.svg docs/bridge.sh docs/download docs/video docs/stagebook docs/ajuda docs/help site/
       # the picture a link to the site is shown with (og:image)
       - run: mkdir site/readme && cp docs/readme/social-en.png site/readme/
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0

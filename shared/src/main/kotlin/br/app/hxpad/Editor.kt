@@ -1297,13 +1297,16 @@ internal fun snapshotLabel(name: String, index: Int, short: Int): String =
 private fun snapshotShort(st: UiState, room: Dp): Pair<Int, Boolean> {
     val measure = rememberTextMeasurer(); val style = MaterialTheme.typography.labelLarge; val density = LocalDensity.current
     val names = (0..8).mapNotNull { i -> st.snapshotName(i)?.let { i to it } }
-    for (short in (if (names.size > 3) 1 else 0)..2) {
-        val said = names.map { (i, name) -> snapshotLabel(name, i, short) } + listOfNotNull(st.snapsToMake?.let { "+ ${it + 1}–${it + 3}" })
-        val wide = with(density) { said.fold(0) { sum, t -> sum + measure.measure(t, style).size.width }.toDp() }
-        // each chip's own margins and what is between two of them, and the line's ends
-        if (wide + 40.dp * said.size + 16.dp <= room) return short to true
+    val said = ((if (names.size > 3) 1 else 0)..2).map { short -> short to names.map { (i, name) -> snapshotLabel(name, i, short) } + listOfNotNull(st.snapsToMake?.let { "+ ${it + 1}–${it + 3}" }) }
+    // measured again only for other names or another width, not at each level read
+    return remember(said, room, measure, style, density) {
+        val fit = said.firstOrNull { (_, line) ->
+            val wide = with(density) { line.fold(0) { sum, t -> sum + measure.measure(t, style).size.width }.toDp() }
+            // each chip's own margins and what is between two of them, and the line's ends
+            wide + 40.dp * line.size + 16.dp <= room
+        }
+        (fit?.first ?: 2) to (fit != null)
     }
-    return 2 to false
 }
 
 /** in the snapshots' line, what is no snapshot: the way to make more */

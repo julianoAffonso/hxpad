@@ -65,6 +65,16 @@ class EditedMarkTest {
         leaves()
     }
 
+    @Test fun `what only reads leaves the mark off`() {
+        open()
+        press(1, "on"); unit.stomped(1); dark("off again")
+        vm.stepPauseMs = 60_000         // one lit now by mistake would stay lit
+        for ((what, read) in listOf("the IRs" to { vm.loadIrs() }, "the settings" to { vm.loadSettings() })) {
+            val n = unit.calls.size; read(); until(what) { unit.calls.size > n && !st.settingsLoading }; Thread.sleep(300)
+            assertTrue(what, !st.modified)
+        }
+    }
+
     @Test fun `what is left different stays lit, and is asked about`() {
         open()
         press(1, "the chorus"); press(2, "the drive"); rested()

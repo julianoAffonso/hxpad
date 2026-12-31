@@ -47,7 +47,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     var footswitchHeld by rememberSaveable { mutableStateOf(false) }      // that one, or the preset's, at its hold
     var commandsAt by rememberSaveable { mutableStateOf(-1) }      // the slot the footswitches of the preset open at
     val context = br.app.hxpad.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
+    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.metersSeen = screen == Screen.Editor || screen == Screen.Presets || screen == Screen.Browser; model.clearMessage() }     // what went wrong on one screen is not the next one's
     val unitWork by UnitWork.running.collectAsStateWithLifecycle()
     val installing = UnitWork.firmware.collectAsStateWithLifecycle().value > 0
     val autoBlocker = remember { AutoBlocker.available(context) }

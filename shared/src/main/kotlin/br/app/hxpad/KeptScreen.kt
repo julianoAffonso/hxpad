@@ -1,5 +1,8 @@
 package br.app.hxpad
 
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +76,9 @@ private fun what(c: Kept.Copy) = when (c.kind) {
  */
 @Composable
 internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
-    val all = remember(st.keptChanged, st.puttingBack, st.demo) { model.keptCopies() }
+    // the folder is read off the screen's thread; null until it was
+    val read by produceState<List<Kept.Copy>?>(null, st.keptChanged, st.puttingBack, st.demo) { value = withContext(Dispatchers.IO) { model.keptCopies() } }
+    val all = read.orEmpty()
     var open by remember { mutableStateOf(emptySet<String>()) }
     var picked by remember { mutableStateOf<Kept.Copy?>(null) }
     var deleting by remember { mutableStateOf<List<Kept.Copy>?>(null) }
@@ -86,7 +91,8 @@ internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
         Text(stringResource(R.string.kept_only_here), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.kept_about, Kept.MOST), Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (all.isEmpty()) Text(stringResource(R.string.kept_none), Modifier.padding(16.dp))
+        if (read == null) Unit
+        else if (all.isEmpty()) Text(stringResource(R.string.kept_none), Modifier.padding(16.dp))
         else LazyColumn(Modifier.weight(1f)) {
             items(lines(all, open), key = { it.key }) { line ->
                 when (line) {
