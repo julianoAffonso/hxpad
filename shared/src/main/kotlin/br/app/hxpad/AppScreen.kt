@@ -188,7 +188,7 @@ internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout:
             Button(onClick = retry) { Text(stringResource(R.string.retry)) }
             Spacer(Modifier.height(8.dp))
             if (last != null) {
-                androidx.compose.material3.FilledTonalButton(onClick = { onLast(last) }) { Text(stringResource(R.string.net_connect_last, last.name.ifEmpty { last.host }), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                androidx.compose.material3.OutlinedButton(onClick = { onLast(last) }) { Text(stringResource(R.string.net_connect_last, last.name.ifEmpty { last.host }), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 Spacer(Modifier.height(8.dp))
             }
             if (serving) Text(stringResource(R.string.net_serving), textAlign = androidx.compose.ui.text.style.TextAlign.Center) else androidx.compose.material3.OutlinedButton(onClick = onNet) { Text(stringResource(R.string.net_connect)) }

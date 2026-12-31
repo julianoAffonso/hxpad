@@ -505,6 +505,8 @@
     <string name="qr_refused">O HXpad não tem acesso à câmera. Libere nas permissões do app ou digite o código.</string>
     <string name="qr_broken">A câmera não abriu. Digite o endereço e o código.</string>
     <string name="qr_other">Este QR code não é do Controle remoto do HXpad.</string>
+    <string name="net_board">O HXpad Bridge é só para o projeto com a placa ESP32.</string>
+    <string name="net_board_how">Veja como fazer</string>
     <string name="net_saved">Dispositivos já pareados</string>
     <string name="net_connect_last">Conectar: %1$s</string>
     <string name="net_found">Encontrados nesta rede (toque em um e leia o QR code dele)</string>

@@ -1,5 +1,13 @@
 package br.app.hxpad
 
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import br.app.hxpad.platform.LocalContext
+import br.app.hxpad.platform.openPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,6 +87,11 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.net_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val context = LocalContext.current
+                Text(buildAnnotatedString {
+                    append(stringResource(R.string.net_board) + " ")
+                    withLink(LinkAnnotation.Clickable("esp32", TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))) { runCatching { context.openPage(BOARD_PAGE) } }) { append(stringResource(R.string.net_board_how)) }
+                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // always there: some tablets have a camera and do not declare it; with none, the next screen says so
                 if (READS_QR) Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 if (refused) Text(stringResource(R.string.net_no_permission), color = MaterialTheme.colorScheme.error)
@@ -133,6 +146,9 @@ internal fun lastPaired(model: HxViewModel): Bridges.Bridge? {
     }
     return saved.firstOrNull()?.let { whereItIs(it, found) }
 }
+
+/** How the ESP32 board is made: a project apart, which nobody needs to use HXpad. */
+internal const val BOARD_PAGE = "https://hxpad.app.br/esp32/"
 
 /** What the ESP32 board says of itself where a computer's bridge says its version. */
 internal fun isBoard(says: String?) = says?.startsWith("ESP32") == true

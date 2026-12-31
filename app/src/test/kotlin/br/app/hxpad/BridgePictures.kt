@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -88,6 +89,19 @@ class BridgePictures {
         compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onRemote = {}, onDemo = {}, last = Bridges.Bridge("HXpad Bridge", "h", 1, code)) } } }
         for (id in listOf(R.string.no_unit, R.string.retry, R.string.net_connect, R.string.remote_control, R.string.demo_try, R.string.about)) compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).assertIsDisplayed()
         captureScreenRoboImage("$dir/first-screen-low.png")
+    }
+
+    /** The board is a project apart: said in one line, whose link opens its page. */
+    @Config(qualifiers = "pt-rBR-w961dp-h528dp-mdpi") @Test fun theBoardIsSaidToBeAProjectApart() {
+        val app = RuntimeEnvironment.getApplication()
+        val model = HxViewModel(app)
+        compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { NetConnect(model) {} } } }
+        val line = compose.onNodeWithText(app.getString(R.string.net_board), substring = true)
+        line.assertIsDisplayed()
+        captureScreenRoboImage("$dir/connect-low.png")
+        line.performFirstLinkClick()
+        compose.waitForIdle()
+        assertEquals(BOARD_PAGE, org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.dataString)
     }
 
     /** The ESP32 board carries no sound and no firmware: the two are off, and why is said; a computer's bridge installs. */
