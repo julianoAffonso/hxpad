@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,8 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -166,8 +167,13 @@ private fun Steps(st: UiState, s: Equalizer.State, eq: Equalizer) {
     fun Three(modifier: Modifier) = Step(stringResource(R.string.eq_step_volume), modifier) { Volume(st, s, eq) }
     if (wide) Row(Modifier.fillMaxSize().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         One(Modifier.weight(0.29f).fillMaxHeight()); Two(Modifier.weight(0.42f).fillMaxHeight()); Three(Modifier.weight(0.29f).fillMaxHeight())
-    } else Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        One(Modifier.weight(0.31f).fillMaxWidth()); Two(Modifier.weight(0.42f).fillMaxWidth()); Three(Modifier.weight(0.27f).fillMaxWidth())
+    } else BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+        // a tall window has room for all of the third step; a phone's shares what there is
+        val tall = maxHeight > 850.dp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            One(Modifier.weight(0.31f).fillMaxWidth()); Two(Modifier.weight(0.42f).fillMaxWidth())
+            Three(if (tall) Modifier.fillMaxWidth() else Modifier.weight(0.27f).fillMaxWidth())
+        }
     }
 }
 
@@ -236,16 +242,28 @@ private fun Presets(st: UiState, s: Equalizer.State, eq: Equalizer) {
     LazyColumn(Modifier.fillMaxSize().fadesBelow(MaterialTheme.colorScheme.surfaceContainer) { list.canScrollForward }, state = list) {
         items(items, key = { "${it.slot}/${it.snapshot}" }) { item ->
             val mark = s.choice.marks[item.slot]
+            val way = s.ways[item.slot]
+            // read where it is stored as its line comes into sight
+            if (item.snapshot < 0 && s.choice.outputs != Equalizer.Outputs.TOGETHER) LaunchedEffect(item.slot, way == null) { if (way == null) eq.look(item.slot) }
             if (item.snapshot < 0) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { eq.mark(item.slot, mark == null) }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(mark != null, { eq.mark(item.slot, it) })
-                Text("%03d  %s".format(item.slot, st.names[item.slot]), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (mark == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                Column(Modifier.weight(1f)) {
+                    Text("%03d  %s".format(item.slot, st.names[item.slot]), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (mark == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                    val why = way?.why
+                    if (why != null && s.choice.outputs != Equalizer.Outputs.TOGETHER) {
+                        val said = stringResource(R.string.eq_no_split, stringResource(when (why) { Equalize.Joined.SEND -> R.string.eq_why_send; Equalize.Joined.AFTER -> R.string.eq_why_after; Equalize.Joined.MIXED -> R.string.eq_why_mixed; else -> R.string.eq_why_path }))
+                        // and what it comes to, for a marked one
+                        val then = if (mark == null) null else stringResource(if (s.stays(item.slot)) R.string.eq_as_is else R.string.eq_move_together)
+                        Text(listOfNotNull(said, then).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = CARE)
+                    }
+                }
                 if (mark == null) Text(stringResource(R.string.eq_as_is), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else if (several) {
+                else if (several && !s.stays(item.slot)) {
                     val of = s.instruments.firstOrNull { it.id == mark.instrument } ?: s.instruments.first()
                     Choose(of.name.let { if (it.length > 18) it.take(17) + "…" else it }, tone(s, of.id), s.instruments.map { i -> i.name to { eq.instrument(item.slot, i.id) } })
                 }
-            } else if (mark != null) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            } else if (mark != null && !s.stays(item.slot)) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 val solo = mark.solos[item.snapshot] ?: 0
                 Text(stringResource(R.string.eq_snapshot, item.snapshot + 1, item.name), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 val solos = (1..Equalize.MOST_SOLO).map { stringResource(R.string.eq_solo, it) }
@@ -258,46 +276,63 @@ private fun Presets(st: UiState, s: Equalizer.State, eq: Equalizer) {
     }
 }
 
-/** Two ways, one of them chosen. */
+/** One of a few ways: filled when it is the one. Low, so that the third step is all in sight on a tablet lying down. */
 @Composable
-private fun Either(one: String, other: String, second: Boolean, pick: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    @Composable
-    fun Side(text: String, on: Boolean, tap: () -> Unit) =
-        if (on) Button(tap, Modifier.weight(1f).semantics { selected = true }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text(text, maxLines = 2, textAlign = TextAlign.Center) }
-        else OutlinedButton(tap, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) { Text(text, maxLines = 2, textAlign = TextAlign.Center) }
-    Side(one, !second) { pick(false) }
-    Side(other, second) { pick(true) }
+private fun RowScope.Pick(text: String, on: Boolean, tap: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(50)
+    Box(Modifier.weight(1f).heightIn(min = 36.dp).clip(shape).background(if (on) colors.primary else Color.Transparent).border(1.dp, if (on) colors.primary else colors.outline, shape)
+        .selectable(selected = on, role = Role.RadioButton, onClick = tap).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = if (on) colors.onPrimary else colors.primary, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2)
+    }
 }
+
+@Composable
+private fun Picks(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
 
 @Composable
 private fun Volume(st: UiState, s: Equalizer.State, eq: Equalizer) {
     var picking by remember { mutableStateOf(false) }
     Column(Modifier.rolling(MaterialTheme.colorScheme.surfaceContainer), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Either(stringResource(R.string.eq_mine), stringResource(R.string.eq_safe), s.choice.safe) { eq.safe(it) }
-        if (!s.choice.safe) {
+        Picks {
+            Pick(stringResource(R.string.eq_mine), !s.choice.safe) { eq.safe(false) }
+            Pick(stringResource(R.string.eq_safe), s.choice.safe) { eq.safe(true) }
+        }
+        if (s.choice.safe) note(stringResource(R.string.eq_safe_about))
+        else {
             val slot = eq.referenceSlot(s.choice)
             Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (slot == null) stringResource(R.string.eq_mark_first) else "%03d %s".format(slot, st.names.getOrElse(slot) { "" }), fontWeight = FontWeight.SemiBold)
+                        Text(if (slot == null) stringResource(R.string.eq_mark_first) else "%03d %s".format(slot, st.names.getOrElse(slot) { "" }), fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (slot != null) Text(stringResource(R.string.eq_follow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { picking = true }) { Text(stringResource(R.string.eq_change)) }
+                    TextButton(onClick = { picking = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.eq_change)) }
                 }
             }
         }
-        note(stringResource(if (s.choice.safe) R.string.eq_safe_about else R.string.eq_mine_about))
+        Spacer(Modifier.height(2.dp))
         Heading(stringResource(R.string.eq_outputs))
-        Either(stringResource(R.string.eq_apart), stringResource(R.string.eq_together), s.choice.together) { eq.together(it) }
-        note(stringResource(if (s.choice.together) R.string.eq_together_about else R.string.eq_apart_about))
-        Heading(stringResource(R.string.eq_solo_title))
-        if (s.choice.together) note(stringResource(R.string.eq_solo_together))
-        else {
-            note(stringResource(if (s.choice.soloBoth) R.string.eq_solo_both else R.string.eq_solo_left))
-            Row(Modifier.fillMaxWidth().clickable { eq.soloBoth(!s.choice.soloBoth) }, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.eq_solo_right), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Switch(s.choice.soloBoth, eq::soloBoth)
-            }
+        val outputs = s.choice.outputs
+        Picks {
+            Pick(stringResource(R.string.eq_together), outputs == Equalizer.Outputs.TOGETHER) { eq.outputs(Equalizer.Outputs.TOGETHER) }
+            Pick(stringResource(R.string.eq_left_only), outputs == Equalizer.Outputs.LEFT) { eq.outputs(Equalizer.Outputs.LEFT) }
+        }
+        Picks {
+            Pick(stringResource(R.string.eq_right_only), outputs == Equalizer.Outputs.RIGHT) { eq.outputs(Equalizer.Outputs.RIGHT) }
+            Pick(stringResource(R.string.eq_apart), outputs == Equalizer.Outputs.EACH) { eq.outputs(Equalizer.Outputs.EACH) }
+        }
+        note(stringResource(when (outputs) {
+            Equalizer.Outputs.LEFT -> R.string.eq_left_about
+            Equalizer.Outputs.RIGHT -> R.string.eq_right_about
+            Equalizer.Outputs.EACH -> if (s.choice.soloBoth) R.string.eq_solo_both else R.string.eq_apart_about
+            Equalizer.Outputs.TOGETHER -> R.string.eq_together_about
+        }))
+        // only with each output by itself is there a choice of which one a solo raises
+        if (outputs == Equalizer.Outputs.EACH) Row(Modifier.fillMaxWidth().clickable { eq.soloBoth(!s.choice.soloBoth) }, verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.eq_solo_right), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Switch(s.choice.soloBoth, eq::soloBoth)
         }
     }
     if (picking) AppDialog(onDismissRequest = { picking = false }, title = { Text(stringResource(R.string.eq_reference_title)) },
@@ -330,19 +365,21 @@ private fun Meter(cell: Equalizer.Cell, goal: Double, modifier: Modifier) = BoxW
     val w: Dp = maxWidth
     Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
     Box(Modifier.width(w * at(cell.now, goal)).height(10.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.outline))
+    // nothing to reach, and nothing that moves, on an output left as it is
+    if (cell.stays) return@BoxWithConstraints
     Box(Modifier.offset(x = w * at(goal, goal) - 1.dp).width(2.dp).height(22.dp).background(GOOD.copy(alpha = 0.8f)))
     Box(Modifier.offset(x = w * at(cell.then, goal) - 2.dp).width(4.dp).height(18.dp).background(MaterialTheme.colorScheme.primary))
 }
 
 @Composable
-private fun changeText(cell: Equalizer.Cell?): String = if (cell == null) stringResource(R.string.eq_no_sound) else db(cell.change.db, signed = true)
+private fun changeText(cell: Equalizer.Cell?): String = if (cell == null) stringResource(R.string.eq_no_sound) else if (cell.stays) stringResource(R.string.eq_as_is) else db(cell.change.db, signed = true)
 
 @Composable
 private fun Value(cell: Equalizer.Cell?, goal: Double, side: String, modifier: Modifier) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     if (side.isNotEmpty()) Text(side, Modifier.width(20.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (cell != null) Meter(cell, goal, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
     val change = cell?.change?.db ?: 0.0
-    Text(changeText(cell), Modifier.width(84.dp).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 2,
+    Text(changeText(cell), Modifier.width(104.dp).padding(start = 8.dp), style = if (cell?.stays == true) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelLarge, maxLines = 2,
         color = if (cell == null || change == 0.0) MaterialTheme.colorScheme.onSurface else if (change > 0) GOOD else CARE)
 }
 
@@ -380,7 +417,9 @@ private fun Changes(s: Equalizer.State, eq: Equalizer, chosen: Int, choose: (Int
                     }
                     Column(Modifier.fillMaxWidth().background(if (n == selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent)
                         .clickable { choose(n) }.padding(vertical = 4.dp)) {
-                        if (wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        // one that was not played has its name and why
+                        if (row.left == null && row.right == null && row.alone != null) Named(Modifier.fillMaxWidth())
+                        else if (wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Named(Modifier.weight(0.26f))
                             Value(row.left, row.goalLeft, "", Modifier.weight(0.37f))
                             if (results.apart) { if (row.joined) Text(stringResource(R.string.eq_as_one), Modifier.weight(0.37f), style = MaterialTheme.typography.bodySmall) else Value(row.right, row.goalRight, "", Modifier.weight(0.37f)) }
@@ -412,7 +451,7 @@ private fun Changes(s: Equalizer.State, eq: Equalizer, chosen: Int, choose: (Int
 @Composable
 private fun Bar(st: UiState, s: Equalizer.State, eq: Equalizer, short: Boolean, chosen: Int) {
     val wide = windowClass().expandedWidth
-    val count = s.choice.marks.size
+    val count = s.count
     val writes = s.results.plans.size
 
     val text: @Composable () -> Unit = {
@@ -441,7 +480,7 @@ private fun Bar(st: UiState, s: Equalizer.State, eq: Equalizer, short: Boolean, 
                 val row = chosen.takeIf { n -> s.results.rows.getOrNull(n)?.let { r -> s.results.plans.any { it.slot == r.slot } } == true }
                     ?: s.results.rows.indexOfFirst { r -> r.changes && s.results.plans.any { it.slot == r.slot } }
                 OutlinedButton({ eq.listen(row) }, big, enabled = row >= 0 && !eq.elsewhere, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(stringResource(R.string.eq_listen)) }
-                Button(eq::write, big, enabled = writes > 0, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(if (writes == 1) stringResource(R.string.eq_write_one) else stringResource(R.string.eq_write, writes)) }
+                Button(eq::write, big, enabled = writes > 0, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(if (writes == 0) stringResource(R.string.eq_write_none) else if (writes == 1) stringResource(R.string.eq_write_one) else stringResource(R.string.eq_write, writes)) }
             }
             Equalizer.Phase.LISTENING -> Button(eq::back, big) { Text(stringResource(R.string.eq_back)) }
             Equalizer.Phase.WRITTEN -> {

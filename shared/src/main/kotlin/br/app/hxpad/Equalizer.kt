@@ -43,9 +43,12 @@ internal class Equalizer(private val model: HxViewModel) {
     /** A preset marked: its instrument (0: the first) and, by snapshot, how many dB above the others each solo is. */
     data class Mark(val instrument: Int = 0, val solos: Map<Int, Int> = emptyMap())
 
+    /** Which outputs are matched: one of them alone, each by itself, or both by one change. */
+    enum class Outputs { LEFT, RIGHT, EACH, TOGETHER }
+
     data class Choice(val marks: Map<Int, Mark> = emptyMap(), /** null: the first marked */ val reference: Int? = null, val safe: Boolean = false,
-                      /** one change for both outputs, also where they could be told apart */ val together: Boolean = false,
-                      /** a solo raises the right output too */ val soloBoth: Boolean = false)
+                      /** as one stereo output unless asked: one change, the balance between L and R kept */ val outputs: Outputs = Outputs.TOGETHER,
+                      /** with [Outputs.EACH], a solo raises the right output too */ val soloBoth: Boolean = false)
 
     /** A text of the app's and what goes into it. */
     data class Said(val id: Int, val args: List<Any> = emptyList()) {
@@ -56,7 +59,7 @@ internal class Equalizer(private val model: HxViewModel) {
     data class Reading(val instrument: Int, val waiting: Boolean = true, val left: Int = SECONDS.toInt())
 
     /** One output of a line: how loud it is today and will be, and the change. */
-    data class Cell(val now: Double, val then: Double, val change: Equalize.Change)
+    data class Cell(val now: Double, val then: Double, val change: Equalize.Change, /** this output is left as it is, whatever it sounds like */ val stays: Boolean = false)
 
     /** A preset, or one of its snapshots, in the results. [left] holds both outputs where they change together ([joined]). */
     data class Row(val slot: Int, val name: String, val snapshot: Int, /** null: the preset has no snapshots to tell apart */ val snapshotName: String?,
@@ -71,12 +74,17 @@ internal class Equalizer(private val model: HxViewModel) {
     data class Results(val rows: List<Row> = emptyList(), val notes: List<Said> = emptyList(), val plans: List<Plan> = emptyList(),
                        /** the two outputs have columns of their own */ val apart: Boolean = false)
 
+    /** What the list says of a stored preset: why its L and R cannot be set one by one, or null when they can. */
+    data class Way(val why: Equalize.Joined?)
+
     data class State(
         val phase: Phase = Phase.SETUP,
         val instruments: List<Instrument> = emptyList(),
         val choice: Choice = Choice(),
         /** of the marked presets that have two snapshots or more: their numbers from 0 and names */
         val snapshots: Map<Int, List<Pair<Int, String>>> = emptyMap(),
+        /** of the presets read so far; one not here has not been read, and nothing is said of it */
+        val ways: Map<Int, Way> = emptyMap(),
         val reading: Reading? = null,
         val done: Int = 0, val of: Int = 0,
         /** what is being played or written */
@@ -88,6 +96,10 @@ internal class Equalizer(private val model: HxViewModel) {
         /** which line is being heard, an index of the results' */
         val heard: Int = -1,
     ) {
+        /** it is left as it is by what is chosen, as far as the preset has been read */
+        fun stays(slot: Int) = (choice.outputs == Outputs.LEFT || choice.outputs == Outputs.RIGHT) && ways[slot]?.why != null
+        /** how many of the marked ones may change */
+        val count get() = choice.marks.keys.count { !stays(it) }
         val busy get() = phase == Phase.MEASURING || phase == Phase.WRITING || phase == Phase.CHECKING
     }
 
@@ -108,7 +120,8 @@ internal class Equalizer(private val model: HxViewModel) {
     private var after: (() -> Unit)? = null
 
     private class Line(val snapshot: Int, val name: String?, var heard: Equalize.Heard)
-    private class Measured(val slot: Int, val name: String, val doc: ByteArray, val lines: List<Line>, val why: Said?)
+    private class Measured(val slot: Int, val name: String, val doc: ByteArray, val lines: List<Line>, val why: Said?,
+                           /** not played: what is asked for cannot be done to it */ val stays: Said? = null)
     private var measured: List<Measured> = emptyList()
 
     /** Whether this device can never measure: the screen is not offered. */
@@ -147,6 +160,8 @@ internal class Equalizer(private val model: HxViewModel) {
         val demo = model.state.value.demo
         if (demo != openedInDemo && !running) { measured = emptyList(); _state.value = State() }
         openedInDemo = demo
+        // a preset may have been saved over since it was read
+        if (!running) { forget(); _state.value.choice.marks.keys.forEach(::look) }
         val file = File(folder(), "instruments.json")
         var list = runCatching {
             val a = JSONArray(file.readText())
@@ -232,6 +247,40 @@ internal class Equalizer(private val model: HxViewModel) {
         return device() ?: throw Reamp.Failed(Reamp.Problem.NO_DEVICE)
     }
 
+    // ---- what the list says of each preset, read where it is stored: nothing is loaded, nothing sounds
+
+    private val toRead = LinkedHashSet<Int>()
+    private var listReader: Thread? = null
+    /** raised when what was read is let go: an answer of before is not taken */
+    private var reads = 0
+
+    private fun way(p: Preset) = Way(Equalize.apart(p) { model.catalog[it]?.category }.why)
+
+    /** The line of [slot] is in sight: what its preset lets be done, read when its turn comes. */
+    fun look(slot: Int) = synchronized(toRead) {
+        if (running || slot in _state.value.ways) return@synchronized
+        toRead.add(slot)
+        if (listReader == null) listReader = thread(name = "hx-equalize-list") {
+            while (true) {
+                val (next, turn) = synchronized(toRead) {
+                    val n = toRead.firstOrNull()
+                    // a measurement has the unit to itself
+                    if (n == null || running) { toRead.clear(); listReader = null; return@thread }
+                    n to reads
+                }
+                val read = stored(next)
+                synchronized(toRead) {
+                    toRead.remove(next)
+                    if (read != null && turn == reads) _state.update { it.copy(ways = it.ways + (next to way(read))) }
+                }
+            }
+        }
+    }
+
+    private fun stored(slot: Int): Preset? = runCatching { model.onSession(false, 20_000) { s -> s.stored(slot) }?.let(Preset::decode) }.onFailure { warn("equalize: preset $slot: $it") }.getOrNull()
+
+    private fun forget() = synchronized(toRead) { reads++; toRead.clear(); _state.update { it.copy(ways = emptyMap()) } }
+
     // ---- what the person chooses
 
     private fun say(said: Said) = _state.update { it.copy(said = said) }
@@ -248,7 +297,9 @@ internal class Equalizer(private val model: HxViewModel) {
     fun mark(slot: Int, on: Boolean) {
         choose { c -> c.copy(marks = if (on) c.marks + (slot to (c.marks[slot] ?: Mark())) else c.marks - slot, reference = c.reference?.takeIf { on || it != slot }) }
         if (on) thread(name = "hx-equalize-snapshots") {
-            val p = runCatching { model.onSession(false, 20_000) { s -> s.stored(slot) }?.let(Preset::decode) }.onFailure { warn("equalize: preset $slot: $it") }.getOrNull() ?: return@thread
+            val p = stored(slot)
+            _state.update { it.copy(ways = if (p == null) it.ways - slot else it.ways + (slot to way(p))) }
+            if (p == null) return@thread
             val lines = Equalize.lines(p)
             // read again at each mark: the preset may have been given snapshots, or lost them, since
             if (lines.size < 2) { _state.update { it.copy(snapshots = it.snapshots - slot) }; return@thread }
@@ -265,7 +316,7 @@ internal class Equalizer(private val model: HxViewModel) {
     fun solo(slot: Int, snapshot: Int, db: Int) = choose { c -> c.marks[slot]?.let { m -> c.copy(marks = c.marks + (slot to m.copy(solos = if (db <= 0) m.solos - snapshot else m.solos + (snapshot to db.coerceAtMost(Equalize.MOST_SOLO))))) } ?: c }
     fun reference(slot: Int) = choose { it.copy(reference = slot, safe = false) }
     fun safe(on: Boolean) = choose { it.copy(safe = on) }
-    fun together(on: Boolean) = choose { it.copy(together = on) }
+    fun outputs(which: Outputs) = choose { it.copy(outputs = which) }
     fun soloBoth(on: Boolean) = choose { it.copy(soloBoth = on) }
 
     /** The preset the others follow: the one chosen, else the first marked. */
@@ -375,7 +426,7 @@ internal class Equalizer(private val model: HxViewModel) {
     // ---- measuring
 
     @Synchronized fun measure() {
-        if (running || _state.value.choice.marks.isEmpty()) return
+        if (running || _state.value.count == 0) return
         barred()?.let { return say(it) }
         begin(Phase.MEASURING, discard, ::measure) { original, snapshot ->
             val choice = _state.value.choice
@@ -391,9 +442,14 @@ internal class Equalizer(private val model: HxViewModel) {
         val names = model.state.value.names
         val docs = slots.associateWith { slot -> still(); unit { s -> s.stored(slot) } }
         val presets = docs.mapValues { (_, d) -> d?.let { runCatching { Preset.decode(it) }.getOrNull() } }
-        _state.update { it.copy(of = presets.values.sumOf { p -> p?.let { q -> Equalize.lines(q).size } ?: 0 }) }
-        val signals = signals()
+        // by what was just read, not by what the list had said
+        synchronized(toRead) { reads++; _state.update { it.copy(ways = it.ways + presets.mapNotNull { (slot, p) -> p?.let { q -> slot to way(q) } }) } }
         val choice = _state.value.choice
+        val reference = if (choice.safe) null else referenceSlot(choice)
+        // one that would stay as it is is not played, unless the others are to follow it
+        fun left(slot: Int) = _state.value.stays(slot) && slot != reference
+        _state.update { it.copy(of = presets.entries.sumOf { (slot, p) -> if (p == null || left(slot)) 0 else Equalize.lines(p).size }) }
+        val signals = signals()
         val out = ArrayList<Measured>()
         var heardAnything = false
         var changed = false
@@ -404,6 +460,7 @@ internal class Equalizer(private val model: HxViewModel) {
                 val name = names.getOrElse(slot) { "" }
                 val doc = docs[slot]; val stored = presets[slot]
                 if (doc == null || stored == null) { out += Measured(slot, name, ByteArray(0), emptyList(), Said(R.string.eq_unreadable, label(slot, name))); continue }
+                if (left(slot)) { out += Measured(slot, name, doc, emptyList(), null, sideNote(_state.value.ways[slot]?.why, label(slot, name))); continue }
                 val signal = signals.of[instrumentOf(choice.marks[slot])] ?: signals.of.values.first()
                 changed = true
                 var why: Said? = null
@@ -460,6 +517,8 @@ internal class Equalizer(private val model: HxViewModel) {
         return out
     }
 
+    private fun sideNote(why: Equalize.Joined?, label: String) = Said(when (why) { Equalize.Joined.SEND -> R.string.eq_side_send; Equalize.Joined.AFTER -> R.string.eq_side_after; Equalize.Joined.MIXED -> R.string.eq_side_mixed; else -> R.string.eq_side_path }, label)
+
     private fun play(signal: FloatArray): Audio {
         still()
         Thread.sleep(settleMs)
@@ -490,25 +549,50 @@ internal class Equalizer(private val model: HxViewModel) {
         measured.mapNotNull { it.why }.let(notes::addAll)
         fun boost(slot: Int, snapshot: Int) = choice.marks[slot]?.solos?.get(snapshot) ?: 0
 
+        /** the one output that is matched, 0 the left and 1 the right; null: both */
+        val one = when (choice.outputs) { Outputs.LEFT -> 0; Outputs.RIGHT -> 1; else -> null }
+        val letter = if (one == 1) "R" else "L"
+        fun side(h: Equalize.Heard) = if (one == 1) h.right else h.left
+        val ways = usable.associate { m -> m.slot to if (choice.outputs == Outputs.TOGETHER) null else Equalize.apart(Preset.decode(m.doc), category) }
+
         val reference = if (choice.safe) null else referenceSlot(choice)
         val of = usable.firstOrNull { it.slot == reference }
         // the first line that is no solo; a solo's own boost is taken off if all are
         val followed = of?.let { m -> m.lines.firstOrNull { boost(m.slot, it.snapshot) == 0 } ?: m.lines.first() }
-        val goal = if (followed != null) Equalize.goal(followed.heard).let { g -> boost(of.slot, followed.snapshot).let { b -> Equalize.Goal(g.left - b, g.right - b, g.both - b) } }
-            else Equalize.safe(usable.filter { it.slot in choice.marks }.flatMap { m -> m.lines.map { it.heard to boost(m.slot, it.snapshot) } })
-        if (!choice.safe && followed == null) notes += Said(R.string.eq_no_reference)
-        else if (choice.safe) notes += Said(R.string.eq_safe_said, goal.both, -Equalize.SAFE_PEAK.toInt())
+        // one that does not sound on the output asked for gives nothing to follow there
+        val follows = followed != null && !(one != null && side(followed.heard).silent)
+        val goal = if (follows) Equalize.goal(followed!!.heard).let { g -> boost(of!!.slot, followed.snapshot).let { b -> Equalize.Goal(g.left - b, g.right - b, g.both - b) } }
+            // with one output asked for, a preset that will not be changed takes no headroom from the others
+            else Equalize.safe(usable.filter { it.slot in choice.marks && (one == null || ways[it.slot]?.apart == true) }.flatMap { m -> m.lines.map { it.heard to boost(m.slot, it.snapshot) } })
+        if (choice.safe) notes += Said(R.string.eq_safe_said, when (one) { 0 -> goal.left; 1 -> goal.right; else -> goal.both }, -Equalize.SAFE_PEAK.toInt())
+        else if (followed == null) notes += Said(R.string.eq_no_reference)
+        else if (!follows) notes += Said(R.string.eq_reference_silent, letter)
 
         val rows = ArrayList<Row>()
         val plans = ArrayList<Plan>()
-        var anyApart = false
+        var anyApart = one != null
         for (m in usable) {
             val marked = m.slot in choice.marks
             val label = label(m.slot, m.name)
             val p = Preset.decode(m.doc)
-            val apart = if (choice.together) null else Equalize.apart(p, category).also { if (!it.apart && it.why != Equalize.Joined.ONE_PATH && marked) notes += Said(when (it.why) { Equalize.Joined.SEND -> R.string.eq_joined_send; Equalize.Joined.AFTER -> R.string.eq_joined_after; else -> R.string.eq_joined_mixed }, label) }.takeIf { it.apart }
+            val way = ways[m.slot]
+            val apart = way?.takeIf { it.apart }
             if (apart != null) anyApart = true
-            val levels = if (apart != null) listOf(apart.left!!, apart.right!!) else listOf(Equalize.OUTPUT)
+            // why the output asked for cannot be changed alone here: it is then left, never moved with the other
+            var cannot: Said? = null
+            if (one != null) cannot = when {
+                apart == null -> sideNote(way?.why, label)
+                m.lines.all { side(it.heard).silent } -> Said(R.string.eq_side_silent, label, letter)
+                else -> null
+            }
+            // both move by one change where they were asked for each by itself: said on its line
+            val joined = if (choice.outputs != Outputs.EACH || way == null || way.apart || !marked) null
+                else Said(when (way.why) { Equalize.Joined.SEND -> R.string.eq_joined_send; Equalize.Joined.AFTER -> R.string.eq_joined_after; Equalize.Joined.MIXED -> R.string.eq_joined_mixed; else -> R.string.eq_joined_path }, label)
+            val levels = when {
+                one != null -> if (cannot != null) emptyList() else listOf(if (one == 0) apart!!.left!! else apart!!.right!!)
+                apart != null -> listOf(apart.left!!, apart.right!!)
+                else -> listOf(Equalize.OUTPUT)
+            }
             val held = levels.firstNotNullOfOrNull { Equalize.held(p, it) }
             var left: Said? = null
             var mine = ArrayList<Row>()
@@ -516,7 +600,7 @@ internal class Equalizer(private val model: HxViewModel) {
             for (line in m.lines) {
                 val h = line.heard
                 val b = boost(m.slot, line.snapshot)
-                val isReference = of != null && m.slot == of.slot && line === followed
+                val isReference = follows && m.slot == of!!.slot && line === followed
                 fun cell(side: Equalize.Side, to: Double, boost: Int, level: Equalize.Level): Cell? {
                     if (side.silent) return null
                     val now = Equalize.level(p, level, line.snapshot) ?: return null
@@ -525,20 +609,29 @@ internal class Equalizer(private val model: HxViewModel) {
                     values.getValue(level)[line.snapshot] = (now + change.db).toFloat()
                     return Cell(side.loudness, side.loudness + change.db, change)
                 }
-                val row = if (apart != null) {
+                fun stays(side: Equalize.Side) = if (side.silent) null else Cell(side.loudness, side.loudness, Equalize.Change(0.0, 0.0), stays = true)
+                val instrument = instrumentOf(choice.marks[m.slot])
+                val row = if (one != null) {
+                    // a solo rises on the output asked for
+                    val l = if (one == 0 && cannot == null) cell(h.left, goal.left, b, levels[0]) else stays(h.left)
+                    val r = if (one == 1 && cannot == null) cell(h.right, goal.right, b, levels[0]) else stays(h.right)
+                    Row(m.slot, m.name, line.snapshot, line.name, instrument, b, isReference, false, l, r,
+                        goal.left + if (one == 0) b else 0, goal.right + if (one == 1) b else 0)
+                } else if (apart != null) {
                     val rightBoost = if (choice.soloBoth) b else 0
-                    Row(m.slot, m.name, line.snapshot, line.name, instrumentOf(choice.marks[m.slot]), b, isReference, false,
+                    Row(m.slot, m.name, line.snapshot, line.name, instrument, b, isReference, false,
                         cell(h.left, goal.left, b, levels[0]), cell(h.right, goal.right, rightBoost, levels[1]), goal.left + b, goal.right + rightBoost)
                 } else {
                     // one level for both outputs: by both together, and by the higher of the two peaks
                     val both = h.both.copy(peak = maxOf(h.left.peak, h.right.peak))
-                    Row(m.slot, m.name, line.snapshot, line.name, instrumentOf(choice.marks[m.slot]), b, isReference, true,
+                    Row(m.slot, m.name, line.snapshot, line.name, instrument, b, isReference, true,
                         cell(both, goal.both, b, Equalize.OUTPUT), null, goal.both + b, goal.both + b)
                 }
                 mine.add(row)
             }
             // the reference only lends its volume, unless it was marked
             if (!marked) { rows += mine.map { it.copy(left = it.left?.let { c -> c.copy(then = c.now, change = Equalize.Change(0.0, 0.0)) }, right = it.right?.let { c -> c.copy(then = c.now, change = Equalize.Change(0.0, 0.0)) }) }; continue }
+            (cannot ?: joined)?.let { why -> notes += why; mine[0] = mine[0].copy(alone = why) }
             val wanted = mine.any { it.changes }
             if (held != null && wanted) left = Said(when (held) { 1, 2 -> R.string.eq_held_pedal; 8 -> R.string.eq_held_midi; in 3..7 -> R.string.eq_held_switch; else -> R.string.eq_held }, label)
             val given = values.filterValues { it.isNotEmpty() }
@@ -550,13 +643,17 @@ internal class Equalizer(private val model: HxViewModel) {
             } catch (e: ProtocolException) { left = Said(R.string.eq_no_room, label) }
             left?.let { why ->
                 notes += why
-                mine = ArrayList(mine.mapIndexed { n, r -> r.copy(left = r.left?.let { c -> c.copy(then = c.now, change = Equalize.Change(0.0, c.change.wanted)) }, right = r.right?.let { c -> c.copy(then = c.now, change = Equalize.Change(0.0, c.change.wanted)) }, alone = why.takeIf { n == 0 }) })
+                mine = ArrayList(mine.mapIndexed { n, r -> r.copy(left = r.left?.let { c -> c.copy(then = c.now, change = Equalize.Change(0.0, c.change.wanted), stays = true) }, right = r.right?.let { c -> c.copy(then = c.now, change = Equalize.Change(0.0, c.change.wanted), stays = true) }, alone = if (n == 0) why else null) })
             }
             // a volume of its own block under the pedal was measured where the pedal stood
             if (p.controllers.any { c -> !c.bypass && c.source in 1..2 && c.cell !in listOf(0, 9) && p.blocks.any { it.cell == c.cell && category(it.model) == "volume" } }) notes += Said(R.string.eq_pedal_volume, label)
             rows += mine
         }
-        return Results(rows, notes.distinct(), plans, anyApart)
+        if (one != null) for (m in measured) m.stays?.let { why ->
+            notes += why
+            rows += Row(m.slot, m.name, 0, null, instrumentOf(choice.marks[m.slot]), 0, false, false, null, null, goal.left, goal.right, why)
+        }
+        return Results(rows.sortedBy { it.slot }, notes.distinct(), plans, anyApart)
     }
 
     /** Back to the three steps; what was measured is let go. */

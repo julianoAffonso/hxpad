@@ -81,7 +81,16 @@ class EqualizeScreenTest {
         until("snapshots") { eq.snapshots[3] != null }
         steps()
         inSight(s(R.string.eq_measure, 3))
+        val choices = listOf(R.string.eq_together, R.string.eq_left_only, R.string.eq_right_only, R.string.eq_apart)
+        // the third step is whole in sight on a tablet lying down and on a computer, in its tallest choice too
+        fun whole(last: Int) { if (wide / 2 >= 600) choices.forEach { inSight(s(it)) }; if (wide / 2 >= 800) inSight(s(last)) }
+        assertTrue(eq.choice.outputs == Equalizer.Outputs.TOGETHER)
+        whole(R.string.eq_together_about)
         save("1-passos")
+        if (places(s(R.string.eq_apart)).isNotEmpty()) {
+            tap(s(R.string.eq_apart)); whole(R.string.eq_solo_right); save("1b-separadas")
+            tap(s(R.string.eq_together))
+        }
         tap(s(R.string.eq_measure, 3))
         until("measured") { eq.phase == Equalizer.Phase.RESULTS }
         inSight(s(R.string.eq_write, eq.results.plans.size))
@@ -97,6 +106,31 @@ class EqualizeScreenTest {
         inSight(s(R.string.eq_done)); inSight(s(R.string.eq_check))
         save("4-gravado")
     }
+
+    /** the third step, and what comes of the left output alone */
+    private fun left(called: String, w: Int, h: Int) {
+        open(called, w, h)
+        tap(s(R.string.menu)); tap(s(R.string.eq_title))
+        until("shown") { eq.instruments.size == 2 }
+        // one that can be done and one that cannot, both near enough the top to be seen with their lines
+        for (slot in listOf(1, 4)) model.equalizer.mark(slot, true)
+        // on a phone the third step rolls: the choice may be out of sight
+        if (places(s(R.string.eq_left_only)).isNotEmpty()) tap(s(R.string.eq_left_only)) else { model.equalizer.outputs(Equalizer.Outputs.LEFT); draw() }
+        assertTrue(eq.choice.outputs == Equalizer.Outputs.LEFT)
+        until("told") { eq.ways[4] != null }
+        inSight(s(R.string.eq_measure_one))
+        save("5-so-a-L-passo3")
+        // followed, and not marked: it lends its volume and is left as it is
+        model.equalizer.reference(0); draw()
+        tap(s(R.string.eq_measure_one))
+        until("measured") { eq.phase == Equalizer.Phase.RESULTS }
+        save("6-so-a-L-resultado")
+    }
+
+    @Test fun leftTabletLying() = left("tablet-deitado", 961, 528)
+    @Test fun leftTabletStanding() = left("tablet-em-pe", 800, 1232)
+    @Test fun leftPhone() = left("celular", 360, 740)
+    @Test fun leftDesktop() = left("computador", 1100, 760)
 
     @Test fun tabletLying() = walk("tablet-deitado", 961, 528)
     @Test fun tabletStanding() = walk("tablet-em-pe", 800, 1232)
