@@ -18,7 +18,12 @@ import java.awt.EventQueue
 class Drawn(width: Int, height: Int, density: Density, content: @Composable () -> Unit) {
     private val scene = there { ImageComposeScene(width, height, density, Dispatchers.Main, content) }
 
-    fun render(nanos: Long): org.jetbrains.skia.Image = there { scene.render(nanos) }
+    private var last: org.jetbrains.skia.Image? = null
+    /**
+     * The screen at this moment, good until the next one is asked for. Each picture is megabytes outside Java's own memory, which Java is in no
+     * hurry to give back: thousands of them left GitHub's machine with none (31/12/2026).
+     */
+    fun render(nanos: Long): org.jetbrains.skia.Image = there { last?.close(); scene.render(nanos).also { last = it } }
     fun sendPointerEvent(type: PointerEventType, at: Offset) { there { scene.sendPointerEvent(type, at) } }
     fun sendPointerEvent(type: PointerEventType, at: Offset, scroll: Offset = Offset.Zero, buttons: androidx.compose.ui.input.pointer.PointerButtons?, button: androidx.compose.ui.input.pointer.PointerButton? = null) {
         there { scene.sendPointerEvent(type, at, scrollDelta = scroll, buttons = buttons, button = button) }
@@ -29,7 +34,7 @@ class Drawn(width: Int, height: Int, density: Density, content: @Composable () -
     /** what is on the screen, looked at and acted on where it is drawn */
     @OptIn(ExperimentalComposeUiApi::class)
     fun <T> looked(look: (Collection<SemanticsOwner>) -> T): T = there { look(scene.semanticsOwners) }
-    fun close() = there { scene.close() }
+    fun close() = there { last?.close(); last = null; scene.close() }
 
     private fun <T> there(work: () -> T): T {
         if (EventQueue.isDispatchThread()) return work()
