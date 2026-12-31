@@ -48,6 +48,8 @@ of both Line 6 programs, HX Edit (presets) and Line 6 Updater (firmware), with t
   customised firmware HXtra, also NAM A2 Lite captures (`.nam`).
 - **Set up the whole unit.** Every page of Global Settings, and the Global EQ.
 - **Keep a backup.** Every preset, IR and setting in one zip, and back again: one preset or everything.
+- **Match the volumes** of the presets you choose, each played through the unit over USB and only its final volume changed,
+  with a copy kept first. New: not yet tried with a pedal on Android.
 - **Use HX Edit's files.** Open its presets, backups, setlists and bundles, and export presets and the setlist.
 - **Install firmware** from a `.hxf` file. Read the warning above first.
 - **Look around without a unit.** The app opens on a made-up HX Stomp, with nothing at risk.

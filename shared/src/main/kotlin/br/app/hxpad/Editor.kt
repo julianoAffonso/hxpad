@@ -111,6 +111,7 @@ import kotlinx.coroutines.flow.first
 @Composable
 fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (Int) -> Unit, onSettings: () -> Unit, onHolds: (Int, Boolean) -> Unit = { _, _ -> }, onCommands: () -> Unit = {}, onAbout: () -> Unit, onMeters: () -> Unit, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit,
            /** what was kept of what was replaced or erased */ onKept: () -> Unit = {},
+           /** "Match volumes"; null: not on this device */ onEqualize: (() -> Unit)? = null,
            /** on a computer: opens the remote control */ onRemote: (() -> Unit)? = null,
            /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null,
            /** the list of presets is over it, and says itself what is going on */ covered: Boolean = false,
@@ -295,6 +296,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             @Composable
             fun TheApp() {
                 MenuGroup("HXpad", first = aside)
+                if (onEqualize != null) Item(stringResource(R.string.eq_title)) { onEqualize() }
                 if (st.snapshots.isNotEmpty() && !cameraInBar) Item(snapsText) { snapsShown = !snapsShown; screenPrefs.edit().putBoolean("snapshots", snapsShown).apply() }
                 if (onRemote != null) Item(stringResource(R.string.remote_control)) { onRemote() }
                 if (onAssistant != null) Item(stringResource(R.string.assistant)) { onAssistant() }

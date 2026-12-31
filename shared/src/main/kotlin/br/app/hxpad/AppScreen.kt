@@ -30,7 +30,7 @@ import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.stringResource
 
-private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial, Install, Kept }
+private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial, Install, Kept, Equalize }
 
 @Composable
 internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit,
@@ -126,6 +126,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lendForFirmware, takeBack = model::takeBack, edits = editsNote(st, R.string.preset_paste_edits), onClose = { screen = Screen.About }); return@Column }
         if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, board = st.link == Link.Connected && model.onBoard, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { if (st.demo) model.tell(demoFirst) else trialAsked = true }, onInstall = { if (st.demo) model.tell(demoFirst) else screen = Screen.Install }, onClose = { screen = Screen.Editor },
             bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }, onRemote = onRemote, onAssistant = onAssistant); return@Column }
+        if (screen == Screen.Equalize && st.link == Link.Connected) { if (st.demo) DemoBar(model::leaveDemo); EqualizeScreen(st, model, onClose = { screen = Screen.Editor }); return@Column }
         if (screen == Screen.Kept) { BackHandler { screen = Screen.Editor }; KeptScreen(st, model, onClose = { screen = Screen.Editor }); return@Column }
         if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onRemote = onRemote, onAbout = { screen = Screen.About }, installing = installing, onDemo = model::connectDemo, serving = serving, onStop = model::leaveBridge, network = model.bridge != null, last = if (serving || installing) null else lastPaired(model), onLast = model::connectBridge); return@Column }
         if (st.demo) DemoBar(model::leaveDemo)
@@ -158,7 +159,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
                 Editor(st, model, covered = screen == Screen.Presets, behind = screen == Screen.Presets || screen == Screen.Browser, onRemote = onRemote, onAssistant = onAssistant, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
                     onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
                     onCommands = { commandsAt = -1; footswitchHeld = false; model.loadSettings(); screen = Screen.Commands },
-                    onHolds = { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone, onKept = { screen = Screen.Kept })
+                    onHolds = { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone, onKept = { screen = Screen.Kept },
+                    onEqualize = if (model.equalizer.never) null else ({ screen = Screen.Equalize }))
             }
         }
     }

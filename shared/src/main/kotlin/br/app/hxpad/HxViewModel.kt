@@ -330,6 +330,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal val measure = Measure(this)
     /** the person's own playing, recorded for it */
     internal val recorder = Recorder(this)
+    /** the presets' volumes matched (EqualizeScreen.kt) */
+    internal val equalizer = Equalizer(this)
+    /** the made-up unit of the demonstration that is on, whose sound is measured there */
+    @Volatile internal var demoUnit: br.app.hxpad.core.FakeUnit? = null
+        private set
+    /** the screens as the unit is now, after work done on it from outside this file; on the session's thread */
+    internal fun seen(s: Session) = refresh(s)
     /** one instrument taken out of a song, where the person turned it on; null: not on this device */
     internal var separator: Separator? = separatorOf(app)
     /**
@@ -603,6 +610,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         bridge = null
         demo = true
         val unit = Demo.unit(catalog, settingDefs)
+        Demo.more(unit)
+        demoUnit = unit
         Demo.copies(kept)
         start { unit.also { it.again() } }
     }
@@ -2737,6 +2746,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
     @Volatile private var lastBridge: br.app.hxpad.core.NetLink? = null
+    /** whether the bridge of the last session said it is the ESP32 board, not a computer or a phone */
+    internal val viaBoard: Boolean get() = lastBridge?.bridgeVersion?.startsWith("ESP32") == true
     private fun versionOf(link: br.app.hxpad.core.NetLink): String? {
         val end = System.currentTimeMillis() + BRIDGE_SAYS_MS
         while (link.bridgeVersion == null && System.currentTimeMillis() < end) Thread.sleep(50)
@@ -3500,6 +3511,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     override fun onCleared() {
         recorder.close()
         measure.close()      // while the session is still there to put the input back
+        equalizer.close()
         synchronized(turn) { live = null; gone = true }
         meter.stop()
         pairing = false

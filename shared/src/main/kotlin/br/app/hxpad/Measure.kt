@@ -100,6 +100,7 @@ internal class Measure(private val model: HxViewModel) {
             s.demo -> "This is HXpad's demonstration: there is no HX Stomp and nothing makes sound, so there is nothing to measure."
             // its sound goes by the USB of the device that has it: one plugged in here would be another unit, played on by mistake
             away() -> ELSEWHERE
+            model.equalizer.running -> "HXpad is matching the presets' volumes: wait for it to end."
             model.recorder.running -> "HXpad is recording the person's playing: own_playing_status."
             notHere() != null -> "Measuring is not offered here: " + app.getString(notHere()!!)
             s.link != Link.Connected || s.target >= 0 -> "HXpad has no HX Stomp ready right now."

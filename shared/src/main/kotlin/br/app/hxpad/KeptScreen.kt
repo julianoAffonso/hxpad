@@ -96,7 +96,7 @@ internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
         else LazyColumn(Modifier.weight(1f)) {
             items(lines(all, open), key = { it.key }) { line ->
                 when (line) {
-                    is Line.Group -> Entry(stringResource(R.string.kept_group), stringResource(R.string.kept_group_holds, line.copies.size, whenIs(line.copies.maxOf { it.time })) +
+                    is Line.Group -> Entry(stringResource(if (line.id.startsWith(Equalizer.VOLUMES)) R.string.kept_group_volumes else R.string.kept_group), stringResource(R.string.kept_group_holds, line.copies.size, whenIs(line.copies.maxOf { it.time })) +
                         (if (line.id in open) "  ▴" else "  ▾"), false, onClick = { open = if (line.id in open) open - line.id else open + line.id }, onPutBack = null, still = !st.puttingBack, onDelete = { deleting = line.copies })
                     is Line.One -> Entry(line.copy.name, what(line.copy) + " · " + whenIs(line.copy.time), line.inGroup,
                         onClick = { if (!st.puttingBack) picked = line.copy }, onPutBack = { if (!st.puttingBack) picked = line.copy }, still = !st.puttingBack, onDelete = { deleting = listOf(line.copy) })

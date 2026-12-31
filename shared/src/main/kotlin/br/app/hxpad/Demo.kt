@@ -2,6 +2,7 @@ package br.app.hxpad
 
 import br.app.hxpad.core.FakeUnit
 import br.app.hxpad.core.Mp
+import br.app.hxpad.core.Preset
 
 /**
  * "Try without a unit": the unit the tests are run on (core's FakeUnit), given to the app in an HX Stomp's place. It answers
@@ -64,6 +65,22 @@ object Demo {
         unit.buffer = sample
         unit.bufferName = NAME
         return unit
+    }
+
+    /**
+     * A few presets more for "Try without a unit", of different volumes and one with snapshots, so that "Match volumes" has
+     * something to show. They are in no test's unit.
+     */
+    fun more(unit: FakeUnit) {
+        var sample = FakeUnit.sample()
+        // the footswitch of the sample's that moves a path's level would leave each of these as it is
+        sample = sample.withController(Preset.MERGE, 2, 0, Mp.F32(0f), Mp.F32(0f), Mp.F32(0f), "").withNewSnapshots()
+        fun at(a: Float, b: Float) = sample.withPathValue(Preset.MERGE, 0, Mp.F32(a)).withPathValue(Preset.MERGE, 2, Mp.F32(b))
+        unit.store(1, "Fingerpicking", at(-6f, -2f))
+        unit.store(2, "Twelve strings", at(3f, 1f))
+        var three = at(-2f, -1f)
+        listOf("Acoustic", "Electric", "Solo").forEachIndexed { n, name -> three = three.withSnapshotVisited(n).withSnapshotName(n, name) }
+        unit.store(3, "Acoustic+Electric", three)
     }
 
     /** one instrument in, a crossover, its highs on the Main L and its lows on the Main R */

@@ -48,6 +48,8 @@ trabalho dos dois programas da Line 6, o HX Edit (presets) e o Line 6 Updater (f
   customizado HXtra, também capturas NAM A2 Lite (`.nam`).
 - **Ajustar o aparelho inteiro.** Todas as páginas das configurações globais e o EQ global.
 - **Guardar um backup.** Todos os presets, IRs e configurações num zip, e o caminho de volta: um preset ou tudo.
+- **Igualar o volume** dos presets que você escolher, cada um tocado pelo aparelho no USB e só o volume final mudado, com uma
+  cópia guardada antes. Novo: no Android, ainda não foi experimentado com um HX Stomp.
 - **Usar os arquivos do HX Edit.** Abra presets, backups, setlists e bundles dele, e exporte presets e o setlist.
 - **Instalar firmware** a partir de um arquivo `.hxf`. Leia antes o aviso acima.
 - **Conhecer sem aparelho.** O app abre num HX Stomp de mentira, sem nada em risco.

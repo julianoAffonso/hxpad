@@ -43,7 +43,8 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
     /** how many copies were made before this session */
     private var before = 0
 
-    fun beginGroup() { group = SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).format(Date()) }
+    /** [mark]: empty for a restore's copies, "v" for those of the volumes matched */
+    fun beginGroup(mark: String = "") { group = mark + SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).format(Date()) }
 
     /** the positions the edits of a visit were saved over and whose former preset is kept: saves of the same visit keep nothing more */
     private val saved = HashSet<Pair<Int, Any>>()
@@ -175,7 +176,7 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
         private const val ROOM = 100L * 1024 * 1024
         private const val LEFT_FREE = 50L * 1024 * 1024
         /** the names [write] makes, and no other file */
-        private val NAME = Regex("""(?:r(\d{14})\.)?(preset|edits|ir)-(\d{3})-(.*?)(?: \(\d+\))?\.(hxp|wav)""")
+        private val NAME = Regex("""(?:r(v?\d{14})\.)?(preset|edits|ir)-(\d{3})-(.*?)(?: \(\d+\))?\.(hxp|wav)""")
 
         /** the samples of a kept IR, which are what the unit held byte for byte; null: no .wav [write] made */
         fun samples(wav: ByteArray): ByteArray? = wav.drop(HEADER).toByteArray().takeIf { (it.size == 4 * 1024 || it.size == 4 * 2048) && Wav.file(it).contentEquals(wav) }

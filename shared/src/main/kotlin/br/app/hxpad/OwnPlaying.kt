@@ -89,6 +89,7 @@ internal class Recorder(private val model: HxViewModel) {
         if (model.state.value.demo) throw Refused("This is HXpad's demonstration: there is no HX Stomp to play into. Build the tone from what you know; a recording only refines it.")
         if (model.measure.away()) throw Refused(model.measure.ELSEWHERE)
         notHere()?.let { throw Refused("The person's playing cannot be recorded here: " + app.getString(it) + " Build the tone from what you know; a recording only refines it.") }
+        if (model.equalizer.running) throw Refused("HXpad is matching the presets' volumes: wait for it to end.")
         if (model.measure.running) throw Refused("A measurement is running: measure_status, or measure_stop first.")
         // one cancelled a moment ago closes the unit's sound first
         worker?.join(3000); if (worker?.isAlive == true) throw Refused("The last recording is still closing: try again in a few seconds.")
