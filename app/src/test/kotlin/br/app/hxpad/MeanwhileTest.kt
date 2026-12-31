@@ -388,6 +388,18 @@ class MeanwhileTest {
         shown = shown.copy(snapshot = 7); compose.waitForIdle(); chip(8).assertIsDisplayed()
     }
 
+    @Test fun `three more snapshots are offered at the end of the line, and asked about before they are made`() {
+        var shown by mutableStateOf(nine(0).copy(secondBank = null, thirdBank = null))
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
+        val what = text(R.string.snapshots_make, 4, 6)
+        compose.onNodeWithContentDescription(what).assertDoesNotExist()
+        shown = shown.copy(snapsToMake = 3); compose.waitForIdle()
+        compose.onNodeWithContentDescription(what).performClick()
+        compose.onNodeWithText(text(R.string.snapshots_make_text, 4, 6)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        compose.onNodeWithText(text(R.string.snapshots_make_text, 4, 6)).assertDoesNotExist()
+    }
+
     @Test fun `a list of one choice tells which one it is`() {
         val more = br.app.hxpad.core.Firmware(br.app.hxpad.core.Firmware.Kind.HXTRA, setOf(br.app.hxpad.core.Firmware.MORE_BLOCKS))
         vm.use(more)

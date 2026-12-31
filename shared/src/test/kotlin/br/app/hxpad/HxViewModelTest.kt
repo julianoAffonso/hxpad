@@ -528,6 +528,32 @@ class HxViewModelTest {
         connect()
     }
 
+    @Test fun `snapshots 4 to 6 are made from the app, are something to save, and go when the edits are discarded`() {
+        unit.hxtra(); unit.moreSnapshots = true
+        unit.current = 7; unit.buffer = FakeUnit.snapshotSample(); unit.bufferName = "Sample"; unit.stored[7] = unit.buffer.encode(); unit.modified = false
+        connect()
+        assertEquals(3, st.snapsToMake); assertNull(st.secondBank); assertFalse(st.modified)
+        vm.makeSnapshots(); done()
+        until("made") { st.secondBank != null }
+        assertEquals(3, st.snapshot); assertTrue(st.otherBank); assertTrue(unit.secondBank); assertNull(st.snapsToMake)
+        // back in the first: what was made has no name, and is no less an edit
+        vm.recallSnapshot(0); done()
+        Thread.sleep(600)
+        assertTrue("there is something to save", st.modified)
+        vm.selectPreset(7); done()
+        if (st.dropAsk) { vm.answerDrop(true); done() }
+        until("gone with the edits") { st.secondBank == null && st.snapsToMake == 3 }
+    }
+
+    @Test fun `three more snapshots are offered only by a firmware that has them, and 7 to 9 after 4 to 6`() {
+        connect(); assertNull(st.snapsToMake)
+        unit.calls.clear(); vm.makeSnapshots(); done()
+        assertFalse("not asked of a firmware without them", 0x65 in unit.commands())
+        val b = Session.SnapBanks(second = false, live = 0, current = 0, names = List(9) { "" })
+        assertEquals(3, b.toMake); assertEquals(6, b.copy(second = true).toMake); assertNull(b.copy(second = true, third = true).toMake)
+        assertNull(b.copy(second = true, names = List(6) { "" }).toMake)
+    }
+
     @Test fun `a snapshot of the second bank is shown as it plays and edited there`() {
         banked()
         assertEquals(listOf("", "Solo", ""), st.secondBank); assertFalse(st.otherBank)

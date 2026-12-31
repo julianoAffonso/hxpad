@@ -135,6 +135,7 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
     var part by remember(st.preset, st.selected) { mutableStateOf(0) }             // which half of an amp with its cab shows: 0 the first
     var cabMenu by remember(st.preset) { mutableStateOf(false) }
     var inputPick by remember(st.preset) { mutableStateOf(false) }
+    var makingSnaps by remember(st.preset) { mutableStateOf(false) }    // asked before snapshots 4 to 6, or 7 to 9, are made
     var snapMenu by remember(st.preset) { mutableStateOf(false) }    // the selected snapshot's small menu
     var switching by remember(st.preset) { mutableStateOf(0) }       // the cell whose footswitch is being chosen
     var fsPanel by remember(st.preset) { mutableStateOf(0) }         // the footswitch whose press and hold are open, from that window
@@ -312,6 +313,11 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
         for (i in 3..8) st.snapshotName(i)?.let { name ->
             FilterChip(modifier = Modifier.asPlaying(i), selected = i == st.snapshot, onClick = { if (i == st.snapshot) snapMenu = true else model.recallSnapshot(i) },
                 label = { Text(snapshotLabel(name, i, more)) })
+        }
+        // the firmware can give this preset three more
+        st.snapsToMake?.let { first ->
+            val what = stringResource(R.string.snapshots_make, first + 1, first + 3)
+            FilterChip(modifier = Modifier.semantics { contentDescription = what }, selected = false, onClick = { makingSnaps = true }, label = { Text("+ ${first + 1}–${first + 3}") })
         }
     } }
     val snapshotsInBar = short && window.width < TOP_ONE_LINE && window.width >= TOP_TOOLS_UP && st.snapshots.isNotEmpty() && snapsShown
@@ -665,6 +671,13 @@ fun Editor(st: UiState, model: HxViewModel, onPresets: () -> Unit, onBrowse: (In
             }
         },
         confirmButton = { TextButton(onClick = { inputPick = false }) { Text(stringResource(R.string.cancel)) } })
+    if (makingSnaps) st.snapsToMake?.let { first ->
+        AppDialog(onDismissRequest = { makingSnaps = false },
+            title = { Text(stringResource(R.string.snapshots_make, first + 1, first + 3)) },
+            text = { Text(stringResource(R.string.snapshots_make_text, first + 1, first + 3)) },
+            confirmButton = { TextButton(onClick = { makingSnaps = false; model.makeSnapshots() }) { Text(stringResource(R.string.snapshots_make_ok)) } },
+            dismissButton = { TextButton(onClick = { makingSnaps = false }) { Text(stringResource(R.string.cancel)) } })
+    }
     if (snapMenu) {
         val i = st.snapshot
         AppDialog(onDismissRequest = { snapMenu = false },

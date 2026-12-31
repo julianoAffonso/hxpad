@@ -370,6 +370,8 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         val nine get() = names.size > 6 || third
         /** snapshot 1..9 by its number less one is one the preset has: asked for another, the unit would make its bank */
         fun has(index: Int) = when (index / 3) { 0 -> true; 1 -> second; 2 -> third; else -> false }
+        /** the first snapshot, by its number less one, of the next three this build can give the preset; null when it has them all */
+        val toMake: Int? get() = if (!second) 3 else if (nine && !third) 6 else null
     }
 
     /** What the unit last said of its banks; null on a firmware without them, and before it was asked. */

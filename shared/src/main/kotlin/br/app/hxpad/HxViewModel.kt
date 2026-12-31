@@ -201,6 +201,8 @@ data class UiState(
     /** the LED colours of all the snapshots as the unit's banks command gives them; null on a build that does not */
     val bankColours: List<Int>? = null,
     val otherBank: Boolean = false,
+    /** the first (3 or 6) of the next three snapshots the firmware can give this preset ([HxViewModel.makeSnapshots]); null: none to give */
+    val snapsToMake: Int? = null,
     /** the names read from the user's own firmware file (see [Learned]), the reading under way, and why one failed */
     val learned: Learned.What? = null,
     /** what the unit in the session has of it; null before one is there */
@@ -1369,7 +1371,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         // still what was compared with the slot and found the same
         asStored = asStored?.takeIf { it.first.contentEquals(doc) && it.second == playing }
         if (raw[117].let { it is Mp.Bool && !it.value } && !touched) asLoaded = preset
-        if (raw[117].let { it is Mp.Bool && !it.value } && !touched) clean = banks?.let { it.names to it.colours }
+        if (raw[117].let { it is Mp.Bool && !it.value } && !touched) clean = banks?.let(::told)
         val history = live?.history
         if (renumbered) history?.moved(number)
         history?.on(number, banks?.takeIf { it.other }?.current ?: raw[92]?.long?.toInt() ?: preset.snapshot, preset)
@@ -1411,6 +1413,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 thirdBank = banks?.takeIf { it.third }?.names?.drop(6),
                 bankColours = banks?.colours?.takeIf { it.size == 6 || it.size == 9 && banks.names.size == 9 },
                 otherBank = banks?.other == true,
+                snapsToMake = banks?.toMake,
                 selected = st.selected.takeIf { c -> blocks.any { it.cell == c } } ?: 0,
                 canUndo = history?.canUndo == true,
                 canRedo = history?.canRedo == true,
@@ -1552,7 +1555,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** the names and colours of the snapshots 1 to 9 when the unit last called the preset in use not edited; null: it has not, in this session */
     /** the edit buffer as it was read when the unit called it not edited: see [Session.overSlot] */
     private var asLoaded: Preset? = null
-    private var clean: Pair<List<String>, List<Int>>? = null
+    private var clean: Triple<List<String>, List<Int>, Pair<Boolean, Boolean>>? = null
+    /** with which banks there are: snapshots just made have no names, as ones that are not there have none, and are something to save */
+    private fun told(b: Session.SnapBanks) = Triple(b.names, b.colours, b.second to b.third)
     /** the edit buffer and the snapshot playing when it was last found to be what its slot holds, though the unit calls it edited */
     @Volatile private var asStored: Pair<ByteArray, Int>? = null
     /** the edit buffer as last read from the unit, while nothing has been asked of it since; the session's thread alone touches it */
@@ -3287,6 +3292,19 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
+    /**
+     * Snapshots 4 to 6, or 7 to 9, given to a preset that has not got them, as the unit's own footswitches do: asked for the first of
+     * them the unit makes the three, each beginning as its counterpart of 1 to 3, and plays it. In the preset for good once it is saved.
+     */
+    fun makeSnapshots() = here { s ->
+        flush(s)
+        // asked now, not by the screen: a foot may have made them, or gone to another preset
+        val first = (if (s.banks != null) s.snapBanks() else null)?.toMake
+        if (first != null && first == _state.value.snapsToMake) s.selectSnapshot(first)
+        refresh(s)
+        shown?.let { p -> live?.let { it.history.rebase(_state.value.snapshot, p); it.settled = true } }
+    }
+
     /** The selected snapshot is copied in the unit, and pasted over the one that is selected then. */
     fun copySnapshot() { val i = _state.value.snapshot; here { s -> s.copySnapshot(); _state.update { it.copy(snapCopied = i) }; tellCopied(_state.value.snapshotName(i)?.ifBlank { null } ?: "Snapshot ${i + 1}") } }
     fun pasteSnapshot() { here { s -> s.pasteSnapshot(); refresh(s) } }
@@ -3351,7 +3369,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     }
 
     /** Whether the unit's "edited" is no more than a snapshot recalled: the edit buffer has nothing the slot does not. */
-    internal fun onlyRecalled(s: Session, kept: Boolean = false, read: Preset? = null) = try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let { it.names to it.colours }, asLoaded, kept, read) } catch (e: RefusedException) { false }
+    internal fun onlyRecalled(s: Session, kept: Boolean = false, read: Preset? = null) = try { s.onlyRecalled(followed = clean != null && clean == s.snapBanks()?.let(::told), asLoaded, kept, read) } catch (e: RefusedException) { false }
 
     /** So many presets on or back, counted from the one on its way when there is one: two quick taps go two presets. */
     fun stepPreset(by: Int) {

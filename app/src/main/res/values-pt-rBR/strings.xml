@@ -363,6 +363,9 @@
     <string name="learn_no_settings">Os Ajustes Globais deste arquivo não puderam ser lidos: o HXpad mantém a lista dele para eles.</string>
     <string name="learn_left_out">%1$d ajustes deste arquivo não puderam ser lidos e ficaram de fora.</string>
     <string name="snapshots_hide">Ocultar os snapshots</string>
+    <string name="snapshots_make">Criar os snapshots %1$d a %2$d</string>
+    <string name="snapshots_make_text">Eles começam como cópias dos snapshots 1 a 3, na mesma ordem, e o preset vai para o snapshot %1$d. Ficam no preset quando você salvar; descartar as alterações tira os três.</string>
+    <string name="snapshots_make_ok">Criar</string>
     <string name="snapshots_show">Mostrar os snapshots</string>
     <string name="rows_title">As duas linhas</string>
     <string name="rows_now">Linhas: %1$s</string>
