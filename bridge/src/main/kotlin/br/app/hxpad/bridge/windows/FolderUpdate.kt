@@ -4,6 +4,8 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
@@ -11,8 +13,9 @@ import java.util.zip.ZipInputStream
 /**
  * The self-update of a program that is a folder with a launcher in it, as jpackage makes one on Windows; the Bridge's and HXpad's.
  * A running program's folder cannot be moved there, so the new copy does it: it is downloaded, checked against the published
- * SHA-256, unpacked beside the program and asked its version; then it is started with [SWAP], waits for the old one to end, moves
- * the old folder aside, copies itself into its place and starts it. When the copy fails the old folder goes back.
+ * SHA-256, unpacked beside the program and asked its version; then it is started with [SWAP], waits for the old one to end, copies
+ * itself whole beside the program, moves the old folder aside and that copy into its place, and starts it. So there is a whole
+ * program in the place at every moment but the one between two renames. When the second fails the old folder goes back.
  *
  * All of it is plain files and processes, tried on any system. Not tried on a Windows PC.
  */
@@ -126,26 +129,50 @@ object FolderUpdate {
         return if (done) 0 else 1
     }
 
-    /** [new] is copied into [dest]'s place, the old folder kept aside until that is whole. False: the old one is where it was. */
-    fun swap(dest: File, new: File, moveMs: Long = MOVE_MS, copy: (File, File) -> Unit = { from, to -> if (!from.copyRecursively(to)) throw IOException("not copied") }): Boolean {
-        val old = File(stage(dest), "old")
-        val end = System.currentTimeMillis() + moveMs
-        // an antivirus may still be reading what has just ended
-        while (!dest.renameTo(old)) {
+    /**
+     * [new] is copied whole beside [dest] (it runs this, and Windows moves no running file), and then takes its place by a rename,
+     * the old folder kept aside. False: the old one is where it was.
+     */
+    fun swap(dest: File, new: File, moveMs: Long = MOVE_MS, copy: (File, File) -> Unit = ::copyWhole): Boolean {
+        val old = File(stage(dest), "old"); val whole = File(stage(dest), "whole")
+        try { whole.deleteRecursively(); copy(new, whole) } catch (e: Exception) { whole.deleteRecursively(); return false }
+        if (!move(dest, old, moveMs)) return false
+        if (move(whole, dest, moveMs)) return true
+        move(old, dest, moveMs)
+        return false
+    }
+
+    /** An antivirus may still be reading what has just ended, or what was just written: tried for [ms]. */
+    private fun move(from: File, to: File, ms: Long): Boolean {
+        val end = System.currentTimeMillis() + ms
+        while (!from.renameTo(to)) {
             if (System.currentTimeMillis() > end) return false
             Thread.sleep(500)
         }
-        return try { copy(new, dest); true } catch (e: Exception) {
-            dest.deleteRecursively()
-            old.renameTo(dest)
-            false
-        }
+        return true
     }
 
-    /** What an update left beside the program: gone once the swap was made, or when it is long abandoned. */
+    /** On the disk, not only in the system's memory: a rename may outlive a loss of power that what it names does not. */
+    private fun copyWhole(from: File, to: File) {
+        if (!from.copyRecursively(to)) throw IOException("not copied")
+        for (f in to.walkTopDown().filter { it.isFile }) FileChannel.open(f.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+    }
+
+    /**
+     * What an update left beside the program: gone once the swap was made, or when it is long abandoned. The old program is kept
+     * for as long as the one in its place is not whole.
+     */
     fun clean(dest: File, now: Long = System.currentTimeMillis()) {
         val stage = stage(dest)
-        if (dest.isDirectory && stage.isDirectory && (File(stage, "old").exists() || now - stage.lastModified() > LEFT_MS)) stage.deleteRecursively()
+        if (!dest.isDirectory || !stage.isDirectory) return
+        if (if (File(stage, "old").exists()) whole(dest) else now - stage.lastModified() > LEFT_MS) stage.deleteRecursively()
+    }
+
+    /** Whether [dest] has every file of the new program that is still beside it; with none left, whether it is a program at all. */
+    private fun whole(dest: File): Boolean {
+        fun program(f: File) = File(f, "app").isDirectory && File(f, "runtime").isDirectory
+        val new = File(stage(dest), "new").walkTopDown().maxDepth(3).firstOrNull(::program)
+        return program(dest) && (new == null || new.walkTopDown().filter { it.isFile }.all { f -> File(dest, f.relativeTo(new).path).let { it.isFile && it.length() == f.length() } })
     }
 
     /** [clean] for a while, for the new copy may still be ending. */
