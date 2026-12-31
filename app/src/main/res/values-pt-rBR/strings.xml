@@ -64,7 +64,7 @@
     <string name="about_what">Editor para o HX Stomp pelo cabo USB: presets, blocos, controles, snapshots e configurações globais. Com firmware customizado, também os recursos extras.</string>
     <string name="about_free">O HXpad é gratuito e sem propaganda. Se ele ajuda nos seus ensaios e shows, que tal me pagar um café?</string>
     <string name="donate">Me pague um café</string>
-    <string name="about_privacy">Sem conta, sem propaganda, sem rastreamento.\n\nO app fala com o HX Stomp pelo USB, ou por outro dispositivo na sua própria rede. Com o Controle remoto ligado, os dispositivos que têm o seu código de pareamento chegam ao HX Stomp por este.\n\nEle usa a internet para:\n• buscar tones no TONE3000, quando você pede, com a sua conta\n• ver no GitHub se há versão nova do app, e do HXpad Bridge para quem o usa\n• enviar um relatório curto quando o app falha: o erro, a hora, o modelo do tablet ou celular, as versões do Android, do app e do firmware e uma imagem pequena da tela do próprio app\n\nEssa imagem pode mostrar o nome e os valores de um preset. Nenhum preset, IR ou configuração é enviado como arquivo.\n\nA câmera abre só para ler o QR code de um computador ou de outro dispositivo. A imagem fica no aparelho e não é guardada.</string>
+    <string name="about_privacy">Sem conta, sem propaganda, sem rastreamento.\n\nO app fala com o HX Stomp pelo USB, ou por outro dispositivo na sua própria rede. Com o Controle remoto ligado, os dispositivos que têm o seu código de pareamento chegam ao HX Stomp por este.\n\nEle usa a internet para:\n• buscar tones no TONE3000, quando você pede, com a sua conta\n• ver no GitHub se há versão nova do app, e do HXpad Bridge para quem o usa\n• enviar um relatório curto quando o app falha: o erro, a hora, o modelo do tablet ou celular, as versões do Android, do app e do firmware e uma imagem pequena da tela do próprio app\n\nEssa imagem pode mostrar o nome e os valores de um preset. Nenhum preset, IR ou configuração é enviado como arquivo.\n\nA câmera abre só para ler o QR code de um computador ou de outro dispositivo. A imagem fica no dispositivo e não é guardada.</string>
     <string name="about_stagebook">Do mesmo autor: Stagebook, para letras e cifras no palco</string>
     <string name="about_disclaimer">O HXpad é um projeto independente, sem vínculo com a Line 6 ou a Yamaha Guitar Group, que não o endossam nem dão suporte a ele. HX Stomp, HX Edit, Helix e Line 6 são marcas de seus donos, citadas aqui só para dizer com o que o app funciona.</string>
     <string name="input">Entrada</string>
@@ -762,7 +762,7 @@
     <string name="alert_failed">Não deu certo</string>
     <string name="alert_close">Fechar este aviso</string>
     <string name="alert_todo">O que fazer</string>
-    <string name="about_unit">Aparelho</string>
+    <string name="about_unit">HX Stomp</string>
     <string name="about_app">Sobre o app</string>
     <string name="about_privacy_title">Privacidade</string>
     <string name="about_credits">Créditos</string>

@@ -112,7 +112,7 @@ object Prepare {
         private fun t(en: String, pt: String) = if (portuguese) pt else en
         val title = t("Prepare Windows", "Preparar o Windows")
         val what = t("Windows has no driver for the HX Stomp's control interface, so it cannot be opened yet.\n\nPrepare gives that one interface Microsoft's own WinUSB driver, which is already part of Windows. Sound and MIDI are not touched, and no file or certificate is added. Windows asks for an administrator once.\n\nTo take it back: hxpad-bridge-cli --undo-windows (or HXpad.exe --undo-windows).",
-            "O Windows não tem driver para a interface de controle do HX Stomp, então ainda não dá para abrir o aparelho.\n\nPreparar dá a essa única interface o driver WinUSB da própria Microsoft, que já faz parte do Windows. Áudio e MIDI não são tocados, e nenhum arquivo ou certificado é adicionado. O Windows pede um administrador uma vez.\n\nPara desfazer: hxpad-bridge-cli --undo-windows (ou HXpad.exe --undo-windows).")
+            "O Windows não tem driver para a interface de controle do HX Stomp, então ainda não dá para abri-lo.\n\nPreparar dá a essa única interface o driver WinUSB da própria Microsoft, que já faz parte do Windows. Áudio e MIDI não são tocados, e nenhum arquivo ou certificado é adicionado. O Windows pede um administrador uma vez.\n\nPara desfazer: hxpad-bridge-cli --undo-windows (ou HXpad.exe --undo-windows).")
         val yes = t("Prepare", "Preparar")
         fun told(o: Outcome) = when (o) {
             Outcome.DONE -> t("Done. If the HX Stomp is not found, unplug it and plug it in again.", "Pronto. Se o HX Stomp não aparecer, desligue o cabo e ligue de novo.")

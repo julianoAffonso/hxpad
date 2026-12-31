@@ -61,7 +61,7 @@ internal class Words(portuguese: Boolean, val phone: Boolean = false) {
     }
     val allow = t("Allow remote control", "Permitir controle remoto")
     fun away(who: String) = t("The HX Stomp is in use by $who", "O HX Stomp está em uso por $who")
-    val back = t("It comes back here when the device leaves.", if (phone) "Ele volta para cá quando o outro dispositivo sair." else "Ele volta para cá quando o aparelho sair.")
+    val back = t("It comes back here when the device leaves.", "Ele volta para cá quando o outro dispositivo sair.")
     /** the way to have the unit back from a device: the screen's button and the bar's menu */
     val takeBack = t("Take back the HX Stomp", "Retomar o HX Stomp")
     val another = if (phone) t("another device", "outro dispositivo") else t("a phone or tablet", "um celular ou tablet")

@@ -23,7 +23,7 @@ class Texts(val portuguese: Boolean, /** said by HXpad itself on a computer, who
     val installing = t("Installing firmware", "Instalando firmware")
     val installingHelp = if (phone) t("Do not turn off the HX Stomp or this device.", "Não desligue o HX Stomp nem este celular ou tablet.") else t("Do not turn off the HX Stomp or this computer.", "Não desligue o HX Stomp nem este computador.")
     val noUnit = t("No HX Stomp on USB", "Nenhum HX Stomp na USB")
-    val noUnitHelp = if (phone) t("Connect the HX Stomp to this device with a USB cable or adapter, and turn it on.", "Ligue o HX Stomp neste celular ou tablet com um cabo ou adaptador USB e ligue o pedal.") else t("Plug the HX Stomp into this computer and turn it on.", "Ligue o cabo USB do HX Stomp neste computador e ligue o aparelho.")
+    val noUnitHelp = if (phone) t("Connect the HX Stomp to this device with a USB cable or adapter, and turn it on.", "Ligue o HX Stomp neste celular ou tablet com um cabo ou adaptador USB e ligue-o.") else t("Plug the HX Stomp into this computer and turn it on.", "Ligue o cabo USB do HX Stomp neste computador e ligue-o.")
     val waiting = t("Waiting for the HX Stomp", "Aguardando o HX Stomp")
     val waitingHelp = t("$noUnitHelp Remote control starts again by itself.", "$noUnitHelp O controle remoto volta sozinho.")
     val noUsbFlag = t("No HX Stomp (started with --no-usb)", "Sem HX Stomp (aberta com --no-usb)")
