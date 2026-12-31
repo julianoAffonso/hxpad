@@ -530,16 +530,23 @@ class HxViewModelTest {
 
     @Test fun `snapshots 4 to 6 are made from the app, are something to save, and go when the edits are discarded`() {
         unit.hxtra(); unit.moreSnapshots = true
-        unit.current = 7; unit.buffer = FakeUnit.snapshotSample(); unit.bufferName = "Sample"; unit.stored[7] = unit.buffer.encode(); unit.modified = false
-        connect()
+        // saved with its first snapshot as it plays: going to another and back is no edit, so only what was made can be one
+        var p = FakeUnit.snapshotSample().withSnapshotValid(0, true).withSnapshotValid(1, false).withSnapshotValid(2, false)
+        for (b in p.blocks) p = p.withSnapshotState(0, b.cell, b.on)
+        for (c in p.controllers.filter { it.source == 9 }) p.blocks.firstOrNull { it.cell == c.cell }?.let { p = p.withSnapshotValue(0, c.index, it.values[c.param]) }
+        unit.store(7, "Sample", p)
+        connect(); vm.selectPreset(7); done()
         assertEquals(3, st.snapsToMake); assertNull(st.secondBank); assertFalse(st.modified)
         vm.makeSnapshots(); done()
         until("made") { st.secondBank != null }
         assertEquals(3, st.snapshot); assertTrue(st.otherBank); assertTrue(unit.secondBank); assertNull(st.snapsToMake)
         // back in the first: what was made has no name, and is no less an edit
         vm.recallSnapshot(0); done()
-        Thread.sleep(600)
+        until("the first plays") { st.snapshot == 0 }
         assertTrue("there is something to save", st.modified)
+        vm.changePreset(30)
+        until("asked before it is left") { st.pendingPreset == 30 || st.preset == 30 }
+        assertEquals(7, st.preset); vm.answerPending(null); done()
         vm.selectPreset(7); done()
         if (st.dropAsk) { vm.answerDrop(true); done() }
         until("gone with the edits") { st.secondBank == null && st.snapsToMake == 3 }
