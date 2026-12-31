@@ -325,6 +325,20 @@ class FakeUnit(slots: Int = 126) : Link {
     }
 
     /**
+     * The unit's USB audio as a measurement uses it (Reamp): what is played into 5/6 comes back on 1/2, as [through] makes it,
+     * only while the edit buffer's input block takes USB 5/6; with another input only silence does. It makes up no preset's
+     * sound: that is what a test gives it.
+     */
+    fun sound(through: (FloatArray) -> FloatArray = { it }) = object : Reamp {
+        override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
+            if (stopped()) throw Reamp.Failed(Reamp.Problem.STOPPED)
+            val out = FloatArray(dry.size + (tailSeconds * Audio.RATE).toInt())
+            if (buffer.inputSource == 6) through(dry).copyInto(out)
+            return Audio(listOf(out, out))
+        }
+    }
+
+    /**
      * Where a sound sent into one side of the input, or both, comes out of the edit buffer: "Main L", "Main R", "Send L" and
      * "Send R", as measured on a unit's own USB outputs (27/12/2026, HXtra 3.80; docs/COVERAGE.md, Routing). It knows the
      * sides alone, no level: a Pan at an end, a mono block, the Sends of the first two jacks, the split Y, the mixer's

@@ -816,6 +816,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             lookLater(run)
             if (!demo) lookForUnfinishedMove(s)      // a made-up unit has no presets of anybody's
             if (visible) meter.start()
+            if (!demo) measure.recover()      // a measurement the app was killed in
             while (live === run) {
                 // held by the system for some seconds (another app in front, the screen off): the unit has ended this session
                 if (s.hushed && !demo) throw ProtocolException("the app was held, and the unit ended the session", ProtocolException.Limit.SILENT)

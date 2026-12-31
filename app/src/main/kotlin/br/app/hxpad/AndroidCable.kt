@@ -49,7 +49,8 @@ class AndroidCable(private val app: Context) : Cable {
     override fun find(): Cable.Plugged? = AndroidLink.find(usb)?.let { device ->
         object : Cable.Plugged {
             override val allowed get() = usb.hasPermission(device)
-            override fun open(): Link = AndroidLink(usb, device)
+            // an app killed while it measured left the unit's sound with no driver of Android's: it goes back as the unit is opened
+            override fun open(): Link = AndroidLink(usb, device).also { runCatching { UsbSound.giveBackLeft(app) } }
             override fun ask() {
                 UsbQuestion.hear(app)
                 if (!UsbQuestion.begins(device.deviceName)) return

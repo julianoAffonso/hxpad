@@ -14,12 +14,31 @@ import kotlin.math.max
 
 internal fun mayListen(context: Context) = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-/** Records from the unit's USB audio while it is [wanted], and tells the peaks it [heard]. Returns when there is no such device or it stops. */
-@SuppressLint("MissingPermission")
+/**
+ * Records from the unit's USB audio while it is [wanted], and tells the peaks it [heard]. Returns when there is no such device
+ * or it stops; while the app itself has the unit's audio (a measurement, UsbReamp) it waits, and begins again after.
+ */
 internal fun listen(context: Context, wanted: () -> Boolean, heard: (Meter.Levels) -> Unit) {
+    // an app killed while it measured left the unit's audio with no driver
+    runCatching { UsbSound.giveBackLeft(context) }
+    while (wanted()) {
+        while (UsbSound.busy && wanted()) Thread.sleep(50)
+        val times = UsbSound.times
+        // Android takes a moment to list the device again, after it was given back
+        var waits = BACK_WAITS
+        while (waits > 0 && wanted() && input(context) == null) { waits--; Thread.sleep(100) }
+        record(context, { wanted() && !UsbSound.busy }, heard)
+        if (!UsbSound.busy && UsbSound.times == times) return
+    }
+}
+
+private fun input(context: Context) = context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+    .firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET }
+
+@SuppressLint("MissingPermission")
+private fun record(context: Context, wanted: () -> Boolean, heard: (Meter.Levels) -> Unit) {
     val audio = context.getSystemService(AudioManager::class.java)
-    val device = audio.getDevices(AudioManager.GET_DEVICES_INPUTS)
-        .firstOrNull { it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET } ?: return
+    val device = input(context) ?: return
     var recorder: AudioRecord? = null
     var channels = 0
     for (n in listOf(8, 6, 2)) {
@@ -67,3 +86,4 @@ internal fun listen(context: Context, wanted: () -> Boolean, heard: (Meter.Level
 private fun db(peak: Int) = if (peak <= 0) Meter.FLOOR else max(Meter.FLOOR, 20f * log10(peak / 32768f))
 private const val RATE = 48000
 private const val FRAMES = 1200       // 25 ms
+private const val BACK_WAITS = 30     // of 100 ms
