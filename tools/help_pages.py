@@ -322,12 +322,12 @@ SECTIONS = [
         topic("computer-cable", "O cabo e um editor por vez", "The cable, and one editor at a time", [
             "- Ligue o HX Stomp na fonte dele e espere terminar de iniciar.",
             "- Ligue o cabo USB de dados do HX Stomp no computador e abra o HXpad.",
-            "! O HX Stomp atende um programa por vez. Feche o HX Edit, o Line 6 Updater e o HXpad Bridge antes de usar o HXpad. Para usar um deles depois, feche o HXpad.",
+            "! O HX Stomp atende um programa por vez. Feche o HX Edit, o Line 6 Updater e o antigo programa HXpad Bridge antes de usar o HXpad. Para usar um deles depois, feche o HXpad.",
             "Durante um backup, uma restauração ou a gravação de um firmware, o HXpad não fecha, e no Mac e no Windows ele não deixa o computador dormir sozinho (no Linux ele pede isso ao sistema, o que ainda não foi testado). Não feche a tampa do notebook.",
         ], [
             "- Plug the HX Stomp into its own power supply and wait for it to start.",
             "- Connect it to the computer with a USB data cable and open HXpad.",
-            "! The HX Stomp talks to one program at a time. Quit HX Edit, Line 6 Updater and HXpad Bridge before you use HXpad. To use one of them afterwards, quit HXpad.",
+            "! The HX Stomp talks to one program at a time. Quit HX Edit, Line 6 Updater and the old HXpad Bridge program before you use HXpad. To use one of them afterwards, quit HXpad.",
             "During a backup, a restore or a firmware install HXpad does not close, and on a Mac or Windows it keeps the computer from going to sleep by itself (on Linux it asks the system for that, which has not been tried). Don't close a laptop's lid.",
         ]),
         topic("computer-network", "Conectar pela rede a partir do computador", "Connecting over the network from a computer", [
@@ -344,7 +344,7 @@ SECTIONS = [
             "On Linux, the list needs the `avahi-browse` program. Without it, type the address.",
         ], pc("network", "Outro computador na lista. O nome e o endereço são inventados", "Another computer in the list. The name and address are made up")),
         topic("computer-remote", "Controle remoto", "Remote control", [
-            "Com o Controle remoto, você edita pelo celular ou tablet o HX Stomp que está no cabo deste computador. Ele tomou o lugar do programa HXpad Bridge: [quem o usa](#bridge-update) continua pareado. Não deixe os dois abertos ao mesmo tempo.",
+            "Com o Controle remoto, você edita pelo celular ou tablet o HX Stomp que está no cabo deste computador. Ele tomou o lugar do antigo programa HXpad Bridge: [quem o usa](#bridge-update) continua pareado. Não deixe os dois abertos ao mesmo tempo.",
             "- Abra o menu ⋮ → **Controle remoto** e ligue **Permitir controle remoto**. O mesmo botão está na primeira tela e em Sobre.",
             "- No celular ou tablet, na mesma rede e sem nada no USB, toque em **Conectar pela rede** e em **Ler QR code**, e aponte para o QR code na tela do computador. O passo a passo está em [Parear o app](#bridge-pair).",
             "- Enquanto o celular ou tablet usa o HX Stomp, o HXpad no computador mostra quem está com ele. **Retomar o HX Stomp** pega de volta. Ele também volta sozinho quando o aparelho sai.",
@@ -353,7 +353,7 @@ SECTIONS = [
             "O código de pareamento fica guardado, e um celular ou tablet já pareado continua pareado. **Novo código** troca o código, e todos precisam parear de novo.",
             "! Quem tem o código pode mudar tudo no seu HX Stomp. Não publique fotos dessa janela.",
         ], [
-            "With Remote control, you edit from a phone or tablet the HX Stomp on this computer's cable. It took the place of the HXpad Bridge program: [those who use it](#bridge-update) stay paired. Do not keep both open at once.",
+            "With Remote control, you edit from a phone or tablet the HX Stomp on this computer's cable. It took the place of the old HXpad Bridge program: [those who use it](#bridge-update) stay paired. Do not keep both open at once.",
             "- Open the ⋮ menu → **Remote control** and turn on **Allow remote control**. The same button is on the first screen and in About.",
             "- On the phone or tablet, on the same network and with nothing on its USB, tap **Connect over the network** and then **Scan QR code**, and point it at the QR code on the computer's screen. Step by step: [Pairing the app](#bridge-pair).",
             "- While the phone or tablet uses the HX Stomp, HXpad on the computer shows who has it. **Take back the HX Stomp** takes it back. It also comes back by itself when the device leaves.",
@@ -781,15 +781,17 @@ SECTIONS = [
     section("bridge", "Conectar pela rede", "Over the network", [
         "O HX Stomp não tem Wi-Fi. Ele fica no USB de um computador, e você edita pelo tablet ou celular, pela rede de casa. No [HXpad do computador](#computer), ligue o [Controle remoto](#computer-remote).",
         "Para tocar, prefira o cabo direto no tablet ou celular.",
+        "Para usar o HXpad com o cabo ou entre os seus dispositivos você não precisa do HXpad Bridge: ele é só para quem montar o projeto com a placa ESP32 ([veja como fazer](https://hxpad.app.br/esp32/)).",
         "- **Testado:** um Mac com Apple silicon, um HX Stomp e um tablet Android.",
         "- **Ainda não testado com um HX Stomp:** Mac Intel, Windows e Linux.",
-        "No lugar do computador pode ficar [outro celular ou tablet](#phone-remote): testado com um tablet, ainda não com um celular. Num Linux sem tela, veja [Linux sem tela](#computer-noscreen). Quem tem o antigo programa HXpad Bridge pode continuar com ele: veja [Se você usa o HXpad Bridge](#bridge-update).",
+        "No lugar do computador pode ficar [outro celular ou tablet](#phone-remote): testado com um tablet, ainda não com um celular. Num Linux sem tela, veja [Linux sem tela](#computer-noscreen). Quem tem o antigo programa HXpad Bridge pode continuar com ele: veja [Se você usa o antigo programa HXpad Bridge](#bridge-update).",
     ], [
         "The HX Stomp has no Wi-Fi. It stays on a computer's USB port, and you edit from a tablet or phone over your home network. In [HXpad on the computer](#computer), turn on [Remote control](#computer-remote).",
         "For playing, we still recommend plugging the cable straight into the tablet or phone.",
+        "You do not need HXpad Bridge to use HXpad with the cable or between your own devices: it is only for those who build the ESP32 board project ([see how](https://hxpad.app.br/esp32/)).",
         "- **Tried:** a Mac with Apple silicon, an HX Stomp and an Android tablet.",
         "- **Not tried with an HX Stomp yet:** Intel Macs, Windows and Linux.",
-        "[Another phone or tablet](#phone-remote) can take the computer's place: tried with a tablet, not with a phone yet. For a Linux with no screen, see [Linux with no screen](#computer-noscreen). If you have the old HXpad Bridge program, you can keep it: see [If you use HXpad Bridge](#bridge-update).",
+        "[Another phone or tablet](#phone-remote) can take the computer's place: tried with a tablet, not with a phone yet. For a Linux with no screen, see [Linux with no screen](#computer-noscreen). If you have the old HXpad Bridge program, you can keep it: see [If you use the old HXpad Bridge program](#bridge-update).",
     ], subs=[
         topic("bridge-pair", "Parear o app", "Pairing the app", [
             "- Deixe o tablet ou celular no mesmo Wi-Fi do computador, sem nada no USB dele.",
@@ -870,7 +872,7 @@ SECTIONS = [
             "- **The remote control is already in use:** on the other device, About → Disconnect.",
             "- **The connection drops now and then:** the HX Stomp hangs up after about four seconds without hearing from the app. Move closer to the router.",
         ]),
-        topic("bridge-update", "Se você usa o HXpad Bridge", "If you use HXpad Bridge", [
+        topic("bridge-update", "Se você usa o antigo programa HXpad Bridge", "If you use the old HXpad Bridge program", [
             "O HXpad Bridge era um programa separado que fazia só a conexão pela rede. Ele virou o Controle remoto do HXpad para computadores e não terá mais versões novas. **O que você já instalou continua funcionando**, com o mesmo pareamento, e o app continua se conectando a ele.",
             "Para passar para o HXpad:",
             "- Desligue **Abrir junto com o computador** no menu do Bridge, se estiver ligado, e feche-o.",
@@ -1051,7 +1053,7 @@ SECTIONS = [
         "O HXpad não tem conta própria, propaganda nem rastreamento. Ele usa a internet só para:",
         "- buscar tones no TONE3000, quando você pede;",
         "- receber os pedidos do Claude pela [ponte](#phone-claude), no celular ou tablet, quando você liga o botão Claude;",
-        "- ver no GitHub se há versão nova do app, do programa de computador ou do HXpad Bridge, para quem o usa, e baixá-la quando você pede;",
+        "- ver no GitHub se há versão nova do app, do programa de computador ou do antigo programa HXpad Bridge, para quem o usa, e baixá-la quando você pede;",
         "- enviar um relatório curto quando o app falha, com o erro, a hora, o modelo do tablet ou celular, as versões do Android, do app e do firmware e uma imagem pequena da tela do próprio app.",
         "Essa imagem pode mostrar o nome e os valores de um preset. Nenhum preset, IR ou configuração é enviado como arquivo. O relatório passa por errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh.",
         "A versão de computador envia o mesmo relatório quando falha, com o sistema do computador (nome, versão e tipo de processador) no lugar do modelo e uma imagem da janela do próprio HXpad. O nome de usuário, o nome do computador e os caminhos de pastas são tirados do texto.",
@@ -1062,7 +1064,7 @@ SECTIONS = [
         "HXpad has no account of its own, no ads and no tracking. It only uses the internet to:",
         "- search for tones on TONE3000, when you ask;",
         "- receive Claude's requests through the [relay](#phone-claude), on a phone or tablet, when you turn the Claude switch on;",
-        "- check GitHub for a new version of the app, the computer program or HXpad Bridge, for those who use it, and download it when you ask;",
+        "- check GitHub for a new version of the app, the computer program or the old HXpad Bridge program, for those who use it, and download it when you ask;",
         "- send a short report when the app crashes, with the error, the time, the tablet's or phone's model, the versions of Android, the app and the firmware, and a small picture of the app's own screen.",
         "That picture may show a preset's name and values. No preset, IR or setting is ever sent as a file. The report goes through errors.hxpad.app.br (Cloudflare) to the maker's queue on ntfy.sh.",
         "The computer version sends the same report when it fails, with the computer's system (name, version and processor type) in place of the model, and a picture of HXpad's own window. Your user name, the computer's name and folder paths are taken out of the text.",
@@ -1090,7 +1092,7 @@ SECTIONS = [
     section("problems", "Quando algo não funciona", "When something does not work", [
         "- **O HX Stomp não aparece:** use um cabo de dados, ligado direto, sem hub, e confira se o HX Stomp terminou de iniciar. Alguns celulares não têm USB host.",
         "- **O app pede permissão e nada acontece:** tire o cabo, ligue de novo e permita.",
-        "- **No computador, o HX Stomp não abre:** feche o HX Edit, o Line 6 Updater e o HXpad Bridge. No Linux, veja as regras em [Baixar e abrir](#computer-install).",
+        "- **No computador, o HX Stomp não abre:** feche o HX Edit, o Line 6 Updater e o antigo programa HXpad Bridge. No Linux, veja as regras em [Baixar e abrir](#computer-install).",
         "- **Um lado sai mudo com duas linhas:** veja o cabo de cada saída e o que o [Roteamento](#routing) diz. Com a guitarra só na entrada L, ponha um bloco mono, como um amp, na linha de baixo.",
         "- **A janela sumiu e o programa continua aberto:** com o [controle remoto](#computer-tray) ligado, abra pelo ícone.",
         "- **O botão não gira:** os controles estão travados. Toque no cadeado.",
@@ -1103,7 +1105,7 @@ SECTIONS = [
     ], [
         "- **The HX Stomp doesn't show up:** use a data cable, plug it in directly rather than through a hub, and make sure the HX Stomp has finished starting. Some phones don't support USB host.",
         "- **The app asks for permission and nothing happens:** unplug the cable, plug it in again and allow it.",
-        "- **On a computer, the HX Stomp does not open:** quit HX Edit, Line 6 Updater and HXpad Bridge. On Linux, see the rules in [Getting it and opening it](#computer-install).",
+        "- **On a computer, the HX Stomp does not open:** quit HX Edit, Line 6 Updater and the old HXpad Bridge program. On Linux, see the rules in [Getting it and opening it](#computer-install).",
         "- **One side is silent with two lines:** check the cable on each output and what [Routing](#routing) says. With the guitar in the L input only, put a mono block, such as an amp, on the lower line.",
         "- **The window is gone and the program is still running:** with [remote control](#computer-tray) on, open it from the icon.",
         "- **A knob does not turn:** the controls are locked. Tap the padlock.",
