@@ -21,7 +21,7 @@ import org.json.JSONObject
  * ones the screens use, so it shows at once, it is in the app's undo, and the unit is sent nothing it is not sent by a tap.
  *
  * The limits are here, not in the program that asks: edits go to the open preset, named by number so one the person changed
- * meanwhile is not written; unsaved edits are kept in a file before another preset is opened; what is
+ * meanwhile is not written; unsaved edits are kept by HXpad before another preset is opened; what is
  * written into the unit's storage, moved or erased in it is asked of the person in the conversation, one question for a whole request,
  * where it goes included ([AssistantStore]); so is each change of a setting of the whole unit, one the app's own screen offers
  * ([AssistantSettings]); a file goes out without a question, always a new one ([AssistantOut]); and there is nothing here for
@@ -39,6 +39,8 @@ internal class AssistantTools(
     private val askMs: Long = 15 * 60_000,
     /** the program itself, for two may give the same name */
     private val who: String = by,
+    /** the unit on this device's cable is being edited from another one (a phone's remote control): said instead of "none connected" */
+    private val elsewhere: () -> Boolean = { false },
 ) {
     internal val st get() = model.state.value
     internal val store = AssistantStore(model, assistant, who, personMs, askMs, unitMs)
@@ -53,9 +55,13 @@ internal class AssistantTools(
         if (tool == "answer_question") return store.answer(a)
         // what there is to ask for does not depend on the unit, nor wait for it
         if (tool == "tools") return told()
+        // what the person let in when this was asked: ended or turned off while it waits for its turn, it is not done
+        val let = assistant().let()
         // one at a time: what one says on the screen is not taken for another's
         if (!turn.tryLock(2, TimeUnit.SECONDS)) throw Refused("HXpad is still doing what was asked before (or is waiting for the person to answer). Try again in a moment.")
+        val away = elsewhere()
         try {
+            if (assistant().let() != let) throw Refused(ENDED)
             return when (tool) {
                 "status" -> status()
                 "list_presets" -> listPresets()
@@ -90,13 +96,18 @@ internal class AssistantTools(
                 // everything else is in the app's own book
                 else -> { val t = byName[tool] ?: throw Refused("HXpad has no tool named $tool. Update HXpad or hxpad-mcp."); t.takes.check(a); t.run(a) }
             }
+        } catch (e: Refused) {
+            // taken by another device while this was under way: what of it reached the unit is not known here
+            if (!away && elsewhere()) throw Refused(TAKEN) else throw e
         } finally { turn.unlock() }
     }
 
     /** What is told to the assistant by the app itself ([Tool]), each part of the app in a file of its own. */
     internal val book: List<Tool> by lazy {
-        AssistantPlaying(this, model).tools + AssistantShaping(this, model).tools + AssistantStored(this, model).tools +
-            AssistantOut(this, model, files, assistant).tools + AssistantUnit(this, model, settings, assistant).tools +
+        val stored = AssistantStored(this, model)
+        val out = AssistantOut(this, model, files, assistant)
+        AssistantPlaying(this, model).tools + AssistantShaping(this, model).tools + stored.tools +
+            out.tools + AssistantKept(this, model, stored, out, assistant).tools + AssistantUnit(this, model, settings, assistant).tools +
             AssistantReference(model, assistant, who).tools + AssistantOwn(model, assistant, who).tools
     }
     private val byName by lazy { book.associateBy { it.name }.also { check(it.size == book.size) { "two tools of one name" } } }
@@ -116,7 +127,8 @@ internal class AssistantTools(
                 .put("tone3000", JSONObject().put("available", model.tone3000.available).put("signed_in", model.tone3000.signedIn))
             o.put("asked_for_a_tone", AssistantReference.ASK_FIRST)
             busy(s)?.let { o.put("busy", it) }
-        } else o.put("note", "No HX Stomp in this session: the person plugs it in, or taps \"Try without an HX Stomp connected\" to use the demonstration.")
+        } else if (elsewhere()) o.put("note", ELSEWHERE)
+        else o.put("note", "No HX Stomp in this session: the person plugs it in, or taps \"Try without an HX Stomp connected\" to use the demonstration.")
         return o
     }
 
@@ -135,6 +147,7 @@ internal class AssistantTools(
         val until = System.currentTimeMillis() + unitMs
         while (st.link == Link.Connected && st.target >= 0 && System.currentTimeMillis() < until) Thread.sleep(30)
         val s = st
+        if (s.link != Link.Connected && elsewhere()) throw Refused(ELSEWHERE)
         if (s.link != Link.Connected) throw Refused("HXpad has no HX Stomp connected right now (${s.link.name}${s.error.let { if (it.isEmpty()) "" else ": $it" }}). " +
             "Ask the person to plug it in, or to try the demonstration.")
         if (s.target >= 0) throw Refused("HXpad is still changing preset. Try again in a moment.")
@@ -378,7 +391,7 @@ internal class AssistantTools(
         val kept = store.keepEdits(a.optBoolean("drop_edits"))
         val said = model.takeSaid()
         try {
-            model.selectPreset(n)
+            model.selectKept(n)
             val until = System.currentTimeMillis() + unitMs
             while (true) {
                 val now = st
@@ -388,8 +401,8 @@ internal class AssistantTools(
                     settle()
                     val after = st
                     if (after.preset == n && after.target < 0) return done(after).put("name", after.name).also { o ->
-                        if (kept != null) o.put("unsaved_edits_kept", JSONObject().put("copy", "replaced/${kept.name}").put("restore", "In HXpad: Import preset, and pick that file from its data folder."))
-                            .put("note", "The preset left had edits not saved: tell the person they are kept in that file.")
+                        if (kept != null) o.put("unsaved_edits_kept", JSONObject().put("copy", kept.name).put("restore", AssistantStore.RESTORE))
+                            .put("note", "The preset left had edits not saved: tell the person HXpad keeps them, and that you can put them back.")
                     }
                     if (after.target < 0) throw Refused("The preset did not open. ${after.notice}".trim())
                 }
@@ -744,6 +757,11 @@ internal class AssistantTools(
     private fun raw(v: Mp): String = when (v) { is Mp.Bool -> v.value.toString(); is Mp.Int -> v.value.toString(); is Mp.F32 -> Units.plain(v.value); else -> "?" }
 
     companion object {
+        const val ENDED = "Nothing was done: the person ended this connection, or turned the assistant off, while this waited its turn."
+        const val ELSEWHERE = "Nothing was done: the HX Stomp is being edited from another device, through HXpad's remote control. " +
+            "Tell the person to turn on Claude on that device, or to take the HX Stomp back on this one."
+        const val TAKEN = "Another device took the HX Stomp, through HXpad's remote control, while this was under way: it may have been done or not. " +
+            "Do not repeat it here. Tell the person to turn on Claude on that device, or to take the HX Stomp back on this one, and then look with get_preset."
         /** one for every program that was let in */
         private val turn = ReentrantLock()
         private const val SNAPSHOTS = Preset.SNAPSHOT_SOURCE

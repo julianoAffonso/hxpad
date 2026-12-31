@@ -44,7 +44,7 @@ export class HxpadError extends Error {
 }
 
 /** The app went away with a call under way: what was asked may be done or not, and asking again could do it twice. */
-const CUT_OFF =
+export const CUT_OFF =
   "HXpad closed or stopped answering in the middle of this: it may have been done or not. Do not repeat it yet. Ask the person to open HXpad if it closed, " +
   "then see what was done (get_preset, job_status, or a list) and tell them.";
 

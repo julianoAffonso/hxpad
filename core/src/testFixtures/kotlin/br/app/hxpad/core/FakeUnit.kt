@@ -215,10 +215,24 @@ class FakeUnit(slots: Int = 126) : Link {
         if (left != 0 || liveBank != 0) sayWay(was, old = old)
     }
     /** A snapshot chosen on the unit itself, by a footswitch or MIDI: the editor is told as the firmware tells it. */
-    @Synchronized fun chosen(n: Int) { choose(n); tell(Mp.map(0x69L to Mp.Int(0x2e), 0x6aL to Mp.map(0x5cL to Mp.Int((n / 3).toLong())))) }
+    @Synchronized fun chosen(n: Int) { choose(n); modified = true; tell(Mp.map(0x69L to Mp.Int(0x2e), 0x6aL to Mp.map(0x5cL to Mp.Int((n / 3).toLong())))) }
 
     /** A knob of a block turned on the unit itself, in the snapshot that plays; the unit says so, as it says every value that changes. */
     @Synchronized fun turned(cell: Int, index: Int, value: Mp) { editor(0x1e, Mp.map(0x62L to Mp.Int(cell.toLong()), 0x1aL to Mp.Int(0), 0x1cL to Mp.Int(index.toLong()), 0x77L to value)); saidValue(cell, index, value) }
+
+    /**
+     * A footswitch of the unit pressed: each block on it goes on or off, each value on it to its other end. The unit says what
+     * changed and calls the preset edited, also once a second press has put everything back (seen on a unit, 30/12/2026).
+     */
+    @Synchronized fun stomped(switch: Int) {
+        for (n in buffer.switches.filter { it.switch == switch }) when (n.kind) {
+            1 -> { val on = !buffer.blocks.first { it.cell == n.cell }.on; editor(0x29, Mp.map(0x62L to Mp.Int(n.cell.toLong()), 0x3bL to Mp.Bool(on))); saidOn(n.cell, on) }
+            2 -> buffer.controllers.first { !it.bypass && it.source == 3 + switch && it.cell == n.cell && it.param == n.param && it.part == n.part }
+                .let { c -> turned(n.cell, n.param, if (buffer.pathValues(n.cell)[n.param] == c.max) c.min else c.max) }
+        }
+        modified = true
+        tell()
+    }
 
     /** What plays apart from the first bank's document: nothing in the first bank, the playing snapshot's own in the second. */
     private fun apart(): Pair<Map<Int, Boolean>, Map<Pair<Int, Int>, Mp>> =
@@ -291,6 +305,16 @@ class FakeUnit(slots: Int = 126) : Link {
     /** a split written with no place (0) over a second row with blocks goes just before the first of them (Line 6's 3.80.0 on a unit, 27/12/2026) */
     private fun Preset.placed(): Preset = blocks.filter { it.row == 1 }.minOfOrNull { it.column }.let { first ->
         if (first == null || routing(Preset.SPLIT) == null || routingPosition(Preset.SPLIT) != 0) this else withRoutingPosition(Preset.SPLIT, first + 1)
+    }
+    private val Preset.joinOn get() = (grid[Preset.MERGE].map?.get(20)?.map?.get(18) as? Mp.Bool)?.value == true
+    /**
+     * A preset written with blocks on the second row comes back with key 21's bit 0 set (stock 3.80.0, wisemandenny/hxtra#534; [placed]
+     * puts its split on). One written with the join on and nothing there is refused, -304.
+     */
+    private fun Preset.secondRowMarked(): Preset {
+        if (guardsColumns || guardsRows || blocks.none { it.row == 1 }) return this
+        val s0 = sections[0]!!.map!!
+        return Preset(magic, sections.with(0, s0.with(21, Mp.Int((s0[21]?.long ?: 0L) or 1L))))
     }
     /** the Send and Return jacks of each model ([br.app.hxpad.core.jacks]); a second block on one of them is refused, -306 (27/12/2026) */
     val jacks = HashMap<Int, Set<String>>()
@@ -515,6 +539,8 @@ class FakeUnit(slots: Int = 126) : Link {
     private class Refusal(val status: Long, val error: Long) : Exception()
 
     private fun no(error: Long = -3, status: Long = 2): Nothing = throw Refusal(status, error)
+    /** A whole preset sent just as it is, past what [Session] does to it first: the unit's refusal, or null. */
+    @Synchronized fun written(p: Preset): Long? = try { editor(0x15, Mp.map(BLOB to Mp.Str(p.encode(), 0xda))); null } catch (e: Refusal) { e.error }
 
     private fun request(p: Port, body: ByteArray) {
         val req = Mp.decode(body).map ?: return
@@ -566,8 +592,9 @@ class FakeUnit(slots: Int = 126) : Link {
             val sent = try { Preset.decode(blob) } catch (e: ProtocolException) { no() }
             if (ignoreWrites > 0 || guarded(sent)) { if (ignoreWrites > 0) ignoreWrites--; ignored = sent.blocks != buffer.blocks; return Mp.Nil }
             ignored = false
+            if (!guardsColumns && !guardsRows && sent.blocks.none { it.row == 1 } && sent.joinOn) no(-304)
             val was = buffer
-            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = kept(taking(sent)).withoutOwnKeys().mainOut().loaded().placed(); dropped = false }
+            if (dropWrites > 0 || !takes(sent) || openRow(sent) || ownInput(sent)) { if (dropWrites > 0) dropWrites--; buffer = empty(); dropped = sent.blocks.isNotEmpty() } else { buffer = kept(taking(sent)).withoutOwnKeys().mainOut().loaded().secondRowMarked().placed(); dropped = false }
             if (liveBank != 0) { leaves(); liveBank = 0; snapshot = firstSnapshot }       // the unit takes it keeping the second bank, and plays the first
             if (moreSnapshots && sent.saysSecondBank && !clingsToSecondBank) { snapshot = buffer.snapshot; install(sent) }       // or takes the one the document says, or that it has none
             else renumber(was)
@@ -813,6 +840,8 @@ class FakeUnit(slots: Int = 126) : Link {
     }
 
     private fun setModel(cell: Int, model: Int, cab: Int) {
+        // the input's cell: what the app asked for when it lost the cell of a paste, and what a unit answered it (30/12/2026)
+        if (cell == 0) no(-303)
         if (cell !in Preset.ROW_A + Preset.ROW_B) no()
         val first = models[model] ?: no(-22)
         val second = if (cab >= 0) models[cab] ?: no(-22) else null

@@ -94,21 +94,38 @@ class Pictures {
         compose.onNodeWithContentDescription(RuntimeEnvironment.getApplication().getString(R.string.menu)).performClick()
         compose.waitForIdle()
         captureScreenRoboImage("$dir/menu-tablet-lying-bars.png")
-        for (id in listOf(R.string.clear_blocks, R.string.backup, R.string.about)) compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).assertIsDisplayed()
+        for (id in listOf(R.string.clear_blocks, R.string.backup, R.string.kept_title, R.string.about)) compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(id)).assertIsDisplayed()
+    }
+
+    @Test fun theTwoIrLengthsAreNamedApartInTheModelList() {
+        val model = HxViewModel(RuntimeEnvironment.getApplication())
+        compose.setContent { androidx.compose.material3.MaterialTheme { Browser(model.catalog, model.labels, 0, br.app.hxpad.core.Firmware.LIMIT, null, {}, {}) } }
+        compose.onNodeWithText("IR").performClick()
+        for (name in listOf("IR 1024  ·  Mono", "IR 2048  ·  Mono", "IR 1024  ·  Stereo")) compose.onNodeWithText(name, substring = true).assertExists()
     }
 
     /** A ten inch tablet lying down, less Android's two bars: the second line of knobs was half under the lower one. */
-    @Config(qualifiers = "w961dp-h528dp-tvdpi") @Test fun everyKnobIsInSightOnATabletLyingDown() {
+    @Config(qualifiers = "w961dp-h528dp-tvdpi") @Test fun everyKnobIsInSightOnATabletLyingDown() = knobsInSight("panel-tablet-lying-bars")
+
+    /** And under the demonstration's strip, which takes a line of its own (seen on a Chuwi, 30/12/2026). */
+    @Config(qualifiers = "w961dp-h528dp-tvdpi") @Test fun everyKnobIsInSightUnderTheDemonstrationsStrip() = knobsInSight("panel-tablet-lying-demo", demo = true)
+
+    private fun knobsInSight(name: String, demo: Boolean = false) {
         val st = preset(listOf("Scream 808", "Poly Pitch"), listOf("Cali 400 Ch1"), selected = 2)
         var names = emptyList<String>()
-        screen("panel-tablet-lying-bars") {
-            EditorOf(st)
+        screen(name) {
+            androidx.compose.foundation.layout.Column { if (demo) DemoBar {}; EditorOf(st) }
             val open = st.blocks.first { it.cell == 2 }
             val knobs = model.catalog[open.model]!!.knobs
             names = knobs.indices.filter { !knobs[it].hidden }.map { valueName(knobs, it, open.values[it]) }
         }
         val foot = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
         assertTrue("two lines of them", names.size > 9)
+        // nothing is left to roll to: what can roll fades at its foot, and the last line is dimmed
+        for (list in compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true).fetchSemanticsNodes()) {
+            val range = list.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
+            assertEquals("the knobs do not roll", range.value(), range.maxValue(), 0.5f)
+        }
         // and the mark under a switch's name, which says that a footswitch can turn it
         for (mark in compose.onAllNodes(androidx.compose.ui.test.hasText("FS –"), useUnmergedTree = true).fetchSemanticsNodes())
             assertEquals("a mark is whole", mark.size.height.toFloat(), mark.boundsInRoot.height, 1f)

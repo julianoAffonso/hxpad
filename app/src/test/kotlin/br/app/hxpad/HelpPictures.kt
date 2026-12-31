@@ -216,7 +216,7 @@ class HelpPictures {
             routingShot("routing_side", "side"),
             routingShot("routing_return", "joined"),
             Shot("footswitch") { val st = edit.copy(selected = 1); EditorOf(st); SwitchDialog(st, stock.settingDefs, stock.labels, 1, st.blocks.first { it.cell == 1 }.let { stock.catalog[it.model]?.name }.orEmpty(), blockRefs(st, stock.catalog), { _, _, _ -> }, {}, { _, _ -> }, {}, {}, {}) },
-            Shot("snapshot", { compose.onNodeWithText("Lead").performScrollTo().performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("snapshot", { compose.onNodeWithText("Lead").performClick() }) { EditorOf(preset(stock, chain)) },
             Shot("irs", { compose.onNode(hasText("4x12 SM57", substring = true)).performScrollTo().performClick() }) { EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1)) },
             Shot("tones") {
                 EditorOf(preset(stock, listOf("IR") + chain.take(3), selected = 1))
@@ -230,7 +230,16 @@ class HelpPictures {
             Shot("preset_menu", { compose.onNodeWithText("Rock Lead").performTouchInput { longClick() } }) { SideList(PRESETS_WIDE, {}, { PresetList(preset(stock, chain), {}, {}) }) { EditorOf(preset(stock, chain)) } },
             Shot("preset_move", { compose.onNodeWithText("Ambient Swell").performClick() }) { SideList(PRESETS_WIDE, {}, { PresetList(preset(stock, chain).copy(carried = 12, modified = false), {}, {}) }) { EditorOf(preset(stock, chain)) } },
             Shot("save_as", { said(R.string.menu).performClick(); text(R.string.save_as).performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("claude_off") { EditorOf(preset(stock, chain)); ClaudeWindow(RelayState(), false, false, {}, {}, {}, {}, {}, {}) },
+            Shot("claude") { EditorOf(preset(stock, chain)); ClaudeWindow(RelayState(on = true, connected = true, code = "7K3QF-9XMT2", codeUntil = System.currentTimeMillis() + 300_000), false, false, {}, {}, {}, {}, {}, {}) },
+            Shot("claude_ask") { EditorOf(preset(stock, chain)); ClaudeAskDialog(RelayAsk("", "4821")) {} },
             Shot("menu", { said(R.string.menu).performClick() }) { EditorOf(preset(stock, chain)) },
+            Shot("kept") {
+                // fixed dates, so the picture changes only when the screen does
+                Demo.copies(stock.kept)
+                stock.keptCopies().forEachIndexed { n, c -> c.file.setLastModified(1_767_100_000_000L - n * 86_400_000L) }
+                KeptScreen(preset(stock, chain), stock) {}
+            },
             Shot("restore") { RestoreAllDialog(126, whole = true, {}, {}) },
             Shot("commands") { CommandsOf(preset(stock, chain), stock) },
             Shot("command") { CommandsOf(preset(stock, chain).let { it.copy(commandClip = listOf(it.commands[0])) }, stock, start = 0) },

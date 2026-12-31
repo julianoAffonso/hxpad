@@ -148,7 +148,7 @@ class DialogPictures {
 
     private fun snapshotName() {
         compose.setContent { Themed { EditorOf(preset(selected = 0)) } }
-        compose.onNodeWithText("Lead").performScrollTo().performClick()
+        compose.onNodeWithText("Lead").performClick()
         compose.onNodeWithText("Rename").performClick()
         shoot("snapshot-name")
     }

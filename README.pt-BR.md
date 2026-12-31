@@ -58,7 +58,7 @@ Não existe manual público de como o aparelho conversa com o computador, então
 
 | Onde | Arquivo | Com um HX Stomp de verdade |
 |---|---|---|
-| Tablet ou celular Android 9+ | `hxpad.apk` | Testado. Instalar firmware, só pela rede |
+| Tablet ou celular Android 9+ | `hxpad.apk` | Testado. Firmware instalado só pela rede; com o cabo, um só foi rodado da memória, num tablet |
 | Mac, Apple silicon | `hxpad-desktop-mac-arm64.zip` | Testado |
 | Mac, Intel | `hxpad-desktop-mac-x64.zip` | **Não testado** |
 | Windows 64 bits | `hxpad-desktop-windows-x64.zip` | **Nunca testado** |
@@ -126,7 +126,18 @@ muda no preset aberto entra no Desfazer, e o que é guardado no aparelho é perg
 que você indicar como referência de timbre. Ele não ouve o som: quem julga é você. Não instala firmware nem restaura backup.
 
 **Instalar no Claude**, na mesma janela, configura o aplicativo do Claude. Outros programas usam o pacote npm [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [como configurar](mcp/README.pt-BR.md).
-O app Android não tem.
+No celular ou tablet, o Claude chega ao HXpad por uma ponte, sem computador ([como](https://hxpad.app.br/ajuda/#phone-claude)):
+
+### Claude no celular ou tablet: limitações
+
+- Funciona só com o Claude.
+- Precisa de internet e do HXpad aberto; a tela pode apagar.
+- Grátis, com uma cota por dia dividida entre todos, renovada às 00:00 UTC. Muitos pedidos de uma vez esperam em fila.
+- Se o Claude fizer pedidos demais em seguida, o HXpad o pausa e pergunta a você.
+- Por ali não lê arquivos, não mede o som e não grava.
+- No computador nada disso vale; medir e gravar funcionam no Mac e no Linux.
+
+À parte disso, o seu plano do Claude tem limites próprios.
 
 ## Roteamento: duas linhas, mais fácil
 
@@ -167,14 +178,25 @@ Testado com um HX Stomp de verdade:
 - No 3.80.0 da própria Line 6, rodado da memória: editar e salvar, roteamento, backup e restauração, importar IR e uma
   configuração global.
 - Um tablet Android segurando o cabo do aparelho para o controle remoto.
-- Um preset exportado pelo HXpad, importado pelo HX Edit 3.82.
+- Um preset exportado pelo HXpad, importado pelo HX Edit 3.82, e um setlist exportado pelo HX Edit 3.82, aberto no HXpad.
+- Com o cabo num tablet Android: um firmware instalado, e um rodado da memória do aparelho, sem instalar.
 - Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, um IR do TONE3000 levado
   para o aparelho, o controle remoto com um tablet Android e a conexão pela rede.
 - O assistente de IA: ler um preset, montar um timbre, medi-lo, e mudar e devolver o volume e as configurações. Ele também salvou,
   copiou, renomeou, trocou e apagou presets em posições vazias, trouxe um de um arquivo e gravou um em arquivo.
+- O Claude no celular, pela ponte, com o aparelho num tablet de tela apagada: ler, copiar, renomear, apagar, mudar um botão
+  e as duas pontas de um footswitch, e salvar.
+- Um comando do Command Center enviado ao carregar um preset, recebido pelo MIDI do USB.
 
-Falta testar com um aparelho: Windows, Linux e Mac Intel; instalar ou experimentar um firmware com o cabo direto no tablet;
-comandos MIDI e o MIDI Aprender com equipamento de verdade; e trocar arquivos de setlist com o HX Edit.
+Falta testar com um aparelho:
+
+- Windows, Linux e Mac Intel.
+- HX Stomp XL, HX Effects e Helix.
+- Um celular segurando o cabo.
+- O MIDI Aprender com um pedal de verdade, e um comando do Command Center disparado por um footswitch.
+- As barras IN e OUT com uma guitarra.
+- O HX Edit abrindo um setlist gravado pelo HXpad.
+- Com edições não salvas no aparelho: snapshots 4 a 9, uma restauração inteira e uma instalação de firmware.
 
 O [docs/COVERAGE.md](docs/COVERAGE.md) (em inglês) lista cada recurso e como se sabe que funciona.
 
@@ -237,7 +259,7 @@ O HXpad se apoia no trabalho de outras pessoas. Obrigado.
 - **Serviços e dados:** [TONE3000](https://www.tone3000.com) (a equipe e os músicos que compartilham capturas e IRs), [Neural Amp Modeler](https://www.neuralampmodeler.com),
   de Steven Atkinson (MIT, o formato das capturas), [HelixHelp](https://helixhelp.com), de Jason Shimmy (o equipamento real de cada modelo), GitHub, Cloudflare
   e ntfy.sh (versões novas e relatórios de erro).
-- **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX e ZXing (Apache-2.0).
+- **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX, ZXing e OkHttp (Apache-2.0).
 - **Computadores:** Kotlin, Compose Multiplatform, Skiko e AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 ou LGPL-2.1 ou posterior),
   JSON-java (domínio público) e OpenJDK (GPL-2.0 com a Classpath Exception).
 - **Assistente de IA:** o MCP TypeScript SDK e o Zod (MIT); [Demucs](https://github.com/adefossez/demucs), de Alexandre Défossez e outros na Meta (separa um instrumento da música), e ONNX Runtime, da Microsoft (os dois MIT).

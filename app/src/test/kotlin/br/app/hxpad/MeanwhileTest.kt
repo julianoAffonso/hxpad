@@ -23,7 +23,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -376,16 +379,65 @@ class MeanwhileTest {
 
     private fun nine(n: Int) = UiState(link = Link.Connected, preset = 7, name = "Sample", snapshots = sample.snapshots, snapshot = n, secondBank = List(3) { "" }, thirdBank = List(3) { "" })
 
-    @Test @Config(qualifiers = "w411dp-h891dp-mdpi") fun `the snapshot that plays is in sight on a phone, and the bar stays where the user puts it`() {
+    @Test @Config(qualifiers = "w411dp-h891dp-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `snapshots that do not fit a phone are dragged, and the one that plays is whole in sight`() {
         var shown by mutableStateOf(nine(8))
         compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
-        fun chip(n: Int) = compose.onNodeWithText(text(R.string.snapshot_short, n))
-        compose.waitForIdle(); chip(9).assertIsDisplayed()
-        shown = shown.copy(snapshot = 3); compose.waitForIdle(); chip(4).assertIsDisplayed()
-        chip(9).performScrollTo(); compose.waitForIdle(); chip(9).assertIsDisplayed()
-        shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle()
-        chip(9).assertIsDisplayed()
-        shown = shown.copy(snapshot = 7); compose.waitForIdle(); chip(8).assertIsDisplayed()
+        fun node(n: Int) = compose.onNode(hasContentDescription(text(R.string.snapshot_n, n)) and hasClickAction())
+        fun left(n: Int) = node(n).fetchSemanticsNode().positionInRoot.x
+        fun whole(n: Int) { compose.waitForIdle(); val at = left(n); val wide = node(n).fetchSemanticsNode().size.width; assertTrue("$n at $at, $wide wide", at >= 0f && at + wide <= 411f) }
+        whole(9)
+        for (n in listOf(1, 8, 3, 9, 2, 7)) { shown = shown.copy(snapshot = n - 1); whole(n) }
+        // one already in sight moves nothing
+        val was = left(7); shown = shown.copy(snapshot = 5); compose.waitForIdle(); assertEquals(was, left(7), 1f)
+        // dragged by hand it stays, until another plays
+        node(6).performTouchInput { swipeRight(startX = left, endX = left + 200f) }
+        compose.waitForIdle(); val left = left(6); assertTrue("dragged: $left", left(7) > was + 20f)
+        shown = shown.copy(modified = true, name = "Edited"); compose.waitForIdle(); assertEquals(left, left(6), 1f)
+        shown = shown.copy(snapshot = 8); whole(9)
+    }
+
+    /** A name is measured as it is written: what stops fitting is dragged, what fits again rests, and the one that plays is whole whatever it is called. */
+    @Test @Config(qualifiers = "w411dp-h891dp-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun `a renamed snapshot is still whole in sight`() {
+        val three = nine(2).copy(secondBank = null, thirdBank = null)
+        var shown by mutableStateOf(three)
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
+        fun chip(name: String) = compose.onNode(hasText(name) and hasClickAction()).fetchSemanticsNode().let { it.positionInRoot.x to it.positionInRoot.x + it.size.width }
+        fun whole(name: String) { compose.waitForIdle(); val (from, to) = chip(name); assertTrue("$name from $from to $to", from >= 0f && to <= 411f) }
+        fun named(vararg names: String) { shown = three.copy(snapshots = names.map { Preset.Snapshot(it, true) }) }
+        named("Base", "Solo", "Final"); for (n in listOf("Base", "Solo", "Final")) whole(n)
+        named("WWWWWWWWWWWWWWWW", "MMMMMMMMMMMMMMMM", "WMWMWMWMWMWMWMWM"); whole("WMWMWMWMWMWMWMWM")
+        named("Base", "Solo", "Final"); for (n in listOf("Base", "Solo", "Final")) whole(n)
+        // nine of them, the one that plays renamed at the edge
+        shown = nine(6); compose.waitForIdle()
+        for (name in listOf("Refrao final alto", "MMMMMMMMMMMMMMMM", "Solo")) { shown = nine(6).copy(thirdBank = listOf(name, "", "")); whole(name) }
+    }
+
+    /** The Chuwi standing up is 600 dp wide: 8 and 9 were out of sight there (30/12/2026). */
+    @Test @Config(qualifiers = "w600dp-h912dp-mdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) fun `the snapshots are written shorter before any of them is out of sight`() {
+        var shown by mutableStateOf(nine(0).copy(thirdBank = null))
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
+        compose.onNodeWithText(text(R.string.snapshot_short, 6)).assertIsDisplayed()
+        shown = nine(0); compose.waitForIdle()
+        val right = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
+        for (n in 1..9) compose.onNodeWithContentDescription(text(R.string.snapshot_n, n)).fetchSemanticsNode().let { assertTrue("$n is whole", it.boundsInRoot.right <= right && it.boundsInRoot.width > 40f) }
+        compose.onNodeWithText(text(R.string.snapshot_short, 9)).assertDoesNotExist()
+        // one with a name keeps it
+        shown = nine(0).copy(thirdBank = listOf("Solo", "", "")); compose.waitForIdle()
+        compose.onNodeWithText("Solo").assertIsDisplayed()
+    }
+
+    @Test fun `three more snapshots are offered at the end of the line, and asked about before they are made`() {
+        var shown by mutableStateOf(nine(0).copy(secondBank = null, thirdBank = null))
+        compose.setContent { MaterialTheme(darkColorScheme()) { Editor(shown, vm, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) } }
+        val what = text(R.string.snapshots_make, 4, 6)
+        compose.onNodeWithContentDescription(what).assertDoesNotExist()
+        shown = shown.copy(snapsToMake = 3); compose.waitForIdle()
+        compose.onNodeWithContentDescription(what).performClick()
+        compose.onNodeWithText(text(R.string.snapshots_make_text, 4, 6)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        compose.onNodeWithText(text(R.string.snapshots_make_text, 4, 6)).assertDoesNotExist()
     }
 
     @Test fun `a list of one choice tells which one it is`() {

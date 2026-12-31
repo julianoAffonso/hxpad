@@ -6,6 +6,7 @@ import br.app.hxpad.core.SnapshotCommandException
 import br.app.hxpad.core.Mp
 import br.app.hxpad.core.NotAppliedException
 import br.app.hxpad.core.NotTakenException
+import br.app.hxpad.core.Keeper
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
@@ -189,7 +190,7 @@ object Backup {
                 val now = s.stored(p.slot)
                 val name = p.name.ifEmpty { names.getOrNull(p.slot).orEmpty() }
                 when {
-                    now == null || !same(s, now, doc) -> { s.restore(p.slot, name, doc)
+                    now == null || !same(s, now, doc) -> { s.restore(p.slot, name, doc, was = Keeper.Was(now, names.getOrNull(p.slot).orEmpty()))
                         if (arrived(s, p.slot, doc)) written++ else throw HxbRestore.notKept()
                         if (lacks(s, Preset.decode(doc))) refused += "$what: ${why(ProtocolException("no second bank", ProtocolException.Limit.NO_SECOND_BANK))}" }
                     name.trim() != names.getOrNull(p.slot).orEmpty().trim() -> { s.rename(p.slot, name); written++ }

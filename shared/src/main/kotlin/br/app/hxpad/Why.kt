@@ -33,6 +33,7 @@ object Why {
             ProtocolException.Limit.NOT_KEPT -> context.getString(R.string.why_not_kept)
             ProtocolException.Limit.NO_SECOND_BANK -> context.getString(R.string.why_no_second_bank)
             ProtocolException.Limit.HALF_WAY -> context.getString(R.string.why_half_way)
+            ProtocolException.Limit.NO_COPY -> context.getString(R.string.why_no_copy)
             ProtocolException.Limit.NONE -> context.getString(R.string.why_unexpected, e.message.orEmpty())
         }
         is TooBig -> context.getString(R.string.why_too_big)

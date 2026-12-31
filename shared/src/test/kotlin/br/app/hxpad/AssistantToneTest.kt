@@ -152,7 +152,7 @@ class AssistantToneTest {
         unit.models[NAM_MODEL] = listOf(Mp.F32(0.5f), Mp.F32(0.5f), Mp.F32(0.5f), Mp.Int(0), Mp.F32(0.5f), Mp.F32(0.5f), Mp.F32(1f), Mp.F32(0.5f), Mp.Int(0), Mp.F32(0.5f))
     }
     private fun ir(seed: Float) = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN).also { b -> repeat(2048) { b.putFloat(if (it == 0) seed else 0f) } }.array()
-    private fun kept() = File(app.filesDir, "replaced").listFiles().orEmpty().toList()
+    private fun kept() = File(app.filesDir, "replaced").listFiles().orEmpty().filter { !it.isHidden }.toList()
 
     // ---- gear
 
@@ -778,7 +778,7 @@ class AssistantToneTest {
         yes()
         assertTrue(unit.irs.isEmpty())
         assertTrue("the list still has it", st.irs.isEmpty())
-        assertTrue(said, "slot 5 is empty now" in said && "replaced/" in said)
+        assertTrue(said, "slot 5 is empty now" in said && "restore_kept_copy" in said)
     }
 
     @Test fun `an IR that cannot be copied is not replaced, and the session goes on`() {
@@ -801,7 +801,7 @@ class AssistantToneTest {
         val said = refused("save_preset", "preset" to 1, "slot" to 5, "name" to "New")
         yes()
         assertFalse(said, "Not saved" in said)
-        assertTrue(said, "did not confirm" in said && "005" in said && "replaced/" in said)
+        assertTrue(said, "did not confirm" in said && "005" in said && "restore_kept_copy" in said)
     }
 
     @Test fun `a file nested without end, or any fault, ends the job`() {

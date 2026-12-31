@@ -178,13 +178,27 @@ object HxbRestore {
     /** The name an empty position has on the unit. */
     const val NEW = "New Preset"
 
-    /** An empty preset made out of any: no block, nothing assigned, no command, the snapshots new, the input the unit's usual one. */
+    /**
+     * An empty preset made out of any: no block, nothing assigned, no command, the snapshots new, the input the unit's usual one,
+     * the split a Y and it and the mixer at their models' starting values. What a position is erased with, and what the edit
+     * buffer is made before a preset file is built in it: what the file is silent about is then not the former preset's.
+     */
     fun blank(p: Preset, models: Hlx.Models): Preset {
         var q = p
-        for (b in p.blocks) if (!p.snapshotFollows(b.cell)) q = q.withSnapshotFollows(b.cell, true)
+        // an on/off by MIDI CC too: left there, it would be the next block's in that cell
+        while (true) q = q.without(q.controllers.firstOrNull { it.bypass } ?: break)
+        for (c in p.blocks.map { it.cell } + listOf(Preset.SPLIT, Preset.MERGE)) if (!q.snapshotFollows(c)) q = q.withSnapshotFollows(c, true)
         q = stripped(q, models).withoutCommandSwitches()
         for (b in p.blocks) q = q.withoutBlock(b.cell)
-        return q.withInputSource(1).withNewSnapshots()
+        for ((at, id) in listOf(Preset.SPLIT to 257, Preset.MERGE to 151)) {
+            val now = q.routing(at) ?: continue
+            val values = models.knobs(id).indices.map { k -> when (val d = models.default(id, k)) { is Boolean -> Mp.Bool(d); is Double -> Mp.F32(d.toFloat()); else -> null } }
+            if (values.isEmpty() || values.any { it == null }) continue
+            // a value past the knobs is one a customised firmware keeps of its own: left as it is
+            q = q.withRouting(at, id, values.filterNotNull() + if (now.model == id) now.values.drop(values.size) else emptyList())
+        }
+        // the tempo stays as [stripped] leaves it: a preset built from here is then the [same] on a second look
+        return q.withRowClosed().withInputSource(1).withNewSnapshots()
     }
 
     // the label is what the unit writes by itself on any load; the name its owner gave is `custom`

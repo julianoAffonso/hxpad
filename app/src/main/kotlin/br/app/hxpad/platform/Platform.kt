@@ -19,6 +19,9 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 
+/** Whether the person can open the folders HXpad keeps things in: on a computer yes, on a phone or tablet nobody can. */
+const val COMPUTER = false
+
 typealias Application = android.app.Application
 typealias AndroidViewModel = androidx.lifecycle.AndroidViewModel
 typealias Configuration = android.content.res.Configuration

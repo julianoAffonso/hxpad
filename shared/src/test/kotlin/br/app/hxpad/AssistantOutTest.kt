@@ -151,7 +151,7 @@ class AssistantOutTest {
     @Test fun `into a position, what was there is shown, asked, copied and then replaced`() {
         connect()
         val file = presetFile(preset = FakeUnit.sample())
-        unit.store(3, "Old One", FakeUnit.empty().let { FakeUnit.sample() })
+        unit.store(3, "Old One", FakeUnit.sample().let { it.withoutBlock(it.blocks.first().cell) })
         val was = unit.stored[3]!!.copyOf()
         val asked = person<Ask.Plan>()
         val o = ok("import_preset", "preset" to 0, "path" to file.path, "slot" to 3)
@@ -159,7 +159,7 @@ class AssistantOutTest {
         assertTrue(q.loses.toString(), q.loses.any { "Old One" in it })
         assertEquals("A Tone", unit.names[3]); same(FakeUnit.sample(), Preset.decode(unit.stored[3]!!))
         assertEquals(3, o.getInt("open_preset"))
-        assertArrayEquals(was, File(app.filesDir, o.getJSONObject("replaced").getString("copy")).readBytes())
+        assertArrayEquals(was, File(app.filesDir, "replaced/" + o.getJSONObject("replaced").getString("copy")).readBytes())
     }
 
     @Test fun `the open preset's edits, dropped by an import into a position, are in the question and kept`() {
@@ -170,7 +170,7 @@ class AssistantOutTest {
         val o = ok("import_preset", "preset" to 0, "path" to presetFile().path, "slot" to 9)
         val q = asked()
         assertTrue(q.loses.toString(), q.loses.single().contains("unsaved")); assertTrue(q.copy)
-        same(edits, Preset.decode(File(app.filesDir, o.getString("edits_kept")).readBytes()))
+        same(edits, Preset.decode(File(app.filesDir, "replaced/" + o.getString("edits_kept")).readBytes()))
     }
 
     @Test fun `edits made while the question waits are not written over`() {
@@ -193,14 +193,26 @@ class AssistantOutTest {
         assertArrayEquals(was, unit.stored[3]); assertNull(assistant.asked)
     }
 
+    @Test fun `nor by a file going into the open preset`() {
+        unit.moreSnapshots = true; unit.secondBank = true
+        connect()
+        vm.remove(st.blocks.first().cell); until("edited") { st.modified && !st.busy }
+        val was = unit.buffer
+        val said = refused("import_preset", "preset" to 0, "path" to presetFile().path)
+        assertTrue(said, "snapshots after the third" in said)
+        same(was, unit.buffer); assertTrue(st.modified); assertNull(assistant.asked)
+        assertEquals(emptyList<String>(), File(app.filesDir, "replaced").list().orEmpty().toList())
+    }
+
     @Test fun `a write that the unit does not take tells where the copy is`() {
         connect()
+        unit.store(3, "Stored Three", FakeUnit.sample().let { it.withoutBlock(it.blocks.first().cell) })
         // the cable goes as soon as the copy is there
         unit.after = { _, _ -> if (File(app.filesDir, "replaced").list().orEmpty().isNotEmpty()) unit.pulled = true }
         val asked = person<Ask.Plan>()
         val said = refused("import_preset", "preset" to 0, "path" to presetFile().path, "slot" to 3); asked()
         unit.after = null; unit.pulled = false
-        assertTrue(said, "kept in replaced/preset-003 Stored Three.hxp" in said || "kept in replaced/preset-003-Stored Three.hxp" in said)
+        assertTrue(said, "kept by HXpad as \"preset-003-Stored Three.hxp\"" in said)
     }
 
     @Test fun `the person's own folder is told as ~, and taken so`() {

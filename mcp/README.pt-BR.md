@@ -69,10 +69,11 @@ Os limites estão no app, não só neste pacote.
 - **Os assistentes do seu usuário neste computador dividem uma só permissão:** permitir um é permitir todos os que usam o hxpad-mcp.
 - **O seu sim chega ao HXpad pelo assistente.** O HXpad não tem como ver quem o deu: permita só um programa em que você confia. A
   maioria dos assistentes também pode perguntar antes de cada chamada; deixe isso ligado para `answer_question` se quiser conferir de novo.
-- **A cópia vem antes.** O que é substituído ou apagado ao salvar, importar, mover ou apagar é copiado antes para a pasta `replaced`
-  dos dados do HXpad, de onde você pode importar de volta; sem a cópia, nada é gravado. A posição é lida de novo logo antes de gravar, e
+- **A cópia vem antes.** O que é substituído ou apagado ao salvar, importar, copiar por cima ou apagar (ao mover, só o que se perderia) é copiado antes para a pasta `replaced`
+  dos dados do HXpad; sem a cópia, nada é gravado. Peça ao assistente para devolver uma (`list_kept_copies`, `restore_kept_copy`), o que
+  ele pergunta como qualquer gravação. O HXpad guarda as últimas 500, feitas por você ou por ele (também em ⋮ → Cópias guardadas), e remover o programa não as apaga. A posição é lida de novo logo antes de gravar, e
   uma que não se consegue ler nunca é gravada. O Desfazer não traz de volta. Outros presets podem usar um IR que você substituir.
-- Abrir outro preset com edições não salvas: as edições ficam num arquivo nessa mesma pasta, e o assistente avisa.
+- Edições não salvas nunca são descartadas sem cópia: abrir outro preset, gravar por cima do aberto, restaurar ou mover as guarda antes nessa mesma pasta, e o assistente avisa.
 - **Configurações globais, o volume e o que acontece ao segurar um footswitch** valem para todos os presets: a pergunta diz o valor de
   antes e o de depois, e o que mais isso afeta. Se mudou enquanto você era perguntado, é recusada. As funções de segurar
   precisam de um firmware customizado (HXtra).
