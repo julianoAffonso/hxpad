@@ -43,6 +43,8 @@ class KeptPictures {
         model.kept.group = null
         val st = UiState(link = Link.Connected, preset = 0, names = List(126) { if (it == 12) "Rock Lead" else "New Preset" })
         compose.setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize()) { KeptScreen(st, model) {} } } } }
+        // the screen reads the folder off the main thread
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Clean Verb").fetchSemanticsNodes().isNotEmpty() }
         for (text in listOf(say(R.string.kept_delete_all), say(R.string.kept_group), "Clean Verb", "Cab 4x12")) compose.onNodeWithText(text).assertIsDisplayed()
         // every copy's row says that it can be put back: the three loose ones here
         compose.onAllNodesWithText(say(R.string.kept_put_back)).assertCountEquals(3)
