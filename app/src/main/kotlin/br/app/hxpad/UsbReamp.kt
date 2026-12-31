@@ -24,7 +24,17 @@ import kotlin.math.max
  * The recording interface is set before the playback one, as was needed on the unit.
  */
 internal class UsbReamp(private val open: () -> UsbPort, private val allowed: () -> Boolean, private val taken: (Boolean) -> Unit) : Reamp {
+    /**
+     * Some devices' USB drops part of the sound now and then, and no packet says so. A take that lost more than [BEARABLE] of
+     * it is played again, and after [TAKES] this device is said not to carry it: a wrong number is never given.
+     */
     override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio = withUnit { port ->
+        repeat(TAKES) { take(port, dry, tailSeconds, stopped)?.let { return@withUnit it } }
+        throw Reamp.Failed(Reamp.Problem.USB, "$TAKES takes with holes")
+    }
+
+    /** null: it came with too many holes */
+    private fun take(port: UsbPort, dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio? {
         val wanted = dry.size + (tailSeconds * Audio.RATE).toInt()
         val left = FloatArray(wanted); val right = FloatArray(wanted)
         val told = IntArray(STATS)
@@ -36,11 +46,12 @@ internal class UsbReamp(private val open: () -> UsbPort, private val allowed: ()
         val result = port.stream(safe, left, right, sink, told)
         said(port, result, told, left, right)
         fail(port, result, told)
-        // a sound with holes in it is not what the preset does to it
-        val holes = told[BAD_IN] + told[BAD_OUT] + told[GAPS_IN] + told[GAPS_OUT]
-        if (holes > 0) throw Reamp.Failed(Reamp.Problem.LOST, "${told[BAD_IN] + told[BAD_OUT]} bad packets, ${told[GAPS_IN] + told[GAPS_OUT]} gaps")
-        Audio(listOf(left, right))
+        // what was missing from the playback is not known in length, so not even one is let through
+        return if (told[GAPS_OUT] > 0 || lossy(told)) null else Audio(listOf(left, right))
     }
+
+    /** A packet is 6 samples; what the system had no room for is in what was lost by the clock. */
+    private fun lossy(told: IntArray) = told[LOST] + 6 * (told[BAD_IN] + told[BAD_OUT]) > told[FRAMES_IN] * BEARABLE
 
     override fun listen(heard: (FloatArray, FloatArray) -> Boolean) = withUnit { port ->
         val told = IntArray(STATS)
@@ -52,6 +63,7 @@ internal class UsbReamp(private val open: () -> UsbPort, private val allowed: ()
         val result = port.stream(FloatArray(0), null, null, sink, told)
         said(port, result, told, null, null)
         fail(port, result, told)
+        if (lossy(told)) throw Reamp.Failed(Reamp.Problem.USB, "${told[LOST]} samples lost")
     }
 
     /** Holes and lengths, numbers only: what a measurement that came out otherwise is looked into by. */
@@ -60,7 +72,7 @@ internal class UsbReamp(private val open: () -> UsbPort, private val allowed: ()
         var first = -1
         if (left != null && right != null) for (i in left.indices) { val x = max(abs(left[i]), abs(right[i])); if (x > peak) peak = x; if (first < 0 && x > AUDIBLE) first = i }
         Log.i("hxpad", "usb audio on ${port.name}: result $result, packets in ${told[PACKETS_IN]} bad ${told[BAD_IN]} empty ${told[EMPTY_IN]}, samples in ${told[FRAMES_IN]} out ${told[FRAMES_OUT]}, " +
-            "out bad ${told[BAD_OUT]}, gaps ${told[GAPS_IN]}/${told[GAPS_OUT]}, peak $peak, first sound at $first")
+            "out bad ${told[BAD_OUT]}, gaps ${told[GAPS_IN]}/${told[GAPS_OUT]}, lost ${told[LOST]}, peak $peak, first sound at $first")
     }
 
     private fun fail(port: UsbPort, result: Int, told: IntArray) {
@@ -70,6 +82,8 @@ internal class UsbReamp(private val open: () -> UsbPort, private val allowed: ()
             -ENOMEM -> throw OutOfMemoryError()
             -ENODEV -> throw Reamp.Failed(Reamp.Problem.LOST, "unplugged")
         }
+        // this device's USB does not take the sound out any more; seen to last until the unit is plugged in again
+        if (result == OUTPUT_STUCK) { UsbCheck.refused(port.name); throw Reamp.Failed(Reamp.Problem.USB, "nothing played leaves") }
         // nothing ever came: it is this device's USB that does not carry it, as far as can be told
         if (told[FRAMES_IN] == 0) UsbCheck.refused(port.name)
         throw Reamp.Failed(Reamp.Problem.LOST, "errno ${-result}")
@@ -110,7 +124,12 @@ internal class UsbReamp(private val open: () -> UsbPort, private val allowed: ()
         const val ENOMEM = 12
         const val ENODEV = 19
         const val ECANCELED = 125
-        const val STATS = 8
+        /** uac.h's UAC_OUTPUT_STUCK */
+        const val OUTPUT_STUCK = -10001
+        const val TAKES = 3
+        /** On the Chuwi takes that lost up to 3 % gave the volumes within 0.2 dB of the right ones, and those that lost 4 to 11 % were up to 0.5 dB off. */
+        const val BEARABLE = 0.03
+        const val STATS = 9
         const val PACKETS_IN = 0
         const val BAD_IN = 1
         const val EMPTY_IN = 2
@@ -119,6 +138,7 @@ internal class UsbReamp(private val open: () -> UsbPort, private val allowed: ()
         const val BAD_OUT = 5
         const val GAPS_IN = 6
         const val GAPS_OUT = 7
+        const val LOST = 8
     }
 }
 

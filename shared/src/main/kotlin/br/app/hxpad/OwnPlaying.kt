@@ -141,6 +141,7 @@ internal class Recorder(private val model: HxViewModel) {
             when (e.problem) {
                 Reamp.Problem.NO_DEVICE -> fail(R.string.measure_no_device, "The system shows no HX Stomp among its sound devices.")
                 Reamp.Problem.BUSY_OR_DENIED -> fail(R.string.measure_denied, "The unit's sound could not be opened: another program has it, or the system did not allow HXpad to record.")
+                Reamp.Problem.USB -> fail(R.string.measure_usb_failed, "This device's USB did not carry the unit's sound whole. Unplugging the HX Stomp and plugging it in again may help.")
                 Reamp.Problem.LOST -> fail(R.string.measure_lost, "The unit's sound stopped in the middle.")
                 else -> fail(R.string.measure_format, "This device's audio cannot open the unit's channels as needed.")
             }

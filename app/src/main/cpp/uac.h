@@ -10,6 +10,7 @@ enum {
     UAC_LEAD = UAC_RATE / 5,        /* silence played, and recording thrown away, before the signal */
     UAC_CHUNK = 480,                /* what listening is told at a time: 10 ms */
     UAC_CLIENT_FAILED = -10000,     /* the caller's own callback failed */
+    UAC_OUTPUT_STUCK = -10001,      /* the system takes what is to be played and none of it leaves: only plugging in again helps */
 };
 
 typedef struct {
@@ -20,8 +21,9 @@ typedef struct {
     int (*heard)(void *ctx, const float *five, const float *six);
 } uac_client;
 
-/* gaps: times the system had nothing left to record into, or to play: the sound has a hole there, and no packet says so */
-typedef struct { int packets_in, bad_in, empty_in, frames_in, frames_out, bad_out, gaps_in, gaps_out; } uac_stats;
+/* gaps: times the system had nothing left to record into, or to play: the sound has a hole there, and no packet says so.
+ * lost: samples the unit recorded in the time this took that never came, which no packet says either */
+typedef struct { int packets_in, bad_in, empty_in, frames_in, frames_out, bad_out, gaps_in, gaps_out, lost; } uac_stats;
 
 /* With wanted > 0: plays dry (nd samples) on channels 5 and 6 and keeps wanted samples of channels 1 and 2 in left and right.
  * With wanted 0: plays nothing but silence and tells channels 5 and 6 to heard. 0 when done, else a negative errno. All it

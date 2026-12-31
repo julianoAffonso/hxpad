@@ -45,8 +45,8 @@ JNIEXPORT jint JNICALL Java_br_app_hxpad_Uac_stream(JNIEnv *env, jobject self, j
                 (*env)->SetFloatArrayRegion(env, jleft, 0, wanted, left);
                 (*env)->SetFloatArrayRegion(env, jright, 0, wanted, right);
             }
-            jint told[8] = { st.packets_in, st.bad_in, st.empty_in, st.frames_in, st.frames_out, st.bad_out, st.gaps_in, st.gaps_out };
-            (*env)->SetIntArrayRegion(env, jstats, 0, 8, told);
+            jint told[9] = { st.packets_in, st.bad_in, st.empty_in, st.frames_in, st.frames_out, st.bad_out, st.gaps_in, st.gaps_out, st.lost };
+            (*env)->SetIntArrayRegion(env, jstats, 0, 9, told);
         }
     }
     free(dry);

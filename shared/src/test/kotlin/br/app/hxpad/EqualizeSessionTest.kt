@@ -401,6 +401,18 @@ class EqualizeSessionTest {
         vm.leaveDemo()
     }
 
+    @Test fun `a device whose USB drops the sound is told so, and nothing is changed`() {
+        connect()
+        val before = documents()
+        eq.device = { object : Reamp { override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio = throw Reamp.Failed(Reamp.Problem.USB) } }
+        listOf(0, 1).forEach { eq.mark(it, true) }
+        eq.measure()
+        until("said") { now.said != null && !now.busy }
+        assertEquals(R.string.measure_usb_failed, now.said!!.id)
+        before.forEachIndexed { i, b -> assertArrayEquals("$i", b, unit.stored[i]) }
+        openAgain()
+    }
+
     @Test fun `with one output asked for, a preset that would move both is left as it is and says why`() {
         unit.store(1, "One path", FakeUnit.empty())
         unit.store(2, "Mixed", preset(-6f, -6f).withPathValue(Preset.MERGE, 3, Mp.F32(0.6f)))

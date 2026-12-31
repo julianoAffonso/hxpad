@@ -548,6 +548,7 @@ internal class Measure(private val model: HxViewModel) {
         Reamp.Problem.MUTED -> "Only silence came back, not even noise. The system may not be letting HXpad listen: on a Mac the person allows it in System Settings, Privacy & Security, Microphone, and opens HXpad again. If it is allowed, check that the preset has a path to the outputs."
         Reamp.Problem.CLIPPED -> "The preset's output hits full scale: turn its level down (Ch Vol, or the output block) and try again."
         Reamp.Problem.LOST -> "The unit's sound stopped in the middle."
+        Reamp.Problem.USB -> "This device's USB did not carry the unit's sound whole. Unplugging the HX Stomp and plugging it in again may help."
         Reamp.Problem.STOPPED -> "Stopped."
     }
 
@@ -560,6 +561,7 @@ internal class Measure(private val model: HxViewModel) {
         Reamp.Problem.MUTED -> R.string.measure_muted
         Reamp.Problem.CLIPPED -> R.string.measure_clipped
         Reamp.Problem.LOST -> R.string.measure_lost
+        Reamp.Problem.USB -> R.string.measure_usb_failed
         Reamp.Problem.STOPPED -> R.string.measure_stopped
     }
 

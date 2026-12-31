@@ -20,8 +20,8 @@ static struct {
     int queued[2], ready;
     int64_t ms, in_frames, out_frames;
     float played[HISTORY];
-    int calls, fail_call, fail_errno, tick, stall_at, unplug_at, mute, empty_every, bad_at;
-    int alive, allocations, fail_alloc, discards, connected, failed_late;
+    int calls, fail_call, fail_errno, tick, stall_at, unplug_at, mute, empty_every, bad_at, lose_every, lose_out;
+    int dry, alive, allocations, fail_alloc, discards, connected, failed_late;
 } u;
 
 static void reset(void) { memset(&u, 0, sizeof u); u.stall_at = u.unplug_at = u.bad_at = -1; }
@@ -69,15 +69,16 @@ static void finish(int in) {
     u.done[u.ready++] = q;
 }
 
-/* 4 ms of the bus: one request each way is done */
+/* 1 ms of the bus: one request each way is done, unless this controller loses it: then the unit went on and nobody says so */
 int fake_poll(struct pollfd *p, unsigned n, int ms) {
     (void)p; (void)n; (void)ms;
     u.tick++;
     if (u.mute) { u.ms += 100; return 0; }
-    u.ms += 4;
+    u.ms += 1;
     if (u.tick == u.stall_at) { while (u.queued[0] || u.queued[1]) { finish(0); finish(1); } u.ms += 80; return 1; }
-    finish(0);
-    finish(1);
+    if (!u.lose_out) finish(0);
+    if (u.lose_every && u.tick % u.lose_every == 0) u.in_frames += 48; else finish(1);
+    if (!u.queued[0] && u.out_frames) u.dry++;
     return 1;
 }
 
@@ -137,7 +138,7 @@ static void comes_back(int empty_every) {
     uac_stats st;
     int r = run(WANTED, &st);
     CHECK(r == 0, "%d", r);
-    CHECK(st.gaps_in == 0 && st.gaps_out == 0 && st.bad_in == 0 && st.bad_out == 0, "gaps %d %d", st.gaps_in, st.gaps_out);
+    CHECK(st.gaps_in == 0 && st.gaps_out == 0 && st.bad_in == 0 && st.bad_out == 0 && (empty_every || st.lost < 48 * 3), "gaps %d %d, lost %d", st.gaps_in, st.gaps_out, st.lost);
     CHECK(u.alive == 0, "%d left allocated", u.alive);
     /* where the signal begins in what was kept: a few ms, the same at both ends */
     int at = 0;
@@ -145,8 +146,8 @@ static void comes_back(int empty_every) {
     CHECK(at < 2400, "begins at %d", at);
     for (int i = 0; i < ND; i += 977) if (i + at < WANTED && !empty_every) CHECK(fabs((double)(left[at + i] - dry[i])) < 2e-3, "sample %d: %f %f", i, left[at + i], dry[i]);
     CHECK(right[at + 500] == -left[at + 500], "channel 2");
-    /* an empty packet is still played for, with the usual number (the last request's 32 packets are not answered) */
-    if (empty_every) CHECK(st.empty_in > 100 && st.frames_out - st.frames_in >= 6 * st.empty_in + 1152 - 192, "empty %d, out %d, in %d", st.empty_in, st.frames_out, st.frames_in);
+    /* an empty packet is still played for, with the usual number (the last request's 8 packets are not answered) */
+    if (empty_every) CHECK(st.empty_in > 100 && st.frames_out - st.frames_in >= 6 * st.empty_in + 768 - 48, "empty %d, out %d, in %d", st.empty_in, st.frames_out, st.frames_in);
 }
 
 static void stop_fades(void) {
@@ -171,7 +172,7 @@ static void every_failure_is_said_and_leaves_nothing(void) {
         /* one that only takes back what is being let go of may fail after the work was done */
         CHECK(r == -EIO || (r == 0 && u.failed_late), "call %d of %d: %d", k, calls, r);
     }
-    for (int k = 1; k <= 48; k++) {
+    for (int k = 1; k <= 128; k++) {
         reset(); u.fail_alloc = k;
         int r = run(12000, &st);
         CHECK(r == -ENOMEM && u.alive == 0 && u.calls == 0, "allocation %d: %d, %d left, %d calls", k, r, u.alive, u.calls);
@@ -185,9 +186,24 @@ static void gaps_are_counted(void) {
     CHECK(r == 0, "%d", r);
     CHECK(st.gaps_in == 1, "in %d", st.gaps_in);
     CHECK(st.gaps_out == 1, "out %d", st.gaps_out);
+    CHECK(st.lost >= 48 * 40 && st.lost <= 48 * 85, "lost %d", st.lost);
     reset(); u.bad_at = 70;
     run(WANTED, &st);
     CHECK(st.bad_in == 1, "%d", st.bad_in);
+}
+
+/* as the Chuwi's controller does: 1 ms in 16 never comes, and no packet is marked */
+static void what_is_lost_is_counted_and_playing_goes_on(void) {
+    reset(); memset(&c, 0, sizeof c); u.lose_every = 16;
+    uac_stats st;
+    int r = run(WANTED, &st);
+    CHECK(r == 0 && st.bad_in == 0 && st.gaps_in == 0, "%d, bad %d, gaps %d", r, st.bad_in, st.gaps_in);
+    int64_t all = st.frames_in / 15;
+    CHECK(st.lost > all * 9 / 10 && st.lost < all * 11 / 10, "lost %d of %d", st.lost, st.frames_in);
+    CHECK(st.gaps_out == 0 && u.dry == 0, "played out %d times, %d dry", st.gaps_out, u.dry);
+    reset(); u.lose_out = 1;
+    r = run(WANTED, &st);
+    CHECK(r == UAC_OUTPUT_STUCK && u.alive == 0, "%d", r);
 }
 
 static void unplugged_and_silent(void) {
@@ -226,6 +242,7 @@ int main(void) {
     stop_fades();
     every_failure_is_said_and_leaves_nothing();
     gaps_are_counted();
+    what_is_lost_is_counted_and_playing_goes_on();
     unplugged_and_silent();
     listening_gives_the_input();
     driver_comes_back();

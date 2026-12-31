@@ -407,6 +407,7 @@ internal class Equalizer(private val model: HxViewModel) {
         Reamp.Problem.MUTED -> R.string.measure_muted
         Reamp.Problem.CLIPPED -> R.string.measure_clipped
         Reamp.Problem.LOST -> R.string.measure_lost
+        Reamp.Problem.USB -> R.string.measure_usb_failed
         Reamp.Problem.STOPPED -> R.string.eq_stopped
     }
 

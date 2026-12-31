@@ -21,7 +21,7 @@ class UsbReampTest {
         var refuses = ""
         var hz: Int? = 48000
         var result = 0
-        var told = intArrayOf(100, 0, 0, 57600, 57600, 0, 0, 0)
+        var told = intArrayOf(100, 0, 0, 57600, 57600, 0, 0, 0, 0)
         var back = true
         var during: (FloatArray, FloatArray?, UacSink) -> Unit = { _, _, _ -> }
         private fun did(what: String): Boolean { done += what; return what != refuses }
@@ -90,17 +90,48 @@ class UsbReampTest {
         assertFalse(taken)
     }
 
-    @Test fun `a sound with a hole or a bad packet is not measured`() {
-        for (at in listOf(1, 5, 6, 7)) {
-            port.told = intArrayOf(100, 0, 0, 57600, 57600, 0, 0, 0).also { it[at] = 1 }
-            assertEquals("counter $at", Reamp.Problem.LOST, failure { measure() })
+    private fun told(at: Int, n: Int) = intArrayOf(100, 0, 0, 57600, 57600, 0, 0, 0, 0).also { it[at] = n }
+
+    @Test fun `a sound with too many holes is played again, and never measured`() {
+        // 3 % of 57,600 samples is 1,728: a bad packet is 6 of them
+        for ((at, n) in listOf(1 to 289, 5 to 289, 7 to 1, 8 to 1729)) {
+            port.done.clear(); port.told = told(at, n)
+            assertEquals("counter $at", Reamp.Problem.USB, failure { measure() })
+            assertEquals("counter $at", 3, port.done.count { it == "stream" })
+            assertEquals(everything, port.done.takeLast(everything.size))
         }
+        for ((at, n) in listOf(1 to 288, 5 to 288, 6 to 1, 8 to 1728)) {
+            port.done.clear(); port.told = told(at, n)
+            assertEquals("counter $at", 960, measure().frames)
+            assertEquals("counter $at", 1, port.done.count { it == "stream" })
+        }
+        // one good take is enough
+        port.done.clear(); port.told = told(8, 9000)
+        port.during = { _, _, _ -> if (port.done.count { it == "stream" } == 2) port.told = told(8, 100) }
+        assertEquals(960, measure().frames)
+        assertEquals(2, port.done.count { it == "stream" })
+    }
+
+    @Test fun `listening that lost too much is said`() {
+        port.told = told(8, 1729)
+        assertEquals(Reamp.Problem.USB, failure { usb.listen { _, _ -> false } })
+        port.told = told(8, 1728)
+        usb.listen { _, _ -> false }
+    }
+
+    @Test fun `an output that is stuck is said at once, and not tried again until the unit is plugged in again`() {
+        val pipes = listOf(UsbCheck.Pipe(2, 1, 0x03, true, 224), UsbCheck.Pipe(3, 1, 0x83, true, 224))
+        port.result = -10001
+        assertEquals(Reamp.Problem.USB, failure { measure() })
+        assertEquals(1, port.done.count { it == "stream" })
+        assertEquals(R.string.measure_usb_failed, UsbCheck.barred(0x4246, pipes, true, port.name))
+        assertNull(UsbCheck.barred(0x4246, pipes, true, "/dev/bus/usb/001/003"))
     }
 
     @Test fun `what did not come back is remembered until the unit is plugged in again`() {
         val pipes = listOf(UsbCheck.Pipe(2, 1, 0x03, true, 224), UsbCheck.Pipe(3, 1, 0x83, true, 224))
         assertNull(UsbCheck.barred(0x4246, pipes, true, port.name))
-        port.result = -110; port.told = IntArray(8)
+        port.result = -110; port.told = IntArray(9)
         assertEquals(Reamp.Problem.LOST, failure { measure() })
         assertEquals(R.string.measure_usb_failed, UsbCheck.barred(0x4246, pipes, true, port.name))
         assertNull("plugged in again it has another address", UsbCheck.barred(0x4246, pipes, true, "/dev/bus/usb/001/003"))
