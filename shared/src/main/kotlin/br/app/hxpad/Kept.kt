@@ -5,8 +5,10 @@ import br.app.hxpad.core.Keeper
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
+import br.app.hxpad.core.SamePreset
 import br.app.hxpad.core.Session
 import br.app.hxpad.core.Wav
+import br.app.hxpad.core.takePlaceOf
 import br.app.hxpad.platform.Application
 import java.io.File
 import java.io.IOException
@@ -17,10 +19,13 @@ import java.util.Locale
 /**
  * The copies kept on this device of what was replaced or erased from it, by hand or by an assistant: one place, under the
  * [Session] ([Keeper]), so no screen and no tool does it for itself. A copy is a file whose name says its kind, where it was
- * and its name in the unit. There are at most [MOST]; the oldest go first, and none younger than [SPARED_DAYS] days unless
- * the device is running out of room.
+ * and its name in the unit. There are at most [MOST]; the oldest go first, and none younger than [SPARED_DAYS] days, nor one
+ * this session or the restore under way made. A device running out of room loses none of those either: a new copy that does not
+ * fit is not made, and the person is asked about the write.
  */
 internal class Kept(private val app: Application, /** the made-up unit's copies are kept apart */ private val demo: () -> Boolean,
+                    /** the room left where the copies are, in bytes; 0: not known */ private val room: (File) -> Long = { it.usableSpace },
+                    /** how a file is written; a test's fails as a full disk does */ private val put: (File, ByteArray) -> Unit = File::writeBytes,
                     /** told when a copy could not be made, and so nothing was written */ private val onRefused: () -> Unit) : Keeper {
     /** One kept copy, as its file and what is written beside it say. */
     class Copy(val file: File, val kind: String, val at: Int, val name: String, /** the restore of a backup it was made by; null: none */ val group: String?) {
@@ -35,6 +40,8 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
 
     /** What is being put back from a whole backup is listed as one: set while it runs. */
     @Volatile var group: String? = null
+    /** how many copies were made before this session */
+    private var before = 0
 
     fun beginGroup() { group = SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).format(Date()) }
 
@@ -57,7 +64,7 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
     @Synchronized fun since(mark: Int): List<File> = written.drop(mark)
 
     /** another session: what a visit had saved is over */
-    fun newSession() { saved.clear(); group = null }
+    @Synchronized fun newSession() { saved.clear(); group = null; before = written.size }
 
     override fun preset(s: Session, setlist: Int, slot: Int, name: String, coming: ByteArray?, stay: Any?, was: Keeper.Was?) {
         // whatever else is written there, a save after it keeps what it finds
@@ -69,7 +76,7 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
                 val old = was?.name ?: s.presetNames(setlist).getOrElse(slot) { "" }
                 val p = runCatching { Preset.decode(doc) }.getOrNull()
                 val empty = p != null && nothing(p) && (old.isBlank() || old.trim() == HxbRestore.NEW)
-                val same = !empty && (if (coming != null) coming.contentEquals(doc) else p != null && !s.differ(s.preset(), p))
+                val same = !empty && (if (coming != null) coming.contentEquals(doc) else p != null && SamePreset.nothingLost(s, slot, p))
                 if (!empty && !same) write(PRESET, slot, old, "hxp", doc)
                 if (stay != null && !same) saved += slot to stay
             }
@@ -110,9 +117,16 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
             if (f.readBytes().contentEquals(bytes) && realName(f, safe(real)) == real) return f.also { it.setLastModified(System.currentTimeMillis()); written += it }
             f = File(dir, "$base ($n).$type"); n++
         }
-        if (safe(real) != real) named(f).writeText(real)
-        f.writeBytes(bytes)
-        if (!f.readBytes().contentEquals(bytes)) throw IOException("the copy did not come out as written")
+        // under a name that is no copy's until it is whole: a disk that fills in the middle leaves none that is half one
+        dir.listFiles { f -> f.name.endsWith(PART) }?.forEach { it.delete() }      // one the app was ended over
+        val part = File(dir, ".$base.$type$PART")
+        try {
+            // what another copy of that name left beside it is not this one's name
+            if (safe(real) != real) named(f).writeText(real) else named(f).delete()
+            put(part, bytes)
+            if (!part.readBytes().contentEquals(bytes) || realName(f, safe(real)) != real) throw IOException("the copy did not come out as written")
+            part.takePlaceOf(f)
+        } catch (e: Exception) { part.delete(); named(f).delete(); throw e }
         written += f
         prune(f)
         return f
@@ -132,13 +146,18 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
 
     private fun prune(just: File) {
         val all = list().filter { it.file.name != just.name }.asReversed()      // the oldest first
-        var over = all.size + 1 - MOST
+        val ours = written.drop(before).map { it.name }.toSet()
+        fun kept(c: Copy) = c.file.name in ours || group != null && c.group == group
         val spared = System.currentTimeMillis() - SPARED_DAYS * 86_400_000L
+        var over = all.size + 1 - MOST
         var bytes = all.sumOf { it.file.length() }
+        // what is missing of the room the device should be left with, when the old ones can make it: some KB of copies would not, and go for nothing
+        val left = room(folder())
+        var short = if (left in 1 until LEFT_FREE) (LEFT_FREE - left).takeIf { it <= all.filter { c -> c.time <= spared && !kept(c) }.sumOf { c -> c.file.length() } } ?: 0 else 0
         for (c in all) {
-            val short = bytes > ROOM || folder().usableSpace in 1 until LEFT_FREE
-            if (!short && (over <= 0 || c.time > spared)) continue
-            bytes -= c.file.length(); over--
+            if (!(over > 0 && c.time <= spared || !kept(c) && (bytes > ROOM || short > 0 && c.time <= spared))) continue
+            val size = c.file.length()
+            bytes -= size; short -= size; over--
             delete(listOf(c))
         }
     }
@@ -149,9 +168,10 @@ internal class Kept(private val app: Application, /** the made-up unit's copies 
         const val PRESET = "preset"
         const val EDITS = "edits"
         const val IR = "ir"
+        private const val PART = ".part"
         const val MOST = 500
         const val SPARED_DAYS = 30
-        /** what the copies may take at all, and the room the device must be left with: past either, age spares nothing */
+        /** what the copies may take at all, past which age spares nothing; and the room the device should be left with */
         private const val ROOM = 100L * 1024 * 1024
         private const val LEFT_FREE = 50L * 1024 * 1024
         /** the names [write] makes, and no other file */

@@ -43,7 +43,7 @@ internal class AssistantKept(private val on: AssistantTools, private val model: 
             JSONObject().put("copy", c.file.name).put("kind", if (c.kind == Kept.EDITS) "unsaved_edits" else c.kind)
                 .put(if (c.ir) "slot" else "preset", c.at).put("name", told(c.name, 40)).put("kept", day(c))
         })).put("total", all.size)
-        o.put("how_long", "The last ${Kept.MOST}; none younger than ${Kept.SPARED_DAYS} days is dropped to make room unless the device runs short of space. Updating HXpad keeps them. " +
+        o.put("how_long", "The last ${Kept.MOST}; none younger than ${Kept.SPARED_DAYS} days is dropped to make room unless all of them pass 100 MB. Updating HXpad keeps them. " +
             if (COMPUTER) "Removing the program leaves them in its data folder." else "Uninstalling HXpad, or erasing its data in Android, erases them.")
         if (COMPUTER) o.put("folder", assistant().homely(model.kept.folder().path))
         if (on.st.demo) o.put("demo", true)

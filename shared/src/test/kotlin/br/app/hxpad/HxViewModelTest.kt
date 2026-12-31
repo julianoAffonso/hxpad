@@ -2438,6 +2438,7 @@ class HxViewModelTest {
         unit.store(3, "Three", sample); unit.store(4, "Four", other)
         for (n in 0..1) unit.irs[n] = "Ir ${n + 1}" to irSamples(n + 1)
         unit.current = 3; unit.buffer = sample; unit.bufferName = "Three"
+        unit.globals[FakeUnit.TEMPO] = Mp.F32(sample.tempo)      // as the unit has it once the preset is loaded
         connect(); vm.loadIrs(); until("irs") { st.irs.size == 2 }
     }
     private fun irSamples(n: Int) = ByteArray(8192) { i -> if (i % 4 == 3) 0x3c else if (i % 4 == 2) n.toByte() else 0 }
