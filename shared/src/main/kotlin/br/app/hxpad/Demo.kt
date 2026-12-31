@@ -81,8 +81,9 @@ object Demo {
         var three = at(-2f, -1f)
         listOf("Acoustic", "Electric", "Solo").forEachIndexed { n, name -> three = three.withSnapshotVisited(n).withSnapshotName(n, name) }
         unit.store(3, "Acoustic+Electric", three)
-        // and one whose L and R cannot be set one by one, to show how that is said
-        unit.store(4, "Wide pad", at(-3f, -3f).withPathValue(Preset.MERGE, 3, Mp.F32(0.6f)))
+        // one whose reverb, after the mixer, keeps L and R from being set one by one, and one that is as loud as the first already
+        unit.store(4, "Wide pad", at(-3f, -3f).withRoutingPosition(Preset.MERGE, 8))
+        unit.store(5, "Strumming", sample)
     }
 
     /** one instrument in, a crossover, its highs on the Main L and its lows on the Main R */

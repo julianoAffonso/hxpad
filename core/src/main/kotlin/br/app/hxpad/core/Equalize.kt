@@ -20,7 +20,8 @@ object Equalize {
     const val SAFE_LOUDNESS = -18.0
     const val SOLO_DB = 3
     const val MOST_SOLO = 9
-    /** how far from what was meant a second measurement may come out */
+    /** how far from what was meant a second measurement may come out: the app takes that for equal, so a preset already this
+     *  near its goal (with no solo to raise) is not written */
     const val TOLERANCE = 1.0
     /** a change smaller than this is none */
     const val NOTHING = 0.05
@@ -106,18 +107,25 @@ object Equalize {
         SEND,
         /** the mixer does not put one path all to one side and the other all to the other */
         MIXED,
-        /** something after the mixer would change its character with the level */
+        /** something after the mixer carries sound from one side to the other, or does not act in proportion to the level */
         AFTER,
     }
 
-    /** The mixer levels that set the left and the right output of [p]; or why there are none. [category]: a model's in the catalog. */
+    /** The mixer levels that set the left and the right output of [p]; or why there are none. */
     class Apart(val left: Level?, val right: Level?, val why: Joined?) {
         val apart get() = left != null
     }
 
-    private val SHAPED_BY_LEVEL = setOf("amp", "preamp", "distortion", "dynamics")
+    /** Whether a block keeps L and R apart and does to each the same at any level: a stereo EQ, a stereo gain or volume. */
+    fun keepsSides(category: String?, symbol: String?) = symbol != null &&
+        (category == "eq" && symbol.endsWith("Stereo") && "AcousGtrSim" !in symbol || symbol == "HD2_VolPanGainStereo" || symbol == "HD2_VolPanVolStereo")
 
-    fun apart(p: Preset, category: (Int) -> String?): Apart {
+    /** Off in every snapshot of [p], with no footswitch, pedal or MIDI that turns it on. */
+    private fun neverOn(p: Preset, b: Preset.Block) = !b.on && lines(p).none { it != p.snapshot && p.snapshotStates(it).getOrElse(b.cell) { false } } &&
+        p.bypassSwitch(b.cell) < 0 && p.controllers.none { it.bypass && it.cell == b.cell && it.source != Preset.SNAPSHOT_SOURCE }
+
+    /** [keeps]: whether a model keeps the sides apart ([keepsSides]). */
+    fun apart(p: Preset, keeps: (Int) -> Boolean): Apart {
         fun no(why: Joined) = Apart(null, null, why)
         if (p.blocks.none { it.row == 1 }) return no(Joined.ONE_PATH)
         if (p.ownSend) return no(Joined.SEND)
@@ -127,7 +135,7 @@ object Equalize {
         val straight = a <= ENDS && b >= 1 - ENDS
         if (!straight && !(a >= 1 - ENDS && b <= ENDS)) return no(Joined.MIXED)
         val join = p.routingPosition(Preset.MERGE)
-        if (p.blocks.any { it.row == 0 && it.cell >= join && category(it.model) in SHAPED_BY_LEVEL }) return no(Joined.AFTER)
+        if (p.blocks.any { it.row == 0 && it.cell >= join && !keeps(it.model) && !neverOn(p, it) }) return no(Joined.AFTER)
         return if (straight) Apart(PATH_A, PATH_B, null) else Apart(PATH_B, PATH_A, null)
     }
     private const val ENDS = 0.05f

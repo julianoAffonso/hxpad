@@ -68,33 +68,65 @@ class EqualizeScreenTest {
     private fun heading(id: Int) = inSight(s(id).uppercase())
     private fun save(what: String) { val d = java.io.File(System.getProperty("pictures.dir")).apply { mkdirs() }; draw(); java.io.File(d, "igualar-$name-$what.png").writeBytes(scene.render(clock).encodeToData()!!.bytes) }
 
+    private fun line(id: Int, said: String) = s(id, said) + " ▾"
+    private fun follows(said: String) = line(R.string.eq_follow_line, said)
+    private fun outputs(id: Int) = line(R.string.eq_outputs_line, s(id))
+    /** the list of one of the two lines of the third step, opened by a tap, and one of it taken */
+    private fun take(line: String, what: String) { tap(line); tap(what) }
+
+    /** step 1 whole: both instruments with what is known of them and their buttons; step 3 whole: its two lines */
+    private fun inSightAll() {
+        heading(R.string.eq_step_instruments); heading(R.string.eq_step_presets)
+        // a low phone leaves the third step's title to the list
+        if (tall / 2 > 700) heading(R.string.eq_step_volume)
+        eq.instruments.forEach { inSight(it.name) }
+        assertTrue("$name: ${places(s(R.string.eq_play)) + places(s(R.string.eq_play_again))}", (places(s(R.string.eq_play)) + places(s(R.string.eq_play_again)))
+            .count { it.bottom <= tall && it.height >= 24 } >= eq.instruments.size)
+        inSight(s(R.string.eq_add))
+        inSight(outputs(R.string.eq_together))
+        assertTrue("$name: ${texts()}", texts().any { it.startsWith(s(R.string.eq_follow_line, "")) })
+        texts().filter { it.startsWith(s(R.string.eq_follow_line, "")) }.forEach { inSight(it) }
+    }
+
+    /** ⋮ → Match volumes; on a low phone it is further down the menu */
+    private fun screen() {
+        tap(s(R.string.menu))
+        var turns = 0
+        while (places(s(R.string.eq_title)).isEmpty() && turns++ < 10) {
+            scene.sendPointerEvent(PointerEventType.Scroll, places(s(R.string.settings)).firstOrNull()?.center ?: Offset(wide - 100f, tall / 2f), scroll = Offset(0f, 5f), buttons = null); draw()
+        }
+        tap(s(R.string.eq_title))
+        until("shown") { eq.instruments.size == 2 }
+    }
+
     private fun walk(called: String, w: Int, h: Int) {
         open(called, w, h)
-        tap(s(R.string.menu)); tap(s(R.string.eq_title))
-        until("shown") { eq.instruments.size == 2 }
-        fun steps() { heading(R.string.eq_step_instruments); heading(R.string.eq_step_presets); heading(R.string.eq_step_volume) }
-        steps()
+        screen()
+        inSightAll()
+        inSight(follows(s(R.string.eq_first_marked))); inSight(s(R.string.eq_unread))
         inSight(s(R.string.eq_measure, 0))
         model.equalizer.read(eq.instruments[0].id)
         until("read") { eq.reading == null && eq.instruments[0].strength != null }
-        for (slot in listOf(0, 1, 3)) model.equalizer.mark(slot, true)
+        for (slot in listOf(0, 1, 3, 5)) model.equalizer.mark(slot, true)
         until("snapshots") { eq.snapshots[3] != null }
-        steps()
-        inSight(s(R.string.eq_measure, 3))
-        val choices = listOf(R.string.eq_together, R.string.eq_left_only, R.string.eq_right_only, R.string.eq_apart)
-        // the third step is whole in sight on a tablet lying down and on a computer, in its tallest choice too
-        fun whole(last: Int) { if (wide / 2 >= 600) choices.forEach { inSight(s(it)) }; if (wide / 2 >= 800) inSight(s(last)) }
-        assertTrue(eq.choice.outputs == Equalizer.Outputs.TOGETHER)
-        whole(R.string.eq_together_about)
+        inSightAll()
+        inSight(follows("000 " + st.names[0])); inSight(s(R.string.eq_measure, 4))
         save("1-passos")
-        if (places(s(R.string.eq_apart)).isNotEmpty()) {
-            tap(s(R.string.eq_apart)); whole(R.string.eq_solo_right); save("1b-separadas")
-            tap(s(R.string.eq_together))
-        }
-        tap(s(R.string.eq_measure, 3))
+        // the two lists: the four outputs, and the safe level among the presets to follow
+        tap(outputs(R.string.eq_together))
+        listOf(R.string.eq_together, R.string.eq_left_only, R.string.eq_right_only, R.string.eq_apart).forEach { inSight(s(it)) }
+        save("1b-saidas")
+        tap(s(R.string.eq_together))
+        tap(follows("000 " + st.names[0])); inSight(s(R.string.eq_safe)); save("1c-seguir")
+        tap(s(R.string.eq_safe))
+        assertTrue(eq.choice.safe)
+        inSight(follows(s(R.string.eq_safe)))
+        take(follows(s(R.string.eq_safe)), "000  " + st.names[0])
+        assertTrue(!eq.choice.safe && eq.choice.reference == 0)
+        tap(s(R.string.eq_measure, 4))
         until("measured") { eq.phase == Equalizer.Phase.RESULTS }
         inSight(s(R.string.eq_write, eq.results.plans.size))
-        inSight(s(R.string.eq_listen)); inSight(s(R.string.cancel)); inSight(s(R.string.eq_demo))
+        inSight(s(R.string.eq_listen)); inSight(s(R.string.cancel))
         save("2-resultado")
         tap(s(R.string.eq_listen))
         until("heard") { eq.heard >= 0 }
@@ -107,33 +139,46 @@ class EqualizeScreenTest {
         save("4-gravado")
     }
 
-    /** the third step, and what comes of the left output alone */
+    /** the lists are what rolls: under [title], until [text] is in sight whole */
+    private fun rolledTo(text: String, title: String) {
+        var turns = 0
+        while (places(text).none { it.height > 20 } && turns++ < 30) {
+            scene.sendPointerEvent(PointerEventType.Scroll, places(title).first().bottomCenter + Offset(0f, 60f), scroll = Offset(0f, 1f), buttons = null); draw()
+        }
+    }
+
+    /** one side asked for: what cannot be is said on its line, in the list and in the result */
     private fun left(called: String, w: Int, h: Int) {
         open(called, w, h)
-        tap(s(R.string.menu)); tap(s(R.string.eq_title))
-        until("shown") { eq.instruments.size == 2 }
-        // one that can be done and one that cannot, both near enough the top to be seen with their lines
+        screen()
         for (slot in listOf(1, 4)) model.equalizer.mark(slot, true)
-        // on a phone the third step rolls: the choice may be out of sight
-        if (places(s(R.string.eq_left_only)).isNotEmpty()) tap(s(R.string.eq_left_only)) else { model.equalizer.outputs(Equalizer.Outputs.LEFT); draw() }
+        take(outputs(R.string.eq_together), s(R.string.eq_left_only))
         assertTrue(eq.choice.outputs == Equalizer.Outputs.LEFT)
         until("told") { eq.ways[4] != null }
+        inSight(outputs(R.string.eq_left_only))
+        // the list is what rolls: a low phone shows the line further down
+        rolledTo(s(R.string.eq_stays_joined), s(R.string.eq_step_presets).uppercase())
+        inSight(s(R.string.eq_stays_joined))
         inSight(s(R.string.eq_measure_one))
-        save("5-so-a-L-passo3")
+        save("5-so-a-L-passos")
         // followed, and not marked: it lends its volume and is left as it is
         model.equalizer.reference(0); draw()
         tap(s(R.string.eq_measure_one))
         until("measured") { eq.phase == Equalizer.Phase.RESULTS }
+        rolledTo(s(R.string.eq_stays_joined), s(R.string.eq_changes).uppercase())
+        inSight(s(R.string.eq_stays_joined))
         save("6-so-a-L-resultado")
     }
 
     @Test fun leftTabletLying() = left("tablet-deitado", 961, 528)
     @Test fun leftTabletStanding() = left("tablet-em-pe", 800, 1232)
-    @Test fun leftPhone() = left("celular", 360, 740)
+    @Test fun leftSmallPhone() = left("celular-pequeno", 360, 640)
+    @Test fun leftPhone() = left("celular", 390, 844)
     @Test fun leftDesktop() = left("computador", 1100, 760)
 
     @Test fun tabletLying() = walk("tablet-deitado", 961, 528)
     @Test fun tabletStanding() = walk("tablet-em-pe", 800, 1232)
-    @Test fun phone() = walk("celular", 360, 740)
+    @Test fun smallPhone() = walk("celular-pequeno", 360, 640)
+    @Test fun phone() = walk("celular", 390, 844)
     @Test fun desktop() = walk("computador", 1100, 760)
 }

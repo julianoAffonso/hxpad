@@ -10,6 +10,7 @@ import br.app.hxpad.core.Profile
 import br.app.hxpad.core.Reamp
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.SystemRunner
+import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.testApp
 import kotlin.math.abs
 import kotlin.math.log10
@@ -72,7 +73,7 @@ class EqualizeSessionTest {
     private fun idle(model: HxViewModel) = model.state.value.let { !it.busy && !it.working && !it.restoring && UnitWork.running.value == 0 && it.pendingPreset < 0 }
 
     /** [outputs]: what is chosen under "Outputs"; null: left as the screen comes */
-    private fun connect(model: HxViewModel = vm, outputs: Equalizer.Outputs? = Equalizer.Outputs.EACH) {
+    private fun connect(model: HxViewModel = vm, outputs: Equalizer.Outputs? = null) {
         model.equalizer.device = { sound() }
         model.equalizer.notHere = { null }
         model.equalizer.settleMs = 0
@@ -117,22 +118,28 @@ class EqualizeSessionTest {
 
     private val inputs by lazy { (0..3).map { stored(it).inputSource } }
 
-    @Test fun `the marked presets come out as loud as the one followed, each output apart, and no other is touched`() {
+    @Test fun `the left and then the right of the marked presets come out as loud as the one followed, and no other is touched`() {
         connect()
         val before = documents(); val was = inputs
-        measure(0, 1, 2)
-        assertArrayEquals("measuring saves nothing", before[1], unit.stored[1])
-        assertEquals(0, unit.saves.size)
-        openAgain()
-        val row = now.results.rows.first { it.slot == 1 }
-        assertTrue(now.results.apart)
-        assertFalse(row.joined)
-        // path A was 6 dB down against the reference's 0 and B 2 dB: each gets back what it lacks
-        assertEquals(6.0, row.left!!.change.db, 0.15)
-        assertEquals(2.0, row.right!!.change.db, 0.15)
-        assertEquals(listOf(1, 2), now.results.plans.map { it.slot })
-        write()
-        assertEquals("${now.said}", R.string.eq_written, now.said!!.id)
+        for (side in listOf(Equalizer.Outputs.LEFT, Equalizer.Outputs.RIGHT)) {
+            eq.outputs(side)
+            val right = side == Equalizer.Outputs.RIGHT
+            val saved = documents()
+            measure(0, 1, 2)
+            assertArrayEquals("measuring saves nothing", saved[1], unit.stored[1])
+            openAgain()
+            val row = now.results.rows.first { it.slot == 1 }
+            assertTrue(now.results.apart)
+            assertFalse(row.joined)
+            // path A was 6 dB down against the reference's 0 and B 2 dB: each gets back what it lacks
+            assertEquals(if (right) 2.0 else 6.0, (if (right) row.right else row.left)!!.change.db, 0.15)
+            assertEquals(listOf(1, 2), now.results.plans.map { it.slot })
+            write()
+            assertEquals("${now.said}", R.string.eq_written, now.said!!.id)
+            val copies = vm.keptCopies().filter { it.group?.startsWith("v") == true }
+            for (at in 1..2) assertTrue("a copy of $at as it was", copies.any { it.at == at && it.file.readBytes().contentEquals(saved[at]) })
+            eq.cancel()
+        }
         val followed = heard(0)
         for (slot in listOf(1, 2)) {
             assertEquals("L of $slot", followed.left.loudness, heard(slot).left.loudness, 0.2)
@@ -147,10 +154,13 @@ class EqualizeSessionTest {
         }
         assertArrayEquals("the reference", before[0], unit.stored[0])
         assertArrayEquals("not marked", before[3], unit.stored[3])
-        val copies = vm.keptCopies().filter { it.group?.startsWith("v") == true }
-        assertEquals(setOf(1, 2), copies.map { it.at }.toSet())
-        for (c in copies) assertArrayEquals(before[c.at], c.file.readBytes())
         openAgain()
+    }
+
+    @Test fun `what was written is measured again and says it came out as meant`() {
+        connect()
+        measure(0, 1, 2)
+        write()
         eq.check()
         until("checked") { now.phase == Equalizer.Phase.WRITTEN && now.said?.id != R.string.eq_written }
         assertEquals("${now.said}", R.string.eq_check_good, now.said!!.id)
@@ -158,7 +168,7 @@ class EqualizeSessionTest {
     }
 
     @Test fun `listening changes the edit buffer alone, and going back takes it away`() {
-        connect()
+        connect(outputs = Equalizer.Outputs.LEFT)
         measure(0, 1)
         val before = documents()
         val row = now.results.rows.indexOfFirst { it.slot == 1 }
@@ -177,7 +187,8 @@ class EqualizeSessionTest {
     }
 
     @Test fun `a solo snapshot comes out above the rest, the other side stays at the base`() {
-        connect()
+        connect(outputs = Equalizer.Outputs.LEFT)
+        val right = (0..2).map { heard(3, it).right.loudness }
         eq.mark(0, true); eq.mark(3, true)
         until("its snapshots are told") { now.snapshots[3]?.size == 3 && now.choice.marks[3]!!.solos.isNotEmpty() }
         assertEquals(mapOf(2 to 3), now.choice.marks[3]!!.solos)
@@ -186,12 +197,9 @@ class EqualizeSessionTest {
         write()
         assertEquals("${now.said}", R.string.eq_written, now.said!!.id)
         val followed = heard(0)
-        for (n in 0..1) {
-            assertEquals(followed.left.loudness, heard(3, n).left.loudness, 0.2)
-            assertEquals(followed.right.loudness, heard(3, n).right.loudness, 0.2)
-        }
+        for (n in 0..1) assertEquals(followed.left.loudness, heard(3, n).left.loudness, 0.2)
         assertEquals(followed.left.loudness + 3, heard(3, 2).left.loudness, 0.2)
-        assertEquals("the Bassist's side", followed.right.loudness, heard(3, 2).right.loudness, 0.2)
+        for (n in 0..2) assertEquals("the other side", right[n], heard(3, n).right.loudness, 0.01)
         assertTrue(stored(3).controllers.any { it.cell == Preset.MERGE && it.param == 0 && it.source == Preset.SNAPSHOT_SOURCE })
         // and what the unit itself recalls is what was meant
         eq.cancel()
@@ -205,13 +213,33 @@ class EqualizeSessionTest {
         assertEquals(0.0, 20 * log10((now().second / r).toDouble()), 0.2)
     }
 
-    @Test fun `with R raised too, the solo rises on both sides`() {
-        connect()
-        eq.soloBoth(true)
-        eq.mark(0, true); eq.mark(3, true)
+    @Test fun `each side to its own volume in one pass, and a solo rises on the left one alone`() {
+        connect(outputs = Equalizer.Outputs.EACH)
+        eq.mark(0, true); eq.mark(1, true); eq.mark(3, true)
         until("told") { now.choice.marks[3]!!.solos.isNotEmpty() }
         measure(); write()
-        assertEquals(heard(0).right.loudness + 3, heard(3, 2).right.loudness, 0.2)
+        assertEquals("${now.said}", R.string.eq_written, now.said!!.id)
+        val followed = heard(0)
+        for (h in listOf(heard(1), heard(3, 0), heard(3, 1))) {
+            assertEquals(followed.left.loudness, h.left.loudness, 0.2)
+            assertEquals(followed.right.loudness, h.right.loudness, 0.2)
+        }
+        assertEquals(followed.left.loudness + 3, heard(3, 2).left.loudness, 0.2)
+        assertEquals("the other side stays at the base", followed.right.loudness, heard(3, 2).right.loudness, 0.2)
+    }
+
+    @Test fun `with each side asked for, a preset whose sides are not apart stays as it is`() {
+        unit.store(2, "Mixed", preset(-6f, -6f).withPathValue(Preset.MERGE, 3, Mp.F32(0.6f)))
+        connect(outputs = Equalizer.Outputs.EACH)
+        val docs = documents()
+        eq.reference(0); eq.mark(1, true); eq.mark(2, true)
+        until("read") { now.ways.size == 2 }
+        assertEquals(1, now.count)
+        measure()
+        assertEquals(R.string.eq_stays_joined, now.results.rows.single { it.slot == 2 }.alone!!.id)
+        assertEquals(listOf(1), now.results.plans.map { it.slot })
+        write()
+        assertArrayEquals(docs[2], unit.stored[2])
     }
 
     @Test fun `one change for both outputs goes to the output block`() {
@@ -226,9 +254,6 @@ class EqualizeSessionTest {
         assertTrue(before.endValues(9)[1] != stored(1).endValues(9)[1])
         assertEquals(heard(0).both.loudness, heard(1).both.loudness, 0.2)
         assertEquals("the balance between L and R", balance, heard(1).let { it.left.loudness - it.right.loudness }, 0.01)
-        eq.cancel(); eq.outputs(Equalizer.Outputs.LEFT)
-        eq.open()
-        assertEquals("what was chosen is kept", Equalizer.Outputs.LEFT, now.choice.outputs)
     }
 
     /** what each output of a saved preset is to give after the choice of one of them: the chosen as the reference, the other as before */
@@ -268,14 +293,112 @@ class EqualizeSessionTest {
 
     @Test fun `only the right output is matched, and the left one is never written`() = onlyOne(Equalizer.Outputs.RIGHT)
 
-    @Test fun `each output by itself changes both, together changes the output block alone`() {
+    @Test fun `one side changes that side's Mixer level, stereo the output block`() {
         connect()
         measure(0, 1)
-        assertEquals(setOf(Equalize.Level(Preset.MERGE, 0), Equalize.Level(Preset.MERGE, 2)), now.results.plans.single().values.keys)
-        eq.outputs(Equalizer.Outputs.TOGETHER)
         assertEquals(setOf(Equalize.OUTPUT), now.results.plans.single().values.keys)
+        eq.outputs(Equalizer.Outputs.LEFT)
+        assertEquals(setOf(Equalize.Level(Preset.MERGE, 0)), now.results.plans.single().values.keys)
         eq.outputs(Equalizer.Outputs.RIGHT)
         assertEquals(setOf(Equalize.Level(Preset.MERGE, 2)), now.results.plans.single().values.keys)
+        eq.outputs(Equalizer.Outputs.EACH)
+        assertEquals(setOf(Equalize.Level(Preset.MERGE, 0), Equalize.Level(Preset.MERGE, 2)), now.results.plans.single().values.keys)
+    }
+
+    @Test fun `a reverb after the mixer keeps a preset from one side, and stereo still reaches it`() {
+        unit.store(2, "Wide", preset(-6f, -6f).withRoutingPosition(Preset.MERGE, 8))
+        connect(outputs = Equalizer.Outputs.LEFT)
+        val docs = documents()
+        eq.reference(0); eq.mark(1, true); eq.mark(2, true)
+        until("read") { now.ways.size == 2 }
+        assertEquals(Equalize.Joined.AFTER, now.ways[2]!!.why)
+        assertEquals(1, now.count)
+        measure()
+        assertEquals("it is not played", 2, plays)
+        assertEquals(R.string.eq_stays_joined, now.results.rows.single { it.slot == 2 }.alone!!.id)
+        assertEquals(listOf(1), now.results.plans.map { it.slot })
+        write()
+        assertArrayEquals(docs[2], unit.stored[2])
+        eq.cancel(); eq.outputs(Equalizer.Outputs.TOGETHER)
+        assertEquals(2, now.count)
+        measure()
+        assertTrue(2 in now.results.plans.map { it.slot })
+    }
+
+    @Test fun `a preset already as loud, as far as a measurement tells, is not written`() {
+        unit.store(1, "Near", preset(-0.7f, -0.7f))
+        unit.store(2, "Far", preset(-1.5f, -1.5f))
+        connect()
+        val docs = documents()
+        measure(0, 1, 2)
+        val near = now.results.rows.single { it.slot == 1 }
+        assertEquals("$near", 0.0, near.left!!.change.db, 0.0)
+        assertFalse(near.changes)
+        assertEquals(listOf(2), now.results.plans.map { it.slot })
+        write()
+        assertArrayEquals(docs[1], unit.stored[1])
+    }
+
+    @Test fun `a solo asked for is raised however small, its preset written`() {
+        var three = preset()
+        listOf("Acoustic", "Electric", "Solo").forEachIndexed { n, name -> three = three.withSnapshotVisited(n).withSnapshotName(n, name) }
+        unit.store(3, "Three", three)
+        connect()
+        eq.mark(0, true); eq.mark(3, true)
+        until("told") { now.choice.marks[3]!!.solos.isNotEmpty() }
+        eq.solo(3, 2, 1)
+        measure()
+        assertEquals(1.0, now.results.rows.single { it.slot == 3 && it.boost == 1 }.left!!.change.db, 0.15)
+        assertEquals(listOf(3), now.results.plans.map { it.slot })
+    }
+
+    @Test fun `what was chosen and the instruments are kept, and read back by the next one`() {
+        connect()
+        eq.add("Strong"); eq.add("Soft")
+        eq.read(now.instruments[0].id)
+        until("read") { now.reading == null && now.instruments[0].strength != null }
+        fun next() = HxViewModel(app).also { others += it }.equalizer.also { it.open() }.state.value
+        eq.outputs(Equalizer.Outputs.RIGHT)
+        assertEquals("on its own, too", Equalizer.Outputs.RIGHT, next().choice.outputs)
+        eq.safe(true); eq.mark(1, true)
+        val found = next()
+        assertEquals(now.instruments, found.instruments)
+        assertEquals(Equalizer.Outputs.RIGHT, found.choice.outputs)
+        assertTrue(found.choice.safe)
+        assertEquals("the ticked presets are not kept", emptyMap<Int, Equalizer.Mark>(), found.choice.marks)
+        // following a preset again is kept too
+        eq.reference(1)
+        assertFalse(next().choice.safe)
+    }
+
+    @Test fun `what is kept and no longer makes sense is as if never kept`() {
+        fun next() = HxViewModel(app).also { others += it }.equalizer.also { it.open() }.state.value
+        fun kept(outputs: String, instruments: String) = app.kept("equalize").edit().putString("outputs", outputs).putString("safe", "perhaps").putString("instruments", instruments).apply()
+        for (bad in listOf("{", "[{}]", """[{"id":1,"name":" "}]""", """[{"id":0,"name":"A"}]""", """[{"id":1,"name":"A"},{"id":1,"name":"B"}]""")) {
+            kept("BOTH", bad)
+            val found = next()
+            assertEquals(bad, Equalizer.Outputs.TOGETHER, found.choice.outputs)
+            assertFalse(found.choice.safe)
+            assertEquals(bad, emptyList<Equalizer.Instrument>(), found.instruments)
+        }
+        // a reading whose take is gone is no reading
+        kept("LEFT", """[{"id":7,"name":"A","strength":-20}]""")
+        assertEquals(listOf(Equalizer.Instrument(7, "A")), next().instruments)
+    }
+
+    @Test fun `the demonstration neither reads nor writes what is kept`() {
+        app.kept("equalize").edit().putString("outputs", "RIGHT").putBoolean("safe", true).putString("instruments", """[{"id":1,"name":"Mine"}]""").apply()
+        val before = app.kept("equalize").all.toMap()
+        vm.connectDemo()
+        until("connected") { st.link == Link.Connected && st.names.isNotEmpty() && idle(vm) }
+        eq.open()
+        assertEquals(Equalizer.Outputs.TOGETHER, now.choice.outputs)
+        assertFalse(now.choice.safe)
+        assertEquals(2, now.instruments.size)
+        assertFalse(now.instruments.any { it.name == "Mine" })
+        eq.add("Made up"); eq.outputs(Equalizer.Outputs.LEFT); eq.safe(false)
+        assertEquals(before, app.kept("equalize").all.toMap())
+        vm.leaveDemo()
     }
 
     @Test fun `with one output asked for, a preset that would move both is left as it is and says why`() {
@@ -286,8 +409,8 @@ class EqualizeSessionTest {
         val docs = documents()
         measure(0, 1, 2)
         assertEquals(emptyList<Int>(), now.results.plans.map { it.slot })
-        assertEquals(R.string.eq_side_path, now.results.rows.first { it.slot == 1 }.alone?.id)
-        assertEquals(R.string.eq_side_mixed, now.results.rows.first { it.slot == 2 }.alone!!.id)
+        assertEquals(R.string.eq_stays_joined, now.results.rows.first { it.slot == 1 }.alone?.id)
+        assertEquals(R.string.eq_stays_joined, now.results.rows.first { it.slot == 2 }.alone!!.id)
         assertTrue(now.results.rows.filter { it.slot > 0 }.all { it.left?.stays != false && it.right?.stays != false })
         eq.write()
         assertEquals(Equalizer.Phase.RESULTS, now.phase)
@@ -305,14 +428,13 @@ class EqualizeSessionTest {
         assertEquals(Equalize.Joined.ONE_PATH, now.ways[1]!!.why)
         assertEquals(open, unit.current); assertEquals(0, plays); assertEquals(0, unit.saves.size)
         eq.mark(1, true); eq.mark(2, true)
-        assertEquals("together as one in this choice", 3, now.count)
-        eq.outputs(Equalizer.Outputs.TOGETHER); assertEquals(3, now.count)
+        assertEquals("in stereo every one is matched", 3, now.count)
         eq.outputs(Equalizer.Outputs.LEFT)
         assertEquals(2, now.count)
         assertTrue(now.stays(1)); assertFalse(now.stays(2))
         measure()
         assertEquals("the one left is not played", 2, plays)
-        assertEquals(R.string.eq_side_path, now.results.rows.single { it.slot == 1 }.alone!!.id)
+        assertEquals(R.string.eq_stays_joined, now.results.rows.single { it.slot == 1 }.alone!!.id)
         write()
         assertArrayEquals(docs[1], unit.stored[1])
     }
@@ -329,21 +451,10 @@ class EqualizeSessionTest {
         until("read again") { now.ways[1]?.why == Equalize.Joined.ONE_PATH }
         assertEquals(1, now.count)
         // and changed back with the screen open: what the list says is old, the measurement is not
-        eq.outputs(Equalizer.Outputs.EACH)
         unit.store(1, "Two again", preset(-6f, -2f))
         measure()
         assertEquals(null, now.ways[1]!!.why)
         assertEquals(null, now.results.rows.single { it.slot == 1 }.alone)
-    }
-
-    @Test fun `a preset with one path, asked for each output, moves both and its line says so`() {
-        unit.store(1, "One path", FakeUnit.empty())
-        connect()
-        measure(0, 1)
-        val row = now.results.rows.single { it.slot == 1 }
-        assertTrue(row.joined)
-        assertEquals(R.string.eq_joined_path, row.alone!!.id)
-        assertEquals(setOf(Equalize.OUTPUT), now.results.plans.single().values.keys)
     }
 
     @Test fun `a followed preset that cannot be separated is played, and is left as it is`() {
@@ -354,7 +465,7 @@ class EqualizeSessionTest {
         val docs = documents()
         measure()
         assertEquals(2, plays)
-        assertEquals(R.string.eq_side_mixed, now.results.rows.single { it.slot == 2 }.alone!!.id)
+        assertEquals(R.string.eq_stays_joined, now.results.rows.single { it.slot == 2 }.alone!!.id)
         assertEquals(listOf(1), now.results.plans.map { it.slot })
         write()
         assertArrayEquals(docs[2], unit.stored[2])
@@ -400,7 +511,7 @@ class EqualizeSessionTest {
         listOf("Acoustic", "Electric", "Solo").forEachIndexed { n, name -> three = three.withSnapshotVisited(n).withSnapshotName(n, name) }
         unit.store(3, "Acoustic+Electric", three)
         unit.buffer = loud
-        connect()
+        connect(outputs = Equalizer.Outputs.LEFT)
         eq.mark(0, true); eq.mark(3, true)
         until("told") { now.choice.marks[3]!!.solos.isNotEmpty() }
         val room = Equalize.CEILING - heard(3, 2).left.peak
@@ -417,7 +528,7 @@ class EqualizeSessionTest {
 
     @Test fun `a preset that distorts is heard turned down and comes into the headroom`() {
         unit.store(2, "Too loud", preset().withPathValue(9, 1, Mp.F32(20f)))
-        connect()
+        connect(outputs = Equalizer.Outputs.LEFT)
         measure(0, 2)
         val row = now.results.rows.first { it.slot == 2 }
         assertEquals("${now.results.notes}", -26.0, row.left!!.change.db, 0.3)
@@ -425,21 +536,20 @@ class EqualizeSessionTest {
         assertEquals(heard(0).left.loudness, heard(2).left.loudness, 0.3)
     }
 
-    @Test fun `the safe level leaves headroom and says which it is`() {
-        connect()
+    @Test fun `the safe level leaves headroom`() {
+        connect(outputs = Equalizer.Outputs.LEFT)
         eq.safe(true)
         measure(0, 1, 2)
-        assertTrue(now.results.notes.any { it.id == R.string.eq_safe_said })
         write()
         val all = (0..2).map { heard(it) }
         assertTrue(all.all { it.left.peak <= -5.8 && it.right.peak <= -5.8 })
-        for (h in all) { assertEquals(all[0].left.loudness, h.left.loudness, 0.2); assertEquals(all[0].right.loudness, h.right.loudness, 0.2) }
+        for (h in all) { assertEquals(all[0].left.loudness, h.left.loudness, 0.2) }
     }
 
     @Test fun `a volume the pedal holds is left alone and said`() {
         val held = stored(1).let { p -> p.withController(Preset.MERGE, 0, 1, Mp.F32(-20f), Mp.F32(0f), p.routing(Preset.MERGE)!!.values[0], "Level") }
         unit.store(1, "Pedal", held)
-        connect()
+        connect(outputs = Equalizer.Outputs.LEFT)
         val before = documents()
         measure(0, 1, 2)
         assertTrue("${now.results.notes}", now.results.notes.any { it.id == R.string.eq_held_pedal })

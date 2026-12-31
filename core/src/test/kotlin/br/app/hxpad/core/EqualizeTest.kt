@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -67,14 +68,37 @@ class EqualizeTest {
     @Test fun `two outputs are told apart only where the mixer sends each path to its own`() {
         assertTrue(sample.blocks.any { it.row == 1 })
         val hard = set(set(sample, 1, 0f), 3, 1f)
-        val a = Equalize.apart(hard) { null }
+        val a = Equalize.apart(hard) { true }
         assertEquals(Equalize.Level(Preset.MERGE, 0), a.left); assertEquals(Equalize.Level(Preset.MERGE, 2), a.right)
-        val crossed = Equalize.apart(set(set(sample, 1, 1f), 3, 0f)) { null }
+        val crossed = Equalize.apart(set(set(sample, 1, 1f), 3, 0f)) { true }
         assertEquals(Equalize.Level(Preset.MERGE, 2), crossed.left); assertEquals(Equalize.Level(Preset.MERGE, 0), crossed.right)
-        assertEquals(Equalize.Joined.MIXED, Equalize.apart(set(hard, 3, 0.7f)) { null }.why)
-        assertEquals(Equalize.Joined.ONE_PATH, Equalize.apart(FakeUnit.empty()) { null }.why)
+        assertEquals(Equalize.Joined.MIXED, Equalize.apart(set(hard, 3, 0.7f)) { true }.why)
+        assertEquals(Equalize.Joined.ONE_PATH, Equalize.apart(FakeUnit.empty()) { true }.why)
         val join = hard.routingPosition(Preset.MERGE)
-        if (hard.blocks.any { it.row == 0 && it.cell >= join }) assertEquals(Equalize.Joined.AFTER, Equalize.apart(hard) { "amp" }.why)
+        if (hard.blocks.any { it.row == 0 && it.cell >= join }) assertEquals(Equalize.Joined.AFTER, Equalize.apart(hard) { false }.why)
+    }
+
+    @Test fun `only a stereo EQ or a stereo gain or volume keeps the sides apart`() {
+        for ((category, symbol) in listOf("eq" to "HD2_EQSimple3BandStereo", "eq" to "HD2_CaliQStereo", "volume" to "HD2_VolPanGainStereo", "volume" to "HD2_VolPanVolStereo"))
+            assertTrue(symbol, Equalize.keepsSides(category, symbol))
+        for ((category, symbol) in listOf("eq" to "HD2_EQSimple3BandMono", "eq" to "L6SPB_AcousGtrSimStereo", "delay" to "HD2_DelayAdriaticDelayStereo", "reverb" to "HD2_ReverbGanymedeStereo",
+            "modulation" to "HD2_MM4AnalogChorus", "volume" to "HD2_VolPanStereoWidthStereo", "volume" to "HD2_VolPanPanStereo", "volume" to "HD2_VolPanGainMono", null to null, "new" to "HD2_SomethingStereo"))
+            assertFalse("$symbol", Equalize.keepsSides(category, symbol))
+    }
+
+    @Test fun `a block after the mixer that is never on does not count, and one anything can turn on does`() {
+        // cell 7 is a chorus, off, on a footswitch; cell 8 a reverb, on, with nothing on it
+        val hard = set(set(sample, 1, 0f), 3, 1f)
+        fun why(p: Preset) = Equalize.apart(p) { false }.why
+        val after = hard.withRoutingPosition(Preset.MERGE, 8).withNewSnapshots()
+        assertEquals(Equalize.Joined.AFTER, why(after))
+        assertNull(why(after.withOn(8, false)))
+        val later = after.withOn(8, false).withSnapshotVisited(1).withSnapshotState(1, 8, true)
+        assertEquals("on in another snapshot", Equalize.Joined.AFTER, why(later))
+        assertEquals("on a footswitch", Equalize.Joined.AFTER, why(after.withOn(8, false).withBypass(8, 0, "Verb", Preset.switchColour("reverb"))))
+        val chorus = hard.withRoutingPosition(Preset.MERGE, 7).withNewSnapshots().withOn(8, false)
+        assertEquals(Equalize.Joined.AFTER, why(chorus))
+        assertNull(why(chorus.withBypass(7, -1, "", 0 to 0)))
     }
 
     @Test fun `one value stays one, and different ones are given to the snapshots`() {

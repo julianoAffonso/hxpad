@@ -112,7 +112,6 @@ internal fun EqualizeScreen(st: UiState, model: HxViewModel, onClose: () -> Unit
     Column(Modifier.fillMaxSize()) {
         // leaving in the middle of something is first out of it: nothing is left sounding or changed behind the person
         ScreenTitle(stringResource(R.string.eq_title), { if (s.busy || s.reading != null) eq.stop() else { eq.back(); onClose() } })
-        if (st.demo) Text(stringResource(R.string.eq_demo), Modifier.padding(horizontal = 16.dp), color = CARE, style = MaterialTheme.typography.labelLarge)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (phase) {
                 Equalizer.Phase.SETUP -> Steps(st, s, eq)
@@ -136,12 +135,12 @@ internal fun EqualizeScreen(st: UiState, model: HxViewModel, onClose: () -> Unit
     }
 }
 
-/** One of the three: its number and name stay in sight, what is in it rolls under them. */
+/** One of the three: its number and name stay in sight, what is in it is under them. */
 @Composable
-private fun Step(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) =
+private fun Step(title: String?, modifier: Modifier, beside: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
-            Heading(title)
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)) {
+            if (title != null) Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Heading(title) }; beside() }
             content()
         }
     }
@@ -159,60 +158,71 @@ private fun note(text: String, color: Color = MaterialTheme.colorScheme.onSurfac
 @Composable
 private fun Steps(st: UiState, s: Equalizer.State, eq: Equalizer) {
     val wide = windowClass().expandedWidth
+    var naming by remember { mutableStateOf<Int?>(null) }      // an instrument's id; 0: a new one
     @Composable
-    fun One(modifier: Modifier) = Step(stringResource(R.string.eq_step_instruments), modifier) { Instruments(s, eq) }
+    fun One(modifier: Modifier) = Step(stringResource(R.string.eq_step_instruments), modifier, {
+        // in a narrow window the button that adds one is beside the title: each instrument is one line
+        if (!wide) Text(stringResource(R.string.eq_add), Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { naming = 0 }.padding(horizontal = 10.dp, vertical = 6.dp),
+            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    }) { Instruments(s, eq, wide) { naming = it } }
     @Composable
     fun Two(modifier: Modifier) = Step(stringResource(R.string.eq_step_presets), modifier) { Presets(st, s, eq) }
     @Composable
-    fun Three(modifier: Modifier) = Step(stringResource(R.string.eq_step_volume), modifier) { Volume(st, s, eq) }
+    fun Three(modifier: Modifier, titled: Boolean = true) = Step(if (titled) stringResource(R.string.eq_step_volume) else null, modifier) { Volume(st, s, eq) }
     if (wide) Row(Modifier.fillMaxSize().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         One(Modifier.weight(0.29f).fillMaxHeight()); Two(Modifier.weight(0.42f).fillMaxHeight()); Three(Modifier.weight(0.29f).fillMaxHeight())
     } else BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
-        // a tall window has room for all of the third step; a phone's shares what there is
-        val tall = maxHeight > 850.dp
+        // the first and the third take what they need, the list of presets all the rest
+        val most = maxHeight * 0.4f
+        // on a low phone the two lines of the third step say what they are by themselves: the list has the room of their title
+        val low = maxHeight < 500.dp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            One(Modifier.weight(0.31f).fillMaxWidth()); Two(Modifier.weight(0.42f).fillMaxWidth())
-            Three(if (tall) Modifier.fillMaxWidth() else Modifier.weight(0.27f).fillMaxWidth())
+            One(Modifier.heightIn(max = most).fillMaxWidth()); Two(Modifier.weight(1f).fillMaxWidth()); Three(Modifier.fillMaxWidth(), titled = !low)
         }
     }
+    naming?.let { Naming(s, eq, it) { naming = null } }
 }
 
 @Composable
-private fun Instruments(s: Equalizer.State, eq: Equalizer) {
-    var naming by remember { mutableStateOf<Int?>(null) }      // 0: a new one
-    Column(Modifier.rolling(MaterialTheme.colorScheme.surfaceContainer), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        note(stringResource(R.string.eq_instruments_about))
-        for (i in s.instruments) {
-            val color = tone(s, i.id)
-            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(4.dp).height(56.dp).background(color))
-                    Column(Modifier.weight(1f).clickable { naming = i.id }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text(i.name, fontWeight = FontWeight.SemiBold)
-                        if (i.strength != null) Text(stringResource(R.string.eq_strength, db(i.strength, places = 0)), style = MaterialTheme.typography.bodySmall, color = GOOD)
-                        else Text(stringResource(R.string.eq_unread), style = MaterialTheme.typography.bodySmall, color = CARE)
-                    }
-                    OutlinedButton(onClick = { eq.read(i.id) }, enabled = !eq.elsewhere, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(stringResource(if (i.strength != null) R.string.eq_play_again else R.string.eq_play)) }
+private fun Instruments(s: Equalizer.State, eq: Equalizer, wide: Boolean, name: (Int) -> Unit) =
+    Column(Modifier.rolling(MaterialTheme.colorScheme.surfaceContainer), verticalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 4.dp)) {
+        for (i in s.instruments) Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            @Composable
+            fun Reading(modifier: Modifier = Modifier) = if (i.strength != null) Text(stringResource(R.string.eq_strength, db(i.strength, places = 0)), modifier, style = MaterialTheme.typography.bodySmall, color = GOOD)
+                else Text(stringResource(R.string.eq_unread), modifier, style = MaterialTheme.typography.bodySmall, color = CARE)
+            @Composable
+            fun Play(modifier: Modifier = Modifier) = OutlinedButton(onClick = { eq.read(i.id) }, modifier, enabled = !eq.elsewhere, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Text(stringResource(if (i.strength != null) R.string.eq_play_again else R.string.eq_play))
+            }
+            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(4.dp).height(if (wide) 56.dp else 36.dp).background(tone(s, i.id)))
+                if (wide) Column(Modifier.weight(1f).clickable { name(i.id) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    Text(i.name, fontWeight = FontWeight.SemiBold)
+                    Reading()
+                } else Row(Modifier.weight(1f).clickable { name(i.id) }.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(i.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Reading(Modifier.padding(start = 6.dp))
                 }
+                Play(if (wide) Modifier else Modifier.height(32.dp))
             }
         }
-        OutlinedButton(onClick = { naming = 0 }) { Text(stringResource(R.string.eq_add)) }
-        note(stringResource(R.string.eq_one_instrument))
+        if (wide) OutlinedButton(onClick = { name(0) }) { Text(stringResource(R.string.eq_add)) }
         s.said?.let { note(said(it), MaterialTheme.colorScheme.error) }
     }
-    naming?.let { id ->
-        var name by remember(id) { mutableStateOf(s.instruments.firstOrNull { it.id == id }?.name.orEmpty()) }
-        AppDialog(onDismissRequest = { naming = null },
-            title = { Text(stringResource(if (id == 0) R.string.eq_add_title else R.string.eq_rename_title)) },
-            text = { OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.eq_name)) }, singleLine = true) },
-            confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { if (id == 0) eq.add(name) else eq.rename(id, name); naming = null }) { Text(stringResource(R.string.ok)) } },
-            dismissButton = {
-                Row {
-                    if (id != 0) TextButton(onClick = { eq.remove(id); naming = null }) { Text(stringResource(R.string.eq_remove), color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { naming = null }) { Text(stringResource(R.string.cancel)) }
-                }
-            })
-    }
+
+@Composable
+private fun Naming(s: Equalizer.State, eq: Equalizer, id: Int, close: () -> Unit) {
+    var name by remember(id) { mutableStateOf(s.instruments.firstOrNull { it.id == id }?.name.orEmpty()) }
+    AppDialog(onDismissRequest = close,
+        title = { Text(stringResource(if (id == 0) R.string.eq_add_title else R.string.eq_rename_title)) },
+        text = { OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.eq_name)) }, singleLine = true) },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { if (id == 0) eq.add(name) else eq.rename(id, name); close() }) { Text(stringResource(R.string.ok)) } },
+        dismissButton = {
+            Row {
+                if (id != 0) TextButton(onClick = { eq.remove(id); close() }) { Text(stringResource(R.string.eq_remove), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = close) { Text(stringResource(R.string.cancel)) }
+            }
+        })
 }
 
 /** A small button that opens a list: the instrument of a preset, the part of a snapshot. */
@@ -243,6 +253,8 @@ private fun Presets(st: UiState, s: Equalizer.State, eq: Equalizer) {
         items(items, key = { "${it.slot}/${it.snapshot}" }) { item ->
             val mark = s.choice.marks[item.slot]
             val way = s.ways[item.slot]
+            // with one side asked for, one whose sides are not apart stays, and its line says it
+            val joined = way?.why != null && s.choice.outputs != Equalizer.Outputs.TOGETHER
             // read where it is stored as its line comes into sight
             if (item.snapshot < 0 && s.choice.outputs != Equalizer.Outputs.TOGETHER) LaunchedEffect(item.slot, way == null) { if (way == null) eq.look(item.slot) }
             if (item.snapshot < 0) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { eq.mark(item.slot, mark == null) }, verticalAlignment = Alignment.CenterVertically) {
@@ -250,15 +262,9 @@ private fun Presets(st: UiState, s: Equalizer.State, eq: Equalizer) {
                 Column(Modifier.weight(1f)) {
                     Text("%03d  %s".format(item.slot, st.names[item.slot]), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = if (mark == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                    val why = way?.why
-                    if (why != null && s.choice.outputs != Equalizer.Outputs.TOGETHER) {
-                        val said = stringResource(R.string.eq_no_split, stringResource(when (why) { Equalize.Joined.SEND -> R.string.eq_why_send; Equalize.Joined.AFTER -> R.string.eq_why_after; Equalize.Joined.MIXED -> R.string.eq_why_mixed; else -> R.string.eq_why_path }))
-                        // and what it comes to, for a marked one
-                        val then = if (mark == null) null else stringResource(if (s.stays(item.slot)) R.string.eq_as_is else R.string.eq_move_together)
-                        Text(listOfNotNull(said, then).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = CARE)
-                    }
+                    if (joined) Text(stringResource(R.string.eq_stays_joined), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (mark == null) Text(stringResource(R.string.eq_as_is), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (mark == null) { if (!joined) Text(stringResource(R.string.eq_as_is), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 else if (several && !s.stays(item.slot)) {
                     val of = s.instruments.firstOrNull { it.id == mark.instrument } ?: s.instruments.first()
                     Choose(of.name.let { if (it.length > 18) it.take(17) + "…" else it }, tone(s, of.id), s.instruments.map { i -> i.name to { eq.instrument(item.slot, i.id) } })
@@ -272,77 +278,43 @@ private fun Presets(st: UiState, s: Equalizer.State, eq: Equalizer) {
             }
             HorizontalDivider()
         }
-        item { note(stringResource(if (several) R.string.eq_presets_about else R.string.eq_presets_about_one)) }
     }
 }
 
-/** One of a few ways: filled when it is the one. Low, so that the third step is all in sight on a tablet lying down. */
+/** A choice of the third step, one line: what it is and what is chosen, whole. */
 @Composable
-private fun RowScope.Pick(text: String, on: Boolean, tap: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(50)
-    Box(Modifier.weight(1f).heightIn(min = 36.dp).clip(shape).background(if (on) colors.primary else Color.Transparent).border(1.dp, if (on) colors.primary else colors.outline, shape)
-        .selectable(selected = on, role = Role.RadioButton, onClick = tap).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = if (on) colors.onPrimary else colors.primary, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2)
-    }
+private fun Line(said: String, tap: () -> Unit) = Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    .clickable(role = Role.Button, onClick = tap).padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
+    Text("$said ▾", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
-
-@Composable
-private fun Picks(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
 
 @Composable
 private fun Volume(st: UiState, s: Equalizer.State, eq: Equalizer) {
     var picking by remember { mutableStateOf(false) }
-    Column(Modifier.rolling(MaterialTheme.colorScheme.surfaceContainer), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Picks {
-            Pick(stringResource(R.string.eq_mine), !s.choice.safe) { eq.safe(false) }
-            Pick(stringResource(R.string.eq_safe), s.choice.safe) { eq.safe(true) }
-        }
-        if (s.choice.safe) note(stringResource(R.string.eq_safe_about))
-        else {
-            val slot = eq.referenceSlot(s.choice)
-            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (slot == null) stringResource(R.string.eq_mark_first) else "%03d %s".format(slot, st.names.getOrElse(slot) { "" }), fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (slot != null) Text(stringResource(R.string.eq_follow), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    TextButton(onClick = { picking = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.eq_change)) }
-                }
-            }
-        }
-        Spacer(Modifier.height(2.dp))
-        Heading(stringResource(R.string.eq_outputs))
-        val outputs = s.choice.outputs
-        Picks {
-            Pick(stringResource(R.string.eq_together), outputs == Equalizer.Outputs.TOGETHER) { eq.outputs(Equalizer.Outputs.TOGETHER) }
-            Pick(stringResource(R.string.eq_left_only), outputs == Equalizer.Outputs.LEFT) { eq.outputs(Equalizer.Outputs.LEFT) }
-        }
-        Picks {
-            Pick(stringResource(R.string.eq_right_only), outputs == Equalizer.Outputs.RIGHT) { eq.outputs(Equalizer.Outputs.RIGHT) }
-            Pick(stringResource(R.string.eq_apart), outputs == Equalizer.Outputs.EACH) { eq.outputs(Equalizer.Outputs.EACH) }
-        }
-        note(stringResource(when (outputs) {
-            Equalizer.Outputs.LEFT -> R.string.eq_left_about
-            Equalizer.Outputs.RIGHT -> R.string.eq_right_about
-            Equalizer.Outputs.EACH -> if (s.choice.soloBoth) R.string.eq_solo_both else R.string.eq_apart_about
-            Equalizer.Outputs.TOGETHER -> R.string.eq_together_about
-        }))
-        // only with each output by itself is there a choice of which one a solo raises
-        if (outputs == Equalizer.Outputs.EACH) Row(Modifier.fillMaxWidth().clickable { eq.soloBoth(!s.choice.soloBoth) }, verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.eq_solo_right), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            Switch(s.choice.soloBoth, eq::soloBoth)
+    var sides by remember { mutableStateOf(false) }
+    val outputs = listOf(Equalizer.Outputs.TOGETHER to stringResource(R.string.eq_together), Equalizer.Outputs.LEFT to stringResource(R.string.eq_left_only),
+        Equalizer.Outputs.RIGHT to stringResource(R.string.eq_right_only), Equalizer.Outputs.EACH to stringResource(R.string.eq_apart))
+    val slot = eq.referenceSlot(s.choice)
+    val followed = if (s.choice.safe) stringResource(R.string.eq_safe) else if (slot == null) stringResource(R.string.eq_first_marked) else "%03d %s".format(slot, st.names.getOrElse(slot) { "" })
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Line(stringResource(R.string.eq_follow_line, followed)) { picking = true }
+        Box {
+            Line(stringResource(R.string.eq_outputs_line, outputs.first { it.first == s.choice.outputs }.second)) { sides = true }
+            DropdownMenu(sides, { sides = false }) { for ((which, text) in outputs) DropdownMenuItem(text = { Text(text) }, onClick = { sides = false; eq.outputs(which) }) }
         }
     }
     if (picking) AppDialog(onDismissRequest = { picking = false }, title = { Text(stringResource(R.string.eq_reference_title)) },
         text = {
             val list = rememberLazyListState()
             LazyColumn(Modifier.heightIn(max = 360.dp).fadesBelow(MaterialTheme.colorScheme.surfaceContainerHigh) { list.canScrollForward }, state = list) {
+                item {
+                    Text(stringResource(R.string.eq_safe), Modifier.fillMaxWidth().clickable { eq.safe(true); picking = false }.padding(vertical = 12.dp), fontWeight = if (s.choice.safe) FontWeight.Bold else FontWeight.Normal)
+                    HorizontalDivider()
+                }
                 // the marked ones first: it is most often one of them
                 items(held(st).sortedBy { it !in s.choice.marks }) { slot ->
                     Text("%03d  %s".format(slot, st.names[slot]), Modifier.fillMaxWidth().clickable { eq.reference(slot); picking = false }.padding(vertical = 12.dp),
-                        fontWeight = if (slot == eq.referenceSlot(s.choice)) FontWeight.Bold else FontWeight.Normal)
+                        fontWeight = if (!s.choice.safe && slot == eq.referenceSlot(s.choice)) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         },
@@ -422,14 +394,15 @@ private fun Changes(s: Equalizer.State, eq: Equalizer, chosen: Int, choose: (Int
                         else if (wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Named(Modifier.weight(0.26f))
                             Value(row.left, row.goalLeft, "", Modifier.weight(0.37f))
-                            if (results.apart) { if (row.joined) Text(stringResource(R.string.eq_as_one), Modifier.weight(0.37f), style = MaterialTheme.typography.bodySmall) else Value(row.right, row.goalRight, "", Modifier.weight(0.37f)) }
+                            if (results.apart) Value(row.right, row.goalRight, "", Modifier.weight(0.37f))
                         } else {
                             Named(Modifier.fillMaxWidth())
                             Value(row.left, row.goalLeft, if (row.joined) "" else "L", Modifier.fillMaxWidth())
                             if (!row.joined) Value(row.right, row.goalRight, "R", Modifier.fillMaxWidth())
                         }
                         for (text in limits(row)) note("⚠ " + text, CARE)
-                        row.alone?.let { note("⚠ " + said(it), CARE) }
+                        // one that simply is not for one side alone is no warning
+                        row.alone?.let { if (it.id == R.string.eq_stays_joined) note(said(it)) else note("⚠ " + said(it), CARE) }
                     }
                     HorizontalDivider()
                 }
@@ -438,7 +411,6 @@ private fun Changes(s: Equalizer.State, eq: Equalizer, chosen: Int, choose: (Int
                         if (results.rows.isNotEmpty()) note(stringResource(R.string.eq_legend))
                         // what is said on a line of its own is not said again
                         for (n in results.notes) if (results.rows.none { it.alone == n }) note("⚠ " + said(n), CARE)
-                        note(stringResource(R.string.eq_only_volume))
                     }
                 }
             }
