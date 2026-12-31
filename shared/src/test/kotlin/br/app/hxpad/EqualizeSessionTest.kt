@@ -97,15 +97,18 @@ class EqualizeSessionTest {
         return Equalize.Heard.of(other.levelled().reamp(DrySignal.make(), 0.1) { false })
     }
 
+    /** what is shown comes a moment before the work is over, and until then the next one is refused */
+    private fun rest() = until("at rest") { idle(vm) }
+
     private fun measure(vararg slots: Int) {
         slots.forEach { eq.mark(it, true) }
-        eq.measure()
+        rest(); eq.measure()
         until("measured") { now.phase == Equalizer.Phase.RESULTS || now.said != null && !now.busy }
         assertEquals("${now.said}", Equalizer.Phase.RESULTS, now.phase)
     }
 
     private fun write() {
-        eq.write()
+        rest(); eq.write()
         until("written") { now.phase == Equalizer.Phase.WRITTEN }
     }
 
@@ -161,7 +164,7 @@ class EqualizeSessionTest {
         connect()
         measure(0, 1, 2)
         write()
-        eq.check()
+        rest(); eq.check()
         until("checked") { now.phase == Equalizer.Phase.WRITTEN && now.said?.id != R.string.eq_written }
         assertEquals("${now.said}", R.string.eq_check_good, now.said!!.id)
         openAgain()
@@ -172,7 +175,7 @@ class EqualizeSessionTest {
         measure(0, 1)
         val before = documents()
         val row = now.results.rows.indexOfFirst { it.slot == 1 }
-        eq.listen(row)
+        rest(); eq.listen(row)
         until("heard") { now.heard == row }
         assertEquals(1, unit.current)
         assertEquals("the person plays their own instrument", stored(1).inputSource, unit.buffer.inputSource)
@@ -268,7 +271,7 @@ class EqualizeSessionTest {
         val row = now.results.rows.first { it.slot == 1 }
         val kept = if (right) row.left!! else row.right!!
         assertTrue(kept.stays); assertEquals(0.0, kept.change.db, 0.0)
-        eq.listen(now.results.rows.indexOf(row))
+        rest(); eq.listen(now.results.rows.indexOf(row))
         until("heard") { now.heard >= 0 }
         val listened = unit.buffer.routing(Preset.MERGE)!!.values
         val stored = Preset.decode(docs[1]).routing(Preset.MERGE)!!.values
@@ -283,7 +286,7 @@ class EqualizeSessionTest {
             assertEquals(Preset.decode(docs[slot]).routing(Preset.MERGE)!!.values[theirs], stored(slot).routing(Preset.MERGE)!!.values[theirs])
             assertEquals(Preset.decode(docs[slot]).endValues(9), stored(slot).endValues(9))
         }
-        eq.check()
+        rest(); eq.check()
         until("checked") { now.phase == Equalizer.Phase.WRITTEN && now.said?.id != R.string.eq_written }
         assertEquals("${now.said}", R.string.eq_check_good, now.said!!.id)
         openAgain()
@@ -406,7 +409,7 @@ class EqualizeSessionTest {
         val before = documents()
         eq.device = { object : Reamp { override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio = throw Reamp.Failed(Reamp.Problem.USB) } }
         listOf(0, 1).forEach { eq.mark(it, true) }
-        eq.measure()
+        rest(); eq.measure()
         until("said") { now.said != null && !now.busy }
         assertEquals(R.string.measure_usb_failed, now.said!!.id)
         before.forEachIndexed { i, b -> assertArrayEquals("$i", b, unit.stored[i]) }
@@ -424,7 +427,7 @@ class EqualizeSessionTest {
         assertEquals(R.string.eq_stays_joined, now.results.rows.first { it.slot == 1 }.alone?.id)
         assertEquals(R.string.eq_stays_joined, now.results.rows.first { it.slot == 2 }.alone!!.id)
         assertTrue(now.results.rows.filter { it.slot > 0 }.all { it.left?.stays != false && it.right?.stays != false })
-        eq.write()
+        rest(); eq.write()
         assertEquals(Equalizer.Phase.RESULTS, now.phase)
         docs.forEachIndexed { i, b -> assertArrayEquals(b, unit.stored[i]) }
     }
@@ -575,7 +578,7 @@ class EqualizeSessionTest {
         val before = documents()
         onPlay = { if (it == 2) eq.stop() }
         eq.mark(0, true); eq.mark(1, true); eq.mark(2, true)
-        eq.measure()
+        rest(); eq.measure()
         until("stopped") { !now.busy && now.said != null }
         assertEquals(Equalizer.Phase.SETUP, now.phase)
         assertEquals(R.string.eq_stopped, now.said!!.id)
@@ -589,7 +592,7 @@ class EqualizeSessionTest {
         val was = inputs
         onPlay = { if (it == 2) { unit.pulled = true } }
         eq.mark(0, true); eq.mark(1, true)
-        eq.measure()
+        rest(); eq.measure()
         until("failed") { !now.busy && now.said != null }
         assertEquals(Equalizer.Phase.SETUP, now.phase)
         assertEquals("the unit still holds the input of the measurement", 6, unit.buffer.inputSource)
@@ -607,7 +610,7 @@ class EqualizeSessionTest {
         val reached = java.util.concurrent.CountDownLatch(1)
         onPlay = { if (it == 2) { reached.countDown(); held.await() } }
         eq.mark(0, true); eq.mark(1, true)
-        eq.measure()
+        rest(); eq.measure()
         assertTrue(reached.await(30, java.util.concurrent.TimeUnit.SECONDS))
         assertEquals(6, unit.buffer.inputSource)
         // as if the program had ended: the session is gone and nothing of it runs on
@@ -659,15 +662,15 @@ class EqualizeSessionTest {
         vm.setEndValue(HxViewModel.OUT, 1, Mp.F32(-4f))
         until("edited") { st.modified && (unit.buffer.endValues(9)[1] as Mp.F32).value == -4f }
         eq.mark(0, true); eq.mark(1, true)
-        eq.measure()
+        rest(); eq.measure()
         until("asked") { now.asking }
         assertEquals(0, unit.current)
         assertEquals(-4f, (unit.buffer.endValues(9)[1] as Mp.F32).value)
         assertEquals(0, plays)
-        eq.answer(null)
+        rest(); eq.answer(null)
         assertEquals(Equalizer.Phase.SETUP, now.phase)
-        eq.measure(); until("asked again") { now.asking }
-        eq.answer(false)
+        rest(); eq.measure(); until("asked again") { now.asking }
+        rest(); eq.answer(false)
         until("measured") { now.phase == Equalizer.Phase.RESULTS }
         assertTrue(vm.keptCopies().any { it.kind == Kept.EDITS })
     }
@@ -677,8 +680,8 @@ class EqualizeSessionTest {
         vm.setEndValue(HxViewModel.OUT, 1, Mp.F32(-4f))
         until("edited") { st.modified && (unit.buffer.endValues(9)[1] as Mp.F32).value == -4f }
         eq.mark(0, true); eq.mark(1, true)
-        eq.measure(); until("asked") { now.asking }
-        eq.answer(true)
+        rest(); eq.measure(); until("asked") { now.asking }
+        rest(); eq.answer(true)
         until("measured") { now.phase == Equalizer.Phase.RESULTS }
         assertEquals(-4f, (stored(0).endValues(9)[1] as Mp.F32).value)
         openAgain()
@@ -730,7 +733,7 @@ class EqualizeSessionTest {
         plays = 0
         eq.read(now.instruments[0].id)
         assertEquals(null, now.reading)
-        eq.measure()
+        rest(); eq.measure()
         assertEquals(Equalizer.Phase.SETUP, now.phase)
         eq.open()
         assertEquals(listOf("Mine"), now.instruments.map { it.name })
@@ -744,7 +747,7 @@ class EqualizeSessionTest {
         eq.notHere = { R.string.measure_no_windows }
         assertEquals(R.string.measure_no_windows, eq.barred()!!.id)
         assertTrue(eq.never)
-        eq.mark(0, true); eq.measure()
+        eq.mark(0, true); rest(); eq.measure()
         assertEquals(Equalizer.Phase.SETUP, now.phase)
         assertEquals(0, plays)
         eq.notHere = { null }
