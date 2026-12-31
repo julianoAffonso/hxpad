@@ -12,6 +12,7 @@ The code is the secret of the whole bridge: whoever has it can change everything
 """
 import argparse
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -28,6 +29,9 @@ def main() -> int:
     p.add_argument("--password", default="", help="that network's password")
     p.add_argument("--out", default="nvs.bin", help="where the image is written (default nvs.bin)")
     p.add_argument("--flash", metavar="PORT", help="write the image to the board on this serial port")
+    p.add_argument("--label", metavar="FILE", help="also write a page to print with the two QR codes (its Wi-Fi, and HXpad's pairing); needs --name")
+    p.add_argument("--name", help="the board's own network, HXpad-Bridge-XXXX, as it shows in a list of networks")
+    p.add_argument("--no-image", action="store_true", help="only the label, for a board that already has its --code")
     p.add_argument("--code", help="use this code instead of making one (to give a replacement board the old code)")
     a = p.parse_args()
 
@@ -41,6 +45,20 @@ def main() -> int:
     if a.ssid and (len(a.ssid) > 32 or len(a.password) > 64):
         print("the network's name is at most 32 characters and its password 64", file=sys.stderr)
         return 2
+
+    dashed = "-".join(sym[i:i + 5] for i in range(0, 25, 5))
+    if a.label:
+        if not a.name or not re.fullmatch(r"HXpad-Bridge-[0-9a-f]{4}", a.name):
+            print("--label needs --name HXpad-Bridge-XXXX", file=sys.stderr)
+            return 2
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "label.html"), encoding="utf-8") as t, open(os.path.join(here, "..", "main", "qr.js"), encoding="utf-8") as q:
+            made = t.read().replace("/*QR*/", q.read()).replace("/*SSID*/", a.name).replace("/*CODE*/", dashed)
+        with open(os.open(a.label, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+            f.write(made)
+        print(f"  The label is in {a.label}: whoever scans it can change everything on the unit.")
+    if a.no_image:
+        return 0
 
     rows = ["key,type,encoding,value", "hxpad,namespace,,", f"code,data,string,{sym}"]
     if a.ssid:
@@ -61,7 +79,6 @@ def main() -> int:
 
     if a.flash:
         subprocess.run([sys.executable, "-m", "esptool", "--port", a.flash, "write_flash", NVS_OFFSET, a.out], check=True)
-    dashed = "-".join(sym[i:i + 5] for i in range(0, 25, 5))
     print()
     print(f"  Pairing code  {dashed}")
     print()
