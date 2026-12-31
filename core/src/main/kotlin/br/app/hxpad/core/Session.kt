@@ -993,17 +993,25 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (ended == null) {
             val number = editor.number
             val buffer = preset()
-            confirm(editor, 0x47, number, "the save") {
-                holds(preset, buffer, setlist) && named(preset, name, setlist)
-            }
+            var ran = tempoNow()
+            confirm(editor, 0x47, number, "the save") { val runs = tempoNow(); (holds(preset, buffer, setlist, runs?.takeIf { it == ran }) && named(preset, name, setlist)).also { ran = runs } }
         }
         leftAt = preset; leftRead = false          // the edit buffer goes on, here
         settle(1500)
     }
 
-    /** Whether a slot holds [buffer], in everything a player sets. */
-    fun holds(preset: Int, buffer: Preset, setlist: Int = 0) =
-        stored(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { !differs(buffer, it) } == true
+    /**
+     * Whether a slot holds [buffer], in everything a player sets ([SamePreset.saved]). [tempo]: what the unit runs at and saves; null
+     * where that tells nothing: one tempo for every preset, or one that a clock moves all the time. While a snapshot after the third
+     * plays the buffer is the first bank's, and only what every snapshot has is looked at.
+     */
+    fun holds(preset: Int, buffer: Preset, setlist: Int = 0, tempo: Float? = null): Boolean {
+        val held = documentTold(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() } ?: return false
+        if (differs(buffer, held)) return false
+        return banks?.other == true || SamePreset.saved(buffer, held, currentRaw()[92]?.long?.toInt() ?: buffer.snapshot, tempo)
+    }
+    /** The tempo that runs, where a save makes it the preset's own. */
+    private fun tempoNow(): Float? = if (global(TEMPO_SELECT)?.long == 2L) null else (global(TEMPO) as? Mp.F32)?.value
 
     /**
      * Whether all that the edit buffer has over its slot is another snapshot recalled. The unit says "edited" (key 117) for that
