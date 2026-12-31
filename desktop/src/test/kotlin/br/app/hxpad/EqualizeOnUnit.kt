@@ -24,6 +24,10 @@ import kotlin.system.exitProcess
  * alone, which must be empty and are given back so; the run ends on the preset [HOME]. On a Mac it is run inside Terminal
  * (the microphone permission), with --no-daemon. Nothing is played on the computer: the sound goes to the unit's USB 5/6.
  *
+ * For a proof made by another device (the tablet), which this cannot run on, HXPAD_PROOF_STEP splits it (nothing is heard):
+ * "put" leaves "PROVA A" and "PROVA B" in [TEST] and keeps the lock; "clear", with HXPAD_PROOF_FROM the folder "put" wrote,
+ * gives the two positions back empty, checks that nothing else changed and lets the lock go.
+ *
  * Every recording is written to a .wav there and read again by ffmpeg's ebur128, which is not the app's arithmetic. The
  * unit's documents go to the same folder: they are never to be committed.
  */
@@ -41,12 +45,26 @@ fun main() {
     System.setProperty("hxpad.home", File(out, "home").apply { mkdirs() }.path)      // never the user's own
     System.setProperty("hxpad.language", "pt")
     if (mode == "fake") System.setProperty("hxpad.nousb", "1")
+    val step = System.getenv("HXPAD_PROOF_STEP").orEmpty()
+    check(step in listOf("", "put", "clear")) { "HXPAD_PROOF_STEP: put, clear or nothing" }
+    val from = if (step != "clear") null else File(checkNotNull(System.getenv("HXPAD_PROOF_FROM")) { "HXPAD_PROOF_FROM: the folder put wrote" }).absoluteFile
     val lock = System.getenv("HXPAD_PROOF_LOCK")?.let(::File)
+    val who = if (step == "") "prova do igualar volumes" else "igualar volumes, tablet"
     if (lock != null) {
-        if (!lock.mkdir()) return println("The unit is taken (${File(lock, "who").takeIf { it.isFile }?.readText()?.trim()}): nothing was done.")
-        File(lock, "who").writeText("prova do igualar volumes\n")
+        // "clear" comes to the lock that "put" left
+        val held = File(lock, "who").takeIf { it.isFile }?.readText()?.trim()
+        if (!(step == "clear" && held == who)) {
+            if (!lock.mkdir()) return println("The unit is taken ($held): nothing was done.")
+            File(lock, "who").writeText("$who\n")
+        }
     }
-    val ok = try { Proof(mode == "real", out).run() } finally { if (lock != null) { File(lock, "who").delete(); lock.delete() } }
+    val proof = Proof(mode == "real", out, from)
+    var ok = false
+    try { ok = when (step) { "put" -> proof.put(); "clear" -> proof.clear(); else -> proof.run() } } finally {
+        // kept while the presets of the proof are in the unit
+        val keep = step == "put" && proof.left || step == "clear" && !ok
+        if (lock != null && !keep) { File(lock, "who").delete(); lock.delete() }
+    }
     exitProcess(if (ok) 0 else 1)
 }
 
@@ -58,7 +76,10 @@ private class Loud(val left: Double, val right: Double, val both: Double, val pe
 }
 private fun n(x: Double) = if (x.isNaN()) "—" else "%.1f".format(x)
 
-private class Proof(val real: Boolean, val out: File) {
+private class Proof(val real: Boolean, val out: File, val from: File? = null) {
+    /** whether "put" leaves presets of the proof in the unit */
+    var left = false
+        private set
     private val began = System.currentTimeMillis()
     private val app = Application()
     private val vm = HxViewModel(app).also { it.updater.versionUrl = "http://127.0.0.1:1/v.json"; if (!real) { it.quick(); it.stepPauseMs = 100 } }
@@ -70,6 +91,8 @@ private class Proof(val real: Boolean, val out: File) {
 
     private val made: FakeUnit? = if (real) null else Demo.unit(vm.catalog, vm.settingDefs).also(Demo::more).also { u ->
         for (slot in TEST) u.store(slot, "New Preset", FakeUnit.empty())
+        // the made-up unit does not outlive its run: what "put" left is put into the next one by hand
+        if (from != null) for (slot in TEST) u.store(slot, File(from, "posto/$slot.name").readText(), Preset.decode(File(from, "posto/$slot.hxp").readBytes()))
     }
     private val sound: Reamp by lazy { made?.levelled() ?: checkNotNull(reampOf(app)) { "no sound on this computer" } }
 
@@ -142,6 +165,8 @@ private class Proof(val real: Boolean, val out: File) {
         val dir = File(out, folder).apply { mkdirs() }
         docs.forEachIndexed { i, d -> File(dir, "%03d.hxp".format(i)).writeBytes(d) }
         val irs = unit { s -> s.irsRead()?.joinToString { "${it.slot}:${it.name}" } } ?: throw Stop("a lista de IRs não foi lida")
+        File(dir, "nomes.txt").writeText(names.joinToString("\n"))
+        File(dir, "irs.txt").writeText(irs)
         return State(names, docs, irs, unit { s -> s.current().preset })
     }
 
@@ -282,6 +307,83 @@ private class Proof(val real: Boolean, val out: File) {
         return failed == 0
     }
 
+    // ---- the two halves of a proof made on another device
+
+    private fun output(p: Preset) = (p.endValues(Equalize.OUTPUT.cell)[Equalize.OUTPUT.index] as Mp.F32).value
+
+    /** "PROVA A" and "PROVA B" into the test positions, and left there. */
+    fun put(): Boolean {
+        say("Presets da prova no ${TEST.joinToString(" e ")}, ${if (real) "na HX Stomp" else "na pedaleira inventada (FakeUnit)"}")
+        var before: State? = null
+        var wrote = false
+        try {
+            connect()
+            val was = state("antes")
+            for (slot in TEST) if (was.names[slot] != "New Preset" || Preset.decode(was.docs[slot]).blocks.isNotEmpty())
+                throw Stop("a posição $slot não está vazia (\"${was.names[slot]}\"): nada foi gravado")
+            before = was
+            say("posições ${TEST.joinToString()} vazias; preset aberto ${was.preset}; 126 documentos guardados")
+            wrote = true
+            put(A, "PROVA A", loud.encode())
+            put(B, "PROVA B", soloed.encode())
+            val names = unit { s -> s.presetNames() }
+            val dir = File(out, "posto").apply { mkdirs() }
+            for ((slot, name, meant) in listOf(Triple(A, "PROVA A", loud), Triple(B, "PROVA B", soloed))) {
+                val doc = stored(slot); val p = Preset.decode(doc)
+                File(dir, "$slot.hxp").writeBytes(doc); File(dir, "$slot.name").writeText(names[slot])
+                val lines = Equalize.lines(p).map { p.snapshots[it].name }
+                say("  $slot \"${names[slot]}\": saída ${n(output(p).toDouble())} dB, snapshots ${lines.joinToString()}")
+                verdict(names[slot] == name && near(output(p).toDouble(), output(meant).toDouble(), Equalize.NOTHING) &&
+                    p.blocks.map { it.model } == meant.blocks.map { it.model } && (slot != B || p.snapshots[1].name == "Solo"), "$slot lido de volta como foi escrito")
+            }
+            unit { s -> s.select(HOME) }
+            verdict(unit { s -> s.current().preset } == HOME, "preset aberto no fim: $HOME")
+            left = failed == 0
+        } catch (e: Throwable) {
+            failed++
+            say("PAROU: ${e.message ?: e}")
+            e.printStackTrace()
+        } finally {
+            val was = before
+            // half of it is no proof: the positions go back to what they were
+            if (!left && was != null && wrote) try { giveBack(was) } catch (e: Throwable) {
+                left = true      // whatever is there, the lock stays
+                say("NÃO DEVOLVIDO: ${e.message ?: e}. Os documentos de antes estão em ${File(out, "antes")}")
+            }
+            end()
+        }
+        return failed == 0
+    }
+
+    /** The test positions empty again, if what they hold is the proof's; and the rest as [put] found it. */
+    fun clear(): Boolean {
+        say("Devolução do ${TEST.joinToString(" e ")}, ${if (real) "na HX Stomp" else "na pedaleira inventada (FakeUnit)"}")
+        try {
+            val kept = File(checkNotNull(from), "antes")
+            val names = File(kept, "nomes.txt").readText().split("\n")
+            val was = State(names, names.indices.map { File(kept, "%03d.hxp".format(it)).readBytes() }, File(kept, "irs.txt").readText(), HOME)
+            connect()
+            val there = unit { s -> s.presetNames() }
+            for (slot in TEST) when {
+                there[slot] == "PROVA A" || there[slot] == "PROVA B" -> put(slot, was.names[slot], was.docs[slot])
+                there[slot] == "New Preset" && preset(slot).blocks.isEmpty() -> say("  posição $slot já estava vazia")
+                else -> verdict(false, "posição $slot tem \"${there[slot]}\", que não é da prova: não foi tocada")
+            }
+            compare(was)
+        } catch (e: Throwable) {
+            failed++
+            say("PAROU: ${e.message ?: e}")
+            e.printStackTrace()
+        } finally { end() }
+        return failed == 0
+    }
+
+    private fun end() {
+        made?.let { verdict(it.violations.isEmpty(), "nada que a pedaleira nunca pode receber ${it.violations.toList()}") }
+        runCatching { vm.lend() }
+        say("\n$passed passaram, $failed falharam, ${(System.currentTimeMillis() - began) / 1000} s, em $out")
+    }
+
     private fun giveBack(was: State) {
         say("\nDevolução")
         onPlay = {}
@@ -289,6 +391,11 @@ private class Proof(val real: Boolean, val out: File) {
         until("parar") { !now.busy }
         if (now.phase == Equalizer.Phase.LISTENING) { eq.back(); until("voltar") { now.phase != Equalizer.Phase.LISTENING } }
         for (slot in TEST) put(slot, was.names[slot], was.docs[slot])
+        compare(was)
+    }
+
+    /** Preset [HOME], and everything against [was]. */
+    private fun compare(was: State) {
         unit { s -> s.select(HOME) }
         val after = state("depois")
         for (slot in TEST) verdict(after.names[slot] == was.names[slot] && Preset.decode(after.docs[slot]).blocks.isEmpty(),
