@@ -204,6 +204,10 @@ class HelpPictures {
         val edit = preset(stock, chain, selected = 3)
         custom.load.value = 58
         val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
+        // made before anything is drawn (a drawing made again would delete them under the reader), with fixed dates, so the
+        // picture changes only when the screen does
+        Demo.copies(stock.kept)
+        stock.keptCopies().forEachIndexed { n, c -> c.file.setLastModified(1_767_100_000_000L - n * 86_400_000L) }
         stock.bridges.remember(Bridges.Bridge("HXpad (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
         val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
         // two paths, with one of the chain's ends chosen
@@ -252,12 +256,10 @@ class HelpPictures {
             Shot("claude") { EditorOf(preset(stock, chain)); ClaudeWindow(RelayState(on = true, connected = true, code = "7K3QF-9XMT2", codeUntil = System.currentTimeMillis() + 300_000), false, false, {}, {}, {}, {}, {}, {}) },
             Shot("claude_ask") { EditorOf(preset(stock, chain)); ClaudeAskDialog(RelayAsk("", "4821")) {} },
             Shot("menu", { said(R.string.menu).performClick() }) { EditorOf(preset(stock, chain)) },
-            Shot("kept") {
-                // fixed dates, so the picture changes only when the screen does
-                Demo.copies(stock.kept)
-                stock.keptCopies().forEachIndexed { n, c -> c.file.setLastModified(1_767_100_000_000L - n * 86_400_000L) }
-                KeptScreen(preset(stock, chain), stock) {}
-            },
+            Shot("kept", {
+                // the screen reads the folder off the main thread: the picture waits for the copies to be on it
+                compose.waitUntil(20_000) { compose.onAllNodes(hasText("Clean Verb")).fetchSemanticsNodes().isNotEmpty() }
+            }) { KeptScreen(preset(stock, chain), stock) {} },
             Shot("equalize", {
                 // the lines say what each stored preset is as it is read: the picture waits for all of them
                 val eq = matching.equalizer
