@@ -27,6 +27,8 @@ internal class FakeRelay : AutoCloseable {
     @Volatile var page = ""
     /** how many times a connection was tried */
     @Volatile var tried = 0
+    /** the secret each connection came with */
+    val secrets = CopyOnWriteArrayList<String>()
     @Volatile private var socket: Socket? = null
 
     init { thread(isDaemon = true) { while (!server.isClosed) runCatching { serve(server.accept()) } } }
@@ -37,6 +39,7 @@ internal class FakeRelay : AutoCloseable {
             val head = StringBuilder()
             while (!head.endsWith("\r\n\r\n")) head.append(input.readUnsignedByte().toChar())
             val out = s.getOutputStream()
+            Regex("(?i)authorization: *Bearer (\\S+)").find(head)?.let { secrets += it.groupValues[1] }
             tried++
             refuses?.let { out.write("HTTP/1.1 $it No\r\n${says}Content-Length: ${page.length}\r\nConnection: close\r\n\r\n$page".toByteArray()); out.flush(); s.close(); return@runCatching }
             val key = Regex("(?i)sec-websocket-key: *(\\S+)").find(head)!!.groupValues[1]

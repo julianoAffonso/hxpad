@@ -24,10 +24,11 @@ internal class PhoneClaude(
     client: OkHttpClient = OkHttpClient(),
     vault: Vault = KeystoreVault,
     retryMs: Long = 1000,
+    now: () -> Long = System::currentTimeMillis,
 ) : AutoCloseable {
     private val kept = app.kept(KEPT)
     val assistant: Assistant = Assistant(app.kept("relay-assistant"), { by, id -> tools(by, id) }, listens = false)
-    val relay: Relay = Relay(kept, assistant, ::tools, url, client, retryMs, vault)
+    val relay: Relay = Relay(kept, assistant, ::tools, url, client, retryMs, vault, now)
     private fun tools(by: String, id: String) = AssistantTools(model, { assistant }, by, who = id, elsewhere = { UnitWork.away.value || model.givenAway })
 
     private val _refused = MutableStateFlow(false)
@@ -59,9 +60,10 @@ internal class PhoneClaude(
         keepUp()
     }
 
-    /** The service, asked for while the app is seen: Android starts none for an app that is not. */
+    /** The service, asked for while the app is seen: Android starts none for an app that is not. And the relay, when its quota renewed meanwhile. */
     fun keepUp() {
         if (!relay.state.value.on) return
+        relay.keepUp()
         runCatching { ContextCompat.startForegroundService(app, Intent(app, ClaudeService::class.java)) }
             .onFailure { Log.w("hxpad", "Claude's service did not start", it); if (!ClaudeService.runs) refuse() }
     }
