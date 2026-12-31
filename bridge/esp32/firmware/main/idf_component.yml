@@ -3,4 +3,4 @@ dependencies:
     version: "^1.0.0"
     rules:
       - if: "idf_version >=6.0"
-  espressif/mdns: "^1.4.0"         # announces the bridge as _hxpad._tcp, as the other bridges do
+  espressif/mdns: "1.16.1"          # announces the bridge as _hxpad._tcp, as the other bridges do; the one tried on a board

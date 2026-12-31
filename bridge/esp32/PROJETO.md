@@ -115,6 +115,16 @@ Para gravar, ligue a tomada **"UART"** da placa ao computador (a "USB" são os p
 Atualizar é o mesmo comando pelo cabo; o código e o Wi-Fi gravados ficam. **Atualização pelo ar (OTA) não existe**, e quando
 existir tem que ser assinada. Criptografia de flash e boot seguro também não estão ligados: quem tem a placa lê o código do NVS.
 
+## Sem o ESP-IDF: o programa pronto
+
+O workflow **Board firmware** (`.github/workflows/board-firmware.yml`) compila esta pasta no contêiner `espressif/idf:v5.5.5`,
+confere com `tools/package.py` que as imagens não levam código nem chave e que nada é escrito sobre a NVS, e guarda o
+`hxpad-bridge-board.zip` como artefato. Rodado à mão na `main` com **publish** marcado, publica o zip no pré-lançamento
+`bridge-board`, que é o que a página https://hxpad.app.br/esp32/ aponta. No zip, `tools/flash.py` grava o programa e um
+código novo só com Python (`esptool` e `esp-idf-nvs-partition-gen`, em `tools/requirements.txt`); `--update` troca o
+programa e mantém o código e o Wi-Fi; `--dry-run` confere tudo sem placa. `python3 tools/package_test.py` testa os dois.
+**Nem as imagens do workflow nem o `flash.py` foram gravados numa placa.**
+
 ## Passo 1: o HX Stomp aparece e responde?
 
 1. Gravar o diagnóstico, com a porta achada acima:

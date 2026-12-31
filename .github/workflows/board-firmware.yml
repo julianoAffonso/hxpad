@@ -1,0 +1,91 @@
+# The program for the HXpad Bridge board (bridge/esp32/firmware): built in Espressif's own ESP-IDF container, checked to
+# carry no pairing code or key (tools/package.py), and kept as an artifact of the run, with SHA-256 sums. By hand on main
+# with "publish" checked, it also goes to the pre-release "bridge-board", which the site's page links: a pre-release, so
+# releases/latest stays the app's. Not the release "bridge": that one is the old HXpad Bridge program for computers.
+name: Board firmware
+on:
+  push:
+    branches: [main]
+    paths: ["bridge/esp32/firmware/**", ".github/workflows/board-firmware.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["bridge/esp32/firmware/**", ".github/workflows/board-firmware.yml"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the program in the release "bridge-board" (unchecked = only build and keep as an artifact)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board-firmware-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # ESP-IDF v5.5.5, the version the board was tried with. The tag is for people; the digest is what runs
+    container: espressif/idf:v5.5.5@sha256:a9231d0697ab8f7517cc072e93b7c83e04907bfbfba80b6440d7dbbf90665cf2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - name: Test the packing and the writing script
+        shell: bash
+        run: . "$IDF_PATH/export.sh" && cd bridge/esp32/firmware/tools && python package_test.py
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          cd bridge/esp32/firmware
+          idf.py -D IDF_TARGET=esp32s3 build
+      - name: Check and pack
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          cd bridge/esp32/firmware
+          python tools/package.py build sdkconfig "$GITHUB_WORKSPACE/out"
+          cat "$GITHUB_WORKSPACE/out/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: hxpad-bridge-board
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the release "bridge-board" and its tag
+      id-token: write            # GitHub's attestation: who signs it is this workflow
+      attestations: write        # and where it is kept
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: hxpad-bridge-board
+          path: out
+      - run: cd out && sha256sum --check SHA256SUMS.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: out/*
+      - name: Release "bridge-board"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          title="HXpad Bridge board program ($(date -u +%Y-%m-%d))"
+          sed -e "s/@COMMIT@/$GITHUB_SHA/g" bridge/esp32/firmware/tools/release.md > notes.md
+          if gh release view bridge-board > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/tags/bridge-board" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release upload bridge-board out/* --clobber
+            gh release edit bridge-board --title "$title" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create bridge-board out/* --target "$GITHUB_SHA" --title "$title" --notes-file notes.md --prerelease --latest=false
+          fi
