@@ -27,9 +27,9 @@
 > O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6, Helix, HX Stomp
 > e HX Edit são marcas registradas da Yamaha Guitar Group, Inc. O nome e o logo do TONE3000 pertencem ao TONE3000 e não entram na licença deste repositório.
 >
-> Instalar firmware sempre traz risco. Mesmo testado num HX Stomp de verdade, algo pode dar errado e o aparelho pode parar de
+> Instalar firmware sempre traz risco. Mesmo já testado de verdade, algo pode dar errado e o HX Stomp pode parar de
 > funcionar. Faça um backup antes e não desligue nada durante a gravação. **O uso é por sua conta e risco. A responsabilidade por
-> qualquer dano ao aparelho ou perda de dados é de quem usa.**
+> qualquer dano ao HX Stomp ou perda de dados é de quem usa.**
 >
 > O HXpad nunca grava o bootloader, o que deve permitir instalar de novo segurando PAGE > ao ligar, mas não há garantia.
 
@@ -46,17 +46,17 @@ trabalho dos dois programas da Line 6, o HX Edit (presets) e o Line 6 Updater (f
 - **Pôr o show na ordem certa.** Selecione, salve, copie, mova e renomeie presets. Snapshots podem ser renomeados, copiados e coloridos.
 - **Trazer os seus sons.** Importe IRs (`.wav`) dos seus arquivos ou do TONE3000, com a sua própria conta de lá. Com o firmware
   customizado HXtra, também capturas NAM A2 Lite (`.nam`).
-- **Ajustar o aparelho inteiro.** Todas as páginas das configurações globais e o EQ global.
+- **Ajustar o HX Stomp inteiro.** Todas as páginas das configurações globais e o EQ global.
 - **Guardar um backup.** Todos os presets, IRs e configurações num zip, e o caminho de volta: um preset ou tudo.
-- **Igualar o volume** dos presets que você escolher, cada um tocado pelo aparelho no USB e só o volume final mudado, com uma
+- **Igualar o volume** dos presets que você escolher, cada um tocado pelo HX Stomp no USB e só o volume final mudado, com uma
   cópia guardada antes. Novo: no Android, ainda não foi experimentado com um HX Stomp.
 - **Usar os arquivos do HX Edit.** Abra presets, backups, setlists e bundles dele, e exporte presets e o setlist.
 - **Instalar firmware** a partir de um arquivo `.hxf`. Leia antes o aviso acima.
-- **Conhecer sem aparelho.** O app abre num HX Stomp de mentira, sem nada em risco.
+- **Conhecer sem o HX Stomp.** O app abre num de mentira, sem nada em risco.
 
-Ele não lê nem grava os favoritos e os padrões de usuário que o HX Edit guarda no aparelho, e não tem afinador. A
+Ele não lê nem grava os favoritos e os padrões de usuário que o HX Edit guarda no HX Stomp, e não tem afinador. A
 [comparação com o HX Edit](docs/COVERAGE.md#3-hx-edit-and-what-stands-between-it-and-only-hxpad) (em inglês) vai item por item.
-Não existe manual público de como o aparelho conversa com o computador, então cada comando foi estudado um a um.
+Não existe manual público de como o HX Stomp conversa com o computador, então cada comando foi estudado um a um.
 
 ## Onde roda
 
@@ -79,7 +79,7 @@ com porta USB host, instale e ligue o HX Stomp com um cabo de dados. Daí em dia
 o que ela traz (Sobre → Procurar atualização).
 
 Na primeira vez, o app pede o microfone. O HX Stomp também é uma placa de som USB, e o Android só oferece o **Sempre** a um app
-que pode gravar. Com o **Sempre**, o HXpad abre com o aparelho sem perguntar sobre o USB toda vez. Nada é gravado.
+que pode gravar. Com o **Sempre**, o HXpad abre com o HX Stomp sem perguntar sobre o USB toda vez. Nada é gravado.
 
 ## No computador
 
@@ -89,7 +89,7 @@ Nenhum dos programas é assinado, então o computador pode perguntar antes de ab
 - **Mac:** descompacte, leve o **HXpad** para Aplicativos e abra. Na primeira vez o macOS bloqueia: feche o aviso e vá em Ajustes
   do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim**.
 - **Windows:** descompacte e abra `HXpad\HXpad.exe`. Sem o driver da Line 6 o programa oferece **Preparar o Windows**, que usa o
-  driver WinUSB que o Windows já tem. Nada disso foi testado num PC com um aparelho.
+  driver WinUSB que o Windows já tem. Nada disso foi testado num PC com um HX Stomp.
 - **Debian, Ubuntu:** `sudo apt install ./hxpad-desktop-linux-x64.deb` (ou o arquivo `arm64`).
 - **Outros Linux:** instale a libusb 1.0, descompacte o `.tar.gz`, rode `sh install.sh` nessa pasta e depois o comando que ele
   mostrar.
@@ -97,7 +97,7 @@ Nenhum dos programas é assinado, então o computador pode perguntar antes de ab
 O HXpad avisa quando sai uma versão nova. Ele se atualiza sozinho, menos a cópia do `.deb`, que você instala de novo.
 [Passo a passo](https://hxpad.app.br/ajuda/#computer).
 
-Ligue o HX Stomp no computador com um cabo de dados. Só um programa usa o aparelho por vez: antes, feche o HX Edit e o Line 6
+Ligue o HX Stomp no computador com um cabo de dados. Só um programa o usa por vez: antes, feche o HX Edit e o Line 6
 Updater. O MIDI Aprender ouve um pedal ligado no computador, e a janela volta onde você deixou.
 
 <table>
@@ -109,16 +109,16 @@ Updater. O MIDI Aprender ouve um pedal ligado no computador, e a janela volta on
 
 Deixe o HX Stomp no cabo de um computador e edite pelo tablet, pelo celular ou por outro computador, na sua própria rede.
 
-1. No HXpad do computador que está com o aparelho: ⋮ → **Controle remoto**. Ele só liga com um HX Stomp naquele USB e, se o
-   cabo sair, espera o aparelho voltar.
+1. No HXpad do computador que está com o HX Stomp: ⋮ → **Controle remoto**. Só liga com ele naquele USB e, se o
+   cabo sair, espera que volte.
 2. No outro dispositivo: **Conectar pela rede** e leia o QR code, ou escolha o endereço e digite o código.
 
 O HXpad precisa ficar aberto. Fechar a janela o deixa na barra de menus ou perto do relógio, e **Retomar o HX Stomp** encerra a
-vez do outro aparelho. [Passo a passo](https://hxpad.app.br/ajuda/#computer-remote).
+vez do outro dispositivo. [Passo a passo](https://hxpad.app.br/ajuda/#computer-remote).
 
 Um tablet ou celular Android pode ficar com o cabo no lugar do computador: testado num tablet com Android 13; num celular, ainda
 não ([como fazer](https://hxpad.app.br/ajuda/#phone-remote)). Num Linux sem tela, `hxpad --remote-control` roda no terminal
-(ainda não testado com um aparelho).
+(ainda não testado com um HX Stomp).
 
 O Controle remoto substitui o programa separado para computadores chamado HXpad Bridge, que foi encerrado. Se você o usa, veja [como mudar](docs/BRIDGE.pt-BR.md).
 
@@ -129,7 +129,7 @@ montar o projeto com a placa ESP32 ([veja como fazer](https://hxpad.app.br/esp32
 
 No computador, o Claude ou outro programa que use MCP pode usar o HXpad por você enquanto você ouve: "coloque um reverb
 plate depois do amp", "menos drive no snapshot 2". Vem desligado (⋮ → **Assistente de IA**), quase tudo que ele
-muda no preset aberto entra no Desfazer, e o que é guardado no aparelho é perguntado antes, na conversa, com uma cópia do que se perde. Ele também lê uma gravação
+muda no preset aberto entra no Desfazer, e o que é guardado no HX Stomp é perguntado antes, na conversa, com uma cópia do que se perde. Ele também lê uma gravação
 que você indicar como referência de timbre. Ele não ouve o som: quem julga é você. Não instala firmware nem restaura backup.
 
 **Instalar no Claude**, na mesma janela, configura o aplicativo do Claude. Outros programas usam o pacote npm [`hxpad-mcp`](https://www.npmjs.com/package/hxpad-mcp): [como configurar](mcp/README.pt-BR.md).
@@ -157,12 +157,12 @@ por onde cada linha sai, e o app acerta o split, o mixer e os pans. Um desenho m
 - **Uma guitarra em dois amps**, um em cada saída: toque em **A no L, B no R**.
 - **Uma linha saindo pelo Send**, por exemplo para um segundo amp: toque em **B pelo Send**.
 
-As duas linhas dividem o DSP do aparelho. Um preset roteado de outro jeito aparece como personalizado, com o motivo, e fica como
+As duas linhas dividem o DSP do HX Stomp. Um preset roteado de outro jeito aparece como personalizado, com o motivo, e fica como
 está.
 
 ## Qual firmware
 
-O app pergunta ao aparelho o que ele roda e oferece só o que aquele firmware tem.
+O app pergunta ao HX Stomp o que ele roda e oferece só o que aquele firmware tem.
 
 - **O 3.80.0 original da Line 6** funciona. Editar, fazer backup, restaurar, importar um IR e mudar uma configuração global
   foram testados num HX Stomp de verdade com esse firmware rodado da memória, sem instalar. Ali não aparece nada que dependa de
@@ -173,7 +173,7 @@ O app pergunta ao aparelho o que ele roda e oferece só o que aquele firmware te
   O [HXtra + HXpad](https://github.com/julianoAffonso/hxtra) é a versão deste projeto, com um bloco Bassist e mais algumas coisas.
 - Um preset salvo no HXtra com os botões a mais dele carrega vazio no firmware da Line 6. Ao abri-lo de um arquivo ou backup, o
   HXpad deixa esses botões de fora para que ele carregue.
-- Numa versão de firmware ou num aparelho que não conhece, o app avisa, mostra e seleciona os presets, e não grava o que teria
+- Numa versão de firmware ou num modelo que não conhece, o app avisa, mostra e seleciona os presets, e não grava o que teria
   de adivinhar. Só o HX Stomp no 3.80.0 tem suporte: HX Stomp XL, HX Effects e Helix não foram testados.
 
 ## Testado e não testado
@@ -184,18 +184,18 @@ Testado com um HX Stomp de verdade:
   firmware pelo tablet, pela rede.
 - No 3.80.0 da própria Line 6, rodado da memória: editar e salvar, roteamento, backup e restauração, importar IR e uma
   configuração global.
-- Um tablet Android segurando o cabo do aparelho para o controle remoto.
+- Um tablet Android segurando o cabo do HX Stomp para o controle remoto.
 - Um preset exportado pelo HXpad, importado pelo HX Edit 3.82, e um setlist exportado pelo HX Edit 3.82, aberto no HXpad.
-- Com o cabo num tablet Android: um firmware instalado, e um rodado da memória do aparelho, sem instalar.
+- Com o cabo num tablet Android: um firmware instalado, e um rodado da memória do HX Stomp, sem instalar.
 - Num Mac com Apple silicon: o cabo, editar e salvar, o roteamento, uma instalação de firmware, um IR do TONE3000 levado
-  para o aparelho, o controle remoto com um tablet Android e a conexão pela rede.
+  para o HX Stomp, o controle remoto com um tablet Android e a conexão pela rede.
 - O assistente de IA: ler um preset, montar um timbre, medi-lo, e mudar e devolver o volume e as configurações. Ele também salvou,
   copiou, renomeou, trocou e apagou presets em posições vazias, trouxe um de um arquivo e gravou um em arquivo.
-- O Claude no celular, pela ponte, com o aparelho num tablet de tela apagada: ler, copiar, renomear, apagar, mudar um botão
+- O Claude no celular, pela ponte, com o HX Stomp num tablet de tela apagada: ler, copiar, renomear, apagar, mudar um botão
   e as duas pontas de um footswitch, e salvar.
 - Um comando do Command Center enviado ao carregar um preset, recebido pelo MIDI do USB.
 
-Falta testar com um aparelho:
+Falta testar com um HX Stomp:
 
 - Windows, Linux e Mac Intel.
 - HX Stomp XL, HX Effects e Helix.
@@ -203,16 +203,16 @@ Falta testar com um aparelho:
 - O MIDI Aprender com um pedal de verdade, e um comando do Command Center disparado por um footswitch.
 - As barras IN e OUT com uma guitarra.
 - O HX Edit abrindo um setlist gravado pelo HXpad.
-- Com edições não salvas no aparelho: snapshots 4 a 9, uma restauração inteira e uma instalação de firmware.
+- Com edições não salvas no HX Stomp: snapshots 4 a 9, uma restauração inteira e uma instalação de firmware.
 
 O [docs/COVERAGE.md](docs/COVERAGE.md) (em inglês) lista cada recurso e como se sabe que funciona.
 
 ## Privacidade
 
-O app fala com o aparelho pela porta USB, ou, quando você liga o Controle remoto no HXpad de um computador ou de outro celular, por ele na sua
-própria rede (cifrado, e só para um aparelho que você pareou: [quem pode o quê](docs/BRIDGE.pt-BR.md#quem-pode-o-quê)). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
+O app fala com o HX Stomp pela porta USB, ou, quando você liga o Controle remoto no HXpad de um computador ou de outro celular, por ele na sua
+própria rede (cifrado, e só para um dispositivo que você pareou: [quem pode o quê](docs/BRIDGE.pt-BR.md#quem-pode-o-quê)). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
 de versão nova do app, do programa de computador ou, para quem ainda o usa, do antigo programa HXpad Bridge no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, o nome da
-tela, uma imagem pequena da tela do próprio app naquele momento, a hora, o modelo do aparelho, as versões do Android e do app e o tipo de
+tela, uma imagem pequena da tela do próprio app naquele momento, a hora, o modelo do dispositivo, as versões do Android e do app e o tipo de
 firmware do HX Stomp). A imagem pode
 mostrar o nome e os valores de um preset; nenhum preset, IR ou configuração é enviado como arquivo. O aviso passa por
 errors.hxpad.app.br (Cloudflare) e chega à fila de quem faz o app no ntfy.sh. A versão de computador envia o
@@ -231,15 +231,15 @@ vai pelo [SECURITY.pt-BR.md](SECURITY.pt-BR.md).
 
 ## Organização
 
-- `core/`: o protocolo do aparelho e o formato de preset em Kotlin puro, sem Android. O transporte é uma interface (`Link`): o
+- `core/`: o protocolo do HX Stomp e o formato de preset em Kotlin puro, sem Android. O transporte é uma interface (`Link`): o
   USB do Android, o libusb de um computador ou uma ponte sem fio servem igualmente.
 - `app/`: o app Android (Jetpack Compose, minSdk 28).
 - `shared/`: as telas e a sessão, um código só para o app Android (`app/`) e para a versão de computador (`desktop/`).
 - `desktop/`: a versão de computador (Compose Multiplatform): janela, cabo USB, atualização e controle remoto.
 - `mcp/`: o pacote npm `hxpad-mcp`, pelo qual um assistente de IA conversa com o HXpad no mesmo computador ([o README dele](mcp/README.pt-BR.md)).
 - `bridge/`: o código por trás do controle remoto.
-- `desk/`: linha de comando que roda o `core` contra um aparelho ligado ao computador: `./gradlew :desk:run --args="status"`.
-  O comando `bridge` serve esse aparelho ao app pela rede, para desenvolvimento.
+- `desk/`: linha de comando que roda o `core` contra um HX Stomp ligado ao computador: `./gradlew :desk:run --args="status"`.
+  O comando `bridge` serve esse HX Stomp ao app pela rede, para desenvolvimento.
 - `tools/catalog.py` e `tools/settings.py`: geram, de uma imagem de firmware, o catálogo de modelos e o de configurações
   globais que o app leva (`app/src/main/assets`).
 
