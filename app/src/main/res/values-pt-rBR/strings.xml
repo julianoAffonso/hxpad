@@ -90,6 +90,7 @@
     <string name="backup_progress">Pronto: %1$d de %2$d. Não desconecte o cabo.</string>
     <string name="backup_done">✓ Backup salvo\n\nO arquivo tem todos os presets, os IRs e as configurações globais.</string>
     <string name="backup_done_but">! Backup salvo, mas faltam alguns IRs\n\n• %1$s\n\nTodos os presets e as configurações globais estão no arquivo.\n\n→ Guarde os arquivos originais desses IRs.</string>
+    <string name="backup_done_not_whole">! Backup salvo, mas incompleto\n\nO HX Stomp não entregou estes itens, e eles não estão no arquivo:\n\n• %1$s\n\nTodo o resto está no arquivo.\n\n→ Faça outro backup antes de mudar ou apagar esses itens.</string>
     <string name="backup_failed">! O backup não terminou\n\n%1$s</string>
     <string name="counted">DSP %1$d%% de %2$d%%</string>
     <string name="rename_preset">Nome do preset</string>
@@ -258,6 +259,7 @@
     <string name="restore_all_go">Restaurar</string>
     <string name="restore_running">Restaurando o backup</string>
     <string name="restore_done">✓ Backup restaurado\n\nPresets: %1$d gravados, %2$d já estavam iguais\nIRs: %5$d gravados, %6$d já estavam iguais\nConfigurações globais: %3$d alteradas, %4$d já estavam iguais</string>
+    <string name="restore_unread">Fora deste backup, porque não puderam ser lidos quando ele foi feito. O que o HX Stomp tem nessas posições ficou como está:</string>
     <string name="restore_refused">Não restaurado:</string>
     <string name="restore_hxb_how">Este backup do HX Edit tem %1$d presets. Os que estiverem diferentes no HX Stomp serão gravados.\n\n• Os presets atuais dessas posições serão substituídos, e ficam em ⋮ → Cópias guardadas.\n• As configurações globais do backup NÃO são restauradas.\n• Pode demorar: cada preset é montado bloco a bloco.\n• Se um preset falhar, a restauração para e avisa.\n\n! Não desconecte o cabo até terminar.</string>
     <string name="restore_hxb_how_settings">Este backup do HX Edit tem %1$d presets. Os que estiverem diferentes no HX Stomp serão gravados.\n\n• Os presets atuais dessas posições serão substituídos, e ficam em ⋮ → Cópias guardadas.\n• As configurações globais do backup também são restauradas, menos o Global EQ e o nível do VOLUME.\n• Pode demorar: cada preset é montado bloco a bloco.\n• Se um preset falhar, a restauração para e avisa.\n\n! Não desconecte o cabo até terminar.</string>

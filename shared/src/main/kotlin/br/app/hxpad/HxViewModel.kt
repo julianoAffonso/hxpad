@@ -1279,7 +1279,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val result = try {
                 val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))
                 val w = out.use { Backup.write(s, _state.value.names, BuildConfig.VERSION_NAME, it) { done, of -> _state.update { st -> st.copy(backup = done to of) } } }
-                if (w.missed.isEmpty()) "ok" else "ok\n" + w.missed.joinToString("\n")
+                if (w.presetsMissed.isNotEmpty()) "${Backup.MISSED_PRESETS}\n" + (w.presetsMissed.map { "preset $it" } + w.missed.map { "IR $it" }).joinToString("\n")
+                else if (w.missed.isEmpty()) "ok" else "ok\n" + w.missed.joinToString("\n")
             } catch (e: Exception) { if (made) delete(uri); bridges.said(e, bridge) ?: why(e) }
             _state.update { it.copy(backupResult = result) }
         }
@@ -2590,7 +2591,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val stop = r.stopped
                 (if (stop == null) app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame, r.irs, r.irsSame)
                  else app.getString(R.string.restore_stopped, stop.first, stop.second, r.presets, r.presetsSame, r.presetsLeft, r.irs, r.irsSame, r.irsLeft, r.settings, r.settingsSame, r.settingsLeft)) +
-                    if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
+                    (if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")) +
+                    if (backup.unread.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_unread) + "\n• " + backup.unread.joinToString("\n• ")
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             // each preset written leaves the unit on its slot: back to the one that was loaded, however the restore ended
             runCatching { s.select(was ?: s.current().preset) }

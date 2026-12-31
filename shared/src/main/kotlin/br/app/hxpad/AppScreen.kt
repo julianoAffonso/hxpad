@@ -65,7 +65,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     if (briefly != null) androidx.compose.runtime.LaunchedEffect(briefly) { model.tell(briefly); if (st.notice.isNotEmpty()) model.clearNotice() else model.clearBackupResult() }
     else if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
     // how a backup ended is said also when the unit went away with it
-    else if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
+    else if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith(Backup.MISSED_PRESETS)) stringResource(R.string.backup_done_not_whole, st.backupResult.substringAfter('\n').replace("\n", "\n• ")) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
         onClose = { model.clearBackupResult() })
     // a move that would lose what this firmware has no place for: asked before anything is written
     else if (st.moveLoses != null && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = { model.answerMoveLoss(false) },

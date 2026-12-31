@@ -27,17 +27,30 @@ import org.json.JSONObject
  */
 object Backup {
     const val FORMAT = 1
+    /** how the word of a backup made begins when presets are missing in it; those and the IRs follow, one a line */
+    const val MISSED_PRESETS = "ok presets"
     /** the Global Settings' IDs a unit may answer: the main store, the I/O store and a customised firmware's own */
     private val SETTINGS = 0..255
+    /** so many presets not read from the first on, and none that was: the backup ends there */
+    private const val NONE_COMES = 8
 
     fun write(s: Session, names: List<String>, appVersion: String, out: OutputStream, progress: (done: Int, of: Int) -> Unit): Written {
+        if (names.isEmpty()) throw ProtocolException("the unit did not give its list of presets", ProtocolException.Limit.NOT_ENDED)
         val irs = s.irs(); val of = names.size + irs.size
-        val missed = ArrayList<String>(); val irIndex = JSONArray()
+        val missed = ArrayList<String>(); val presetsMissed = ArrayList<String>(); val irIndex = JSONArray()
         ZipOutputStream(out).use { zip ->
             val index = JSONArray()
             for ((i, name) in names.withIndex()) {
                 progress(i, of)
-                val doc = s.stored(i)
+                // one that does not come does not take the rest with it, as with the IRs below; it is marked for what it is, and never as an empty one
+                val doc = try { s.stored(i) } catch (e: Exception) {
+                    if (e is ProtocolException) s.current() else if (e !is RefusedException) throw e
+                    presetsMissed += "%03d %s".format(i, name)
+                    index.put(JSONObject().put("slot", i).put("name", name).put("empty", false).put("unread", true))
+                    // a unit that gives none of them is no unit backed up
+                    if (presetsMissed.size == minOf(names.size, NONE_COMES) && presetsMissed.size == i + 1) throw e
+                    continue
+                }
                 index.put(JSONObject().put("slot", i).put("name", name).put("empty", doc == null))
                 if (doc != null) {
                     zip.putNextEntry(ZipEntry("presets/%03d.hxp".format(i)))
@@ -70,17 +83,19 @@ object Backup {
             entry("manifest.json", JSONObject().put("format", FORMAT).put("app", "hxpad").put("version", appVersion)
                 .put("device", "HX Stomp").put("presets", names.size).put("irs", irIndex.length()).put("made", java.time.Instant.now().toString()).toString(1))
         }
-        return Written(irIndex.length(), missed)
+        return Written(irIndex.length(), missed, presetsMissed)
     }
 
-    /** What a backup took with it besides the presets and the settings: how many IRs, and those that could not be read. */
-    class Written(val irs: Int, val missed: List<String>)
+    /** What a backup took with it besides the settings: how many IRs, those that could not be read, and the presets that could not. */
+    class Written(val irs: Int, val missed: List<String>, val presetsMissed: List<String> = emptyList())
 
     /** A preset of an opened backup: the slot it came from, its name there and its document. */
     class Entry(val slot: Int, val name: String, val doc: ByteArray)
 
     /** An opened backup: its presets in slot order and its Global Settings by ID, typed as the unit gave them. */
-    class Opened(val presets: List<Entry>, val settings: Map<Int, Mp>, val irs: List<Session.IrData> = emptyList())
+    class Opened(val presets: List<Entry>, val settings: Map<Int, Mp>, val irs: List<Session.IrData> = emptyList(),
+                 /** the presets that could not be read as it was made, by position and name: it has nothing for them, and a restore leaves what is there */
+                 val unread: List<String> = emptyList())
 
     /** How a whole restore went: what was written, what was already the same, and what the unit would not take. */
     class Report(val presets: Int, val presetsSame: Int, val settings: Int, val settingsSame: Int, val refused: List<String>, val irs: Int = 0, val irsSame: Int = 0,
@@ -137,7 +152,8 @@ object Backup {
         val called = HashMap<Int, String>()
         runCatching { JSONArray(irNames) }.getOrNull()?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { called[it.optInt("slot", -1)] = it.optString("name") } }
         val irs = samples.toSortedMap().filter { (slot, b) -> slot in 0..127 && (b.size == 4096 || b.size == 8192) }.map { (slot, b) -> Session.IrData(slot, called[slot].orEmpty().ifEmpty { "IR ${slot + 1}" }, b) }
-        return Opened(presets, values, irs)
+        val unread = (0 until (named?.length() ?: 0)).mapNotNull { i -> named?.optJSONObject(i)?.takeIf { it.optBoolean("unread") }?.let { "%03d %s".format(it.optInt("slot", i), it.optString("name")).trim() } }
+        return Opened(presets, values, irs, unread)
     }
 
     /**

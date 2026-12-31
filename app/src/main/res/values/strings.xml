@@ -91,6 +91,7 @@
     <string name="backup_progress">Done: %1$d of %2$d. Do not unplug the cable.</string>
     <string name="backup_done">✓ Backup saved\n\nThe file has all the presets, the IRs and the Global Settings.</string>
     <string name="backup_done_but">! Backup saved, but some IRs are missing\n\n• %1$s\n\nAll the presets and the Global Settings are in the file.\n\n→ Keep the original files of these IRs.</string>
+    <string name="backup_done_not_whole">! Backup saved, but it is not whole\n\nThe HX Stomp did not give these, and they are not in the file:\n\n• %1$s\n\nEverything else is in the file.\n\n→ Make another backup before you change or erase them.</string>
     <string name="backup_failed">! The backup was not finished\n\n%1$s</string>
     <string name="counted">DSP %1$d%% of %2$d%%</string>
     <string name="rename_preset">Preset name</string>
@@ -259,6 +260,7 @@
     <string name="restore_all_go">Restore</string>
     <string name="restore_running">Restoring the backup</string>
     <string name="restore_done">✓ Backup restored\n\nPresets: %1$d written, %2$d already the same\nIRs: %5$d written, %6$d already the same\nGlobal Settings: %3$d changed, %4$d already the same</string>
+    <string name="restore_unread">Not in this backup, because they could not be read when it was made. What the HX Stomp has there was left as it is:</string>
     <string name="restore_refused">Not restored:</string>
     <string name="restore_hxb_how">This HX Edit backup has %1$d presets. Those that differ on the HX Stomp will be written.\n\n• The current presets in those positions will be replaced, and kept in ⋮ → Kept copies.\n• The Global Settings in the backup are NOT restored.\n• It can take a while: each preset is built block by block.\n• If a preset fails, the restore stops and tells you.\n\n! Do not unplug the cable until it finishes.</string>
     <string name="restore_hxb_how_settings">This HX Edit backup has %1$d presets. Those that differ on the HX Stomp will be written.\n\n• The current presets in those positions will be replaced, and kept in ⋮ → Kept copies.\n• The Global Settings in the backup are restored too, except the Global EQ and the VOLUME level.\n• It can take a while: each preset is built block by block.\n• If a preset fails, the restore stops and tells you.\n\n! Do not unplug the cable until it finishes.</string>
