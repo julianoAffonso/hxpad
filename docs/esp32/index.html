@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en" class="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- hxpad.app.br/esp32/: how to build the HXpad Bridge board, in Portuguese and English in one file; no network call besides its own images. The app links here: keep the address -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>HXpad Bridge: a Wi-Fi board you build for the HX Stomp</title>
+<meta name="description" content="Only for those who build the ESP32 board project: what to buy, the one solder, writing the program without ESP-IDF, Wi-Fi and pairing.">
+<link rel="canonical" href="https://hxpad.app.br/esp32/">
+<meta name="theme-color" content="#100E14"><link rel="icon" href="../logo.svg">
+<script>
+// Language before the first paint: the saved choice, else the browser's (pt* is Portuguese, everything else English).
+(function () {
+  var lang = null;
+  try { lang = localStorage.getItem("hxpad-lang"); } catch (e) {}
+  if (lang !== "pt" && lang !== "en") lang = /^pt/i.test(navigator.language || "") ? "pt" : "en";
+  document.documentElement.className = lang;
+  document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+})();
+</script>
+<style>
+:root { --bg:#100E14; --surface:#1B1822; --raised:#292532; --fg:#EFEAF4; --muted:#ACA5B8; --accent:#D0BCFF; --on-accent:#2E1766; --line:#332E3D; --warn:#FFB829; color-scheme:dark; }
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x:hidden; }
+html.en .pt, html.pt .en { display:none !important; }
+a { color:var(--accent); }
+img { max-width:100%; height:auto; display:block; }
+.wrap { max-width:1120px; margin:0 auto; padding-left:max(20px, env(safe-area-inset-left, 0px)); padding-right:max(20px, env(safe-area-inset-right, 0px)); }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.skip { position:absolute; left:-999px; top:8px; z-index:2; background:var(--accent); color:var(--on-accent); padding:10px 16px; border-radius:999px; font-weight:700; }
+.skip:focus { left:8px; }
+.bar { display:flex; align-items:center; padding-top:16px; padding-bottom:16px; }
+.brand { display:flex; align-items:center; gap:10px; color:var(--fg); text-decoration:none; font-weight:700; font-size:18px; }
+.brand img { width:32px; height:32px; border-radius:8px; }
+.bar nav { margin-left:auto; display:flex; align-items:center; gap:18px; }
+.bar nav a { color:var(--fg); text-decoration:none; font-size:15px; padding:8px 0; }
+.switch { display:flex; background:var(--raised); border-radius:999px; padding:3px; }
+.switch button { border:0; background:none; color:var(--fg); font:700 13px system-ui, sans-serif; min-width:44px; min-height:36px; border-radius:999px; cursor:pointer; }
+.switch button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:54px; padding:0 28px; border-radius:999px; font-weight:700; text-decoration:none; transition:transform .15s ease, background .15s ease; }
+.btn:active { transform:scale(.97); }
+.btn.primary { background:var(--accent); color:var(--on-accent); } .btn.primary:hover { background:#E3D6FF; }
+.btn.ghost { background:var(--raised); color:var(--fg); } .btn.ghost:hover { background:#38323F; }
+.fine { color:var(--muted); font-size:14px; margin:16px 0 0; }
+h2 { font-size:clamp(32px, 5.4vw, 54px); line-height:1.06; letter-spacing:-.028em; margin:0; text-wrap:balance; }
+.lead { font-size:clamp(18px, 2vw, 20px); color:var(--muted); margin:20px 0 0; max-width:46ch; }
+.warn { border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); background:color-mix(in srgb, var(--warn) 7%, transparent); border-radius:22px; padding:28px; margin-top:32px; }
+.warn h2 { font-size:22px; letter-spacing:0; color:var(--warn); } .warn p { margin:12px 0 0; max-width:88ch; }
+footer { border-top:1px solid var(--line); margin-top:64px; padding:28px 0 max(28px, env(safe-area-inset-bottom, 0px)); color:var(--muted); font-size:15px; }
+footer .wrap { display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; } footer a { color:var(--fg); text-decoration:none; padding:8px 0; } footer a:hover { color:var(--accent); }
+.wrap { max-width:860px; }
+h1 { font-size:clamp(40px, 9vw, 76px); line-height:1.02; letter-spacing:-.035em; margin:0; font-weight:800; text-wrap:balance; }
+h1 em { font-style:normal; color:var(--accent); display:block; }
+.hero { padding-top:clamp(24px, 6vw, 56px); }
+h2 { font-size:clamp(26px, 4.4vw, 38px); margin-top:clamp(48px, 7vw, 72px); margin-bottom:16px; }
+.lead { max-width:56ch; }
+.only { font-size:clamp(19px, 2.6vw, 22px); line-height:1.45; margin:24px 0 0; }
+li { margin:0 0 10px; } ul, ol { padding-left:24px; }
+pre { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px; overflow-x:auto; font-size:15px; }
+code { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.93em; white-space:nowrap; }
+pre code { white-space:pre; }
+.warn p:first-child { margin-top:0; }
+figure { margin:24px 0; } figure img { width:100%; border-radius:18px; border:1px solid var(--line); }
+figcaption { color:var(--muted); font-size:15px; line-height:1.5; margin-top:10px; }
+.pair { display:grid; gap:24px; align-items:start; } .pair figure { max-width:420px; width:100%; margin:12px auto; }
+.beside { display:grid; gap:8px 32px; align-items:start; } .beside > * { min-width:0; }
+@media (min-width:700px) { .pair { grid-template-columns:1fr 1fr; } .beside { grid-template-columns:1fr 1fr; } }
+.box { background:var(--surface); border:1px solid var(--line); border-radius:22px; padding:8px 24px; margin-top:24px; }
+.box h3 { margin:16px 0 8px; font-size:20px; }
+@media (max-width:640px) { .bar nav a.gh { display:none; } .bar nav { gap:12px; } }
+</style></head>
+<body>
+<a class="skip" href="#main"><span class="pt">Pular para o conteúdo</span><span class="en">Skip to content</span></a>
+<header class="wrap bar"><a class="brand" href="../"><img src="../logo.svg" alt="" width="32" height="32">HXpad</a>
+<nav><a href="../download/"><span class="pt">Baixar</span><span class="en">Download</span></a><a class="pt" href="../ajuda/">Ajuda</a><a class="en" href="../help/">Help</a><a class="gh" href="https://github.com/julianoAffonso/hxpad">GitHub</a>
+<div class="switch" role="group" aria-label="Idioma / Language"><button type="button" data-set="pt" lang="pt-BR">PT</button><button type="button" data-set="en" lang="en">EN</button></div></nav></header>
+<main id="main">
+<div class="wrap hero">
+<h1>HXpad Bridge <em><span class="pt">Uma placa Wi-Fi para o HX Stomp.</span><span class="en">A Wi-Fi board for the HX Stomp.</span></em></h1>
+<p class="only"><span class="pt"><b>O HXpad Bridge é só para quem montar o projeto com a placa ESP32.</b> Você não precisa dele para usar o HXpad com o cabo ou entre os seus próprios dispositivos.</span><span class="en"><b>HXpad Bridge is only for those who build the ESP32 board project.</b> You do not need it to use HXpad with the cable or between your own devices.</span></p>
+<p class="fine"><span class="pt">Procurando o antigo programa HXpad Bridge para computadores? Ele foi encerrado e virou o Controle remoto do HXpad: <a href="../ajuda/#bridge-update">como mudar</a>. Esta página é sobre uma plaquinha.</span><span class="en">Looking for the old HXpad Bridge program for computers? It has ended and became Remote control in HXpad: <a href="../help/#bridge-update">how to move</a>. This page is about a small board.</span></p>
+<h2><span class="pt">O que é</span><span class="en">What it is</span></h2>
+<p><span class="pt">Uma placa pequena ligada à porta USB do HX Stomp. O tablet, celular ou computador abre o HXpad pelo Wi-Fi, sem cabo até ele. Você mesmo monta: é preciso fazer uma solda e gravar um programa. Não se vende placa pronta.</span><span class="en">A small board plugged into the HX Stomp's USB port. The tablet, phone or computer opens HXpad over Wi-Fi, with no cable to it. You build it yourself: it takes one solder and writing a program. No ready board is sold.</span></p>
+<div class="warn"><p><span class="pt"><b>O que não passa por ela:</b> o som e a instalação de firmware. Para medir ou gravar o som, igualar volumes, usar o Tone Builder ou instalar firmware, ligue o cabo USB do HX Stomp no dispositivo.</span><span class="en"><b>What it does not carry:</b> sound and firmware installs. To measure or record the sound, match volumes, use Tone Builder or install a firmware, connect the HX Stomp's USB cable to the device.</span></p></div>
+<h2><span class="pt">O que comprar</span><span class="en">What to buy</span></h2>
+<ul>
+<li><span class="pt">A placa <b>YD-ESP32-23 (2022-V1.3)</b>, com o módulo <b>ESP32-S3 N8R2</b> (8 MB de flash, 2 MB de PSRAM) e duas tomadas USB-C. É a única placa testada.</span><span class="en">The <b>YD-ESP32-23 (2022-V1.3)</b> board, with the <b>ESP32-S3 N8R2</b> module (8 MB of flash, 2 MB of PSRAM) and two USB-C sockets. It is the only board tried.</span></li>
+<li><span class="pt">Um cabo <b>USB-C para USB-B</b>, da placa ao HX Stomp.</span><span class="en">A <b>USB-C to USB-B</b> cable, from the board to the HX Stomp.</span></li>
+<li><span class="pt">Um cabo USB-C de <b>dados</b> para o computador (alguns só carregam) e um carregador USB de 5 V para alimentar a placa depois.</span><span class="en">A USB-C <b>data</b> cable to the computer (some only charge) and a 5 V USB charger to power the board afterwards.</span></li>
+<li><span class="pt">Ferro de solda e solda.</span><span class="en">A soldering iron and solder.</span></li>
+<li><span class="pt">No tablet ou celular, o HXpad <b>mais novo que a versão 0.1.660</b>. No computador para gravar, o Python 3.8 ou mais novo.</span><span class="en">On the tablet or phone, an HXpad <b>newer than version 0.1.660</b>. On the computer that writes the program, Python 3.8 or newer.</span></li>
+</ul>
+<div class="pair">
+<figure><img src="photos/front.jpg" width="680" height="1200" loading="lazy" alt="The board seen from the front, with two USB-C cables plugged in at the bottom: USB on the left and COM on the right; the ESP32-S3-N8R2 module at the top, the RST and BOOT buttons in the middle and a red light on" data-alt-pt="A placa vista de frente, com dois cabos USB-C ligados embaixo: USB à esquerda e COM à direita; o módulo ESP32-S3-N8R2 em cima, os botões RST e BOOT no meio e uma luz vermelha acesa"><figcaption><span class="pt"><b>Frente.</b> Com as tomadas para baixo, à esquerda fica a <b>USB</b> (vai ao HX Stomp; cabo com a marca azul) e à direita a <b>COM</b> (energia e gravação). A luz vermelha só quer dizer que há energia. O botão <b>BOOT</b> fica à direita, no meio. As soldas antigas nos pinos 4, 5 e 6 são de outro uso desta placa: não fazem parte do projeto, não as copie.</span><span class="en"><b>Front.</b> With the sockets down, <b>USB</b> is on the left (it goes to the HX Stomp; the cable with the blue mark) and <b>COM</b> on the right (power and writing). The red light only means there is power. The <b>BOOT</b> button is on the right, halfway up. The old solder marks on pins 4, 5 and 6 are from another use of this board: they are not part of the project, do not copy them.</span></figcaption></figure>
+<figure><img src="photos/back.jpg" width="625" height="1200" loading="lazy" alt="The back of the YD-ESP32-23 2022-V1.3 board: COM on the left, USB on the right, and the USB-OTG pads joined with solder near the USB socket" data-alt-pt="O verso da placa YD-ESP32-23 2022-V1.3: COM à esquerda, USB à direita, e os contatos USB-OTG unidos com solda perto da tomada USB"><figcaption><span class="pt"><b>Verso, já soldado.</b> Aqui os lados se invertem: <b>COM à esquerda, USB à direita</b>. Confira pelos nomes impressos na placa, não pelo lado. As soldas nos pinos 4, 5 e 6 não fazem parte do projeto.</span><span class="en"><b>Back, already soldered.</b> Here the sides are mirrored: <b>COM on the left, USB on the right</b>. Go by the names printed on the board, not by the side. The solder on pins 4, 5 and 6 is not part of the project.</span></figcaption></figure>
+</div>
+<h2><span class="pt">1. A única solda</span><span class="en">1. The one solder</span></h2>
+<div class="beside"><div>
+<ol>
+<li><span class="pt">Tire todos os cabos da placa.</span><span class="en">Unplug every cable from the board.</span></li>
+<li><span class="pt">No verso, ache os dois contatos marcados <b>USB-OTG</b>.</span><span class="en">On the back, find the two pads marked <b>USB-OTG</b>.</span></li>
+<li><span class="pt">Una os dois com um pingo de solda. Só esses dois.</span><span class="en">Join the two with a drop of solder. Only those two.</span></li>
+<li><span class="pt">Olhe de perto: a solda não pode encostar em mais nada.</span><span class="en">Look closely: the solder must not touch anything else.</span></li>
+</ol>
+<p><span class="pt">Sem essa solda, a placa testada não reconheceu o HX Stomp. Com ela, reconheceu assim que ligou.</span><span class="en">Without this solder, the board tried did not see the HX Stomp. With it, it did as soon as it was powered.</span></p>
+</div>
+<figure><img src="photos/solder.jpg" width="800" height="590" loading="lazy" alt="Close-up of the back of the board by the sockets: the two USB-OTG pads joined by a drop of solder" data-alt-pt="Close do verso da placa, junto às tomadas: os dois contatos USB-OTG unidos por um pingo de solda"><figcaption><span class="pt">Os contatos <b>USB-OTG</b> já unidos.</span><span class="en">The <b>USB-OTG</b> pads, joined.</span></figcaption></figure>
+</div>
+<div class="warn" role="note"><p><span class="pt"><b>Depois da solda, a tomada marcada USB fornece 5 V. Nunca a ligue a um computador nem a um carregador.</b> Ela vai só ao HX Stomp.</span><span class="en"><b>After the solder, the socket marked USB gives out 5 V. Never plug it into a computer or a charger.</b> It goes to the HX Stomp only.</span></p><p><span class="pt">O HX Stomp não alimenta a placa: ela precisa de energia própria, pela tomada COM.</span><span class="en">The HX Stomp does not power the board: it needs its own power, through the COM socket.</span></p><p><span class="pt">A solda é por sua conta e risco. Em outra placa, o caminho dos 5 V pode ser outro.</span><span class="en">You solder at your own risk. Another board may take the 5 V another way.</span></p></div>
+<h2><span class="pt">2. Gravar o programa</span><span class="en">2. Write the program</span></h2>
+<p><span class="pt">Não precisa do ESP-IDF nem de compilar nada.</span><span class="en">No ESP-IDF and nothing to compile.</span></p>
+<p><a class="btn primary" href="https://github.com/julianoAffonso/hxpad/releases/tag/bridge-board"><span class="pt">Baixar o programa da placa</span><span class="en">Download the board&#39;s program</span></a></p>
+<ol>
+<li><span class="pt">Baixe o <b>hxpad-bridge-board.zip</b> e descompacte tudo. Instale o <a href="https://www.python.org/downloads/">Python</a>, se não tiver (no Windows, marque a opção de adicioná-lo ao PATH).</span><span class="en">Download <b>hxpad-bridge-board.zip</b> and unpack all of it. Install <a href="https://www.python.org/downloads/">Python</a> if you do not have it (on Windows, tick the option that adds it to PATH).</span></li>
+<li><span class="pt">Ligue a tomada <b>COM</b> da placa ao computador. Deixe a USB sem nada.</span><span class="en">Plug the board's <b>COM</b> socket into the computer. Leave USB empty.</span></li>
+<li><span class="pt">Abra um terminal na pasta descompactada e rode os dois comandos abaixo.</span><span class="en">Open a terminal in the unpacked folder and run the two commands below.</span></li>
+</ol>
+<pre><code>pip install -r requirements.txt
+python flash.py</code></pre>
+<p class="fine"><span class="pt">No Mac e no Linux os comandos podem ser <code>pip3</code> e <code>python3</code>.</span><span class="en">On Mac and Linux the commands may be <code>pip3</code> and <code>python3</code>.</span></p>
+<p><span class="pt">No fim, o programa mostra o <b>código de pareamento</b>, o nome da rede da placa (<code>HXpad-Bridge-XXXX</code>) e grava na pasta a etiqueta, <code>hxpad-bridge-label.html</code>. Guarde o código.</span><span class="en">At the end it shows the <b>pairing code</b> and the name of the board's network (<code>HXpad-Bridge-XXXX</code>), and leaves the label in the folder, <code>hxpad-bridge-label.html</code>. Keep the code.</span></p>
+<ul>
+<li><span class="pt"><b>Não achou a placa:</b> troque de cabo (alguns só carregam). No Windows ou no Mac pode faltar o driver do chip USB serial da placa. No Linux, seu usuário pode precisar de permissão na porta serial.</span><span class="en"><b>No board found:</b> try another cable (some only charge). On Windows or a Mac the driver of the board's USB serial chip may be missing. On Linux, your user may need permission for the serial port.</span></li>
+<li><span class="pt"><b>Atualizar o programa depois:</b> <code>python flash.py --update</code> mantém o código e o Wi-Fi. Sem <code>--update</code>, sai um código novo e é preciso parear de novo.</span><span class="en"><b>A newer program later:</b> <code>python flash.py --update</code> keeps the code and the Wi-Fi. Without <code>--update</code> a new code is made and you pair again.</span></li>
+</ul>
+<h2><span class="pt">3. Escolher o Wi-Fi</span><span class="en">3. Choose the Wi-Fi</span></h2>
+<ol>
+<li><span class="pt">Ligue a tomada <b>USB</b> da placa ao HX Stomp (com a fonte dele) e a <b>COM</b> ao carregador.</span><span class="en">Plug the board's <b>USB</b> socket into the HX Stomp (on its own power supply) and <b>COM</b> into the charger.</span></li>
+<li><span class="pt">No celular ou tablet, entre na rede <code>HXpad-Bridge-XXXX</code>. A senha é o código de pareamento, sem os traços. A câmera lê o QR code 1 da etiqueta e faz isso sozinha.</span><span class="en">On the phone or tablet, join the <code>HXpad-Bridge-XXXX</code> network. Its password is the pairing code without the dashes. The camera reads QR code 1 on the label and does it for you.</span></li>
+<li><span class="pt">Abra <code>http://192.168.4.1</code> no navegador. É a página da própria placa.</span><span class="en">Open <code>http://192.168.4.1</code> in the browser. It is the board's own page.</span></li>
+<li><span class="pt">Escolha a sua rede e digite a senha (só redes de 2,4 GHz aparecem). A placa reinicia e entra nela; volte o celular ou tablet para essa rede.</span><span class="en">Choose your network and type its password (only 2.4 GHz networks appear). The board restarts and joins it; put the phone or tablet back on that network.</span></li>
+<li><span class="pt">Sem roteador, no palco: toque em <b>Usar sem roteador</b>. O dispositivo fica na rede da placa, que não tem internet.</span><span class="en">No router, on stage: tap <b>Use without a router</b>. The device stays on the board's network, which has no internet.</span></li>
+</ol>
+<p class="fine"><span class="pt">Se a sua rede não responder, a rede <code>HXpad-Bridge-XXXX</code> volta sozinha em cerca de 40 segundos.</span><span class="en">If your network does not answer, the <code>HXpad-Bridge-XXXX</code> network comes back by itself in about 40 seconds.</span></p>
+<h2><span class="pt">4. Conectar o HXpad</span><span class="en">4. Connect HXpad</span></h2>
+<p><span class="pt">No HXpad, toque em <b>Conectar pela rede</b>, depois em <b>Ler QR code</b>, e aponte para o <b>QR code 2</b> da etiqueta. Só na primeira vez. Sem câmera, escolha a placa na lista e digite o código. Um dispositivo por vez.</span><span class="en">In HXpad, tap <b>Connect over the network</b>, then <b>Scan QR code</b>, and point at <b>QR code 2</b> on the label. Only the first time. With no camera, pick the board in the list and type the code. One device at a time.</span></p>
+<p><span class="pt">A etiqueta tem os dois QR codes: 1 é o Wi-Fi da própria placa, 2 é o pareamento do HXpad. Abra o arquivo no navegador e imprima em tamanho real (100%, 80 × 50 mm). A página da placa mostra os mesmos dois códigos.</span><span class="en">The label has the two QR codes: 1 is the board's own Wi-Fi, 2 pairs HXpad. Open the file in a browser and print it at actual size (100%, 80 × 50 mm). The board's page shows the same two codes.</span></p>
+<div class="warn" role="note"><p><span class="pt"><b>Quem ler os QR codes pode mudar os presets do seu HX Stomp.</b> O mesmo vale para quem tiver o código. Não publique fotos da etiqueta. Quem tiver a placa na mão também consegue ler o código dela.</span><span class="en"><b>Whoever scans the QR codes can change the presets on your HX Stomp.</b> So can whoever has the code. Do not post pictures of the label. Whoever has the board in their hands can also read its code.</span></p></div>
+<h2><span class="pt">Mudar de rede depois</span><span class="en">Changing network later</span></h2>
+<p><span class="pt">Com a placa já ligada, segure o botão <b>BOOT</b> por 3 segundos. Ela esquece o Wi-Fi e volta à própria rede, <code>HXpad-Bridge-XXXX</code>; repita o passo 3. O código continua o mesmo.</span><span class="en">With the board already on, hold the <b>BOOT</b> button for 3 seconds. It forgets the Wi-Fi and goes back to its own network, <code>HXpad-Bridge-XXXX</code>; do step 3 again. The code stays.</span></p>
+<h2><span class="pt">O que foi testado e o que não foi</span><span class="en">What was tried and what was not</span></h2>
+<div class="box"><h3><span class="pt">Testado em 31/12/2026, numa placa</span><span class="en">Tried on 31 December 2026, on one board</span></h3>
+<ul>
+<li><span class="pt">Sem a solda, o HX Stomp não foi reconhecido; com ela, foi reconhecido ao ligar, a 12 Mb/s, e respondeu.</span><span class="en">Without the solder the HX Stomp was not seen; with it, it was seen at power-up, at 12 Mb/s, and answered.</span></li>
+<li><span class="pt">O HXpad num tablet abriu um preset pelo Wi-Fi de casa, acompanhou uma troca de preset e ficou estável pelo tempo observado, cerca de 30 segundos.</span><span class="en">HXpad on a tablet opened a preset over the home Wi-Fi, followed a change of preset and stayed steady for as long as it was watched, about 30 seconds.</span></li>
+<li><span class="pt">Depois de a placa ser regravada e religada, o tablet voltou sozinho.</span><span class="en">After the board was written again and restarted, the tablet came back by itself.</span></li>
+<li><span class="pt">Atraso do Wi-Fi até a placa: 15 ms em média, com picos de até 180 ms, igual ao do tablet na mesma rede.</span><span class="en">Wi-Fi delay to the board: 15 ms on average, with peaks up to 180 ms, the same as the tablet on that network.</span></li>
+<li><span class="pt">Os dois QR codes da página e da etiqueta foram lidos pelo leitor do macOS.</span><span class="en">Both QR codes of the page and of the label were read by the macOS reader.</span></li>
+</ul>
+<h3><span class="pt">Ainda não testado</span><span class="en">Not tried yet</span></h3>
+<ul>
+<li><span class="pt"><b>O arquivo para baixar e o <code>flash.py</code></b>: a placa testada foi gravada com o ESP-IDF, num Mac. Nada disso ainda foi gravado numa placa, nem em Windows ou Linux.</span><span class="en"><b>The download and <code>flash.py</code></b>: the board tried was written with ESP-IDF, on a Mac. Neither has been written to a board yet, nor on Windows or Linux.</span></li>
+<li><span class="pt">Mudar e salvar um preset através da placa, e o HXpad de computador através dela.</span><span class="en">Changing and saving a preset through the board, and HXpad on a computer through it.</span></li>
+<li><span class="pt">O modo sem roteador com o HXpad, a página nova aberta na própria placa, os QR codes lidos por um tablet e o botão BOOT.</span><span class="en">The no-router mode with HXpad, the new page opened on the board itself, the QR codes read by a tablet, and the BOOT button.</span></li>
+<li><span class="pt">Uso longo, queda e volta do Wi-Fi, desligar e ligar o HX Stomp.</span><span class="en">Long use, the Wi-Fi dropping and coming back, turning the HX Stomp off and on.</span></li>
+<li><span class="pt">A energia: alimentar pelo carregador ou pelo pino 5Vin no pedalboard. Também não há caixa.</span><span class="en">Power: running it from a charger or the 5Vin pin on a pedalboard. There is no enclosure either.</span></li>
+</ul>
+</div>
+<p class="fine"><span class="pt">Algo não funcionou? <a href="https://github.com/julianoAffonso/hxpad/issues">Conte para nós</a>, sem o código de pareamento. O programa da placa é livre (GPL-3.0-or-later): <a href="https://github.com/julianoAffonso/hxpad/tree/main/bridge/esp32/firmware">código</a>. Ele é feito com o <a href="https://github.com/espressif/esp-idf">ESP-IDF</a> e o componente mDNS, da Espressif (Apache-2.0); os QR codes seguem a descrição do <a href="https://www.nayuki.io/page/qr-code-generator-library">Project Nayuki</a>.</span><span class="en">Something did not work? <a href="https://github.com/julianoAffonso/hxpad/issues">Tell us</a>, without the pairing code. The board's program is free software (GPL-3.0-or-later): <a href="https://github.com/julianoAffonso/hxpad/tree/main/bridge/esp32/firmware">source</a>. It is built with <a href="https://github.com/espressif/esp-idf">ESP-IDF</a> and the mDNS component, by Espressif (Apache-2.0); the QR codes follow <a href="https://www.nayuki.io/page/qr-code-generator-library">Project Nayuki</a>'s description.</span></p>
+<p class="fine"><span class="pt">O HXpad é um projeto independente, sem vínculo, aprovação ou suporte da Line 6 ou da Yamaha Guitar Group. Line 6 e HX Stomp são marcas registradas da Yamaha Guitar Group, Inc.</span><span class="en">HXpad is an independent project, not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group. Line 6 and HX Stomp are trademarks of Yamaha Guitar Group, Inc.</span></p>
+</div>
+</main>
+<footer><div class="wrap"><a href="../">HXpad</a><a class="pt" href="../ajuda/">Ajuda</a><a class="en" href="../help/">Help</a><a href="https://github.com/julianoAffonso/hxpad">GitHub</a><span>GPL-3.0-or-later</span></div></footer>
+<script>
+(function () {
+  var root = document.documentElement, imgs = document.querySelectorAll("img[data-alt-pt]"), keys = document.querySelectorAll(".switch button");
+  var title = { pt: "HXpad Bridge: uma placa Wi-Fi para o HX Stomp, feita por você", en: document.title };
+  imgs.forEach(function (i) { i.dataset.altEn = i.alt; });
+  function show(lang) {
+    root.className = lang; root.lang = lang === "pt" ? "pt-BR" : "en"; document.title = title[lang];
+    imgs.forEach(function (i) { i.alt = lang === "pt" ? i.dataset.altPt : i.dataset.altEn; });
+    keys.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.set === lang)); });
+  }
+  keys.forEach(function (b) { b.onclick = function () { try { localStorage.setItem("hxpad-lang", b.dataset.set); } catch (e) {} show(b.dataset.set); }; });
+  show(root.className === "pt" ? "pt" : "en");
+})();
+</script>
+</body></html>
