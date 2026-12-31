@@ -118,7 +118,10 @@ Um tablet ou celular Android pode ficar com o cabo no lugar do computador: testa
 não ([como fazer](https://hxpad.app.br/ajuda/#phone-remote)). Num Linux sem tela, `hxpad --remote-control` roda no terminal
 (ainda não testado com um aparelho).
 
-O Controle remoto substitui o programa separado HXpad Bridge, que foi encerrado. Se você o usa, veja [como mudar](docs/BRIDGE.pt-BR.md).
+O Controle remoto substitui o programa separado para computadores chamado HXpad Bridge, que foi encerrado. Se você o usa, veja [como mudar](docs/BRIDGE.pt-BR.md).
+
+Para usar o HXpad com o cabo ou entre os seus dispositivos você não precisa do HXpad Bridge: hoje esse nome é só para quem
+montar o projeto com a placa ESP32 ([veja como fazer](https://hxpad.app.br/esp32/)).
 
 ## Assistente de IA
 
@@ -206,7 +209,7 @@ O [docs/COVERAGE.md](docs/COVERAGE.md) (em inglês) lista cada recurso e como se
 
 O app fala com o aparelho pela porta USB, ou, quando você liga o Controle remoto no HXpad de um computador ou de outro celular, por ele na sua
 própria rede (cifrado, e só para um aparelho que você pareou: [quem pode o quê](docs/BRIDGE.pt-BR.md#quem-pode-o-quê)). Ele usa a internet para três coisas: um tone do TONE3000 quando você pede; a consulta
-de versão nova do app, do programa de computador ou, para quem ainda o usa, do HXpad Bridge no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, o nome da
+de versão nova do app, do programa de computador ou, para quem ainda o usa, do antigo programa HXpad Bridge no GitHub; e, quando o próprio app falha, um aviso curto de erro para quem o faz (o erro, o nome da
 tela, uma imagem pequena da tela do próprio app naquele momento, a hora, o modelo do aparelho, as versões do Android e do app e o tipo de
 firmware do HX Stomp). A imagem pode
 mostrar o nome e os valores de um preset; nenhum preset, IR ou configuração é enviado como arquivo. O aviso passa por
@@ -264,6 +267,7 @@ O HXpad se apoia no trabalho de outras pessoas. Obrigado.
 - **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX, ZXing e OkHttp (Apache-2.0).
 - **Computadores:** Kotlin, Compose Multiplatform, Skiko e AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 ou LGPL-2.1 ou posterior),
   JSON-java (domínio público) e OpenJDK (GPL-2.0 com a Classpath Exception).
+- **Placa HXpad Bridge:** [ESP-IDF](https://github.com/espressif/esp-idf) e o componente mDNS, da Espressif (Apache-2.0); os passos dos QR codes seguem a descrição do [Project Nayuki](https://www.nayuki.io/page/qr-code-generator-library).
 - **Assistente de IA:** o MCP TypeScript SDK e o Zod (MIT); [Demucs](https://github.com/adefossez/demucs), de Alexandre Défossez e outros na Meta (separa um instrumento da música), e ONNX Runtime, da Microsoft (os dois MIT).
 
 ## Também para o palco

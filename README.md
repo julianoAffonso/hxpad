@@ -117,7 +117,10 @@ An Android tablet or phone can hold the cable instead of the computer: tried on 
 ([how](https://hxpad.app.br/help/#phone-remote)). On a Linux with no screen, `hxpad --remote-control` runs it in the terminal
 (not tried with a unit yet).
 
-Remote control replaces the separate program HXpad Bridge, which has ended. If you use it, see [how to move](docs/BRIDGE.md).
+Remote control replaces the separate program for computers called HXpad Bridge, which has ended. If you use it, see [how to move](docs/BRIDGE.md).
+
+You do not need HXpad Bridge to use HXpad with the cable or between your own devices: that name is now only for those who
+build the ESP32 board project ([see how](https://hxpad.app.br/esp32/)).
 
 ## AI assistant
 
@@ -202,7 +205,7 @@ Still to be tried with a unit:
 
 The app talks to the unit on the USB port, or, when you turn on Remote control in HXpad on a computer or on another phone, through that one on your own network
 (encrypted, and only for a device you paired: [who can do what](docs/BRIDGE.md#who-can-do-what)). It reaches the internet for three things: a tone from TONE3000 when you ask for one;
-the check on GitHub for a new version of the app, the computer program or, for those who still use it, HXpad Bridge; and, when the app itself fails, a short error report to its maker (the error, the screen's
+the check on GitHub for a new version of the app, the computer program or, for those who still use it, the old HXpad Bridge program; and, when the app itself fails, a short error report to its maker (the error, the screen's
 name, a small picture of the app's own screen at that moment, the time, the device model, the Android and app versions and the kind of
 firmware on the unit). The picture may show a preset's
 name and values; no preset, IR or setting is sent as a file. A report goes
@@ -259,6 +262,7 @@ HXpad stands on the work of other people. Thank you.
 - **Android:** Kotlin, Jetpack Compose, AndroidX, CameraX, ZXing and OkHttp (Apache-2.0).
 - **Computers:** Kotlin, Compose Multiplatform, Skiko and AndroidX (Apache-2.0), Skia (BSD), libusb (LGPL-2.1), JNA (Apache-2.0 or LGPL-2.1-or-later),
   JSON-java (public domain) and OpenJDK (GPL-2.0 with the Classpath Exception).
+- **HXpad Bridge board:** [ESP-IDF](https://github.com/espressif/esp-idf) and its mDNS component, by Espressif (Apache-2.0); the steps of its QR codes follow [Project Nayuki](https://www.nayuki.io/page/qr-code-generator-library)'s description.
 - **AI assistant:** the MCP TypeScript SDK and Zod (MIT); [Demucs](https://github.com/adefossez/demucs), by Alexandre Défossez and others at Meta (it takes an instrument out of a song), and ONNX Runtime, by Microsoft (both MIT).
 
 ## Also for the stage
