@@ -79,7 +79,8 @@ internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
         }
         HorizontalDivider()
         if (st.puttingBack) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text(stringResource(R.string.kept_about, Kept.MOST), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        Text(stringResource(R.string.kept_only_here), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.kept_about, Kept.MOST), Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (all.isEmpty()) Text(stringResource(R.string.kept_none), Modifier.padding(16.dp))
         else LazyColumn(Modifier.weight(1f)) {

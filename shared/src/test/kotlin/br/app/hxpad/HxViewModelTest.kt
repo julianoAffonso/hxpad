@@ -1988,6 +1988,22 @@ class HxViewModelTest {
         done()
     }
 
+    @Test fun `a firmware opened as a preset is told where firmware is installed`() {
+        connect()
+        // an .hxf is a FORM of kind L6FF; the real ones are about 45 MB, more than is read here
+        val head = "FORM".toByteArray() + byteArrayOf(2, -69, -99, -28) + "L6FFHEAD".toByteArray()
+        for (size in listOf(33 * 1024 * 1024, 4096)) {
+            val uri = Uri.parse("content://test/firmware-$size.hxf")
+            from(uri, head.copyOf(size))
+            unit.calls.clear()
+            vm.importPreset(uri)
+            until("said for $size") { st.notice == text(R.string.file_failed, text(R.string.why_firmware_file)) }
+            assertEquals("nothing was written", 0, count(0x47))
+            done()
+            vm.clearNotice()
+        }
+    }
+
     // --- HX Edit's whole backup
 
     /** A backup of HX Edit put together here, as HxbTest lays one out: one setlist, whose positions are its places in the list. */

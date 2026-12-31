@@ -2489,6 +2489,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         long { s ->
             val said = try {
                 val doc = app.readWhole(uri)
+                if (isFirmware(doc)) throw FirmwareFile()
                 // a backup made here is a zip of the unit's presets: its list is shown, and the one picked comes in
                 if (doc.size > 4 && doc[0] == 'P'.code.toByte() && doc[1] == 'K'.code.toByte()) {
                     val got = Backup.open(doc)

@@ -36,6 +36,7 @@ object Why {
             ProtocolException.Limit.NO_COPY -> context.getString(R.string.why_no_copy)
             ProtocolException.Limit.NONE -> context.getString(R.string.why_unexpected, e.message.orEmpty())
         }
+        is FirmwareFile -> context.getString(R.string.why_firmware_file)
         is TooBig -> context.getString(R.string.why_too_big)
         else -> e.message ?: e.toString()
     }

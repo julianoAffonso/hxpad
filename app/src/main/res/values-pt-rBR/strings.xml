@@ -9,6 +9,7 @@
     <string name="work_text">Deixe-o ligado e conectado até terminar.</string>
     <string name="firmware_running">Um firmware ainda está sendo enviado ao aparelho. Deixe-o ligado e conectado. O app se conecta sozinho quando terminar.</string>
     <string name="restore_stopped">! A restauração parou em %1$s\n\n%2$s\n\n→ Confira no aparelho. Não deu para confirmar se foi gravado.\n\nPresets: %3$d gravados, %4$d já estavam iguais, %5$d ficaram por fazer\nIRs: %6$d gravados, %7$d já estavam iguais, %8$d ficaram por fazer\nConfigurações globais: %9$d alteradas, %10$d já estavam iguais, %11$d ficaram por fazer</string>
+    <string name="why_firmware_file">este é um arquivo de firmware. Para instalar, abra ⋮ → Sobre → Instalar firmware</string>
     <string name="why_too_big">o arquivo é grande demais, com mais de 32 MB</string>
     <string name="ir_stored_elsewhere">✓ %1$s está no slot de IR %2$d\n\nO aparelho está em outro preset ou bloco agora, então nenhum bloco foi alterado.\n\n→ Escolha o IR no bloco que deve usá-lo.</string>
     <string name="unit_busy">O app ainda está terminando algo no aparelho. Espere um pouco e tente de novo.</string>
@@ -921,9 +922,10 @@
     <string name="kept_delete">Apagar</string>
     <string name="kept_delete_all">Apagar tudo</string>
     <string name="kept_delete_title">Apagar cópias guardadas?</string>
-    <string name="kept_delete_one">A cópia de “%1$s” é apagada deste aparelho. Não há como desfazer.</string>
-    <string name="kept_delete_many">%1$d cópias são apagadas deste aparelho. Não há como desfazer.</string>
-    <string name="kept_about">O que você substitui ou apaga pelo HXpad fica guardado aqui. Ficam as últimas %1$d cópias; as mais antigas saem primeiro.</string>
+    <string name="kept_delete_one">A cópia de “%1$s” é apagada do HXpad. Nada muda no HX Stomp. Não há como desfazer.</string>
+    <string name="kept_delete_many">%1$d cópias são apagadas do HXpad. Nada muda no HX Stomp. Não há como desfazer.</string>
+    <string name="kept_only_here">Só no HXpad deste dispositivo, não dentro do HX Stomp</string>
+    <string name="kept_about">O que você substitui ou apaga por aqui fica guardado. O que muda pelos botões do HX Stomp, em outro programa ou em outro dispositivo não aparece. Ficam as últimas %1$d cópias; as mais antigas saem primeiro.</string>
     <string name="ir_arrived">✓ IR no slot %2$d\n\n“%1$s” chegou, e este bloco já o usa.</string>
     <string name="kept_edits_note">As edições não salvas de “%1$s” ficaram em ⋮ → Cópias guardadas.</string>
     <string name="kept_edits_45">As edições feitas nos snapshots 4 a 9 não vão na cópia.</string>

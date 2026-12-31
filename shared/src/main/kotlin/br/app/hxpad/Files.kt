@@ -10,7 +10,13 @@ import java.io.InputStream
 internal const val FILE_MAX = 32 * 1024 * 1024
 
 /** A file larger than anything this app reads: read whole it could end the app for want of memory. */
-class TooBig : IOException("more than ${FILE_MAX / (1024 * 1024)} MB")
+open class TooBig : IOException("more than ${FILE_MAX / (1024 * 1024)} MB")
+
+/** A firmware (.hxf), opened where presets are: it is always too big for that, and what the person wants is another screen. */
+class FirmwareFile : TooBig()
+
+/** An .hxf starts as a FORM of kind L6FF. */
+internal fun isFirmware(b: ByteArray) = b.size >= 12 && String(b, 0, 4, Charsets.ISO_8859_1) == "FORM" && String(b, 8, 4, Charsets.ISO_8859_1) == "L6FF"
 
 /** A file the user picked, whole. */
 fun Context.readWhole(uri: Uri): ByteArray = contentResolver.openInputStream(uri)?.use { it.readUpTo(FILE_MAX) } ?: throw IOException(getString(R.string.why_file))
@@ -22,7 +28,7 @@ fun InputStream.readUpTo(max: Int): ByteArray {
     while (true) {
         val n = read(part)
         if (n < 0) return out.toByteArray()
-        if (out.size() + n > max) throw TooBig()
+        if (out.size() + n > max) throw if (isFirmware(out.toByteArray())) FirmwareFile() else TooBig()
         out.write(part, 0, n)
     }
 }
