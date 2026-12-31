@@ -36,8 +36,8 @@ class DemoTest {
         assertTrue("the DSP count is the blocks' own", st.dsp > 1800)
 
         // an empty slot, and a block of the catalog put into it
-        vm.changePreset(1)
-        until("the empty preset") { st.preset == 1 && st.blocks.isEmpty() }
+        vm.changePreset(10)
+        until("the empty preset") { st.preset == 10 && st.blocks.isEmpty() }
         assertEquals(1800, st.dsp)
         val model = vm.catalog.browser.first().second.first().first
         vm.setModel(Preset.ROW_A.first(), model)

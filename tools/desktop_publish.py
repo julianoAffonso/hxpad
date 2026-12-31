@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,8 @@ SYSTEMS = {
 }
 ALL = 'desktop-version.json'
 SUMS = 'SHA256SUMS.txt'
+TITLE = 'HXpad for computers '
+LATE = 'Not this version yet, it is on its way · Ainda não nesta versão, está a caminho:'
 
 
 def own(system):
@@ -49,6 +52,10 @@ def merged(text, new):
     lines = dict(line.split(maxsplit=1)[::-1] for line in text.splitlines() if line.strip())
     lines = {name.lstrip('*'): value for name, value in lines.items()}
     return ''.join(f'{value}  {name}\n' for name, value in sorted({**lines, **new}.items()))
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 class Release:
@@ -69,6 +76,19 @@ class Release:
         if name not in self.names():
             return None
         return self.gh('release', 'download', 'desktop', '-R', self.repo, '--pattern', name, '--output', '-')
+
+    def described(self):
+        """The release's title and text."""
+        said = json.loads(self.gh('release', 'view', 'desktop', '-R', self.repo, '--json', 'name,body'))
+        return said['name'], said['body']
+
+    def package(self, name):
+        """A published package, with GitHub's proof of where it was made."""
+        to = self.folder / 'published'
+        to.mkdir(exist_ok=True)
+        self.gh('release', 'download', 'desktop', '-R', self.repo, '--pattern', name, '--dir', str(to), '--clobber')
+        self.gh('attestation', 'verify', str(to / name), '-R', self.repo)
+        return to / name
 
     def write(self, name, text):
         path = self.folder / name
@@ -100,42 +120,86 @@ class Release:
         return paths
 
 
+def told(release):
+    """The version the release's text says each system has: nothing for a release that was never described."""
+    title, text = release.described()
+    newest = re.fullmatch(re.escape(TITLE) + r'0\.1\.(\d+)', title.strip())
+    if not newest:
+        return {}
+    first = text.replace('\r', '').split('\n\n')[0].split('\n')
+    late = dict(re.findall(r'^- (.+): 0\.1\.(\d+)$', '\n'.join(first[1:]), re.M)) if first[0] == LATE else {}
+    return {s: int(late.get(SYSTEMS[s][2], newest[1])) for s in SYSTEMS}
+
+
 def published(release):
-    """What each system has now; one with no file of its own has what all have."""
+    """
+    What each system has now, and those whose own file was lost. One with no file of its own has what all have, unless the release
+    says that it had a newer one: then only its version is known, and the rest is that of all.
+    """
     everyone = json.loads(release.read(ALL) or '{}')
-    return {s: json.loads(release.read(own(s)) or 'null') or everyone for s in SYSTEMS}
+    said, have, lost = told(release), {}, set()
+    for s in SYSTEMS:
+        have[s] = json.loads(release.read(own(s)) or 'null') or everyone
+        if have[s] is everyone and said.get(s, 0) > everyone.get('versionCode', 0):
+            if not everyone:
+                raise ValueError(f'{own(s)} and {ALL} are missing from the release, which had 0.1.{said[s]} for this system: put one of them back')
+            lost.add(s)
+            have[s] = {**everyone, 'versionCode': said[s], 'versionName': f'0.1.{said[s]}'}
+    return have, lost
+
+
+def sums(release):
+    """The published sums. Lost ones are made again from the packages in the release, and put there."""
+    text = release.read(SUMS)
+    if text is None:
+        there = release.names()
+        text = merged('', {name: sha256(release.package(name)) for s in SYSTEMS for name in files(s) if name in there})
+        if text:
+            release.write(SUMS, text)
+    return text
 
 
 def put(release, run, system, code, root=desktop_release.ROOT):
     """A system's packages and then its version. False when it had this one, or a newer, already."""
-    text = release.read(own(system))
-    before = json.loads(text or release.read(ALL) or '{}')
-    if text and before.get('versionCode', 0) >= code:
+    have, lost = published(release)
+    before = have[system]
+    if system in lost:
+        if code < before['versionCode']:
+            raise ValueError(f"{own(system)} is missing from the release, which had {before['versionName']} for this system: 0.1.{code} is older. Run the newest one again")
+        # its notes go from the last version that is known whole
+        before = json.loads(release.read(ALL))
+    kept = sums(release)
+    if own(system) in release.names() and before.get('versionCode', 0) >= code:
         return False
-    content, _ = desktop_release.following(before, code, root)      # before anything is uploaded
+    content, _ = desktop_release.following(before, code, root)      # before anything of it is uploaded
     paths = release.fetch(run, system)
     release.upload(*paths)
-    release.write(SUMS, merged(release.read(SUMS) or '', {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}))
+    release.write(SUMS, merged(kept, {p.name: sha256(p) for p in paths}))
     release.write(own(system), json.dumps(content, ensure_ascii=False))
     return True
 
 
 def settle(release, intro):
     """What is said of all of them together: the version every system has, and the release's title and text. Says nothing twice."""
-    have = published(release)
+    have, lost = published(release)
     if not all(v.get('versionCode') for v in have.values()):
         return
-    slowest, newest = (pick(have.values(), key=lambda v: v['versionCode']) for pick in (min, max))
-    told = json.loads(release.read(ALL) or '{}')
-    if slowest['versionCode'] > told.get('versionCode', 0):
-        release.write(ALL, json.dumps(slowest, ensure_ascii=False))
+    # of two with the same version, the one whose file is there
+    slowest = min(SYSTEMS, key=lambda s: (have[s]['versionCode'], s in lost))
+    top = max(SYSTEMS, key=lambda s: (have[s]['versionCode'], s not in lost))
+    everyone = json.loads(release.read(ALL) or '{}')
+    if slowest not in lost and have[slowest]['versionCode'] > everyone.get('versionCode', 0):
+        release.write(ALL, json.dumps(have[slowest], ensure_ascii=False))
+    if top in lost:
+        return      # the release says it already, and only it knows
+    newest = have[top]
     late = [s for s in SYSTEMS if have[s]['versionCode'] < newest['versionCode']]
     latest = newest['notes'][0] if newest['notes'] else {'en': [], 'pt': []}
     text = desktop_release.body(intro, newest, list(zip(latest['en'], latest['pt'])))
     if late:
         lines = [f"- {SYSTEMS[s][2]}: {have[s]['versionName']}" for s in late]
-        text = 'Not this version yet, it is on its way · Ainda não nesta versão, está a caminho:\n' + '\n'.join(lines) + '\n\n' + text
-    release.describe(f"HXpad for computers {newest['versionName']}", text, newest['commit'])
+        text = LATE + '\n' + '\n'.join(lines) + '\n\n' + text
+    release.describe(TITLE + newest['versionName'], text, newest['commit'])
 
 
 def follow(release, run, code, intro, wait=time.sleep, limit=300, root=desktop_release.ROOT, say=print):

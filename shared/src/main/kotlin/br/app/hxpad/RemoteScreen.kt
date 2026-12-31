@@ -53,15 +53,15 @@ internal class Words(portuguese: Boolean, val phone: Boolean = false) {
         "Edite este HX Stomp por um celular ou tablet com o HXpad, na sua própria rede. O computador fica ligado, com o cabo USB.")
     /** why the switch cannot be turned on */
     fun why(b: Blocked) = when (b) {
-        Blocked.NO_UNIT -> if (phone) t("Plug the HX Stomp into this device's USB port and turn it on. Then this can be turned on.", "Conecte o cabo USB do HX Stomp neste celular ou tablet e ligue o aparelho. Aí dá para ligar aqui.")
-            else t("Plug the HX Stomp into this computer's USB port and turn it on. Then this can be turned on.", "Conecte o cabo USB do HX Stomp neste computador e ligue o aparelho. Aí dá para ligar aqui.")
+        Blocked.NO_UNIT -> if (phone) t("Plug the HX Stomp into this device's USB port and turn it on. Then this can be turned on.", "Conecte o cabo USB do HX Stomp neste celular ou tablet e ligue-o. Aí dá para ligar aqui.")
+            else t("Plug the HX Stomp into this computer's USB port and turn it on. Then this can be turned on.", "Conecte o cabo USB do HX Stomp neste computador e ligue-o. Aí dá para ligar aqui.")
         Blocked.ELSEWHERE -> t("The HX Stomp you are editing is on another device. Remote control is for one on this device's own USB port.",
             "O HX Stomp que você está editando está em outro dispositivo. O controle remoto é para um ligado no USB daqui.")
-        Blocked.DEMO -> t("You are trying HXpad without a unit. Leave that first, and plug in the HX Stomp.", "Você está experimentando o HXpad sem aparelho. Saia disso antes e ligue o HX Stomp.")
+        Blocked.DEMO -> t("You are trying HXpad without an HX Stomp. Leave that first, and plug in the HX Stomp.", "Você está experimentando o HXpad sem o HX Stomp. Saia disso antes e ligue o HX Stomp.")
     }
     val allow = t("Allow remote control", "Permitir controle remoto")
     fun away(who: String) = t("The HX Stomp is in use by $who", "O HX Stomp está em uso por $who")
-    val back = t("It comes back here when the device leaves.", if (phone) "Ele volta para cá quando o outro dispositivo sair." else "Ele volta para cá quando o aparelho sair.")
+    val back = t("It comes back here when the device leaves.", "Ele volta para cá quando o outro dispositivo sair.")
     /** the way to have the unit back from a device: the screen's button and the bar's menu */
     val takeBack = t("Take back the HX Stomp", "Retomar o HX Stomp")
     val another = if (phone) t("another device", "outro dispositivo") else t("a phone or tablet", "um celular ou tablet")
@@ -86,8 +86,8 @@ internal fun RemoteDialog(remote: RemoteControl, words: Words, /** turning it on
     if (renew) return AppDialog(onDismissRequest = { renew = false }, title = { Text(words.status.newCodeTitle) }, text = { Text(words.status.newCodeQuestion) },
         dismissButton = { TextButton(onClick = { renew = false }) { Text(stringResource(R.string.cancel)) } },
         confirmButton = { TextButton(onClick = { renew = false; remote.newCode() }) { Text(words.status.newCodeYes) } })
-    AppDialog(onDismissRequest = onClose, title = { Text(stringResource(R.string.remote_control)) },
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+    AppDialog(onDismissRequest = onClose, title = { DialogTitle(stringResource(R.string.remote_control), onClose) },
+        confirmButton = {},
         dismissButton = { if (on && view.serving != null && !view.installing) TextButton(onClick = { renew = true }) { Text(words.status.newCode) } },
         text = {
             Column(Modifier.rolling(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

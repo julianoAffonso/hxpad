@@ -1,0 +1,11 @@
+The program in hxpad_bridge.bin, bootloader.bin and partition-table.bin is HXpad's (GPL-3.0-or-later, see LICENSE.txt),
+built with and containing:
+
+- ESP-IDF 5.5, by Espressif Systems and others, Apache-2.0: https://github.com/espressif/esp-idf
+  It carries parts under their own licences, among them FreeRTOS (MIT), lwIP (BSD-3-Clause), Mbed TLS (Apache-2.0 or
+  GPL-2.0-or-later), wpa_supplicant (BSD-3-Clause) and Espressif's Wi-Fi and radio libraries, which are distributed as
+  compiled files under Apache-2.0. Each licence is listed in ESP-IDF's "Copyrights and Licenses" page:
+  https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/COPYRIGHT.html
+- the mDNS component 1.16.1, by Espressif Systems, Apache-2.0: https://github.com/espressif/esp-protocols
+- qr.js (the QR codes of the board's page and of the label), written for HXpad; the layout of its steps follows
+  Project Nayuki's description of QR Code (https://www.nayuki.io/page/qr-code-generator-library).

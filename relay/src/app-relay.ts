@@ -6,7 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { addressOf, gate, sha256, type Env } from "./env.js";
 import { quotaSpent, refusal, spentText, untilRenewed } from "./quota.js";
-import { HOURLY_CALLS, paused, REPEATS, repeating, TOLD, WAITING_REPEATS, WAITS } from "./brake.js";
+import { HOURLY_CALLS, paused, REPEATS, repeating, STEP_REPEATS, STEPS, TOLD, WAITING_REPEATS, WAITS } from "./brake.js";
 import { RelayClient } from "./relay-client.js";
 import { openServer } from "../../mcp/src/server.js";
 import { CUT_OFF, HxpadError, type AppTool } from "../../mcp/src/client.js";
@@ -66,11 +66,12 @@ export interface Limits {
   /** brake.ts */
   repeats: number;
   waitingRepeats: number;
+  stepRepeats: number;
   hourly: number;
 }
 /** Under Claude's 240 s, and above what the app's own calls take (40 s). Tests shorten them. */
 export const LIMITS: Limits = {
-  callMs: 60_000, confirmMs: 90_000, burst: 40, perSecond: 5, pending: 4, queueMax: 40, queueWaitMs: 90_000, noticeMs: 3000, noteEveryMs: 60_000, repeats: REPEATS, waitingRepeats: WAITING_REPEATS, hourly: HOURLY_CALLS,
+  callMs: 60_000, confirmMs: 90_000, burst: 40, perSecond: 5, pending: 4, queueMax: 40, queueWaitMs: 90_000, noticeMs: 3000, noteEveryMs: 60_000, repeats: REPEATS, waitingRepeats: WAITING_REPEATS, stepRepeats: STEP_REPEATS, hourly: HOURLY_CALLS,
 };
 
 /** What the socket carries through hibernation for the brake: the last call and its answer, and the calls of each minute. */
@@ -137,7 +138,7 @@ export class AppRelay extends DurableObject<Env> {
     this.carried();
     const since = await this.pause();
     if (since !== undefined) return paused(since);
-    const most = WAITS.has(tool) ? this.limits.waitingRepeats : this.limits.repeats;
+    const most = WAITS.has(tool) ? this.limits.waitingRepeats : STEPS.has(tool) ? this.limits.stepRepeats : this.limits.repeats;
     if (this.run?.key === key && this.run.times >= most) return repeating(this.run.times);
     const calls = this.lately();
     if (calls >= this.limits.hourly) {

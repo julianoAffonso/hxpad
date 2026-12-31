@@ -44,7 +44,7 @@ internal object NoScreen {
         "O HXpad está aberto num terminal deste computador, só com o controle remoto. Pare-o lá com Ctrl-C e abra o HXpad de novo.")
 
     val waiting get() = t("Waiting for the HX Stomp: plug it into this computer's USB port and turn it on. Remote control starts by itself. Ctrl-C stops.",
-        "Aguardando o HX Stomp: ligue o cabo USB dele neste computador e ligue o aparelho. O controle remoto começa sozinho. Ctrl-C encerra.")
+        "Aguardando o HX Stomp: ligue o cabo USB dele neste computador e ligue-o. O controle remoto começa sozinho. Ctrl-C encerra.")
 
     private fun usage(c: String) = "usage: $c [--port N] [--bind ADDRESS] [--name NAME] [--new-code] [--hide-code] [--no-announce] [--no-install] [--no-update-check] [--fake | --no-usb]\n" +
         "       $c code       shows the pairing code kept by an earlier start"

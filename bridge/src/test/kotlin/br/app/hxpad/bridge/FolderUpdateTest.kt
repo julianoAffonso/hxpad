@@ -97,6 +97,48 @@ class FolderUpdateTest {
         assertFalse(File(dest, "half").exists())
     }
 
+    /** The power may go at any moment of the copy: what is in the program's place then is what is found. */
+    @Test fun inTheMiddleOfTheCopyTheOldProgramIsWholeInItsPlace() {
+        program(dest, "0.1.400"); publish("0.1.401")
+        val new = prepare()
+        var looked = 0
+        assertTrue(FolderUpdate.swap(dest, new) { from, to ->
+            for (f in from.walkTopDown().filter { it.isFile }) {
+                assertEquals("0.1.400", File(dest, "p.exe").takeIf { it.exists() }?.readText())
+                assertEquals("jar 0.1.400", File(dest, "app/a.jar").takeIf { it.exists() }?.readText())
+                assertTrue(File(dest, "runtime/r").exists())
+                f.copyTo(File(to, f.relativeTo(from).path)); looked++
+            }
+        })
+        assertEquals(3, looked)
+        assertEquals("0.1.401", File(dest, "p.exe").readText())
+        // the copy that runs this stays where it runs: Windows moves no running file
+        assertEquals("0.1.401", File(new, "p.exe").readText())
+    }
+
+    @Test fun aNewProgramThatDoesNotGoIntoPlaceLeavesTheOldOne() {
+        program(dest, "0.1.400"); publish("0.1.401")
+        assertFalse(FolderUpdate.swap(dest, prepare(), moveMs = 0) { _, _ -> })
+        assertEquals("0.1.400", File(dest, "p.exe").readText())
+        assertFalse(File(FolderUpdate.stage(dest), "old").exists())
+    }
+
+    @Test fun theOldProgramIsKeptWhileTheOneInItsPlaceIsNotWhole() {
+        program(dest, "0.1.400"); publish("0.1.401")
+        val new = prepare()
+        val old = File(FolderUpdate.stage(dest), "old")
+        assertTrue(dest.renameTo(old))
+        val later = System.currentTimeMillis() + 7_200_000
+        // cut in the middle: a file that is not there, then one that is shorter
+        File(new, "p.exe").copyTo(File(dest, "p.exe")); File(new, "app/a.jar").copyTo(File(dest, "app/a.jar"))
+        for (now in listOf(System.currentTimeMillis(), later)) { FolderUpdate.clean(dest, now); assertEquals("0.1.400", File(old, "p.exe").takeIf { it.exists() }?.readText()) }
+        File(dest, "runtime/r").apply { parentFile.mkdirs(); writeText("") }
+        for (now in listOf(System.currentTimeMillis(), later)) { FolderUpdate.clean(dest, now); assertTrue(old.exists()) }
+        File(dest, "runtime/r").writeText("r")
+        FolderUpdate.clean(dest)
+        assertFalse(FolderUpdate.stage(dest).exists())
+    }
+
     @Test fun theHelperWaitsSwapsAndStartsTheProgramAgain() {
         program(dest, "0.1.400"); publish("0.1.401")
         val new = prepare()

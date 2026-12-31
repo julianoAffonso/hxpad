@@ -250,6 +250,78 @@ class ClaudeTest {
         }
     }
 
+    /** A sleeping device's timers stand still: what tells that the quota renewed is the time of day, looked at when the app is seen or the network changes. */
+    @Test fun `a quota that renewed while the device slept is tried as the app is seen, or on another network, and not before`() {
+        for (seen in listOf(true, false)) FakeRelay().use { spent ->
+            spent.refuses = 503; spent.says = "x-hxpad-quota: spent\r\n"
+            app.kept("relay").edit().clear().commit()
+            var now = java.time.Instant.parse("2026-12-30T10:05:00Z").toEpochMilli()
+            val phone = PhoneClaude.put(PhoneClaude(app, model, spent.url, vault = PlainVault, retryMs = 50, now = { now }))
+            val one = phone.relay
+            fun again() = if (seen) phone.keepUp() else one.network(true)
+            one.set(true)
+            until("spent") { one.state.value.trouble == Trouble.SPENT }
+            val renews = one.state.value.spentUntil
+            assertEquals(java.time.Instant.parse("2026-12-31T00:00:00Z").toEpochMilli(), renews)
+            spent.refuses = null
+            now = renews - 1
+            again(); one.network(false); Thread.sleep(300)
+            assertEquals(1, spent.tried)
+            assertEquals(Trouble.SPENT to renews, one.state.value.let { it.trouble to it.spentUntil })
+            now = renews
+            again()
+            until("back, seen $seen") { one.state.value.connected }
+            assertEquals(2, spent.tried)
+            assertEquals(0L, one.state.value.spentUntil)
+        }
+    }
+
+    /** What [PlainVault] does, once [fails] has been thrown. */
+    private class FailsOnce(private var fails: Exception?) : Vault {
+        override fun seal(text: String) = PlainVault.seal(text)
+        override fun open(sealed: String): String { fails?.let { fails = null; throw it }; return PlainVault.open(sealed) }
+    }
+    /** The secret kept before and after a start whose vault fails once with [e], and those the relay was shown. */
+    private fun afterFailing(e: Exception): Triple<String, String?, List<String>> {
+        val was = PlainVault.seal("ab".repeat(32))
+        app.kept("relay").edit().clear().putString("secret", was).commit()
+        Relay(app.kept("relay"), claude.assistant, { by, id -> AssistantTools(model, { claude.assistant }, by, who = id) }, relay.url, retryMs = 50, vault = FailsOnce(e)).use { one ->
+            one.set(true)
+            until("connected") { one.state.value.connected }
+        }
+        return Triple(was, app.kept("relay").getString("secret", null), relay.secrets.toList())
+    }
+
+    @Test fun `a secret that could not be opened just now is kept, and opened at the next try`() {
+        claude
+        val (was, kept, shown) = afterFailing(java.security.ProviderException("Keystore operation failed"))
+        assertEquals(was, kept)
+        assertEquals(listOf("ab".repeat(32)), shown)
+    }
+
+    @Test fun `a secret that is lost for good is replaced`() {
+        claude
+        val (was, kept, shown) = afterFailing(javax.crypto.AEADBadTagException())
+        assertTrue(kept != null && kept != was)
+        assertEquals(listOf(PlainVault.open(kept!!)), shown)
+    }
+
+    @Test fun `only what says that the key is gone is a loss for good`() {
+        val gone = listOf(KeyGoneException("no key"), javax.crypto.AEADBadTagException(), android.security.keystore.KeyPermanentlyInvalidatedException())
+        for (e in gone) { assertTrue("$e", lostForGood(e)); assertTrue("$e inside", lostForGood(RuntimeException(e))) }
+        for (e in listOf(java.security.ProviderException(), java.security.KeyStoreException(), java.security.UnrecoverableKeyException(), javax.crypto.IllegalBlockSizeException(), IllegalStateException()))
+            assertFalse("$e", lostForGood(e))
+    }
+
+    /** The relay does not list to Claude what the app refuses, and the other way round: the list is written in both. */
+    @Test fun `the relay and the app leave out the same tools`() {
+        val source = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.map { java.io.File(it, "relay/src/app-relay.ts") }.first { it.isFile }.readText()
+        val list = Regex("export const NOT_HERE = new Set\\(\\[(.*?)]\\)", RegexOption.DOT_MATCHES_ALL).find(source)!!.groupValues[1]
+        val names = Regex("\"(\\w+)\"").findAll(list).map { it.groupValues[1] }.toList()
+        assertTrue(names.isNotEmpty())
+        assertEquals(names.toSortedSet(), Relay.NOT_HERE.toSortedSet())
+    }
+
     @Test fun `no internet, a relay that refuses and no relay are each said`() {
         open()
         relay.refuses = 503

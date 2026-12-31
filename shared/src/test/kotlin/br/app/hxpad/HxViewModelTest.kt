@@ -1988,6 +1988,22 @@ class HxViewModelTest {
         done()
     }
 
+    @Test fun `a firmware opened as a preset is told where firmware is installed`() {
+        connect()
+        // an .hxf is a FORM of kind L6FF; the real ones are about 45 MB, more than is read here
+        val head = "FORM".toByteArray() + byteArrayOf(2, -69, -99, -28) + "L6FFHEAD".toByteArray()
+        for (size in listOf(33 * 1024 * 1024, 4096)) {
+            val uri = Uri.parse("content://test/firmware-$size.hxf")
+            from(uri, head.copyOf(size))
+            unit.calls.clear()
+            vm.importPreset(uri)
+            until("said for $size") { st.notice == text(R.string.file_failed, text(R.string.why_firmware_file)) }
+            assertEquals("nothing was written", 0, count(0x47))
+            done()
+            vm.clearNotice()
+        }
+    }
+
     // --- HX Edit's whole backup
 
     /** A backup of HX Edit put together here, as HxbTest lays one out: one setlist, whose positions are its places in the list. */
@@ -2422,6 +2438,7 @@ class HxViewModelTest {
         unit.store(3, "Three", sample); unit.store(4, "Four", other)
         for (n in 0..1) unit.irs[n] = "Ir ${n + 1}" to irSamples(n + 1)
         unit.current = 3; unit.buffer = sample; unit.bufferName = "Three"
+        unit.globals[FakeUnit.TEMPO] = Mp.F32(sample.tempo)      // as the unit has it once the preset is loaded
         connect(); vm.loadIrs(); until("irs") { st.irs.size == 2 }
     }
     private fun irSamples(n: Int) = ByteArray(8192) { i -> if (i % 4 == 3) 0x3c else if (i % 4 == 2) n.toByte() else 0 }
@@ -2672,12 +2689,16 @@ class HxViewModelTest {
         assertEquals(emptyList<Any>(), editsKept())
     }
 
-    @Test fun `leaving with nothing edited reads nothing more, and leaving with an edit reads the buffer once more`() {
-        three()
+    @Test fun `leaving with nothing edited reads nothing more, and leaving with an edit reads the buffer once more and keeps it`() {
+        // no reading of its own comes meanwhile, however slow the machine: only the leaving reads
+        vm.stepPauseMs = 60_000; three(); done()
         fun leave(): Int { unit.calls.clear(); vm.selectPreset(4); until("on 4") { st.preset == 4 && !st.busy }; return unit.calls.count { it.command == 0x16 || it.command == 0x04 } }
         val clean = leave()
-        vm.selectPreset(3); until("on 3") { st.preset == 3 && !st.busy }; edited(); done(); Thread.sleep(200); done()
+        assertEquals(emptyList<Any>(), editsKept())
+        vm.selectPreset(3); until("on 3") { st.preset == 3 && !st.busy }; edited(); done()
+        val held = unit.buffer.encode()
         assertEquals(clean + 1, leave())
+        assertKept(held)
     }
 
     @Test fun `edits are not saved and then kept too when the leaving saves them`() {

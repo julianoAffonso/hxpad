@@ -1,0 +1,60 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>HXpad Bridge</title><meta name=theme-color content="#100E14"><link rel=icon href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#100E14;color:#EFEAF4;font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+header{display:flex;align-items:center;gap:12px;font-weight:700;font-size:20px;margin-bottom:28px}header svg{width:44px;height:44px;border-radius:11px}
+main{max-width:440px;margin:0 auto;padding:24px 18px 40px}h1{font-size:29px;line-height:1.15;letter-spacing:-.02em;margin:0 0 8px}p{color:#ACA5B8;margin:0 0 16px}
+#bad{background:#5c2b33;color:#ffdad9;border-radius:12px;padding:12px 14px}[hidden]{display:none!important}
+.top{display:flex;justify-content:space-between;align-items:center;margin:18px 0 8px;font-weight:600}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:24px;min-height:48px}
+.text{background:none;color:#D0BCFF;padding:0 8px;font-weight:600}
+#nets{border-radius:16px;overflow:hidden;background:#1B1822}
+.net{display:flex;width:100%;align-items:center;gap:12px;border-radius:0;background:none;padding:0 16px;min-height:54px;text-align:left;border-bottom:1px solid #332E3D}
+.net:last-child{border:0}.net[aria-pressed=true]{background:#3A3150}.net b{flex:1;font-weight:500;overflow-wrap:anywhere}
+.bars{display:flex;align-items:flex-end;gap:2px}.bars i{width:4px;background:#79747e;border-radius:1px}.bars i.on{background:#D0BCFF}
+.lock{display:flex;color:#ACA5B8}.wait{padding:18px 16px;color:#ACA5B8}label{display:block;margin:20px 0 6px;font-weight:600}
+.field{display:flex;align-items:center;background:#1B1822;border:1px solid #79747e;border-radius:12px}.field:focus-within{border-color:#D0BCFF}
+input{flex:1;min-width:0;height:54px;padding:0 14px;background:none;border:0;outline:0;color:inherit;font:inherit;font-size:17px}
+#own{width:100%;background:none;border:1px solid #79747e;color:#D0BCFF;font-weight:600}
+#go{width:100%;margin-top:24px;background:#D0BCFF;color:#2E1766;font-weight:700}#go:disabled{background:#332E3D;color:#938f99}
+small{display:block;color:#ACA5B8;margin-top:10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}figure{margin:0;text-align:center}figure svg{width:100%;border-radius:12px;display:block}figcaption{margin-top:8px;font-size:15px}#codes{margin-top:28px}
+</style>
+<main><header><svg aria-hidden=true xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72"><rect x="18" y="18" width="72" height="72" fill="#1B1530"/><path d="M27,54 L78,54" fill="none" stroke="#CDBDFF" stroke-width="2.2" stroke-linecap="round"/><path d="M24.5,48.8 C27.8,48.8 33,52.2 33,54 C33,55.8 27.8,59.2 24.5,59.2 C22.6,59.2 22,57 22,54 C22,51 22.6,48.8 24.5,48.8 Z" fill="#CDBDFF"/><path d="M77,49.2 L86,54 L77,58.8 Z" fill="#CDBDFF"/><path d="M36.5,48.5 h7 a2,2 0 0 1 2,2 v7 a2,2 0 0 1 -2,2 h-7 a2,2 0 0 1 -2,-2 v-7 a2,2 0 0 1 2,-2 Z" fill="#FFB829"/><path d="M47,48.5 h7 a2,2 0 0 1 2,2 v7 a2,2 0 0 1 -2,2 h-7 a2,2 0 0 1 -2,-2 v-7 a2,2 0 0 1 2,-2 Z" fill="#F23B4E"/><path d="M57.5,48.5 h7 a2,2 0 0 1 2,2 v7 a2,2 0 0 1 -2,2 h-7 a2,2 0 0 1 -2,-2 v-7 a2,2 0 0 1 2,-2 Z" fill="#2F7BF5"/><path d="M68,48.5 h7 a2,2 0 0 1 2,2 v7 a2,2 0 0 1 -2,2 h-7 a2,2 0 0 1 -2,-2 v-7 a2,2 0 0 1 2,-2 Z" fill="#1FC16B"/></svg><span>HXpad Bridge</span></header><h1 data-t=title></h1><p data-t=intro></p><p id=bad hidden></p>
+<form id=f><div class=top><span data-t=nets></span><button type=button class=text id=again data-t=again></button></div>
+<div id=nets></div>
+<div id=named hidden><label for=s data-t=name></label><div class=field><input id=s autocomplete=off autocapitalize=none spellcheck=false></div></div>
+<div id=secret hidden><label for=p data-t=pass></label><div class=field><input id=p type=password autocomplete=off autocapitalize=none autocorrect=off spellcheck=false><button type=button class=text id=eye></button></div></div>
+<button id=go disabled data-t=go></button><small data-t=hint></small><div class=top><span data-t=alone></span></div><p data-t=direct></p><button type=button id=own data-t=use></button></form>
+<div id=done hidden><p id=said></p></div>
+<section id=codes hidden><div class=top><span data-t=codes></span></div><p data-t=how></p><div class=pair><figure><div id=q1></div><figcaption data-t=q1></figcaption></figure><figure><div id=q2></div><figcaption data-t=q2></figcaption></figure></div></section></main>
+<script src=/qr.js></script>
+<script>
+var T={en:{title:"Choose the Wi-Fi",intro:"Choose the network your tablet, phone or computer uses.",nets:"Networks",again:"Search again",looking:"Looking for networks…",none:"No network found. Search again, or type the name.",other:"Other network…",name:"Network name",pass:"Password",show:"Show",hide:"Hide",go:"Connect",hint:"Only 2.4 GHz networks appear: this board has no 5 GHz.",bad:"The bridge could not join “%”. Check the password and try again.",done:"Saved. The bridge restarts now. Put this device back on “%” and open HXpad. If the password was wrong, the HXpad-Bridge network comes back in about 40 seconds.",codes:"QR codes for another device",how:"Nothing to type: on the other device, scan the first with its camera, then the second in HXpad, in Connect over the network. Whoever scans them can change your presets.",q1:"1. This bridge\u2019s Wi-Fi",q2:"2. HXpad",alone:"No router, on stage",direct:"This device stays on the HXpad-Bridge network and talks straight to the board. There is no internet on it.",use:"Use without a router",owned:"Ready: the bridge now always makes its own network. Stay on it and, in HXpad, connect over the network to 192.168.4.1. To choose another network, open this page again.",fail:"The bridge did not answer. Check that you are still on its network.",short:"A Wi-Fi password has at least 8 characters.",long:"The name or the password is too long."},
+pt:{title:"Escolha o Wi-Fi",intro:"Escolha a rede que o tablet, celular ou computador usa.",nets:"Redes",again:"Procurar de novo",looking:"Procurando redes…",none:"Nenhuma rede encontrada. Procure de novo ou digite o nome.",other:"Outra rede…",name:"Nome da rede",pass:"Senha",show:"Mostrar",hide:"Ocultar",go:"Conectar",hint:"Só aparecem redes de 2,4 GHz: esta placa não usa 5 GHz.",bad:"A ponte não conseguiu entrar em “%”. Confira a senha e tente de novo.",done:"Salvo. A ponte está reiniciando. Volte este dispositivo para a rede “%” e abra o HXpad. Se a senha estiver errada, a rede HXpad-Bridge volta em cerca de 40 segundos.",codes:"QR codes para outro dispositivo",how:"Nada para digitar: no outro dispositivo, leia o primeiro com a câmera e depois o segundo no HXpad, em Conectar pela rede. Quem ler os dois pode mudar os seus presets.",q1:"1. Wi-Fi da ponte",q2:"2. HXpad",alone:"Sem roteador, no palco",direct:"Este dispositivo fica na rede HXpad-Bridge e fala direto com a placa. Não há internet nela.",use:"Usar sem roteador",owned:"Pronto: a ponte agora sempre cria a própria rede. Continue nela e, no HXpad, conecte pela rede em 192.168.4.1. Para escolher outra rede, abra esta página de novo.",fail:"A ponte não respondeu. Confira se você ainda está na rede dela.",short:"Uma senha de Wi-Fi tem pelo menos 8 caracteres.",long:"O nome ou a senha é comprido demais."}};
+var pt=/^pt/i.test(navigator.language),t=T[pt?"pt":"en"],$=function(i){return document.getElementById(i)},pick=null;
+if(pt)document.documentElement.lang="pt-BR";
+document.querySelectorAll("[data-t]").forEach(function(e){e.textContent=t[e.dataset.t]});$("eye").textContent=t.show;
+function warn(m){$("bad").textContent=m;$("bad").hidden=!m}
+function name(){return pick&&pick.other?$("s").value:pick?pick.n:""}
+function ready(){$("go").disabled=!name()}
+function row(n,x){var b=document.createElement("button"),l=document.createElement("b");b.type="button";b.className="net";l.textContent=x.other?t.other:n;b.append(l);
+ if(!x.other){var s=document.createElement("span"),k=x.r>-55?4:x.r>-67?3:x.r>-78?2:1;s.className="bars";for(var i=1;i<5;i++){var c=document.createElement("i");c.style.height=4*i+"px";if(i<=k)c.className="on";s.append(c)}
+  if(x.k){var q=document.createElement("span");q.className="lock";q.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zm2 0h6V8a3 3 0 0 0-6 0z"/></svg>';b.append(q)}b.append(s)}
+ b.setAttribute("aria-pressed","false");
+ b.onclick=function(){pick=x;document.querySelectorAll(".net").forEach(function(o){o.setAttribute("aria-pressed",o===b)});$("named").hidden=!x.other;$("secret").hidden=!x.other&&!x.k;$("p").value="";ready();(x.other?$("s"):x.k?$("p"):$("go")).focus()};$("nets").append(b)}
+function wait(m){var d=document.createElement("div");d.className="wait";d.textContent=m;$("nets").replaceChildren(d)}
+function look(){pick=null;$("named").hidden=$("secret").hidden=true;ready();$("again").disabled=true;wait(t.looking);
+ fetch("/scan").then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+  if(j.failed)warn(t.bad.replace("%",function(){return text(j.failed)}));if(j.nets.length)$("nets").replaceChildren();else wait(t.none);
+  j.nets.forEach(function(x){x.n=text(x.n);row(x.n,x)});row("",{other:1,k:1})}).catch(function(){wait(t.fail)}).then(function(){$("again").disabled=false})}
+function text(h){var a=(h.match(/../g)||[]).map(function(c){return parseInt(c,16)});return new TextDecoder().decode(new Uint8Array(a))}
+$("again").onclick=function(){warn("");look()};$("s").oninput=ready;
+$("eye").onclick=function(){var p=$("p"),v=p.type=="password";p.type=v?"text":"password";this.textContent=v?t.hide:t.show;p.focus()};
+$("f").onsubmit=function(e){e.preventDefault();var n=name(),w=$("secret").hidden?"":$("p").value;if(!n)return;
+ if(pick.k&&!pick.other&&w.length<8||w&&w.length<8)return warn(t.short);
+ var z=function(x){return new TextEncoder().encode(x).length};if(z(n)>32||z(w)>64)return warn(t.long);
+ warn("");$("go").disabled=true;
+ fetch("/wifi",{method:"POST",body:new URLSearchParams({s:n,p:w})}).then(function(r){if(!r.ok)throw 0;$("f").hidden=true;$("said").textContent=t.done.replace("%",function(){return n});$("done").hidden=false}).catch(function(){warn(t.fail);ready()})};
+$("own").onclick=function(){warn("");fetch("/own",{method:"POST"}).then(function(r){if(!r.ok)throw 0;$("f").hidden=true;$("said").textContent=t.owned;$("done").hidden=false}).catch(function(){warn(t.fail)})};
+fetch("/me").then(function(r){return r.json()}).then(function(j){$("q1").innerHTML=qrSvg(qrWifi(j.s,j.c));$("q2").innerHTML=qrSvg(qrPair(j.c));$("codes").hidden=false}).catch(function(){}).then(look);
+</script></html>

@@ -610,7 +610,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     private fun old(number: Int): Boolean {
         val at = here()
         if (!leftRead) {
-            stored(at.preset, at.setlist)?.let { d -> runCatching { Preset.decode(d) }.getOrNull() }?.let(::came)
+            documentTold(at.preset, at.setlist)?.let { d -> runCatching { Preset.decode(d) }.getOrNull() }?.let(::came)
             leftRead = true
         }
         return number in left
@@ -970,12 +970,22 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
      * the slot is then read, and the save is done once it holds the edit buffer under that name. One refused late, or that never
      * shows, is an exception; the command is not sent again.
      */
-    fun save(preset: Int, name: String, setlist: Int = current().setlist, /** the editing visit it belongs to ([Keeper.preset]) */ stay: Any? = null) {
-        keeper?.preset(this, setlist, preset, name, null, stay, null)
-        saveNow(preset, name, setlist)
+    fun save(preset: Int, name: String, setlist: Int? = null, /** the editing visit it belongs to ([Keeper.preset]) */ stay: Any? = null,
+             /** the position the unit is meant to be on; null: the one it is on as this begins */ from: Int? = null) {
+        val open = current()
+        if (from != null && open.preset != from) throw left()
+        val to = setlist ?: open.setlist
+        keeper?.preset(this, to, preset, name, null, stay, null)
+        saveNow(preset, name, to, open.preset)
     }
+    private fun left() = ProtocolException("the unit is on another preset now: nothing was saved", ProtocolException.Limit.LEFT)
 
-    private fun saveNow(preset: Int, name: String, setlist: Int) {
+    /**
+     * The save itself, of whatever the edit buffer has as it arrives: so the unit is asked right before it whether it is still on
+     * [from], for its footswitches and its MIDI take it elsewhere at any moment. What is left between the two is one question's way.
+     */
+    private fun saveNow(preset: Int, name: String, setlist: Int, from: Int) {
+        if (current().preset != from) throw left()
         ways.remove(preset)
         forgetKept(preset, setlist)
         val ended = editor.request(0x47, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong()), NAME to Mp.Str(name.take(16) + "\u0000")),
@@ -983,17 +993,25 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (ended == null) {
             val number = editor.number
             val buffer = preset()
-            confirm(editor, 0x47, number, "the save") {
-                holds(preset, buffer, setlist) && named(preset, name, setlist)
-            }
+            var ran = tempoNow()
+            confirm(editor, 0x47, number, "the save") { val runs = tempoNow(); (holds(preset, buffer, setlist, runs?.takeIf { it == ran }) && named(preset, name, setlist)).also { ran = runs } }
         }
         leftAt = preset; leftRead = false          // the edit buffer goes on, here
         settle(1500)
     }
 
-    /** Whether a slot holds [buffer], in everything a player sets. */
-    fun holds(preset: Int, buffer: Preset, setlist: Int = 0) =
-        stored(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { !differs(buffer, it) } == true
+    /**
+     * Whether a slot holds [buffer], in everything a player sets ([SamePreset.saved]). [tempo]: what the unit runs at and saves; null
+     * where that tells nothing: one tempo for every preset, or one that a clock moves all the time. While a snapshot after the third
+     * plays the buffer is the first bank's, and only what every snapshot has is looked at.
+     */
+    fun holds(preset: Int, buffer: Preset, setlist: Int = 0, tempo: Float? = null): Boolean {
+        val held = documentTold(preset, setlist)?.let { runCatching { Preset.decode(it) }.getOrNull() } ?: return false
+        if (differs(buffer, held)) return false
+        return banks?.other == true || SamePreset.saved(buffer, held, currentRaw()[92]?.long?.toInt() ?: buffer.snapshot, tempo)
+    }
+    /** The tempo that runs, where a save makes it the preset's own. */
+    private fun tempoNow(): Float? = if (global(TEMPO_SELECT)?.long == 2L) null else (global(TEMPO) as? Mp.F32)?.value
 
     /**
      * Whether all that the edit buffer has over its slot is another snapshot recalled. The unit says "edited" (key 117) for that
@@ -1015,7 +1033,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (banks?.more == true && !followed) return "snapshots after the third, not followed"
         val at = current()
         // a preset the firmware opened empty has nothing of its slot's: what it opened as is what an edit would be over
-        val slot = (if (kept) slotKept(at.preset, at.setlist) else stored(at.preset, at.setlist))?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
+        val slot = (if (kept) slotKept(at.preset, at.setlist) else documentTold(at.preset, at.setlist))?.let { runCatching { Preset.decode(it) }.getOrNull() }?.let { if (loaded != null && emptied(it, loaded)) loaded else it } ?: return "the slot was not read"
         val now = read ?: preset()
         // the unit's own word for which one plays: the document's need not follow a recall
         val n = currentRaw()[92]?.long?.toInt() ?: return "which snapshot plays was not said"
@@ -1032,7 +1050,7 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
     /** the last slot's document read for a comparison, by (setlist, preset) */
     private var keptSlot: Pair<Pair<Int, Int>, ByteArray>? = null
     private fun slotKept(preset: Int, setlist: Int): ByteArray? = keptSlot?.takeIf { it.first == setlist to preset }?.second
-        ?: stored(preset, setlist)?.also { keptSlot = (setlist to preset) to it }
+        ?: documentTold(preset, setlist)?.also { keptSlot = (setlist to preset) to it }
     /** Somebody may have written a slot (a save made on the unit itself): the next comparison reads it. */
     fun forgetKept() { keptSlot = null }
     private fun forgetKept(preset: Int, setlist: Int) { if (keptSlot?.first == setlist to preset) keptSlot = null }
@@ -1208,13 +1226,17 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     /**
      * A preset as it is stored in a slot, without loading it (the librarian's getPreset), or null for a slot with no document
-     * (a deleted one). The bytes are the same document the edit buffer travels as.
+     * (a deleted one). The bytes are the same document the edit buffer travels as. An answer that did not come throws: it is no
+     * position without one, and what would be written there, or kept of it, is not known.
      */
-    fun stored(preset: Int, setlist: Int = 0): ByteArray? {
+    fun stored(preset: Int, setlist: Int = 0): ByteArray? = document(slotAnswer(preset, setlist) ?: throw notEnded("the document of position $preset"))
+    /** The same for a look that decides nothing to write or to keep: null also when the answer did not come. */
+    private fun documentTold(preset: Int, setlist: Int): ByteArray? = slotAnswer(preset, setlist)?.let(::document)
+    private fun slotAnswer(preset: Int, setlist: Int): Mp? {
         librarianOpen = true
-        val r = librarian.request(0x04, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000)) ?: return null
-        return document(r)
+        return librarian.request(0x04, Mp.map(SETLIST to Mp.Int(setlist.toLong()), PRESET to Mp.Int(preset.toLong())), maxOf(timeoutMs, 10000))
     }
+    private fun notEnded(what: String) = ProtocolException("the unit took the question and did not give $what", ProtocolException.Limit.NOT_ENDED)
 
     /** The document in an answer: the answer itself, or the value of one of its keys. */
     private fun document(v: Mp): ByteArray? = when (v) {
@@ -1242,10 +1264,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         if (keep) keeper?.preset(this, setlist, preset, name, document, null, was)
         val before = global(TEMPO)
         makeWay()
+        val on = current().preset
         write(doc, whole = true)
         settle(1000)                     // it goes into the storage next: no hurry there
         if (before is Mp.F32) runCatching { setGlobal(TEMPO, Mp.F32(doc.tempo)) }
-        try { saveNow(preset, name, setlist) } finally { if (before is Mp.F32) runCatching { setGlobal(TEMPO, before) } }
+        var gone = false
+        try { saveNow(preset, name, setlist, on) } catch (e: ProtocolException) { gone = e.limit == ProtocolException.Limit.LEFT; throw e
+        // the preset it went to meanwhile runs at its own tempo, unless what runs is still this one's
+        } finally { if (before is Mp.F32) runCatching { if (!gone || global(TEMPO) == Mp.F32(doc.tempo)) setGlobal(TEMPO, before) } }
         settle(500)
     }
 
@@ -1281,14 +1307,14 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
         irPrepared = true
     }
 
-    /** The User IR slots in use. */
-    fun irs(): List<Ir> = irsRead().orEmpty()
+    /** The User IR slots in use, for what is written, erased or backed up by them: when the answer did not come this throws, and no slot is known to be free. */
+    fun irs(): List<Ir> = irsRead() ?: throw notEnded("its User IR list")
 
-    /** The same, or null when the unit gave no list: then no slot is known to be free. */
+    /** The same, or null when the answer did not come. One that came with no list in it says there is none: whether a unit with no IR gives an empty list or nothing is not known. */
     fun irsRead(): List<Ir>? {
         irReady()
-        val r = librarian.request(0x0d, Mp.map(0x65L to Mp.Int(2)), maxOf(timeoutMs, 10000))?.list ?: return null
-        return r.mapNotNull { e -> e.map?.let { m -> Ir(m[0x70]?.long?.toInt() ?: return@let null, (m[NAME] as? Mp.Str)?.text?.substringBefore('\u0000').orEmpty()) } }
+        val r = librarian.request(0x0d, Mp.map(0x65L to Mp.Int(2)), maxOf(timeoutMs, 10000)) ?: return null
+        return r.list.orEmpty().mapNotNull { e -> e.map?.let { m -> Ir(m[0x70]?.long?.toInt() ?: return@let null, (m[NAME] as? Mp.Str)?.text?.substringBefore('\u0000').orEmpty()) } }
     }
 
     /** What HX Edit sends before an IR operation: END, the lists, BEGIN. Without END after the operation the unit stays on "transferring data". */
@@ -1321,7 +1347,11 @@ class Session(link: Link, private val timeoutMs: Long = 3000,
 
     private fun waitIrs(ms: Long, done: (List<Ir>) -> Boolean): Boolean {
         val end = System.nanoTime() / 1_000_000 + ms
-        while (System.nanoTime() / 1_000_000 < end) { if (done(irs())) return true; notify.drain(400) }
+        while (System.nanoTime() / 1_000_000 < end) {
+            // a list that did not come shows nothing, neither that an IR is there nor that it is gone
+            if (irsRead()?.let(done) == true) return true
+            notify.drain(400)
+        }
         return false
     }
 

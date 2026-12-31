@@ -70,7 +70,7 @@ fun LevelStrip(st: UiState, /** read only where they are drawn: they change up t
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tight) 4.dp else 10.dp)) {
         // the level as a text: a tap opens its small window
         Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = true }.heightIn(min = 44.dp).padding(horizontal = if (tight) 6.dp else 10.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text("VOL", fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp, modifier = Modifier.alpha(0.7f))
+            Text("VOL", fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp, modifier = Modifier.alpha(0.7f))
             Text(if (off) stringResource(R.string.volume_off_short) else text(st.volume), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
         // the two meters, the input over the output
@@ -117,7 +117,7 @@ private fun MeterBar(label: String, db: () -> Float?, running: Boolean, onEnable
     val heard by remember { derivedStateOf { now() != null } }
     Row(Modifier.fillMaxWidth().clickable(enabled = !running, onClick = onEnable).alpha(if (running && heard) 1f else 0.4f),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(30.dp), fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp)
+        Text(label, Modifier.width(34.dp), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp)
         Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).drawBehind {
             val v = now() ?: Meter.FLOOR
             val f = ((v - Meter.FLOOR) / -Meter.FLOOR).coerceIn(0f, 1f)

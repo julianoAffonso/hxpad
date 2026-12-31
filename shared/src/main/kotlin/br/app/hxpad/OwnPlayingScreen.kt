@@ -49,7 +49,7 @@ internal fun OwnPlayingDialog(recorder: Recorder) {
                 }
             }
         },
-        confirmButton = { if (failed) TextButton(recorder::dismiss) { Text(stringResource(R.string.close)) } else TextButton(recorder::halt) { Text(stringResource(R.string.cancel)) } })
+        confirmButton = { if (failed) TextButton(recorder::dismiss) { Text(stringResource(R.string.ok)) } else TextButton(recorder::halt) { Text(stringResource(R.string.cancel)) } })
 }
 
 /** -60 to 0 dBFS */

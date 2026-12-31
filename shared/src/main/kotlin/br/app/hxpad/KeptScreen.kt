@@ -1,15 +1,23 @@
 package br.app.hxpad
 
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -68,27 +76,30 @@ private fun what(c: Kept.Copy) = when (c.kind) {
  */
 @Composable
 internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
-    val all = remember(st.keptChanged, st.puttingBack, st.demo) { model.keptCopies() }
+    // the folder is read off the screen's thread; null until it was
+    val read by produceState<List<Kept.Copy>?>(null, st.keptChanged, st.puttingBack, st.demo) { value = withContext(Dispatchers.IO) { model.keptCopies() } }
+    val all = read.orEmpty()
     var open by remember { mutableStateOf(emptySet<String>()) }
     var picked by remember { mutableStateOf<Kept.Copy?>(null) }
     var deleting by remember { mutableStateOf<List<Kept.Copy>?>(null) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹  " + stringResource(R.string.kept_title), Modifier.weight(1f).clickable(onClick = onClose).padding(16.dp), style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = { deleting = all }, enabled = all.isNotEmpty() && !st.puttingBack) { Text(stringResource(R.string.kept_delete_all)) }
+        ScreenTitle(stringResource(R.string.kept_title), onClose) {
+            TextButton(onClick = { deleting = all }, enabled = all.isNotEmpty() && !st.puttingBack, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.kept_delete_all)) }
         }
         HorizontalDivider()
         if (st.puttingBack) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text(stringResource(R.string.kept_about, Kept.MOST), Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        Text(stringResource(R.string.kept_only_here), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.kept_about, Kept.MOST), Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (all.isEmpty()) Text(stringResource(R.string.kept_none), Modifier.padding(16.dp))
+        if (read == null) Unit
+        else if (all.isEmpty()) Text(stringResource(R.string.kept_none), Modifier.padding(16.dp))
         else LazyColumn(Modifier.weight(1f)) {
             items(lines(all, open), key = { it.key }) { line ->
                 when (line) {
-                    is Line.Group -> Entry(stringResource(R.string.kept_group), stringResource(R.string.kept_group_holds, line.copies.size, whenIs(line.copies.maxOf { it.time })) +
-                        (if (line.id in open) "  ▴" else "  ▾"), false, onClick = { open = if (line.id in open) open - line.id else open + line.id }, onPutBack = null, onDelete = { deleting = line.copies })
+                    is Line.Group -> Entry(stringResource(if (line.id.startsWith(Equalizer.VOLUMES)) R.string.kept_group_volumes else R.string.kept_group), stringResource(R.string.kept_group_holds, line.copies.size, whenIs(line.copies.maxOf { it.time })) +
+                        (if (line.id in open) "  ▴" else "  ▾"), false, onClick = { open = if (line.id in open) open - line.id else open + line.id }, onPutBack = null, still = !st.puttingBack, onDelete = { deleting = line.copies })
                     is Line.One -> Entry(line.copy.name, what(line.copy) + " · " + whenIs(line.copy.time), line.inGroup,
-                        onClick = { if (!st.puttingBack) picked = line.copy }, onPutBack = { if (!st.puttingBack) picked = line.copy }, onDelete = { deleting = listOf(line.copy) })
+                        onClick = { if (!st.puttingBack) picked = line.copy }, onPutBack = { if (!st.puttingBack) picked = line.copy }, still = !st.puttingBack, onDelete = { deleting = listOf(line.copy) })
                 }
                 HorizontalDivider()
             }
@@ -99,21 +110,31 @@ internal fun KeptScreen(st: UiState, model: HxViewModel, onClose: () -> Unit) {
         AppDialog(onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.kept_delete_title)) },
             text = { Text(if (copies.size == 1) stringResource(R.string.kept_delete_one, copies[0].name) else stringResource(R.string.kept_delete_many, copies.size)) },
-            confirmButton = { TextButton(onClick = { model.deleteKept(copies); deleting = null }) { Text(stringResource(R.string.kept_delete)) } },
+            confirmButton = { TextButton(onClick = { model.deleteKept(copies); deleting = null }) { Text(stringResource(R.string.kept_delete), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
     }
 }
 
+/** A copy, with the way back for it. Deleting it has no way back: it is in red and stands away from that, at the other end of its line on a phone. */
 @Composable
-private fun Entry(name: String, about: String, indented: Boolean, onClick: () -> Unit, onPutBack: (() -> Unit)?, onDelete: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = if (indented) 32.dp else 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        onPutBack?.let { TextButton(onClick = it) { Text(stringResource(R.string.kept_put_back)) } }
-        TextButton(onClick = onDelete) { Text(stringResource(R.string.kept_delete)) }
+private fun Entry(name: String, about: String, indented: Boolean, onClick: () -> Unit, onPutBack: (() -> Unit)?, /** no copy is on its way back */ still: Boolean, onDelete: () -> Unit) {
+    val narrow = windowClass().compactWidth
+    @Composable
+    fun Told(modifier: Modifier) = Column(modifier) {
+        Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(about, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    @Composable
+    fun Back() { onPutBack?.let { TextButton(onClick = it) { Text(stringResource(R.string.kept_put_back)) } } }
+    @Composable
+    fun Delete() = TextButton(onClick = onDelete, enabled = still, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.kept_delete)) }
+    val line = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = if (indented) 32.dp else 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+    if (narrow) Column(line) {
+        Told(Modifier.fillMaxWidth())
+        // the button's own margin is let out, so its word stands under the name
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.offset(x = (-12).dp)) { Back() }; Spacer(Modifier.weight(1f)); Delete() }
+    } else Row(line, verticalAlignment = Alignment.CenterVertically) { Told(Modifier.weight(1f)); Back(); Spacer(Modifier.width(40.dp)); Delete() }
+}
 
 /** Where a copy goes: its own place suggested, what is there now said, and that it is kept in turn. */
 @Composable

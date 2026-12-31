@@ -1,17 +1,23 @@
 package br.app.hxpad
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +33,9 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import br.app.hxpad.platform.stringResource
 
 /**
  * How much room the app's window has, by the size classes Android names: a width under 600 dp is compact (a phone standing),
@@ -108,12 +116,25 @@ internal fun Modifier.fadesBelow(shade: Color, more: () -> Boolean): Modifier = 
         topLeft = Offset(0f, size.height - fade), size = Size(size.width, fade))
 }
 
-/** The name of a screen that is not the editor, the whole line the way back to it. Lower where the window is short. */
+/** The name of a screen that is not the editor, the way back to it up to what stands beside it ([trailing]: a key typed in a field there is not a tap on the name). Lower where the window is short. */
 @Composable
 fun ScreenTitle(text: String, onClose: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+    val close = stringResource(R.string.close)
     val short = windowClass().compactHeight
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClose).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = if (short) 8.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("‹  $text", Modifier.weight(1f), style = if (short) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val above = if (short) 8.dp else 16.dp
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 48.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("‹  $text", Modifier.weight(1f).fillMaxHeight().clickable(onClickLabel = close, onClick = onClose).padding(start = 16.dp, top = above, bottom = above).wrapContentHeight(Alignment.CenterVertically), style = if (short) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         trailing()
+    }
+}
+
+/** The title of a window that is a place to be in, not a question: the way out of it is where a screen has it, on the title itself. */
+@Composable
+internal fun DialogTitle(text: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val close = stringResource(R.string.close)
+    Row(modifier.clickable(onClickLabel = close, onClick = onClose).heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // a title longer than the window is written smaller, never cut
+        Text(if (text.isEmpty()) "‹" else "‹  $text", Modifier.padding(start = if (text.isEmpty()) 12.dp else 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = LocalTextStyle.current.fontSize, stepSize = 1.sp))
     }
 }

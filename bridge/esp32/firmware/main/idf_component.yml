@@ -1,3 +1,6 @@
 dependencies:
-  espressif/usb: "^1.0.0"          # the USB host library (it left ESP-IDF itself in v6)
-  espressif/mdns: "^1.4.0"         # announces the bridge as _hxpad._tcp, as the other bridges do
+  espressif/usb:                   # the USB host library: it left ESP-IDF itself in v6; in 5.5 it is built in
+    version: "^1.0.0"
+    rules:
+      - if: "idf_version >=6.0"
+  espressif/mdns: "1.16.1"          # announces the bridge as _hxpad._tcp, as the other bridges do; the one tried on a board

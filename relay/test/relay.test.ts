@@ -602,6 +602,29 @@ describe("the brake for an assistant in a loop", () => {
     expect((await call(t.access_token, "job_status")).isError).toBe(true);
   });
 
+  it("lets as many steps be undone, and done again, as the app keeps, and still stops an endless series", async () => {
+    const { app, t } = await paired();
+    app.answer = () => ({ ok: true, result: { ok: true } });
+    for (const tool of ["undo", "redo"]) {
+      app.calls.length = 0;
+      for (let i = 0; i < 15; i++) {
+        const got = await call(t.access_token, tool, { preset: 5 });
+        expect(got.isError, `${tool} ${i + 1}: ${got.text}`).toBe(false);
+      }
+      for (let i = 15; i < 50; i++) expect((await call(t.access_token, tool, { preset: 5 })).isError, `${tool} ${i + 1}`).toBe(false);
+      expect((await call(t.access_token, tool, { preset: 5 })).text).toContain("50 times in a row");
+      expect(app.calls).toHaveLength(50);
+    }
+  });
+
+  it("counts undone steps in the hour like any other call", async () => {
+    const { app, t } = await paired({ hourly: 12 });
+    app.answer = () => ({ ok: true, result: { ok: true } });
+    for (let i = 0; i < 12; i++) expect((await call(t.access_token, "undo", { preset: 5 })).text).not.toContain("times in a row");
+    expect((await call(t.access_token, "undo", { preset: 5 })).text).toContain("Paused, nothing was done: 12 requests");
+    expect(app.calls).toHaveLength(12);
+  });
+
   it("answers one that insists with 429 from the Worker alone, and lets its other calls through", async () => {
     const { app, t, ask } = await paired({ repeats: 2 });
     await ask();

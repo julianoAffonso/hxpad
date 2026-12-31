@@ -71,6 +71,10 @@ android {
 
     buildFeatures { compose = true; buildConfig = true }
 
+    // the unit's USB audio for measuring (UsbReamp.kt); ndkBuild comes with the NDK, so no CMake is installed for it
+    ndkVersion = "27.2.12479018"
+    externalNativeBuild { ndkBuild { path = file("src/main/cpp/Android.mk") } }
+
     // the screens and the session, which the computer's version (:desktop) compiles too
     sourceSets["main"].kotlin.srcDir(rootProject.file("shared/src/main/kotlin"))
     // what serving the unit is made of on any system, the computer's too (:bridge)

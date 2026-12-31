@@ -27,8 +27,8 @@ Fazer primeiro, com a cabeça fresca. Depois de cada item, conferir no visor do 
 1. **[GRAVA]** Em V: adicionar um bloco, tocar no ícone Salvar → o ícone apaga; ir a outro preset e voltar → o bloco está lá.
 2. **[GRAVA]** Em V: ⋮ → Salvar como…, posição W, outro nome → aviso de que W será substituído; depois W tem o bloco e o nome, V continua igual.
 3. **[GRAVA]** Em V com uma alteração: seta › → pergunta Salvar / Descartar / Cancelar; conferir os três (Cancelar fica; Descartar perde; Salvar guarda).
-4. **[GRAVA]** Lista: segurar um preset seu com tempo próprio → Copiar; segurar W → Colar → W igual ao original, **inclusive o BPM** (comparar no visor).
-5. **[GRAVA]** Lista: segurar W → Renomear → nome novo na lista e no visor, sem carregar W.
+4. **[GRAVA]** Lista: ⋮ de um preset seu com tempo próprio → Copiar; ⋮ de W → Colar → W igual ao original, **inclusive o BPM** (comparar no visor).
+5. **[GRAVA]** Lista: ⋮ de W → Renomear → nome novo na lista e no visor, sem carregar W.
 6. **[GRAVA]** Restaurar tudo: abrir o backup feito agora (Abrir arquivo… → o zip) → Restaurar tudo… → confirmar → mensagem com W e V "gravados" e o resto "já iguais"; V e W vazios de novo; seu preset principal igual; BPM e VOLUME como anotados.
 7. **[GRAVA]** **[1ª vez]** Restaurar tudo de novo, sem mudar nada → "0 gravados", e nada pisca no aparelho.
 8. **[GRAVA]** Restaurar tudo a partir do `.hxb` do próprio HX Edit, feito deste aparelho: antes, mude um botão de um preset que está no backup e salve; depois abra o `.hxb` → Restaurar tudo… → esse (e o que mais diferir) é gravado, o resto fica "já igual", uma posição vazia no backup fica como está, e o aparelho volta ao preset em que estava. Se parar, anote a posição e o motivo.

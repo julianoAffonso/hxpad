@@ -175,6 +175,9 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     val lying = window.compactHeight && !window.compactWidth
     // a phone standing gives the window its whole screen: with a dialog's margins the third pair of jacks went to a line of its own
     val standing = window.compactWidth && !lying
+    // a tablet lying down: the whole screen and smaller jacks, so that both lines are in sight
+    val low = !lying && window.width >= 940.dp && window.height < 640.dp
+    val tight = lying || low
     /** a pair of jacks as wide as three of them leave room for */
     val wide = if (window.width >= 1100.dp) 168.dp else 112.dp
     asking?.let { to ->
@@ -214,11 +217,11 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     val upper = stringResource(R.string.route_line, "A"); val lower = stringResource(R.string.route_line, "B"); val both = stringResource(R.string.route_line_both)
     val one = stringResource(R.string.route_line_one)
     @Composable
-    fun Ins(show: Wiring) = Column(verticalArrangement = Arrangement.spacedBy(if (lying) 6.dp else if (standing) 12.dp else 8.dp)) {
+    fun Ins(show: Wiring) = Column(verticalArrangement = Arrangement.spacedBy(if (tight) 6.dp else if (standing) 12.dp else 8.dp)) {
         @Composable
         fun Jacks(letter: String?, colour: Color, line: String, from: LineIn, to: (LineIn) -> Wiring) = JackRow(letter, colour, line, standing, 3, wide) { wide ->
             for (j in JackIn.entries) JackPair(when (j) { JackIn.MAIN -> "Main"; JackIn.RETURN -> "Return"; JackIn.USB -> "USB" }, if (j == JackIn.USB) listOf("5", "6") else listOf("L", "R"),
-                from.side.takeIf { from.jack == j }, colour, stringResource(R.string.route_in_of, line), { s -> why(to(LineIn(j, s))) }, { said = it }, wide, lying) { s -> pick(to(LineIn(j, s))) }
+                from.side.takeIf { from.jack == j }, colour, stringResource(R.string.route_in_of, line), { s -> why(to(LineIn(j, s))) }, { said = it }, wide, tight) { s -> pick(to(LineIn(j, s))) }
         }
         val real = w ?: show; val b = show.b
         if (b == null) Jacks(null, BOTH_PATHS, one, show.a.from) { real.intoBoth(it) }
@@ -229,11 +232,11 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
         }
     }
     @Composable
-    fun Outs(show: Wiring) = Column(verticalArrangement = Arrangement.spacedBy(if (lying) 6.dp else if (standing) 12.dp else 8.dp)) {
+    fun Outs(show: Wiring) = Column(verticalArrangement = Arrangement.spacedBy(if (tight) 6.dp else if (standing) 12.dp else 8.dp)) {
         @Composable
         fun Jacks(letter: String?, colour: Color, line: String, end: LineOut, to: (LineOut) -> Wiring) = JackRow(letter, colour, line, standing, 2, wide) { wide ->
             for (j in JackOut.entries) JackPair(if (j == JackOut.MAIN) "Main" else "Send", listOf("L", "R"), end.side.takeIf { end.jack == j }, colour,
-                stringResource(R.string.route_out_of, line), { s -> why(to(LineOut(j, s))) }, { said = it }, wide, lying,
+                stringResource(R.string.route_out_of, line), { s -> why(to(LineOut(j, s))) }, { said = it }, wide, tight,
                 // a path cannot go to USB alone: a computer hears what the jacks do
                 under = if (j == JackOut.MAIN) "USB 1/2" else "USB 3/4") { s -> pick(to(LineOut(j, s))) }
         }
@@ -273,10 +276,9 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
     val gap = Arrangement.spacedBy(if (window.height < 900.dp) 8.dp else 12.dp)
     val jacks = shown?.takeIf { st.rows == Preset.PARALLEL }
     @Composable
-    fun Close() = TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
-    // where it is wide the way out stands beside the title, or beside the tabs lying down: a line of its own is room for the jacks
-    val above = lying || standing || window.width >= 840.dp
-    val title: (@Composable () -> Unit)? = if (lying) null else { { Row(verticalAlignment = Alignment.CenterVertically) { Text(stringResource(R.string.routing), Modifier.weight(1f)); if (above) Close() } } }
+    fun Close() = DialogTitle("", onDismiss)
+    // the way out is on the title, and beside the tabs lying down, where there is no room for a title
+    val title: (@Composable () -> Unit)? = if (lying) null else { { DialogTitle(stringResource(R.string.routing), onDismiss) } }
     if (standing) return WholeWindow(onDismiss, narrow = window.width < 344.dp, title!!) {
         Strip(small = true); Picture()
         if (jacks != null) Tabs()
@@ -287,14 +289,30 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
         }
         No()
     }
+    @Composable
+    fun Both() = Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gap) {
+        Card(R.string.route_in, Modifier.weight(1.4f).fillMaxHeight()) { Ins(jacks!!) }
+        Card(R.string.route_out, Modifier.weight(1f).fillMaxHeight()) { Outs(jacks!!) }
+    }
+    if (low && route != null) return WholeWindow(onDismiss, narrow = false, { Row(verticalAlignment = Alignment.CenterVertically) { title!!(); Box(Modifier.weight(1f)) { ProvideTextStyle(MaterialTheme.typography.bodyMedium) { Strip(small = true) } } } }) {
+        Picture()
+        // what is said of it stands beside the jacks: under them it would be out of sight
+        Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (jacks != null) Row(Modifier.rolling(MaterialTheme.colorScheme.surface).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Card(R.string.route_in, Modifier.fillMaxHeight()) { Ins(jacks) }
+                Card(R.string.route_out, Modifier.fillMaxHeight()) { Outs(jacks) }
+            }
+            Column(Modifier.weight(1f).rolling(MaterialTheme.colorScheme.surface), verticalArrangement = Arrangement.spacedBy(8.dp)) { Sizes(); Told(); No() }
+        }
+    }
     AppDialog(onDismissRequest = onDismiss, title = title, widest = 1200.dp,
-        confirmButton = { if (!above || lying && route == null) Close() },
+        confirmButton = { if (lying && route == null) Close() },
         text = {
             when {
                 route == null -> {}
                 lying -> Row(horizontalArrangement = gap) {
                     Column(Modifier.weight(0.8f), verticalArrangement = Arrangement.spacedBy(8.dp)) { Column(Modifier.weight(1f, fill = false).rolling(), verticalArrangement = Arrangement.spacedBy(8.dp)) { Strip(small = true); Picture(); Sizes(); Told() }; No() }
-                    if (jacks == null) Close() else Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Tabs() }; Close() }; Column(Modifier.rolling().padding(top = 4.dp)) { if (out) Outs(jacks) else Ins(jacks) } }
+                    if (jacks == null) Close() else Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Close(); Box(Modifier.weight(1f)) { Tabs() } }; Column(Modifier.rolling().padding(top = 4.dp)) { if (out) Outs(jacks) else Ins(jacks) } }
                 }
                 window.width < 840.dp -> Column(verticalArrangement = gap) {
                     Strip(small = true); Picture()
@@ -310,10 +328,7 @@ fun RoutingDialog(st: UiState, onPick: (Wiring) -> Unit, onDismiss: () -> Unit, 
                     Strip(small = false); Picture()
                     Column(Modifier.weight(1f, fill = false).rolling(), verticalArrangement = gap) {
                         Sizes()
-                        if (jacks != null) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = gap) {
-                            Card(R.string.route_in, Modifier.weight(1.4f).fillMaxHeight()) { Ins(jacks) }
-                            Card(R.string.route_out, Modifier.weight(1f).fillMaxHeight()) { Outs(jacks) }
-                        }
+                        if (jacks != null) Both()
                         Told()
                     }
                     No()

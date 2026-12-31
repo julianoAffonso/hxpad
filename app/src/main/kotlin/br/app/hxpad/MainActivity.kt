@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
                     if (!away) FirstMicrophone { firstMicrophone.launch(android.Manifest.permission.RECORD_AUDIO) }
                     if (remoteOpen) PhoneRemoteDialog(remember { remote() }) { remoteOpen = false }
                     claude.value?.let { c -> if (claudeOpen) ClaudeDialog(c) { claudeOpen = false }; ClaudeAsks(c) }
+                    MeasureDialog(model.measure); OwnPlayingDialog(model.recorder)
                     // opened before and made again with the screen: there is one to show
                     androidx.compose.runtime.LaunchedEffect(claudeOpen) { if (claudeOpen && claude.value == null) claude() }
                 }

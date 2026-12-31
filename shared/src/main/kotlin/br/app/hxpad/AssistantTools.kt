@@ -135,6 +135,7 @@ internal class AssistantTools(
     private fun firmware(f: Firmware) = (if (f.kind == Firmware.Kind.STOCK) "Line 6" else "HXtra") + " " + f.versionText
 
     internal fun busy(s: UiState): String? = when {
+        model.equalizer.running -> "HXpad is matching the presets' volumes: nothing else is changed meanwhile"
         model.measure.running -> "HXpad is measuring the sound (measure_status): nothing else is changed meanwhile"
         UnitWork.running.value > 0 || s.working || s.restoring -> "HXpad is at work on the unit (a backup, a restore, a move of presets or an import)"
         s.pendingPreset >= 0 -> "HXpad is asking the person what to do with unsaved edits"

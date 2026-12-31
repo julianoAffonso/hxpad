@@ -65,7 +65,7 @@ class HxEditPictures {
     private fun snapshotBypass() {
         compose.setContent { Themed { EditorOf(preset(selected = 3)) } }
         compose.onNodeWithContentDescription("More for this block").performClick()
-        compose.onNodeWithText("Snapshots: leave its on/off alone").performScrollTo()
+        compose.onNodeWithText("Snapshots do not turn this block on or off").performScrollTo()
         shoot("snapshot-bypass")
     }
     @Test fun snapshotBypassPhone() = snapshotBypass()
@@ -82,7 +82,7 @@ class HxEditPictures {
     private fun commandMenu() = commands(-1) {
         compose.onNodeWithContentDescription("Menu").performClick()
         shoot("commands-menu")
-        compose.onNodeWithText("Clear all commands…").performClick()
+        compose.onNodeWithText("Remove all commands…").performClick()
         shoot("commands-clear")
     }
     private fun commandSlot() = commands(1) { shoot("commands-slot") }
@@ -134,7 +134,7 @@ class HxEditPictures {
         compose.setContent { Themed { EditorOf(preset()) } }
         compose.onNodeWithContentDescription("Menu").performClick()
         shoot("menu")
-        compose.onNodeWithText("Clear all blocks…").performScrollTo().performClick()
+        compose.onNodeWithText("Remove all blocks…").performScrollTo().performClick()
         shoot("clear-blocks")
     }
     @Test fun clearBlocksPhone() = clearBlocks()

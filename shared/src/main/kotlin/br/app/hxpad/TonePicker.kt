@@ -75,12 +75,15 @@ internal fun TonePicker(st: UiState, model: HxViewModel, kind: String, now: Int,
     val low = windowClass().compactHeight
     AppDialog(onDismissRequest = onClose,
         // lying down, a phone has no height to spare for it
-        title = if (low && tones) null else ({ Text(stringResource(if (kind == "nam") R.string.captures else R.string.irs)) }),
+        title = if (low && tones) null else ({ DialogTitle(stringResource(if (kind == "nam") R.string.captures else R.string.irs), onClose) }),
         text = {
             Column(Modifier.rolling()) {
-                if (tones) PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
+                if (tones) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (low) DialogTitle("", onClose)
+                    PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent, modifier = Modifier.weight(1f)) {
                     Tab(tab == 0, { tab = 0 }, text = { Text(stringResource(R.string.tab_unit)) })
                     Tab(tab == 1, { tab = 1 }, text = { Text("TONE3000") })
+                    }
                 }
                 // what is happening is said on both sides
                 if (st.importing.isNotEmpty()) {
@@ -93,7 +96,7 @@ internal fun TonePicker(st: UiState, model: HxViewModel, kind: String, now: Int,
                 else UnitSide(st, kind, now, onPick, onMore, onFile, if (low) 170.dp else 360.dp)
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } })
+        confirmButton = {})
 }
 
 @Composable
@@ -103,7 +106,7 @@ private fun UnitSide(st: UiState, kind: String, now: Int, onPick: (Session.Ir) -
         items(st.irs, key = { it.slot }) { ir ->
             val here = ir.slot + 1 == now
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (here) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                .combinedClickable(onClick = { onPick(ir) }, onLongClick = { onMore(ir) }).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                .rightClick { onMore(ir) }.combinedClickable(onClick = { onPick(ir) }, onLongClick = { onMore(ir) }).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${ir.slot + 1}", Modifier.padding(end = 14.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text(ir.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val more = stringResource(R.string.ir_more, ir.slot + 1)

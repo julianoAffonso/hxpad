@@ -75,7 +75,7 @@ internal fun WindowsOffer(look: () -> Prepare.State = { Prepare.look() }) {
     }
     if (ask) AppDialog(onDismissRequest = { ask = false }, title = { Text(words.title) }, text = { Text(words.what) },
         confirmButton = { TextButton(onClick = { ask = false; scope.launch { told = words.told(withContext(Dispatchers.IO) { Prepare.ask(false, Context.home) }) } }) { Text(words.yes) } },
-        dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.close)) } })
+        dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.cancel)) } })
     told?.let { AppDialog(onDismissRequest = { told = null }, title = { Text(words.title) }, text = { Text(it) },
-        confirmButton = { TextButton(onClick = { told = null }) { Text(stringResource(R.string.close)) } }) }
+        confirmButton = { TextButton(onClick = { told = null }) { Text(stringResource(R.string.ok)) } }) }
 }

@@ -42,9 +42,9 @@ assert.equal(status.demo, true);
 assert.match(status.note, /demonstration/);
 const presets = await ok("list_presets");
 assert.equal(presets.open, 0);
-await ok("open_preset", { number: 1 });
+await ok("open_preset", { number: 10 });
 let p = await ok("get_preset");
-assert.equal(p.preset.number, 1);
+assert.equal(p.preset.number, 10);
 assert.equal(p.path_a.length, 0);
 
 const amps = await ok("search_models", { category: "amp", limit: 3 });
@@ -52,33 +52,33 @@ const delays = await ok("search_models", { category: "delay", limit: 2 });
 const cabs = await ok("search_models", { category: "cab_ir_interp", limit: 1 });
 const model = await ok("get_model", { model_id: delays.models[0].model_id });
 assert.ok(model.knobs.length > 0);
-await ok("add_block", { preset: 1, block: "A1", model_id: amps.models[0].model_id, cab_model_id: cabs.models[0].model_id });
-await ok("add_block", { preset: 1, block: "A3", model_id: delays.models[0].model_id });
-await ok("replace_block", { preset: 1, block: "A3", model_id: delays.models[1].model_id });
-await ok("move_block", { preset: 1, from: "A3", to: "A4" });
-await ok("set_block_on", { preset: 1, block: "A4", on: false });
+await ok("add_block", { preset: 10, block: "A1", model_id: amps.models[0].model_id, cab_model_id: cabs.models[0].model_id });
+await ok("add_block", { preset: 10, block: "A3", model_id: delays.models[0].model_id });
+await ok("replace_block", { preset: 10, block: "A3", model_id: delays.models[1].model_id });
+await ok("move_block", { preset: 10, from: "A3", to: "A4" });
+await ok("set_block_on", { preset: 10, block: "A4", on: false });
 p = await ok("get_preset");
 assert.deepEqual(p.path_a.map((b) => [b.block, b.on]), [["A1", true], ["A4", false]]);
 assert.ok(p.path_a[0].cab);
 const knob = p.path_a[0].values.find((v) => v.min !== undefined && !v.options);
-await ok("set_values", { preset: 1, block: "A1", values: { [knob.knob]: knob.max } });
+await ok("set_values", { preset: 10, block: "A1", values: { [knob.knob]: knob.max } });
 p = await ok("get_preset");
 assert.equal(p.path_a[0].values.find((v) => v.knob === knob.knob).value, knob.max);
-await ok("undo", { preset: 1 });
+await ok("undo", { preset: 10 });
 assert.equal((await ok("get_preset")).path_a[0].values.find((v) => v.knob === knob.knob).value, knob.value);
-await ok("redo", { preset: 1 });
-await ok("choose_snapshot", { preset: 1, snapshot: 2 });
-await ok("remove_block", { preset: 1, block: "A4" });
+await ok("redo", { preset: 10 });
+await ok("choose_snapshot", { preset: 10, snapshot: 2 });
+await ok("remove_block", { preset: 10, block: "A4" });
 assert.equal((await ok("get_preset")).path_a.length, 1);
 
-const first = await asked("save_preset", { preset: 1, name: "From e2e" }, (q) => assert.deepEqual([q.into_slot, q.under_the_name], [1, "From e2e"]));
+const first = await asked("save_preset", { preset: 10, name: "From e2e" }, (q) => assert.deepEqual([q.into_slot, q.under_the_name], [10, "From e2e"]));
 assert.equal(first.json.saved, true, first.body);
-assert.equal((await ok("list_presets")).presets[1].name, "From e2e");
-await ok("set_block_on", { preset: 1, block: "A1", on: false });
-const denied = await asked("save_preset", { preset: 1 }, (q) => assert.match(q.lost, /before these edits/), false);
+assert.equal((await ok("list_presets")).presets[10].name, "From e2e");
+await ok("set_block_on", { preset: 10, block: "A1", on: false });
+const denied = await asked("save_preset", { preset: 10 }, (q) => assert.match(q.lost, /before these edits/), false);
 assert.equal(denied.json.state, "not_done"); assert.match(denied.json.message, /did not say yes/);
 const wrong = await call("set_block_on", { preset: 0, block: "A1", on: true });
-assert.match(wrong.body, /open preset is now 001/);
+assert.match(wrong.body, /open preset is now 010/);
 
 // the demonstration plays Line 6's firmware, which has no holds
 assert.match((await call("get_footswitch_holds")).body, /no hold functions/);
@@ -147,7 +147,7 @@ if (process.env.HXPAD_E2E_TONES) {
   const saved = (await asked("save_preset", { preset: open, name: "Eruption" }, (q) => assert.equal(q.that_slot, "is empty"))).json;
   assert.equal(saved.saved, true);
   assert.equal(saved.preset, empty.empty_preset_slots[0].number, "an empty slot, not the one that holds another preset");
-  assert.equal((await ok("list_presets")).presets[1].name, "From e2e");
+  assert.equal((await ok("list_presets")).presets[10].name, "From e2e");
   assert.equal((await ok("list_presets")).presets[saved.preset].name, "Eruption");
 }
 

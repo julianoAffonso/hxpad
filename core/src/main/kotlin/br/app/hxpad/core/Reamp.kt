@@ -35,6 +35,8 @@ interface Reamp {
         CLIPPED,
         /** the sound stopped coming: unplugged, or the system gave up on it */
         LOST,
+        /** this device's USB drops too much of the sound, or stopped taking it out: plugging in again may help */
+        USB,
         STOPPED,
     }
 

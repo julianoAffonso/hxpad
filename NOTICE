@@ -33,6 +33,15 @@ Other data
 gear.json, the real gear each model is based on, follows the model list of
 HelixHelp (https://helixhelp.com), by Jason Shimmy.
 
+HXpad Bridge board
+------------------
+The program of the ESP32-S3 board (bridge/esp32/firmware) is built with ESP-IDF
+(https://github.com/espressif/esp-idf, Apache-2.0, with parts under their own
+licences) and Espressif's mDNS component
+(https://github.com/espressif/esp-protocols, Apache-2.0). The steps of its QR
+codes (main/qr.js, and Qr.kt of the computer's side) follow Project Nayuki's
+description (https://www.nayuki.io/page/qr-code-generator-library).
+
 Demucs
 ------
 desktop/src/main/resources/separate.onnx says how the model htdemucs_6s of Demucs

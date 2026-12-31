@@ -72,7 +72,7 @@ class MeasureScreenTest {
         until { model.measure.status().getString("state") == "stopped" }
         draw()
         assertEquals(input, unit.buffer.inputSource)
-        tap(app.getString(R.string.close))
+        tap(app.getString(R.string.ok))
         assertTrue("${texts()}", !says(R.string.measure_title))
     }
 }

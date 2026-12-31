@@ -365,6 +365,15 @@ class Preset(val magic: Mp.Str, val sections: Mp.Map) {
     }
 
     /** This preset with the snapshot's LED colour: 0 the unit's own choice, else a place in COLOURS. */
+    fun withSnapshotName(index: Int, name: String): Preset {
+        val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
+        val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")
+        var r = snaps.items.getOrNull(index)?.map ?: throw ProtocolException("no snapshot ${index + 1}")
+        r = r.with(4, Mp.Str(name.take(10) + "\u0000"))
+        if (r[14] is Mp.Bool) r = r.with(14, Mp.Bool(true))
+        return Preset(magic, sections.with(10, s10.with(10, snaps.copy(items = snaps.items.toMutableList().also { it[index] = r }))))
+    }
+
     fun withSnapshotColour(index: Int, colour: Int): Preset {
         val s10 = sections[10]?.map ?: throw ProtocolException("the preset has no snapshots")
         val snaps = s10[10] as? Mp.Arr ?: throw ProtocolException("the preset has no snapshots")

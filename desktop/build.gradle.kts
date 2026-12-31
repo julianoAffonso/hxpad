@@ -189,6 +189,12 @@ tasks.register<JavaExec>("reampCheck") {
     if (project.hasProperty("play")) args("play")
 }
 
+// by hand: "Match volumes" proved against an HX Stomp, or the made-up one (EqualizeOnUnit.kt); without HXPAD_UNIT_PROOF it does nothing
+tasks.register<JavaExec>("equalizeProof") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("br.app.hxpad.EqualizeOnUnitKt")
+}
+
 tasks.test {
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }      // GitHub's log says why, not only where
     maxHeapSize = "2g"

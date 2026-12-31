@@ -1,5 +1,6 @@
 package br.app.hxpad
 
+import android.util.Log
 import br.app.hxpad.platform.Store
 import java.security.SecureRandom
 import java.util.concurrent.Executors
@@ -81,6 +82,8 @@ internal class Relay(
     private val retryMs: Long = 1000,
     /** what the secret is closed with before it is kept */
     private val vault: Vault = KeystoreVault,
+    /** the time of day, by which a spent quota renews */
+    private val now: () -> Long = System::currentTimeMillis,
 ) : AutoCloseable {
     private val address = url.toHttpUrl().newBuilder().addPathSegments("app/socket").build().also {
         require(it.isHttps || it.host == "127.0.0.1") { "the relay is reached over TLS only" }
@@ -117,8 +120,8 @@ internal class Relay(
     @Synchronized fun network(up: Boolean) {
         if (timer.isShutdown) return
         internet = up
-        // no change of network brings the quota back: the wait for its renewal stands
-        if (_state.value.trouble == Trouble.SPENT) return
+        // no change of network brings the quota back: the wait for its renewal stands, until its time has come
+        if (_state.value.trouble == Trouble.SPENT && !(up && renewed())) return
         socket?.cancel(); socket = null
         again?.cancel(false); again = null
         wait = retryMs
@@ -134,6 +137,12 @@ internal class Relay(
         again?.cancel(false); wait = retryMs
         again = timer.schedule(::connect, 0, TimeUnit.MILLISECONDS)
     }
+
+    /** The quota was spent, and by the time of day it has renewed. The timer that waits for it stands still while the device sleeps. */
+    private fun renewed() = _state.value.let { it.trouble == Trouble.SPENT && now() >= it.spentUntil }
+
+    /** The app is seen again: a quota that renewed meanwhile is tried at once. */
+    fun keepUp() { if (renewed()) tryAgain() }
 
     /** The person says a paused Claude may go on ([revoke] is the other answer). */
     fun goOn() {
@@ -174,12 +183,12 @@ internal class Relay(
     }
 
     /**
-     * The secret, kept closed by a key that never leaves the device's key store. One that cannot be opened (the key was lost) is
+     * The secret, kept closed by a key that never leaves the device's key store. One that is [lostForGood] (the key is gone) is
      * replaced, and Claude has to be paired again; with no key store that works it lasts as long as the app, and is never
-     * written as it is.
+     * written as it is. Any other failure to open it is thrown, and what is kept stays: the key store may answer the next time.
      */
     @Synchronized private fun secret(): String = secretNow
-        ?: (kept.getString(SECRET, null)?.let { runCatching { vault.open(it) }.getOrNull() }
+        ?: (kept.getString(SECRET, null)?.let { sealed -> try { vault.open(sealed) } catch (e: Exception) { if (lostForGood(e)) null else throw e } }
             ?: ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
                 .also { made -> runCatching { kept.edit().putString(SECRET, vault.seal(made)).apply() } })
             .also { secretNow = it }
@@ -189,7 +198,13 @@ internal class Relay(
     @Synchronized internal fun connect() {
         again = null
         if (closed || !_state.value.on || socket != null) return
-        socket = client.newWebSocket(Request.Builder().url(address).header("Authorization", "Bearer ${secret()}").build(), Listener())
+        val secret = try { secret() } catch (e: Exception) {
+            Log.w("hxpad", "the relay's secret could not be opened now", e)
+            again = timer.schedule(::connect, wait, TimeUnit.MILLISECONDS)
+            wait = minOf(wait * 2, LONGEST_MS)
+            return
+        }
+        socket = client.newWebSocket(Request.Builder().url(address).header("Authorization", "Bearer $secret").build(), Listener())
     }
 
     @Synchronized private fun disconnect() {
@@ -202,12 +217,12 @@ internal class Relay(
         if (socket !== old) return
         socket = null
         val trouble = if (!internet) Trouble.NO_INTERNET else why
-        val renews = if (trouble == Trouble.SPENT) nextRenewal(System.currentTimeMillis()) else 0
+        val renews = if (trouble == Trouble.SPENT) nextRenewal(now()) else 0
         _state.update { it.copy(connected = false, asks = null, code = null, askingCode = false, pairing = false, paused = null, trouble = trouble,
             spentUntil = if (renews > 0) renews else it.spentUntil) }
         if (!_state.value.on) return
         // once, when it renews: a little after, and not everybody in the same instant
-        val ms = if (renews > 0) renews - System.currentTimeMillis() + SecureRandom().nextInt(LONGEST_MS.toInt()) else maxOf(after, wait)
+        val ms = if (renews > 0) renews - now() + SecureRandom().nextInt(LONGEST_MS.toInt()) else maxOf(after, wait)
         wait = minOf(wait * 2, LONGEST_MS)
         again = timer.schedule(::connect, ms, TimeUnit.MILLISECONDS)
     }
@@ -249,7 +264,7 @@ internal class Relay(
                     assistant.attention()
                 }
                 "pair_over" -> _state.update { if (it.asks?.id == m.optString("id")) it.copy(asks = null, pairing = false) else it.copy(pairing = false) }
-                "quota" -> _state.update { it.copy(spentUntil = nextRenewal(System.currentTimeMillis()), askingCode = false, pairing = false) }
+                "quota" -> _state.update { it.copy(spentUntil = nextRenewal(now()), askingCode = false, pairing = false) }
                 "paused" -> { _state.update { it.copy(paused = m.optInt("count")) }; assistant.attention() }
                 "resumed" -> _state.update { it.copy(paused = null) }
                 "call" -> run(webSocket, m)

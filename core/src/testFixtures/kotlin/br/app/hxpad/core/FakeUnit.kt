@@ -325,6 +325,71 @@ class FakeUnit(slots: Int = 126) : Link {
     }
 
     /**
+     * The unit's USB audio as a measurement uses it (Reamp): what is played into 5/6 comes back on 1/2, as [through] makes it,
+     * only while the edit buffer's input block takes USB 5/6; with another input only silence does. It makes up no preset's
+     * sound: that is what a test gives it.
+     */
+    fun sound(through: (FloatArray) -> FloatArray = { it }) = object : Reamp {
+        override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
+            if (stopped()) throw Reamp.Failed(Reamp.Problem.STOPPED)
+            val out = FloatArray(dry.size + (tailSeconds * Audio.RATE).toInt())
+            if (buffer.inputSource == 6) through(dry).copyInto(out)
+            return Audio(listOf(out, out))
+        }
+    }
+
+    /**
+     * The unit's USB audio with a sound that goes by what the edit buffer holds, so that "Match volumes" can be run whole: the
+     * output block's level and pan, the mixer's two levels, pans and level over two paths, and a loudness of each path's own
+     * made of its blocks (the first value of each one that is on, as if it were its volume). Linear up to full scale, where it
+     * clips. As with [sound], only an input on USB 5/6 hears what is played. [listen] gives [playing] as the person's own
+     * instrument would come in on the dry input. It is no model of how a preset sounds.
+     */
+    fun levelled(playing: () -> FloatArray = { DrySignal.make() }) = object : Reamp {
+        override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
+            if (stopped()) throw Reamp.Failed(Reamp.Problem.STOPPED)
+            val n = dry.size + (tailSeconds * Audio.RATE).toInt()
+            val (left, right) = gains()
+            fun side(g: Float) = FloatArray(n) { if (it < dry.size) (dry[it] * g).coerceIn(-1f, 1f) else 0f }
+            return Audio(listOf(side(left), side(right)))
+        }
+        override fun listen(heard: (FloatArray, FloatArray) -> Boolean) {
+            val x = playing()
+            val quiet = FloatArray(480)
+            repeat(100) { if (!heard(quiet, quiet)) return }
+            var at = 0
+            // round and round, for as long as it is listened to
+            while (heard(FloatArray(480) { x[(at + it) % x.size] }, FloatArray(480) { x[(at + it) % x.size] })) { at += 480; if (at > 60 * Audio.RATE) return }
+        }
+    }
+
+    /** What [levelled] multiplies the left and the right output by. */
+    @Synchronized fun gains(): Pair<Float, Float> {
+        val p = buffer
+        if (p.inputSource != 6) return 0f to 0f
+        fun amount(db: Float) = Math.pow(10.0, db / 20.0).toFloat()
+        fun value(v: Mp?) = (v as? Mp.F32)?.value
+        fun colour(blocks: List<Preset.Block>) = amount(blocks.filter { it.on }.sumOf { b -> value(b.values.firstOrNull())?.takeIf { it in 0f..1f }?.let { (it - 0.5) * 6.0 } ?: 0.0 }.toFloat())
+        /** how much of a side each output gets at that pan */
+        fun panned(x: Float, pan: Float) = x * minOf(1f, 2 * (1 - pan)) to x * minOf(1f, 2 * pan)
+        val (a, b) = p.blocks.partition { it.row == 0 }
+        var (l, r) = if (b.isEmpty()) colour(a).let { it to it } else {
+            val join = p.routingPosition(Preset.MERGE)
+            val mixer = p.routing(Preset.MERGE)!!.values
+            val level = amount(value(mixer.getOrNull(5)) ?: 0f)
+            val upper = panned(colour(a.filter { it.cell < join }) * amount(value(mixer[0])!!) * level, value(mixer[1])!!)
+            val lower = panned(colour(b) * amount(value(mixer[2])!!) * level, value(mixer[3])!!)
+            val after = colour(a.filter { it.cell >= join })
+            (upper.first + lower.first) * after to (upper.second + lower.second) * after
+        }
+        val out = p.endValues(9)
+        val level = amount(value(out.getOrNull(1)) ?: 0f)
+        val pan = value(out.getOrNull(0)) ?: 0.5f
+        l *= level * minOf(1f, 2 * (1 - pan)); r *= level * minOf(1f, 2 * pan)
+        return l to r
+    }
+
+    /**
      * Where a sound sent into one side of the input, or both, comes out of the edit buffer: "Main L", "Main R", "Send L" and
      * "Send R", as measured on a unit's own USB outputs (27/12/2026, HXtra 3.80; docs/COVERAGE.md, Routing). It knows the
      * sides alone, no level: a Pan at an end, a mono block, the Sends of the first two jacks, the split Y, the mixer's
@@ -397,6 +462,10 @@ class FakeUnit(slots: Int = 126) : Link {
     var keepsIrs = false
     /** the next preset rename is only acknowledged, and not done */
     var renamePending = false
+    /** (service, command) to how many times more it is only acknowledged (status 1), neither done nor ever ended: a question whose answer does not come */
+    val unended = HashMap<Pair<Int, Int>, Int>()
+    /** with no IR in it, it answers the list with nothing instead of an empty list: which of the two a unit does is not known */
+    var noListOfNone = false
     /** what the customised firmware's commands answer; null: a firmware without them, which refuses */
     var extras: Mp? = null
     var buildInfo: Mp? = null
@@ -557,7 +626,9 @@ class FakeUnit(slots: Int = 126) : Link {
     private fun answer(p: Port, seq: Mp, command: Int, params: Mp) {
         val answer = try {
             refuse[p.service to command]?.let { no(it.second, it.first) }
-            if (p.service == EDITOR && command == 0x47 && savePending) { if (saveFails == null) editor(command, params); null }
+            val owed = unended[p.service to command] ?: 0
+            if (owed > 0) { unended[p.service to command] = owed - 1; null }
+            else if (p.service == EDITOR && command == 0x47 && savePending) { if (saveFails == null) editor(command, params); null }
             else if (p.service == LIBRARIAN && command == 0x06 && renamePending) null
             else Mp.map(Channel.SEQ to seq, Channel.STATUS to Mp.Int(0), Channel.RESULT to (if (p.service == LIBRARIAN) librarian(command, params) else editor(command, params)))
         } catch (r: Refusal) {
@@ -1036,7 +1107,7 @@ class FakeUnit(slots: Int = 126) : Link {
             Mp.map(0x70L to Mp.Int(slot.toLong()), 0x71L to Mp.Int(sum), NAME to text(ir?.first.orEmpty()), 0x72L to Mp.Int(if (ir == null) 0 else 1),
                 0x73L to Mp.Int(when (ir?.second?.size) { 8192 -> 3; 4096 -> 2; else -> 1 })) }
         0x0b -> { inTransfer("an IR was read"); Mp.Str(irs[int(params, 0x70)]?.second ?: no(), 0xda) }
-        0x0d -> Mp.Arr(irs.map { (slot, ir) -> Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to text(ir.first)) }, 0xdc)
+        0x0d -> if (irs.isEmpty() && noListOfNone) Mp.Nil else Mp.Arr(irs.map { (slot, ir) -> Mp.map(0x70L to Mp.Int(slot.toLong()), NAME to text(ir.first)) }, 0xdc)
         0x0f -> { inTransfer("an IR was deleted"); val slot = int(params, 0x70); if (!keepsIrs) irs.remove(slot); Mp.Nil }
         0x70 -> Mp.Nil
         0xfe -> { irTransfer = false; Mp.Nil }

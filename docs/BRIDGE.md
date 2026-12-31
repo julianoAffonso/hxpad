@@ -18,23 +18,23 @@ separate program will have no more versions.
 The last version is on its [release page](https://github.com/julianoAffonso/hxpad/releases/tag/bridge), and
 `curl -fsSL https://hxpad.app.br/bridge.sh | sh` still installs it or updates an old one. Step by step:
 [help](https://hxpad.app.br/help/#bridge). The code in [bridge/](../bridge) is what remote control runs on; from a checkout,
-`./gradlew :desk:run --args="bridge"` serves a unit too, for development.
+`./gradlew :desk:run --args="bridge"` serves an HX Stomp too, for development.
 
-## The unit does not open
+## The HX Stomp does not open
 
 - **Linux:** your user needs the udev rule [60-hxpad-bridge.rules](../bridge/package/linux/60-hxpad-bridge.rules) in
-  `/etc/udev/rules.d/`, then `sudo udevadm control --reload && sudo udevadm trigger`; unplug the unit and plug it in again. The
+  `/etc/udev/rules.d/`, then `sudo udevadm control --reload && sudo udevadm trigger`; unplug the HX Stomp and plug it in again. The
   `.deb` packages bring it. libusb is `sudo apt install libusb-1.0-0`, and `avahi-utils` lets the app find the computer by itself.
 - **Windows:** quit HX Edit. With Line 6's driver, change nothing, and do not use Zadig. Without it, choose **Prepare Windows**.
-  Not tried on a Windows PC with a unit.
-- **Any system:** one program at a time has the unit. Quit HX Edit, Line 6 Updater, and whichever of HXpad and the Bridge you are
+  Not tried on a Windows PC with an HX Stomp.
+- **Any system:** one program at a time has the HX Stomp. Quit HX Edit, Line 6 Updater, and whichever of HXpad and the Bridge you are
   not using.
 
 ## Who can do what
 
 The same for the old program and for Remote control, called "the bridge" here.
 
-Whoever has the pairing code can change everything on the unit, as with the cable: presets, IRs, Global Settings. So:
+Whoever has the pairing code can change everything on the HX Stomp, as with the cable: presets, IRs, Global Settings. So:
 
 - The bridge listens only on the private network, and lets in one device at a time.
 - The connection is encrypted (TLS 1.3, or 1.2 on Android 9). The pairing code never crosses the network: each side

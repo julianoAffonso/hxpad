@@ -298,7 +298,7 @@ class HelpScreens {
 
         // "Connect over the network", with one other computer found: the look for real ones is one that finds nothing here
         BridgeFinder::class.java.getDeclaredField("os").apply { isAccessible = true }.set(model.bridgeFinder, Os.LINUX)
-        window { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onRemote = {}, onDemo = {}); NetConnect(model) {} }.let { scene ->
+        window { Waiting(UiState(link = Link.NoUnit), {}, {}, {}, onRemote = {}, onDemo = {}); androidx.compose.runtime.CompositionLocalProvider(LocalContext provides app) { NetConnect(model) {} } }.let { scene ->
             scene.settle()
             model.bridgeFinder.found.value = listOf(BridgeFinder.Found("HXpad (studio)", "192.168.0.10", BridgeWire.PORT, "made-up"))
             scene.save("network")

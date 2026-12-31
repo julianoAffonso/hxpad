@@ -30,7 +30,7 @@ import br.app.hxpad.platform.kept
 import br.app.hxpad.platform.openPage
 import br.app.hxpad.platform.stringResource
 
-private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial, Install, Kept }
+private enum class Screen { Editor, Presets, Browser, Settings, About, Commands, Trial, Install, Kept, Equalize }
 
 @Composable
 internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Unit, onTone: (String) -> Unit, onMeters: () -> Unit,
@@ -47,7 +47,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     var footswitchHeld by rememberSaveable { mutableStateOf(false) }      // that one, or the preset's, at its hold
     var commandsAt by rememberSaveable { mutableStateOf(-1) }      // the slot the footswitches of the preset open at
     val context = br.app.hxpad.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.clearMessage() }     // what went wrong on one screen is not the next one's
+    androidx.compose.runtime.LaunchedEffect(screen) { ErrorReports.screen = screen.name; model.metersSeen = screen == Screen.Editor || screen == Screen.Presets || screen == Screen.Browser; model.clearMessage() }     // what went wrong on one screen is not the next one's
     val unitWork by UnitWork.running.collectAsStateWithLifecycle()
     val installing = UnitWork.firmware.collectAsStateWithLifecycle().value > 0
     val autoBlocker = remember { AutoBlocker.available(context) }
@@ -65,7 +65,7 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
     if (briefly != null) androidx.compose.runtime.LaunchedEffect(briefly) { model.tell(briefly); if (st.notice.isNotEmpty()) model.clearNotice() else model.clearBackupResult() }
     else if (st.notice.isNotEmpty()) NoticeDialog(st.notice, model::clearNotice)
     // how a backup ended is said also when the unit went away with it
-    else if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
+    else if (st.backupResult.isNotEmpty()) NoticeDialog(if (st.backupResult == "ok") stringResource(R.string.backup_done) else if (st.backupResult.startsWith(Backup.MISSED_PRESETS)) stringResource(R.string.backup_done_not_whole, st.backupResult.substringAfter('\n').replace("\n", "\n• ")) else if (st.backupResult.startsWith("ok\n")) stringResource(R.string.backup_done_but, st.backupResult.removePrefix("ok\n").replace("\n", "\n• ")) else stringResource(R.string.backup_failed, st.backupResult),
         onClose = { model.clearBackupResult() })
     // a move that would lose what this firmware has no place for: asked before anything is written
     else if (st.moveLoses != null && st.link == Link.Connected && st.backup == null) AppDialog(onDismissRequest = { model.answerMoveLoss(false) },
@@ -88,6 +88,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         dismissButton = { TextButton(onClick = { model.allowNoCopy(false) }) { Text(stringResource(R.string.cancel)) } },
         confirmButton = { TextButton(onClick = { model.allowNoCopy(true) }) { Text(stringResource(R.string.kept_no_copy_go)) } })
     var restoreAll by remember { mutableStateOf(false) }      // the whole backup back: asked twice, since it writes over the unit
+    // the backup it was asked for went with its session
+    if (st.restore.isEmpty()) restoreAll = false
     if (restoreAll) RestoreAllDialog(st.restore.size, st.restoreWhole, onGo = { restoreAll = false; model.restoreAll() }, onClose = { restoreAll = false }, list = st.restoreList, settings = st.restoreSettings, edits = editsNote(st, R.string.preset_paste_edits))
     else if (st.restore.isNotEmpty()) AppDialog(onDismissRequest = { model.restorePreset(null) },
         title = { androidx.compose.material3.Text(br.app.hxpad.platform.stringResource(if (st.restoreList) R.string.restore_pick_list else R.string.restore_pick)) },
@@ -122,10 +124,11 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
         // shown whatever the link is: during the run the unit is other USB devices, and it may start from update mode
         if (screen == Screen.Install) { InstallScreen(bridge = remember { model.installBridge() }, lend = model::lendForFirmware, takeBack = model::takeBack, edits = editsNote(st, R.string.preset_paste_edits), onClose = { screen = Screen.About }, onInstalled = model::learnQuietly); return@Column }
         if (screen == Screen.Trial) { RamTrialScreen(lend = model::lendForFirmware, takeBack = model::takeBack, edits = editsNote(st, R.string.preset_paste_edits), onClose = { screen = Screen.About }); return@Column }
-        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { if (st.demo) model.tell(demoFirst) else trialAsked = true }, onInstall = { if (st.demo) model.tell(demoFirst) else screen = Screen.Install }, onClose = { screen = Screen.Editor },
+        if (screen == Screen.About) { BackHandler { screen = Screen.Editor }; About(st.updateChecking, st.firmware, st.runs.takeIf { st.link == Link.Connected }, board = st.link == Link.Connected && model.onBoard, onUpdate = { model.checkUpdate(byHand = true) }, onTrial = { if (st.demo) model.tell(demoFirst) else trialAsked = true }, onInstall = { if (st.demo) model.tell(demoFirst) else screen = Screen.Install }, onClose = { screen = Screen.Editor },
             bridge = model.bridge?.takeIf { st.link == Link.Connected }?.address, onLeaveBridge = { model.leaveBridge(); screen = Screen.Editor }, onRemote = onRemote, onAssistant = onAssistant); return@Column }
+        if (screen == Screen.Equalize && st.link == Link.Connected) { if (st.demo) DemoBar(model::leaveDemo); EqualizeScreen(st, model, onClose = { screen = Screen.Editor }); return@Column }
         if (screen == Screen.Kept) { BackHandler { screen = Screen.Editor }; KeptScreen(st, model, onClose = { screen = Screen.Editor }); return@Column }
-        if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onRemote = onRemote, onAbout = { screen = Screen.About }, installing = installing, onDemo = model::connectDemo, serving = serving, onStop = model::leaveBridge, network = model.bridge != null); return@Column }
+        if (st.link != Link.Connected) { Waiting(st, model::retry, onNet = { net = true }, onRemote = onRemote, onAbout = { screen = Screen.About }, installing = installing, onDemo = model::connectDemo, serving = serving, onStop = model::leaveBridge, network = model.bridge != null, last = if (serving || installing) null else lastPaired(model), onLast = model::connectBridge); return@Column }
         if (st.demo) DemoBar(model::leaveDemo)
         // the unit went to another preset under the list, or while the app was away: the cell it was opened for is another preset's now
         if (screen == Screen.Browser && browserOf != st.preset) androidx.compose.runtime.LaunchedEffect(Unit) { screen = Screen.Editor; model.editElsewhere() }
@@ -156,7 +159,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
                 Editor(st, model, covered = screen == Screen.Presets, behind = screen == Screen.Presets || screen == Screen.Browser, onRemote = onRemote, onAssistant = onAssistant, onPresets = { screen = Screen.Presets }, onBrowse = { browserCell = it; browserOf = st.preset; screen = Screen.Browser },
                     onSettings = { settingsPage = ""; model.loadSettings(); screen = Screen.Settings },
                     onCommands = { commandsAt = -1; footswitchHeld = false; model.loadSettings(); screen = Screen.Commands },
-                    onHolds = { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone, onKept = { screen = Screen.Kept })
+                    onHolds = { n, held -> settingsPage = "Footswitches"; footswitchAt = n; footswitchHeld = held; model.loadSettings(); screen = Screen.Settings }, onAbout = { screen = Screen.About }, onMeters = onMeters, onBackup = onBackup, onPickFile = onPickFile, onTone = onTone, onKept = { screen = Screen.Kept },
+                    onEqualize = if (model.equalizer.never) null else ({ screen = Screen.Equalize }))
             }
         }
     }
@@ -168,7 +172,8 @@ internal fun App(model: HxViewModel, onBackup: () -> Unit, onPickFile: () -> Uni
 
 @Composable
 internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout: () -> Unit, onRemote: (() -> Unit)? = null, /** a firmware is on its way in, begun by a screen that is gone */ installing: Boolean = false,
-                     /** "Try without a unit"; null: not offered */ onDemo: (() -> Unit)? = null, serving: Boolean = false, /** ends the wait for another device's unit */ onStop: () -> Unit = {}, /** it is another device's unit that is being reached */ network: Boolean = false) {
+                     /** "Try without a unit"; null: not offered */ onDemo: (() -> Unit)? = null, serving: Boolean = false, /** ends the wait for another device's unit */ onStop: () -> Unit = {}, /** it is another device's unit that is being reached */ network: Boolean = false,
+                     /** the paired device used last: one tap away */ last: Bridges.Bridge? = null, onLast: (Bridges.Bridge) -> Unit = {}) {
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(if (installing) stringResource(R.string.firmware_running) else when (st.link) {
             Link.NoUnit -> st.error.ifEmpty { stringResource(R.string.no_unit) }      // a bridge's session that ended says why
@@ -184,6 +189,10 @@ internal fun Waiting(st: UiState, retry: () -> Unit, onNet: () -> Unit, onAbout:
             Spacer(Modifier.height(16.dp))
             Button(onClick = retry) { Text(stringResource(R.string.retry)) }
             Spacer(Modifier.height(8.dp))
+            if (last != null) {
+                androidx.compose.material3.OutlinedButton(onClick = { onLast(last) }) { Text(stringResource(R.string.net_connect_last, last.name.ifEmpty { last.host }), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                Spacer(Modifier.height(8.dp))
+            }
             if (serving) Text(stringResource(R.string.net_serving), textAlign = androidx.compose.ui.text.style.TextAlign.Center) else androidx.compose.material3.OutlinedButton(onClick = onNet) { Text(stringResource(R.string.net_connect)) }
             if (onRemote != null) {
                 Spacer(Modifier.height(8.dp))

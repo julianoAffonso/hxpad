@@ -3,23 +3,30 @@
 #include "esp_timer.h"
 #include "mbedtls/ssl.h"
 
-int wire_poll(mbedtls_ssl_context *ssl, hxb_reader_t *r, hxb_frame_t *f)
+int wire_poll(mbedtls_ssl_context *ssl, hxb_reader_t *r, hxb_frame_t *f, size_t max)
 {
     for (;;) {
         uint8_t *dst; size_t want;
-        if (!r->in_body) { dst = r->hdr + r->have; want = 3 - r->have; }
+        if (r->skip) { dst = f->data; want = r->skip < sizeof f->data ? r->skip : sizeof f->data; }
+        else if (!r->in_body) { dst = r->hdr + r->have; want = 3 - r->have; }
         else { dst = f->data + r->have; want = r->need - r->have; }
         if (want > 0) {
             int n = mbedtls_ssl_read(ssl, dst, want);
             if (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE || n == MBEDTLS_ERR_SSL_TIMEOUT) return 0;
             if (n <= 0) return -1;
+            if (r->skip) { r->skip -= n; continue; }
             r->have += n;
             if (r->have < (r->in_body ? r->need : 3)) continue;
         }
         if (!r->in_body) {
             f->type = r->hdr[0];
-            f->len = ((uint16_t)r->hdr[1] << 8) | r->hdr[2];
-            if (f->len > HXB_MAX_FRAME) return -1;
+            size_t len = ((size_t)r->hdr[1] << 8) | r->hdr[2];
+            if (len > max) {
+                if (max < HXB_MAX_FRAME || f->type == F_OUT) return -1;
+                r->have = 0; r->skip = len;
+                continue;
+            }
+            f->len = len;
             r->need = f->len; r->have = 0; r->in_body = true;
             if (f->len > 0) continue;
         }

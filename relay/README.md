@@ -28,9 +28,10 @@ same host. `Relay.ADDRESS` in the app says the same.
   nothing done. A socket that drops answers the waiting ones "not done", and the one under way "may have been done".
 - Waiting keeps the object awake: 128 MB billed for the time, so 90 s of waiting is at most 11.5 GB-s of the day's 13,000, and
   calls of the same app that wait together share it.
-- **A loop** (`src/brake.ts`): the same call with the same answer 10 times in a row (40 for `job_status` and `hxpad_status`) and the
-  next is not sent; 500 calls of a device within an hour and it pauses until the person says to go on in HXpad. After 3 refusals
-  the Worker alone answers 429 for 60 s. Measured locally, the whole process: 1.6 ms for such a refusal, 5.1 ms for a call that is
+- **A loop** (`src/brake.ts`): the same call with the same answer 10 times in a row (40 for `job_status` and `hxpad_status`, 50
+  for `undo` and `redo`, the steps the app keeps) and the next is not sent; 500 calls of a device within an hour and it pauses
+  until the person says to go on in HXpad. After 3 refusals the Worker alone answers 429 for 60 s. Measured locally, the whole
+  process: 1.6 ms for such a refusal, 5.1 ms for a call that is
   sent. It still costs a Worker request: a loop that ignores Retry-After at one call a second would take 86,400 of the day's 100,000.
 - **A socket nobody paired** can be opened by anyone: its hello is at most 64 KB and changes at most 6 times an hour; codes are
   10 an hour for it (20 once paired) and 30 for one address; what a never-paired app left is deleted after a day.

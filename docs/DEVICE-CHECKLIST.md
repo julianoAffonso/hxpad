@@ -27,7 +27,7 @@ Do these first, with a fresh head. After each item, look at the unit's own scree
 1. **[WRITES]** In V: add a block, tap the Save icon → the icon goes dark; go to another preset and back → the block is there.
 2. **[WRITES]** In V: ⋮ → Save as…, position W, another name → a warning that W will be replaced; then W has the block and the name, V is as it was.
 3. **[WRITES]** In V with an edit: the › arrow → the question Save / Discard / Cancel; try all three (Cancel stays; Discard loses; Save keeps).
-4. **[WRITES]** List: hold a preset of yours that has its own tempo → Copy; hold W → Paste → W equals the original, **its BPM included** (compare on the unit's screen).
+4. **[WRITES]** List: ⋮ of a preset of yours that has its own tempo → Copy; ⋮ of W → Paste → W equals the original, **its BPM included** (compare on the unit's screen).
 5. **[WRITES]** List: hold W → Rename → the new name in the list and on the unit, without W being loaded.
 6. **[WRITES]** Restore all: open the backup just made (Open a file… → the zip) → Restore all… → confirm → the message counts W and V as "written" and the rest as "already the same"; V and W are empty again; your main preset is the same; BPM and VOLUME as noted.
 7. **[WRITES]** **[first time]** Restore all again, with nothing changed → "0 written", and nothing flickers on the unit.

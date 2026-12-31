@@ -51,10 +51,7 @@ class MeasureSessionTest {
     private inner class Sound : Reamp {
         override fun reamp(dry: FloatArray, tailSeconds: Double, stopped: () -> Boolean): Audio {
             onHear(++heard)
-            if (stopped()) throw Reamp.Failed(Reamp.Problem.STOPPED)
-            val out = FloatArray(dry.size + (tailSeconds * Audio.RATE).toInt())
-            if (unit.buffer.inputSource == 6) then(shade(dry, shape(position()))).copyInto(out)
-            return Audio(listOf(out, out))
+            return unit.sound({ then(shade(it, shape(position()))) }).reamp(dry, tailSeconds, stopped)
         }
     }
 
@@ -261,6 +258,74 @@ class MeasureSessionTest {
         until("back") { st.link == Link.Connected }
         until("the input put back") { unit.buffer.inputSource == input }
         until("and the knob") { value() == 0.5f }
+        until("nothing is owed") { !noted.exists() }
+    }
+
+    private val noted get() = java.io.File(app.noBackupFilesDir, "measure-owed.json")
+
+    /** A measurement run through, the unit and the note as they were in its middle kept: what an app killed there leaves. */
+    private fun killed(mode: String = "refine", at: Int = 6): Pair<Preset, String> {
+        var left: Pair<Preset, String>? = null
+        onHear = { if (it == at) left = unit.buffer to noted.readText() }
+        go(mode)
+        assertFalse("a measurement that ended leaves no note", noted.exists())
+        return left!!
+    }
+
+    /** The app opened again on a unit whose edit buffer is [buffer], with [note] on its disk. */
+    private fun openedAgain(buffer: Preset, note: String, done: (HxViewModel) -> Unit) {
+        vm.lend()
+        unit.buffer = buffer
+        noted.writeText(note)
+        val again = HxViewModel(app).quick()
+        try {
+            again.connectTo { unit.also { it.again() } }
+            until("connected again") { again.state.value.link == Link.Connected }
+            done(again)
+        } finally { again.lend() }
+    }
+
+    private fun knobOf(p: Preset) = (p.blocks.first { it.cell == cell }.values[knob] as Mp.F32).value
+
+    @Test fun `an app killed in the middle puts the input and the knob back at its next start, saving nothing`() {
+        connect()
+        val input = unit.buffer.inputSource
+        val (buffer, note) = killed()
+        assertEquals(6, buffer.inputSource)
+        assertNotEquals("the try had turned the knob", 0.5f, knobOf(buffer))
+        val stored = unit.stored.map { it?.toList() }
+        openedAgain(buffer, note) {
+            until("put back") { unit.buffer.inputSource == input && knobOf(unit.buffer) == 0.5f && !noted.exists() }
+            assertEquals("no stored preset is written", stored, unit.stored.map { it?.toList() })
+        }
+    }
+
+    @Test fun `killed while only checking, the input is put back too`() {
+        connect()
+        val input = unit.buffer.inputSource
+        val (buffer, note) = killed("check", at = 1)
+        openedAgain(buffer, note) { until("put back") { unit.buffer.inputSource == input && !noted.exists() } }
+    }
+
+    @Test fun `what the person turned after the app was killed is left as they have it`() {
+        connect()
+        val input = unit.buffer.inputSource
+        val (buffer, note) = killed()
+        val block = buffer.blocks.first { it.cell == cell }
+        openedAgain(buffer.withValue(block.row, block.column, knob, Mp.F32(0.91f)), note) {
+            until("the input") { unit.buffer.inputSource == input && !noted.exists() }
+            assertEquals(0.91f, knobOf(unit.buffer))
+        }
+    }
+
+    @Test fun `a note of another preset changes nothing and is dropped`() {
+        connect()
+        val (buffer, note) = killed()
+        openedAgain(buffer, JSONObject(note).put("name", "Another one").toString()) {
+            until("dropped") { !noted.exists() }
+            Thread.sleep(500)
+            assertEquals(6, unit.buffer.inputSource)
+        }
     }
 
     @Test fun `another preset chosen in the middle ends it and nothing is written over that one`() {

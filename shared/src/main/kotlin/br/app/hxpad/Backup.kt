@@ -10,11 +10,8 @@ import br.app.hxpad.core.Keeper
 import br.app.hxpad.core.Preset
 import br.app.hxpad.core.ProtocolException
 import br.app.hxpad.core.RefusedException
-import br.app.hxpad.core.SecondBank
+import br.app.hxpad.core.SamePreset
 import br.app.hxpad.core.Session
-import br.app.hxpad.core.hasMoreSnapshots
-import br.app.hxpad.core.secondBank
-import br.app.hxpad.core.thirdBank
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -30,17 +27,30 @@ import org.json.JSONObject
  */
 object Backup {
     const val FORMAT = 1
+    /** how the word of a backup made begins when presets are missing in it; those and the IRs follow, one a line */
+    const val MISSED_PRESETS = "ok presets"
     /** the Global Settings' IDs a unit may answer: the main store, the I/O store and a customised firmware's own */
     private val SETTINGS = 0..255
+    /** so many presets not read from the first on, and none that was: the backup ends there */
+    private const val NONE_COMES = 8
 
     fun write(s: Session, names: List<String>, appVersion: String, out: OutputStream, progress: (done: Int, of: Int) -> Unit): Written {
+        if (names.isEmpty()) throw ProtocolException("the unit did not give its list of presets", ProtocolException.Limit.NOT_ENDED)
         val irs = s.irs(); val of = names.size + irs.size
-        val missed = ArrayList<String>(); val irIndex = JSONArray()
+        val missed = ArrayList<String>(); val presetsMissed = ArrayList<String>(); val irIndex = JSONArray()
         ZipOutputStream(out).use { zip ->
             val index = JSONArray()
             for ((i, name) in names.withIndex()) {
                 progress(i, of)
-                val doc = s.stored(i)
+                // one that does not come does not take the rest with it, as with the IRs below; it is marked for what it is, and never as an empty one
+                val doc = try { s.stored(i) } catch (e: Exception) {
+                    if (e is ProtocolException) s.current() else if (e !is RefusedException) throw e
+                    presetsMissed += "%03d %s".format(i, name)
+                    index.put(JSONObject().put("slot", i).put("name", name).put("empty", false).put("unread", true))
+                    // a unit that gives none of them is no unit backed up
+                    if (presetsMissed.size == minOf(names.size, NONE_COMES) && presetsMissed.size == i + 1) throw e
+                    continue
+                }
                 index.put(JSONObject().put("slot", i).put("name", name).put("empty", doc == null))
                 if (doc != null) {
                     zip.putNextEntry(ZipEntry("presets/%03d.hxp".format(i)))
@@ -73,17 +83,19 @@ object Backup {
             entry("manifest.json", JSONObject().put("format", FORMAT).put("app", "hxpad").put("version", appVersion)
                 .put("device", "HX Stomp").put("presets", names.size).put("irs", irIndex.length()).put("made", java.time.Instant.now().toString()).toString(1))
         }
-        return Written(irIndex.length(), missed)
+        return Written(irIndex.length(), missed, presetsMissed)
     }
 
-    /** What a backup took with it besides the presets and the settings: how many IRs, and those that could not be read. */
-    class Written(val irs: Int, val missed: List<String>)
+    /** What a backup took with it besides the settings: how many IRs, those that could not be read, and the presets that could not. */
+    class Written(val irs: Int, val missed: List<String>, val presetsMissed: List<String> = emptyList())
 
     /** A preset of an opened backup: the slot it came from, its name there and its document. */
     class Entry(val slot: Int, val name: String, val doc: ByteArray)
 
     /** An opened backup: its presets in slot order and its Global Settings by ID, typed as the unit gave them. */
-    class Opened(val presets: List<Entry>, val settings: Map<Int, Mp>, val irs: List<Session.IrData> = emptyList())
+    class Opened(val presets: List<Entry>, val settings: Map<Int, Mp>, val irs: List<Session.IrData> = emptyList(),
+                 /** the presets that could not be read as it was made, by position and name: it has nothing for them, and a restore leaves what is there */
+                 val unread: List<String> = emptyList())
 
     /** How a whole restore went: what was written, what was already the same, and what the unit would not take. */
     class Report(val presets: Int, val presetsSame: Int, val settings: Int, val settingsSame: Int, val refused: List<String>, val irs: Int = 0, val irsSame: Int = 0,
@@ -140,7 +152,8 @@ object Backup {
         val called = HashMap<Int, String>()
         runCatching { JSONArray(irNames) }.getOrNull()?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { called[it.optInt("slot", -1)] = it.optString("name") } }
         val irs = samples.toSortedMap().filter { (slot, b) -> slot in 0..127 && (b.size == 4096 || b.size == 8192) }.map { (slot, b) -> Session.IrData(slot, called[slot].orEmpty().ifEmpty { "IR ${slot + 1}" }, b) }
-        return Opened(presets, values, irs)
+        val unread = (0 until (named?.length() ?: 0)).mapNotNull { i -> named?.optJSONObject(i)?.takeIf { it.optBoolean("unread") }?.let { "%03d %s".format(it.optInt("slot", i), it.optString("name")).trim() } }
+        return Opened(presets, values, irs, unread)
     }
 
     /**
@@ -216,72 +229,10 @@ object Backup {
         return Report(written, same, set, setSame, refused, irs, irsSame)
     }
 
-    /**
-     * Whether a stored document is the backup's in everything a player set. Byte for byte it rarely is: the unit rewrites a
-     * footswitch's default label, the visited mark of snapshots, and adds the values of knobs its firmware gives a model; in
-     * series it has the merge at the end. What the snapshot the preset opens on keeps for itself is the blocks' own, which are
-     * compared; one never visited says nothing, and what a pedal moves stands where the pedal does.
-     * Snapshots 4 to 6 count ([SecondBank]) where [six] says that the firmware has them, and 7 to 9 where [nine] does: any
-     * other drops them on a save. How the rows run counts where [rows] says that the firmware knows it.
-     */
-    fun sameForAPlayer(stored: ByteArray, backup: ByteArray, six: Boolean = true, nine: Boolean = six, rows: Boolean = true): Boolean {
-        if (stored.contentEquals(backup)) return true
-        val got = runCatching { Preset.decode(stored) }.getOrNull() ?: return false
-        val want = runCatching { Preset.decode(backup) }.getOrNull() ?: return false
-        return alike(got, want) && (!six || SecondBank.same(want, got.secondBank, want.secondBank)) && (!nine || SecondBank.same(want, got.thirdBank, want.thirdBank)) &&
-            ends(got) == ends(want) && routes(got, rows) == routes(want, rows) && follows(got) == follows(want) &&
-            (0 until minOf(got.snapshots.size, want.snapshots.size)).all { n -> n == want.snapshot || !want.snapshots[n].valid || keeps(got, n) == keeps(want, n) }
-    }
-    /** The blocks with all that is assigned to them, the commands, the snapshots' looks and what they turn on. */
-    private fun alike(got: Preset, want: Preset): Boolean {
-        fun same(a: Preset.Block, b: Preset.Block) = a.row == b.row && a.column == b.column && a.model == b.model && a.secondModel == b.secondModel &&
-            a.on == b.on && a.values.take(b.values.size) == b.values && a.second.take(b.second.size) == b.second
-        return got.blocks.size == want.blocks.size && got.blocks.zip(want.blocks).all { same(it.first, it.second) } &&
-            switches(got) == switches(want) &&
-            (got.hasMoreSnapshots && want.hasMoreSnapshots).let { assigned(got, it) == assigned(want, it) } && got.commands == want.commands &&
-            got.snapshots.map { it.name to it.colour } == want.snapshots.map { it.name to it.colour } &&
-            want.snapshots.indices.all { !want.snapshots[it].valid || got.snapshots.getOrNull(it)?.valid == true && got.heardStates(it) == want.heardStates(it) } &&
-            got.inputSource == want.inputSource && got.tempo == want.tempo &&
-            listOf(Preset.SPLIT, Preset.MERGE).all { got.routing(it) == want.routing(it) }
-    }
-    /**
-     * What is assigned. The number is the unit's bookkeeping, and a write closes a gap in them ([Preset.dense]); but snapshots 4 to 9 keep
-     * their values by it, so where both presets have some ([byNumber]) the same value under another number is another's value.
-     */
-    private fun assigned(p: Preset, byNumber: Boolean) = p.controllers.map { if (byNumber) it else it.copy(index = 0) }.toSet()
-    /** What each footswitch holds; of the order only the first counts, which names and colours it. */
-    private fun switches(p: Preset) = p.switches.map { it.copy(label = "", place = minOf(it.place, 1)) }.toSet()
-    private fun ends(p: Preset) = listOf(p.endValues(0), p.endValues(9), p.inputImpedance, p.inputPad)
-    /** How the rows run and where the second one leaves the first and comes back, as a unit that knows of it holds them once loaded. */
-    private fun routes(p: Preset, known: Boolean): List<Int> {
-        val lower = p.blocks.any { it.row == 1 }
-        val merge = p.routingPosition(Preset.MERGE)
-        val rows = when { !known -> Preset.PARALLEL; p.rows == Preset.TAIL && (merge !in 5..8 || p.routing(Preset.SPLIT) == null) -> Preset.PARALLEL; else -> p.rows }
-        return if (!lower) listOf(rows) else listOf(rows, p.routingPosition(Preset.SPLIT), if (rows == Preset.SERIAL) 9 else merge)
-    }
-    private fun follows(p: Preset) = (p.blocks.map { it.cell } + if (p.blocks.any { it.row == 1 }) listOf(Preset.SPLIT, Preset.MERGE) else emptyList()).map { p.snapshotFollows(it) }
-    /** What a snapshot keeps of its own for the values something moves, and for the commands. */
-    private fun keeps(p: Preset, snapshot: Int) = p.controllers.filter { !it.bypass && it.source != 1 && it.source != 2 }.map { Triple(it.cell, it.part, it.param) to p.snapshotValue(snapshot, it.index) }.toSet() to
-        p.commands.filter { it.type != 0 }.map { p.snapshotCommand(snapshot, it.slot) }
-
-    /** That, by what the firmware of this unit has. */
-    fun same(s: Session, stored: ByteArray, backup: ByteArray) = sameForAPlayer(stored, backup, s.banks != null, s.banks?.nine == true, s.runsRows)
-    /**
-     * Whether what is stored is [wanted] as this unit makes it: the same for a player or, where a firmware rewrites on a load
-     * something not known here, the same as the edit buffer it was saved from, with the blocks and all on them as wanted.
-     */
-    fun arrived(s: Session, slot: Int, wanted: ByteArray): Boolean {
-        val stored = s.stored(slot) ?: return false
-        if (same(s, stored, wanted)) return true
-        val got = runCatching { Preset.decode(stored) }.getOrNull() ?: return false; val want = Preset.decode(wanted)
-        return alike(got, want) && (s.banks == null || SecondBank.same(want, got.secondBank, want.secondBank)) && (s.banks?.nine != true || SecondBank.same(want, got.thirdBank, want.thirdBank)) &&
-            s.banks?.other != true && sameForAPlayer(stored, s.preset().withTempo(got.tempo).encode(), six = false)
-    }
-    /** Whether a stored document is one of a move's, however another firmware may have rewritten the details since. */
-    fun recognised(s: Session, stored: ByteArray, one: ByteArray): Boolean {
-        val got = runCatching { Preset.decode(stored) }.getOrNull() ?: return false; val p = runCatching { Preset.decode(one) }.getOrNull() ?: return false
-        return alike(got, p) && (s.banks == null || SecondBank.same(p, got.secondBank, p.secondBank)) && (s.banks?.nine != true || SecondBank.same(p, got.thirdBank, p.thirdBank))
-    }
-    /** Whether the document has snapshots that the firmware of this unit has not. */
-    fun lacks(s: Session, p: Preset) = s.banks == null && p.secondBank != null || s.banks?.nine != true && p.thirdBank != null
+    // whether two presets are the same is the core's to say, for every write and every look ([SamePreset])
+    fun sameForAPlayer(stored: ByteArray, backup: ByteArray, six: Boolean = true, nine: Boolean = six, rows: Boolean = true) = SamePreset.forAPlayer(stored, backup, six, nine, rows)
+    fun same(s: Session, stored: ByteArray, backup: ByteArray) = SamePreset.on(s, stored, backup)
+    fun arrived(s: Session, slot: Int, wanted: ByteArray) = SamePreset.arrived(s, slot, wanted)
+    fun recognised(s: Session, stored: ByteArray, one: ByteArray) = SamePreset.recognised(s, stored, one)
+    fun lacks(s: Session, p: Preset) = SamePreset.lacks(s, p)
 }

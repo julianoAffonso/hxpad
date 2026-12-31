@@ -79,7 +79,7 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                    key: Int = 0, locked: Boolean = false, onLock: (Boolean) -> Unit = {}, /** a locked value was tapped or dragged */ onLocked: () -> Unit = {}, slots: Map<Int, String> = emptyMap(), irs: List<br.app.hxpad.core.Session.Ir> = emptyList(),
                    onSlot: (Int, String) -> Unit = { _, _ -> }, controls: Map<Int, String> = emptyMap(), onControl: ((Int) -> Unit)? = null,
                    tint: Color = Color.Unspecified, lead: (@Composable () -> Unit)? = null, actions: List<PanelAction> = emptyList(), more: List<PanelAction> = emptyList(),
-                   before: (@Composable () -> Unit)? = null) {
+                   before: (@Composable () -> Unit)? = null, /** every action as a list, asked for by the mouse on the block itself */ menu: Boolean = false, onMenuSeen: () -> Unit = {}) {
     // the value being typed in: its index
     var typing by remember(key, title) { mutableStateOf(-1) }
     val list = rememberLazyGridState()
@@ -120,16 +120,16 @@ internal fun Knobs(title: String, on: Boolean?, values: List<Mp>, knobs: List<Ca
                 if (narrow) Text(title, Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else {
                     Text(title, Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * (if (wide) 0.4f else 0.3f)), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (any) Actions(title, actions, more, before, tight = !wide, toEnd = true, modifier = Modifier.weight(1f)) else Box(Modifier.weight(1f))
+                    if (any) Actions(title, actions, more, before, tight = !wide, toEnd = true, modifier = Modifier.weight(1f), all = menu, onAllSeen = onMenuSeen) else Box(Modifier.weight(1f))
                 }
                 val lockText = stringResource(if (locked) R.string.unlock_values else R.string.lock_values)
-                Box(Modifier.size(44.dp).clip(CircleShape).background(if (locked) Color.Transparent else MaterialTheme.colorScheme.primaryContainer)
+                Named(lockText) { Box(Modifier.size(44.dp).clip(CircleShape).background(if (locked) Color.Transparent else MaterialTheme.colorScheme.primaryContainer)
                     .clickable { onLock(!locked) }.semantics { contentDescription = lockText }, contentAlignment = Alignment.Center) {
                     ActionIcon(if (locked) "locked" else "unlocked", if (locked) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary, Modifier.size(24.dp))
-                }
+                } }
                 if (on != null) Switch(checked = on, onCheckedChange = onOn)
             }
-            if (narrow && any) Actions(title, actions, more, before, tight = true, toEnd = false, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            if (narrow && any) Actions(title, actions, more, before, tight = true, toEnd = false, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), all = menu, onAllSeen = onMenuSeen)
             // as many knobs a line as fit: four on a phone standing, the whole of most models on one screen of a tablet
             // the list moves under a finger only when it does not all fit
             val hint = Modifier.saysLocked(locked, { list.canScrollForward || list.canScrollBackward }, onLocked)
@@ -272,7 +272,7 @@ class PanelAction(val text: String, val keep: Int = 0, val onClick: () -> Unit)
  * paste, its model's starting values). [before] is drawn first and always in sight (the split's and the merge's place).
  */
 @Composable
-private fun Actions(title: String, actions: List<PanelAction>, more: List<PanelAction>, before: (@Composable () -> Unit)?, tight: Boolean, toEnd: Boolean, modifier: Modifier) {
+private fun Actions(title: String, actions: List<PanelAction>, more: List<PanelAction>, before: (@Composable () -> Unit)?, tight: Boolean, toEnd: Boolean, modifier: Modifier, all: Boolean, onAllSeen: () -> Unit) {
     // which of the actions the line had room for, as the layout found
     var shown by remember { mutableStateOf(emptySet<Int>()) }
     var open by remember(title) { mutableStateOf(false) }
@@ -310,7 +310,8 @@ private fun Actions(title: String, actions: List<PanelAction>, more: List<PanelA
             for (p in line) { p.placeRelative(x, (height - p.height) / 2); x += p.width + gap }
         }
     }
-    if (open) ActionMenu(title, actions.filterIndexed { i, _ -> i !in shown } + more) { open = false }
+    if (all) ActionMenu(title, actions + more, onAllSeen)
+    else if (open) ActionMenu(title, actions.filterIndexed { i, _ -> i !in shown } + more) { open = false }
 }
 
 /** A continuous value as the unit's screen says it; one of a knob the catalog does not name shows plain. */

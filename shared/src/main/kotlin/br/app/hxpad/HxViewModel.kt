@@ -330,6 +330,13 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal val measure = Measure(this)
     /** the person's own playing, recorded for it */
     internal val recorder = Recorder(this)
+    /** the presets' volumes matched (EqualizeScreen.kt) */
+    internal val equalizer = Equalizer(this)
+    /** the made-up unit of the demonstration that is on, whose sound is measured there */
+    @Volatile internal var demoUnit: br.app.hxpad.core.FakeUnit? = null
+        private set
+    /** the screens as the unit is now, after work done on it from outside this file; on the session's thread */
+    internal fun seen(s: Session) = refresh(s)
     /** one instrument taken out of a song, where the person turned it on; null: not on this device */
     internal var separator: Separator? = separatorOf(app)
     /**
@@ -575,6 +582,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The bridge a firmware install goes through: the one in use, unless an HX Stomp (running or in update mode) is on this device's own USB. */
     fun installBridge(): Bridges.Bridge? = bridge?.takeIf { !cable.any(listOf(RamRun.UNIT, RamRun.UNIT_XL, RamRun.DFU)) }
 
+    /** Whether the unit is reached through the ESP32 board (bridge/esp32) and by nothing better: it carries the editor's channel alone, no sound and no firmware. */
+    val onBoard: Boolean get() = isBoard(lastBridge?.bridgeVersion) && installBridge() != null
+
     /** A paired bridge no longer known: with no session through it, "Try again" does not look for it either. */
     fun forgetBridge(b: Bridges.Bridge) {
         bridges.forget(b)
@@ -600,6 +610,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         bridge = null
         demo = true
         val unit = Demo.unit(catalog, settingDefs)
+        Demo.more(unit)
+        demoUnit = unit
         Demo.copies(kept)
         start { unit.also { it.again() } }
     }
@@ -701,7 +713,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun allowNoCopy(yes: Boolean) { if (yes) kept.allow() else kept.forgetRefused(); _state.update { it.copy(noCopy = false) } }
 
     internal fun keptCopies(): List<Kept.Copy> = kept.list()
-    internal fun deleteKept(copies: List<Kept.Copy>) { kept.delete(copies); _state.update { it.copy(keptChanged = it.keptChanged + 1) } }
+    /** Not while one is on its way back: it is read when its turn comes. */
+    internal fun deleteKept(copies: List<Kept.Copy>) { if (_state.value.puttingBack) return; kept.delete(copies); _state.update { it.copy(keptChanged = it.keptChanged + 1) } }
 
     /**
      * A kept copy back into the unit: a preset or a preset's edits into the position [to], an IR into the slot [to], counted
@@ -788,6 +801,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             meter.reset()
             link = open()
             session = newSession(link).also { kept.newSession(); it.keeper = kept }
+            opened = null; openedHxb = null      // the list of a backup was of the session before, and so what it would write
             val s = session
             // what the unit runs, before anything of it is shown: its catalogs depend on it
             val unit = s.running()
@@ -806,11 +820,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             val names = s.presetNames()
             _state.update { it.copy(link = Link.Connected, error = "", names = names, demo = demo) }
             since = System.currentTimeMillis()
-            runCatching { val l = s.irs(); _state.update { it.copy(irs = l) } }
+            runCatching { seeIrs(s) }
             // a unit may already call the preset edited, with nothing to hear or ask that would have it compared
             lookLater(run)
             if (!demo) lookForUnfinishedMove(s)      // a made-up unit has no presets of anybody's
             if (visible) meter.start()
+            if (!demo) measure.recover()      // a measurement the app was killed in
             while (live === run) {
                 // held by the system for some seconds (another app in front, the screen off): the unit has ended this session
                 if (s.hushed && !demo) throw ProtocolException("the app was held, and the unit ended the session", ProtocolException.Limit.SILENT)
@@ -821,6 +836,11 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                     runCatching { refresh(s) }
                 } catch (e: br.app.hxpad.core.NotTakenException) {
                     // the unit dropped a whole preset it had said yes to, twice: the session goes on, and the user is told
+                    _state.update { it.copy(message = why(e), moving = 0) }
+                    runCatching { refresh(s) }
+                } catch (e: ProtocolException) {
+                    // the unit is there, and this one thing was not done: a question it did not answer, a foot on a switch in the middle of a save
+                    if (!e.goesOn) throw e
                     _state.update { it.copy(message = why(e), moving = 0) }
                     runCatching { refresh(s) }
                 } catch (e: br.app.hxpad.core.NotAppliedException) {
@@ -842,8 +862,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 }
                 else if (run.lookAt != 0L && System.currentTimeMillis() >= run.lookAt && run.due == 0L && !calm.owed && !Grip.on) { run.lookAt = 0L; asStored(run, s) }
                 else if (!visible) continue                                                   // nobody looks: the knob and the levels wait
-                else if (System.currentTimeMillis() - volumeRead > 700) volume(s)             // the knob tells nobody when it turns
-                else if (extras && System.currentTimeMillis() - extrasRead > 120) extras(s)             // the knob tells nobody when it turns
+                else if (System.currentTimeMillis() - volumeRead > if (metersSeen) 700 else 2000) volume(s)             // the knob tells nobody when it turns
+                else if (extras && System.currentTimeMillis() - extrasRead > if (metersSeen) 120 else 1000) extras(s)             // the knob tells nobody when it turns
             }
         } catch (e: Exception) {
             val pulled = (e as? ProtocolException)?.limit == ProtocolException.Limit.GONE
@@ -920,6 +940,9 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     internal var stepPauseMs = 700L
 
     private fun lookLater(run: Run) { run.lookAt = System.currentTimeMillis() + stepPauseMs }
+
+    /** Said by a job that asks nothing of the unit but what it holds: the preset is as it was, and Save stays as it is. */
+    private fun onlyRead() { live?.settled = true }
 
     /** Something was asked of the unit: what was found to be as stored may not be any more, and is marked until looked at again. */
     private fun edited() {
@@ -1030,7 +1053,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             } catch (e: Exception) {
                 out = Result.failure(e)
                 // a unit that stopped answering ends the session, as for any work; a refusal is only the asker's matter
-                if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) { if (writes) run.cut = e; throw e }
+                if (e is ProtocolException && !e.goesOn) { if (writes) run.cut = e; throw e }
                 if (e is RefusedException && ran) runCatching { refresh(s) }
             } finally {
                 if (writes) run.long.decrementAndGet()
@@ -1192,6 +1215,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     @Volatile private var firmwareSays: String? = null
     /** false once the unit said it has no such command: a stock firmware is asked once */
     @Volatile private var extras = true
+    /** the levels and the VOLUME are on the screen; behind another one they are asked for seldom, and the screen is not drawn again for them */
+    @Volatile internal var metersSeen = true
 
     private fun extras(s: Session, told: Session.Extras? = s.extras()) {
         extrasRead = System.currentTimeMillis()
@@ -1261,12 +1286,14 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Reads everything from the unit into a zip at the place the user picked (the tablet's storage, Google Drive…). */
     fun backup(uri: Uri) = onceThere(uri) {
         long({ it.copy(backup = 0 to it.names.size, backupResult = "") }, { it.copy(backup = null) }) { s ->
+            onlyRead()
             val app = getApplication<Application>()
             val made = isEmpty(uri)
             val result = try {
                 val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.why_file))
                 val w = out.use { Backup.write(s, _state.value.names, BuildConfig.VERSION_NAME, it) { done, of -> _state.update { st -> st.copy(backup = done to of) } } }
-                if (w.missed.isEmpty()) "ok" else "ok\n" + w.missed.joinToString("\n")
+                if (w.presetsMissed.isNotEmpty()) "${Backup.MISSED_PRESETS}\n" + (w.presetsMissed.map { "preset $it" } + w.missed.map { "IR $it" }).joinToString("\n")
+                else if (w.missed.isEmpty()) "ok" else "ok\n" + w.missed.joinToString("\n")
             } catch (e: Exception) { if (made) delete(uri); bridges.said(e, bridge) ?: why(e) }
             _state.update { it.copy(backupResult = result) }
         }
@@ -1798,6 +1825,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     /** The IR list as the unit just gave it, on the screens too. */
     internal fun irsSeen(list: List<Session.Ir>) = _state.update { it.copy(irs = list) }
+    /** The list read again, for the screens: one that does not come changes nothing there. */
+    internal fun seeIrs(s: Session) { s.irsRead()?.let(::irsSeen) }
 
     /** [UNSURE]: the unit took the save and nothing showed that it was done, nor that it was not. */
     internal enum class Saved { YES, NO, UNSURE }
@@ -1805,7 +1834,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** The open preset saved to [slot] on the session's thread, the way [save] does it. */
     internal fun saveHere(s: Session, from: Int, slot: Int, name: String): Saved {
         var end = Saved.NO
-        if (saveFrom(s, from, slot, name) { if (it is ProtocolException) end = Saved.UNSURE }) end = Saved.YES
+        if (saveFrom(s, from, slot, name) { if (it is ProtocolException && it.limit != ProtocolException.Limit.NO_COPY && it.limit != ProtocolException.Limit.NOT_ENDED) end = Saved.UNSURE }) end = Saved.YES
         if (end != Saved.NO) { val names = s.presetNames(); _state.update { it.copy(names = names) } }
         refresh(s, renumbered = end == Saved.YES)
         return end
@@ -2123,12 +2152,16 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** Whether it was saved; if not, the user is told why, and what is edited still counts as edited. */
     private fun saveFrom(s: Session, from: Int, slot: Int, name: String, failed: (Exception) -> Unit = {}): Boolean {
         if (s.current().preset != from) { presetChanged(); return false }
-        // a preset this firmware opened with none of its blocks (a model it lacks, over the DSP limit): saved, nothing of it would be left
-        if (asLoaded?.blocks?.isEmpty() == true && s.stored(from)?.let { runCatching { emptied(Preset.decode(it), s.preset()) }.getOrDefault(false) } == true) {
-            _state.update { it.copy(message = getApplication<Application>().getString(R.string.save_opened_empty)) }; return false
-        }
-        try { s.save(slot, name, stay = _state.value.visits) } catch (e: Exception) {
+        try {
+            // a preset this firmware opened with none of its blocks (a model it lacks, over the DSP limit): saved, nothing of it would be left
+            if (asLoaded?.blocks?.isEmpty() == true && s.stored(from)?.let { runCatching { emptied(Preset.decode(it), s.preset()) }.getOrDefault(false) } == true) {
+                _state.update { it.copy(message = getApplication<Application>().getString(R.string.save_opened_empty)) }; return false
+            }
+            s.save(slot, name, stay = _state.value.visits, from = from)
+        } catch (e: Exception) {
             if (e !is ProtocolException && e !is RefusedException) throw e
+            // nothing went out: no save the unit might have made
+            if (e is ProtocolException && e.limit == ProtocolException.Limit.LEFT) { presetChanged(); return false }
             failed(e)
             _state.update { it.copy(message = why(e)) }; return false
         }
@@ -2212,6 +2245,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val app = getApplication<Application>()
         val names = _state.value.names
         long({ it.copy(backup = 0 to names.size, listing = true) }, { it.copy(backup = null, listing = false) }) { s ->
+            onlyRead()
             var written = false
             // a file that was there before, picked to be written over, is the user's: only one the picker just made may go
             val made = isEmpty(uri)
@@ -2275,6 +2309,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     private fun presetTo(uri: Uri, slot: Int, exportingHlx: Boolean) {
         val app = getApplication<Application>()
         long { s ->
+            onlyRead()
             val made = isEmpty(uri)
             val said = try {
                 val doc = s.stored(slot) ?: throw java.io.IOException("the unit gave no preset for position $slot")
@@ -2489,6 +2524,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         long { s ->
             val said = try {
                 val doc = app.readWhole(uri)
+                if (isFirmware(doc)) throw FirmwareFile()
                 // a backup made here is a zip of the unit's presets: its list is shown, and the one picked comes in
                 if (doc.size > 4 && doc[0] == 'P'.code.toByte() && doc[1] == 'K'.code.toByte()) {
                     val got = Backup.open(doc)
@@ -2558,6 +2594,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val backup = opened ?: return
         val app = getApplication<Application>()
         long({ it.copy(restore = emptyList(), backup = 0 to backup.irs.size + backup.presets.size + 1, restoring = true) }, { kept.group = null; it.copy(backup = null, restoring = false) }) { s ->
+            if (opened === backup) opened = null
             // before anything is written, and outside the group
             keepOpenEdits(s)
             kept.beginGroup()
@@ -2567,7 +2604,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val stop = r.stopped
                 (if (stop == null) app.getString(R.string.restore_done, r.presets, r.presetsSame, r.settings, r.settingsSame, r.irs, r.irsSame)
                  else app.getString(R.string.restore_stopped, stop.first, stop.second, r.presets, r.presetsSame, r.presetsLeft, r.irs, r.irsSame, r.irsLeft, r.settings, r.settingsSame, r.settingsLeft)) +
-                    if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")
+                    (if (r.refused.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_refused) + "\n• " + r.refused.joinToString("\n• ")) +
+                    if (backup.unread.isEmpty()) "" else "\n\n" + app.getString(R.string.restore_unread) + "\n• " + backup.unread.joinToString("\n• ")
             } catch (e: Exception) { app.getString(R.string.file_failed, why(e)) }
             // each preset written leaves the unit on its slot: back to the one that was loaded, however the restore ended
             runCatching { s.select(was ?: s.current().preset) }
@@ -2625,7 +2663,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     /** One preset of the opened backup into the edit buffer (null: none, the list is closed). */
     fun restorePreset(doc: ByteArray?) {
         _state.update { it.copy(restore = emptyList()) }
-        openedHxb = null
+        opened = null; openedHxb = null
         if (doc == null || doc === NO_DOC) return
         val app = getApplication<Application>()
         jobs += { s ->
@@ -2708,6 +2746,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
     @Volatile private var lastBridge: br.app.hxpad.core.NetLink? = null
+    /** whether the bridge of the last session said it is the ESP32 board, not a computer or a phone */
     private fun versionOf(link: br.app.hxpad.core.NetLink): String? {
         val end = System.currentTimeMillis() + BRIDGE_SAYS_MS
         while (link.bridgeVersion == null && System.currentTimeMillis() < end) Thread.sleep(50)
@@ -2913,7 +2952,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             try {
                 keepOpenEdits(s)
                 s.load(from, catalog::fit); touched = false
-                saying { s.save(to, name) }
+                saying { s.save(to, name, from = from) }
                 val names = s.presetNames()
                 _state.update { it.copy(names = names) }
                 live?.history?.clear()      // the buffer was taken elsewhere: its steps are gone
@@ -2965,7 +3004,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         }
     }
 
-    fun loadIrs() { val run = live ?: return; run.jobs += { s -> val l = s.irs(); _state.update { it.copy(irs = l) } } }
+    fun loadIrs() { val run = live ?: return; run.jobs += { s -> run.settled = true; seeIrs(s) } }
 
     /** The block's value that picks a User IR slot, and the kind of file it takes: set when its list opens. */
     private class Target(val cell: Int, val index: Int, val kind: String, val preset: Int, val model: Int, /** the session it was chosen in, and whether of the demonstration */ val run: Run? = null, val demo: Boolean = false)
@@ -3058,12 +3097,12 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                         if (first < 0) first = slot
                     } catch (e: Exception) {
                         // a unit that stopped answering ends the whole of it; a file that would not do is only its own matter
-                        if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) throw e
+                        if (e is ProtocolException && !e.goesOn) throw e
                         failed += "$file: ${why(e)}"
                     }
                 }
-                val l = s.irs()
-                _state.update { it.copy(irs = l, notice = app.getString(R.string.irs_imported, stored) + if (failed.isEmpty()) "" else "\n\n• " + failed.joinToString("\n• ")) }
+                seeIrs(s)
+                _state.update { it.copy(notice = app.getString(R.string.irs_imported, stored) + if (failed.isEmpty()) "" else "\n\n• " + failed.joinToString("\n• ")) }
                 if (first >= 0 && s.current().preset == target.preset && s.preset().blocks.any { it.cell == target.cell && it.model == target.model }) pick(s, target.cell, target.index, first)
             }
         }
@@ -3080,8 +3119,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 val used = s.irs().map { it.slot }.toSet()
                 val slot = (0 until 128).firstOrNull { it !in used } ?: throw java.io.IOException(getApplication<Application>().getString(R.string.why_irs_full))
                 s.sendIr(slot, clean, samples)
-                val l = s.irs()
-                _state.update { it.copy(irs = l) }
+                seeIrs(s)
                 // the block that asked for it may be gone: the import took its time, and the unit has its own footswitches
                 if (s.current().preset == target.preset && s.preset().blocks.any { it.cell == target.cell && it.model == target.model }) {
                     pick(s, target.cell, target.index, slot)
@@ -3090,7 +3128,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 }
                 else { _state.update { it.copy(notice = getApplication<Application>().getString(R.string.ir_stored_elsewhere, clean, slot + 1)) }; refresh(s) }
             } catch (e: Exception) {
-                if (e is ProtocolException && e.limit != ProtocolException.Limit.IR_NOT_SHOWN) throw e
+                if (e is ProtocolException && !e.goesOn) throw e
                 _state.update { it.copy(message = why(e)) }
             }
         }
@@ -3225,8 +3263,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
 
     fun pickIr(cell: Int, index: Int, slot: Int) { here { s -> pick(s, cell, index, slot) } }
 
-    fun renameIr(slot: Int, name: String) { jobs += { s -> saying { s.renameIr(slot, name.take(IR_NAME_MAX)) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
-    fun deleteIr(slot: Int) { jobs += { s -> saying { s.deleteIr(slot) }; val l = s.irs(); _state.update { it.copy(irs = l) } } }
+    fun renameIr(slot: Int, name: String) { jobs += { s -> saying { s.renameIr(slot, name.take(IR_NAME_MAX)) }; seeIrs(s) } }
+    fun deleteIr(slot: Int) { jobs += { s -> saying { s.deleteIr(slot) }; seeIrs(s) } }
 
     /** The IR of a slot to a .wav file, read from the unit; nothing on it is changed. */
     fun exportIr(slot: Int) {
@@ -3239,7 +3277,8 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
         val app = getApplication<Application>()
         val slot = e.ir
         long { s ->
-            if (e.run !== live && s.irs().firstOrNull { it.slot == slot }?.name.orEmpty() != e.name) return@long nothingFor(uri, R.string.export_again)
+            onlyRead()
+            if (e.run !== live && s.irsRead().let { l -> l == null || l.firstOrNull { it.slot == slot }?.name.orEmpty() != e.name }) return@long nothingFor(uri, R.string.export_again)
             val made = isEmpty(uri)
             val said = try {
                 val data = s.readIr(slot)
@@ -3270,8 +3309,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
                 if (s.irSum(to) != s.irSumOf(data.samples)) throw ProtocolException("the unit holds something else in slot ${to + 1}")
                 if (move) s.deleteIr(from, keep = false)      // it is in the other slot now
             } catch (e: ProtocolException) { _state.update { it.copy(notice = why(e)) } }
-            val l = s.irs()
-            _state.update { it.copy(irs = l) }
+            seeIrs(s)
         }
     }
 
@@ -3321,15 +3359,17 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
             for (d in settingDefs) {
                 if (live !== run) return@long       // another session was asked for meanwhile: these are not its unit's
                 val v = s.global(d.id) ?: continue
-                _state.update { if (live === run) it.copy(settings = it.settings + (d.id to v)) else it }
+                // one changed on the screen since is not taken back by what the unit had before it
+                _state.update { if (live === run && !run.latest.containsKey(-1 to d.id)) it.copy(settings = it.settings + (d.id to v)) else it }
             }
+            onlyRead()
         }
     }
 
     /** For the assistant: these settings as the unit has them now, on the screens too. One it does not have is left out. */
     internal fun readSettings(s: Session, ids: Collection<Int>): Map<Int, Mp> {
         val read = ids.mapNotNull { id -> s.global(id)?.let { id to it } }.toMap()
-        _state.update { it.copy(settings = it.settings + read) }
+        _state.update { it.copy(settings = it.settings + read.filterKeys { id -> live?.latest?.containsKey(-1 to id) != true }) }
         // the top bar's level and what the knob moves, how many blocks there may be and whose tempo plays come from settings too
         if (read.keys.any { it == VOLUME || it == VOLUME_CONTROLS || it == VOLUME_CONTROLS_CUSTOM || it == MORE_BLOCKS || it == TEMPO_SELECT }) volume(s)
         return read
@@ -3338,6 +3378,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     fun setSetting(id: Int, value: Mp) {
         if (unknownFirmware()) return
         val before = _state.value.settings[id]
+        coming(-1 to id, value)
         _state.update { it.copy(settings = it.settings + (id to value)) }
         send(-1 to id, value) { s, v ->
             try { s.setGlobal(id, v) } catch (e: RefusedException) {
@@ -3469,6 +3510,7 @@ class HxViewModel @JvmOverloads constructor(app: Application, /** what Android g
     override fun onCleared() {
         recorder.close()
         measure.close()      // while the session is still there to put the input back
+        equalizer.close()
         synchronized(turn) { live = null; gone = true }
         meter.stop()
         pairing = false

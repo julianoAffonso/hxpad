@@ -44,7 +44,7 @@ internal fun MeasureDialog(measure: Measure) {
         confirmButton = {
             when (st.phase) {
                 Measure.Phase.RUNNING -> Button(measure::halt) { Text(stringResource(R.string.measure_stop)) }
-                else -> TextButton(measure::dismiss) { Text(stringResource(R.string.close)) }
+                else -> TextButton(measure::dismiss) { Text(stringResource(R.string.ok)) }
             }
         })
 }

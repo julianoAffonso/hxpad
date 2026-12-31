@@ -399,10 +399,10 @@ class Pictures {
         compose.onNodeWithText(other).assertExists()
         captureScreenRoboImage("$dir/$name.png")
     }
-    @Test fun holdAsksTablet() = holdAsks("footswitch-hold-asks-tablet", "Do a function of the unit", "All bypass", "Use FS8 instead")
-    @Config(qualifiers = PHONE) @Test fun holdAsksPhone() = holdAsks("footswitch-hold-asks-phone-standing", "Do a function of the unit", "All bypass", "Use FS8 instead")
-    @Config(qualifiers = "pt-rBR-$TABLET") @Test fun holdAsksTabletPt() = holdAsks("footswitch-hold-asks-tablet-pt", "Usar uma função do aparelho", "Bypass geral", "Usar FS8")
-    @Config(qualifiers = "pt-rBR-$PHONE") @Test fun holdAsksPhonePt() = holdAsks("footswitch-hold-asks-phone-standing-pt", "Usar uma função do aparelho", "Bypass geral", "Usar FS8")
+    @Test fun holdAsksTablet() = holdAsks("footswitch-hold-asks-tablet", "Do a function of the HX Stomp", "All bypass", "Use FS8 instead")
+    @Config(qualifiers = PHONE) @Test fun holdAsksPhone() = holdAsks("footswitch-hold-asks-phone-standing", "Do a function of the HX Stomp", "All bypass", "Use FS8 instead")
+    @Config(qualifiers = "pt-rBR-$TABLET") @Test fun holdAsksTabletPt() = holdAsks("footswitch-hold-asks-tablet-pt", "Usar uma função do HX Stomp", "Bypass geral", "Usar FS8")
+    @Config(qualifiers = "pt-rBR-$PHONE") @Test fun holdAsksPhonePt() = holdAsks("footswitch-hold-asks-phone-standing-pt", "Usar uma função do HX Stomp", "Bypass geral", "Usar FS8")
 
     /** What a hold's choice writes is settings the Footswitches page already wrote, and only once the question is answered. */
     @Test fun holdWritesWhatTheSettingsPageWrote() {

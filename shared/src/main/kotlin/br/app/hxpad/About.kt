@@ -36,7 +36,7 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
           /** what the unit in the session runs; null with no unit */
           runs: br.app.hxpad.core.Firmware? = null, onUpdate: () -> Unit = {}, onTrial: () -> Unit = {}, onInstall: () -> Unit = {}, onClose: () -> Unit,
           /** the address of the bridge the session goes through; null with the cable */
-          bridge: String? = null, onLeaveBridge: () -> Unit = {},
+          bridge: String? = null, /** that bridge is the ESP32 board: what it cannot do is said and off */ board: Boolean = false, onLeaveBridge: () -> Unit = {},
           /** opens the remote control, on a computer */ onRemote: (() -> Unit)? = null,
           /** and the AI assistant's window */ onAssistant: (() -> Unit)? = null) {
     val context = LocalContext.current
@@ -97,8 +97,9 @@ fun About(checking: Boolean = false, firmware: br.app.hxpad.core.BuildInfo? = nu
             Text(stringResource(R.string.about_disclaimer), Modifier.widthIn(max = 720.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             // for who builds a firmware of their own: asked about before it opens
-            androidx.compose.material3.TextButton(onClick = onInstall) { Text(stringResource(R.string.install_title)) }
-            androidx.compose.material3.TextButton(onClick = onTrial) { Text(stringResource(R.string.ram_trial)) }
+            if (board) Text(stringResource(R.string.about_board), Modifier.widthIn(max = 720.dp), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.TextButton(onClick = onInstall, enabled = !board) { Text(stringResource(R.string.install_title)) }
+            androidx.compose.material3.TextButton(onClick = onTrial, enabled = !board) { Text(stringResource(R.string.ram_trial)) }
         }
     }
 }

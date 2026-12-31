@@ -34,8 +34,11 @@ object Why {
             ProtocolException.Limit.NO_SECOND_BANK -> context.getString(R.string.why_no_second_bank)
             ProtocolException.Limit.HALF_WAY -> context.getString(R.string.why_half_way)
             ProtocolException.Limit.NO_COPY -> context.getString(R.string.why_no_copy)
+            ProtocolException.Limit.NOT_ENDED -> context.getString(R.string.why_not_ended)
+            ProtocolException.Limit.LEFT -> context.getString(R.string.why_left)
             ProtocolException.Limit.NONE -> context.getString(R.string.why_unexpected, e.message.orEmpty())
         }
+        is FirmwareFile -> context.getString(R.string.why_firmware_file)
         is TooBig -> context.getString(R.string.why_too_big)
         else -> e.message ?: e.toString()
     }

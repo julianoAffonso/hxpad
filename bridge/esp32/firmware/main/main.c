@@ -3,6 +3,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
+#include "psa/crypto.h"
+#include "sdkconfig.h"
 
 static const char *TAG = "hxpad";
 
@@ -11,6 +13,10 @@ void app_main(void)
     esp_err_t e = nvs_flash_init();
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) { nvs_flash_erase(); e = nvs_flash_init(); }
     ESP_ERROR_CHECK(e);
+#if CONFIG_HXB_DIAG
+    diag_run();                 // the USB and the serial port, nothing else: no Wi-Fi, no code; does not return
+#endif
+    if (psa_crypto_init() != PSA_SUCCESS) { ESP_LOGE(TAG, "the crypto did not start"); abort(); }
     led_start();
     ESP_ERROR_CHECK(pairing_init());
     if (!pairing_selftest()) ESP_LOGE(TAG, "PAIRING SELF-TEST FAILED: the proofs this board makes are not the app's; no app will pair");

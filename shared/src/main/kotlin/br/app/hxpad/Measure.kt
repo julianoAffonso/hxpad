@@ -10,6 +10,7 @@ import br.app.hxpad.core.Reamp
 import br.app.hxpad.core.Tune
 import br.app.hxpad.platform.Application
 import br.app.hxpad.platform.warn
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -28,8 +29,8 @@ import org.json.JSONObject
  *
  * An assistant starts it (AssistantMeasure.kt), after saying in the conversation that sound comes out; the app's screen shows it
  * and stops it at a touch. While it runs the input block takes
- * USB 5/6, and it is put back on every way out. The tries are no undo steps; what stays changed at the end is one. Nothing is
- * ever saved. The recordings are held in memory while this runs and go nowhere: the assistant gets numbers in words.
+ * USB 5/6, and it is put back on every way out, an app killed in the middle at its next start ([recover]). The tries are no
+ * undo steps; what stays changed at the end is one. Nothing is ever saved. The recordings are held in memory while this runs and go nowhere: the assistant gets numbers in words.
  */
 internal class Measure(private val model: HxViewModel) {
     /** a knob as an assistant names it; [min] and [max] in the units the screen writes */
@@ -68,6 +69,8 @@ internal class Measure(private val model: HxViewModel) {
     val running get() = _state.value.phase == Phase.RUNNING
 
     private val app get() = model.getApplication<Application>()
+    /** what is changed on the unit and not yet back, for an app that is killed meanwhile */
+    internal val owed by lazy { MeasureOwed(File(app.noBackupFilesDir, "measure-owed.json")) }
     /** the unit's sound, made up by a test */
     internal var device: () -> Reamp? = { reampOf(app) }
     /** why this device does not measure at all; a test says it does */
@@ -88,7 +91,7 @@ internal class Measure(private val model: HxViewModel) {
     private val owing = java.util.concurrent.atomic.AtomicInteger()
 
     /** What is said of the sound of a unit that another device holds. */
-    internal val ELSEWHERE = "The HX Stomp is plugged into another device, and its sound is only there: plug it into this computer to measure or to record. Everything else works from here."
+    internal val ELSEWHERE = "The HX Stomp is plugged into another device, and its sound is only there: plug it into this device to measure or to record. Everything else works from here."
 
     /** What of this app keeps a measurement from being made at all, in words; null: it can be. */
     fun barred(): String? {
@@ -97,6 +100,7 @@ internal class Measure(private val model: HxViewModel) {
             s.demo -> "This is HXpad's demonstration: there is no HX Stomp and nothing makes sound, so there is nothing to measure."
             // its sound goes by the USB of the device that has it: one plugged in here would be another unit, played on by mistake
             away() -> ELSEWHERE
+            model.equalizer.running -> "HXpad is matching the presets' volumes: wait for it to end."
             model.recorder.running -> "HXpad is recording the person's playing: own_playing_status."
             notHere() != null -> "Measuring is not offered here: " + app.getString(notHere()!!)
             s.link != Link.Connected || s.target >= 0 -> "HXpad has no HX Stomp ready right now."
@@ -268,7 +272,9 @@ internal class Measure(private val model: HxViewModel) {
         UnitWork.begin(app)
         val began = model.state.value
         val preset = began.preset
-        val original = began.inputSource
+        // left on USB 5/6 by one that never ended: the preset's own input is the one that was noted then
+        val noted = owed.read()?.takeIf { it.preset == preset && it.name == began.name && began.inputSource == USB }?.input
+        val original = noted ?: began.inputSource
         var knobs: List<Knob> = emptyList()
         /** what each knob was last sent */
         val sent = HashMap<Knob, Mp>()
@@ -294,7 +300,7 @@ internal class Measure(private val model: HxViewModel) {
             var moved = false
             knobs.forEachIndexed { i, k ->
                 val v = if (x == null) k.start else k.value(x[i])
-                if (!same(sent[k] ?: k.start, v)) { send(k, v, preset); sent[k] = v; moved = true }
+                if (!same(sent[k] ?: k.start, v)) { sent[k] = v; note(began, original, inputTaken, sent); send(k, v, preset); moved = true }
             }
             if (moved) { settle(); Thread.sleep(settleMs) }
         }
@@ -309,6 +315,7 @@ internal class Measure(private val model: HxViewModel) {
             settle()
             if (original != USB) {
                 inputTaken = true
+                note(began, original, true, sent)
                 model.setInputSource(USB); settle()
                 if (model.state.value.inputSource != USB) { inputTaken = false; throw Oops(R.string.measure_refused, "The unit did not take USB 5/6 as its input. ${model.state.value.message}") }
                 Thread.sleep(settleMs)
@@ -326,7 +333,10 @@ internal class Measure(private val model: HxViewModel) {
                 val audio = play(reamp, dry, TAIL)
                 still()
                 if (audio.channels.any { c -> c.any { abs(it) >= 0.999f } }) return null
-                return try { Profile.of(audio) } catch (e: Profile.Silent) { throw Reamp.Failed(Reamp.Problem.SILENT) }
+                val p = try { Profile.of(audio) } catch (e: Profile.Silent) { throw Reamp.Failed(Reamp.Problem.SILENT) }
+                // numbers only, to see what differs between two takes of the same preset
+                warn("measure take: loudness %.2f peak %.2f crest %.2f dynamics %.2f decay %s".format(p.loudness, p.peakDb, p.crestDb, p.dynamicsDb, p.decaySeconds?.let { "%.2f".format(it) }))
+                return p
             }
             fun now() = knobs.map { sent[it] ?: it.start }
             fun score(p: Profile) = Comparison.of(reference, p, only).score
@@ -410,10 +420,11 @@ internal class Measure(private val model: HxViewModel) {
      * comes back on the same preset. Gives the text of what could not be put back, or 0.
      */
     private fun putBack(preset: Int, snapshot: Int, original: Int, inputTaken: Boolean, knobs: List<Knob>, sent: Map<Knob, Mp>, keep: Boolean): Int {
-        if (!inputTaken && (keep || sent.isEmpty())) return 0
+        if (!inputTaken && (keep || sent.isEmpty())) { owed.clear(); return 0 }
         val s = model.state.value
         if (s.link != Link.Connected) { owe(preset, snapshot, s.demo, original, inputTaken, knobs, sent, keep); return R.string.measure_owed }
-        if (s.preset != preset || s.target >= 0) return R.string.measure_other_preset
+        // another preset loaded dropped the edit buffer: nothing of it is left to put back
+        if (s.preset != preset || s.target >= 0) { owed.clear(); return R.string.measure_other_preset }
         var left = 0
         if (!keep) for (k in knobs) {
             val put = sent[k] ?: continue
@@ -429,7 +440,53 @@ internal class Measure(private val model: HxViewModel) {
             if (model.state.value.inputSource != original) left = R.string.measure_left_usb
         }
         settle()
+        if (left == 0) owed.clear()
         return left
+    }
+
+    private fun note(began: UiState, original: Int, inputTaken: Boolean, sent: Map<Knob, Mp>) = owed.write(MeasureOwed.Note(began.preset, began.name, began.snapshot,
+        original.takeIf { inputTaken }, sent.map { (k, v) -> MeasureOwed.Turned(k.cell, k.end, k.cab, k.index, MeasureOwed.number(k.start), MeasureOwed.number(v), k.bySnapshots) }))
+
+    /**
+     * The unit is there again: what a measurement that never ended left in its edit buffer is put back, on the same preset
+     * only and only where the unit still has what was put there. A preset the person saved meanwhile is not written to.
+     */
+    fun recover() {
+        if (running || owing.get() > 0) return
+        val note = owed.read() ?: return
+        val mine = begun
+        owing.incrementAndGet()
+        thread(name = "hx-measure-recover", isDaemon = true) { try {
+            val until = System.currentTimeMillis() + 10 * 60_000
+            while (System.currentTimeMillis() < until && begun == mine) {
+                val s = model.state.value
+                // the next connection tries again
+                if (s.link != Link.Connected || s.demo) break
+                if (s.preset != note.preset || s.name != note.name) { owed.clear(); break }
+                if (s.target >= 0 || s.working || s.restoring || UnitWork.running.value > 0 || s.pendingPreset >= 0 || s.unfinishedMove > 0) { Thread.sleep(500); continue }
+                runCatching {
+                    model.holdSteps()
+                    try { settle(); giveBack(note); settle() } finally { model.releaseSteps(record = false) }
+                    settle()
+                    val now = model.state.value
+                    if (now.preset == note.preset && (note.input == null || now.inputSource != USB)) owed.clear()
+                }.onFailure { warn("measure: could not put back what was left: $it") }
+                break
+            }
+        } finally { owing.decrementAndGet() } }
+    }
+
+    private fun giveBack(note: MeasureOwed.Note) {
+        for (k in note.knobs) {
+            val s = model.state.value
+            if (k.bySnapshots && s.snapshot != note.snapshot) continue
+            val values = if (k.cab) s.blocks.firstOrNull { it.cell == k.cell }?.second else valuesAt(s, model.catalog, k.cell)?.second
+            val here = values?.getOrNull(k.index) ?: continue
+            if (abs(MeasureOwed.number(here) - k.to) > 1e-3 * maxOf(1.0, abs(k.to))) continue
+            val back = when (here) { is Mp.F32 -> Mp.F32(k.from.toFloat()); is Mp.Int -> here.copy(value = k.from.toLong()); else -> continue }
+            when { k.end != null -> model.setEndValue(k.end, k.index, back, note.preset); k.cab -> model.setSecondValue(k.cell, k.index, back, note.preset); else -> model.setValue(k.cell, k.index, back, note.preset) }
+        }
+        if (note.input != null && model.state.value.inputSource == USB) model.setInputSource(note.input)
     }
 
     /** The unit was lost with the input on USB 5/6 (it keeps its edit buffer): put back when it is there again. */
@@ -485,12 +542,13 @@ internal class Measure(private val model: HxViewModel) {
     private fun words(p: Reamp.Problem) = when (p) {
         Reamp.Problem.NO_DEVICE -> "The system shows no HX Stomp among its sound devices."
         Reamp.Problem.BUSY_OR_DENIED -> "The unit's sound could not be opened: another program has it, or the system did not allow HXpad to record."
-        Reamp.Problem.FORMAT -> "This computer's Java sound cannot open the unit's USB 5/6 and main output together as needed."
+        Reamp.Problem.FORMAT -> "This device cannot open the unit's USB 5/6 and main output together as needed."
         Reamp.Problem.RATE -> "The sound does not run at 48 kHz."
         Reamp.Problem.SILENT -> "Nothing of the test signal came back: check that the preset has a path to the outputs."
         Reamp.Problem.MUTED -> "Only silence came back, not even noise. The system may not be letting HXpad listen: on a Mac the person allows it in System Settings, Privacy & Security, Microphone, and opens HXpad again. If it is allowed, check that the preset has a path to the outputs."
         Reamp.Problem.CLIPPED -> "The preset's output hits full scale: turn its level down (Ch Vol, or the output block) and try again."
         Reamp.Problem.LOST -> "The unit's sound stopped in the middle."
+        Reamp.Problem.USB -> "This device's USB did not carry the unit's sound whole. Unplugging the HX Stomp and plugging it in again may help."
         Reamp.Problem.STOPPED -> "Stopped."
     }
 
@@ -503,6 +561,7 @@ internal class Measure(private val model: HxViewModel) {
         Reamp.Problem.MUTED -> R.string.measure_muted
         Reamp.Problem.CLIPPED -> R.string.measure_clipped
         Reamp.Problem.LOST -> R.string.measure_lost
+        Reamp.Problem.USB -> R.string.measure_usb_failed
         Reamp.Problem.STOPPED -> R.string.measure_stopped
     }
 

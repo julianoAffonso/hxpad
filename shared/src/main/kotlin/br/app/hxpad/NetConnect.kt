@@ -1,5 +1,13 @@
 package br.app.hxpad
 
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import br.app.hxpad.platform.LocalContext
+import br.app.hxpad.platform.openPage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -24,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -62,11 +72,13 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
     val target = Bridges.address(address)
     val parsed = PairingCode.parse(code)
     fun go(b: Bridges.Bridge) { onClose(); model.connectBridge(b) }
+    fun typed() { if (target != null && parsed != null) go(Bridges.Bridge(name.ifEmpty { target.first }, target.first, target.second, parsed.text)) }
     val typing = remember { FocusRequester() }        // where the code goes
     var scanning by rememberSaveable { mutableStateOf(false) }
     // the bridge touched in the list is the one asked for: its code read, it connects. Any other is asked as a link is
     // (BridgeOffer): the address is seen before anything connects
-    if (scanning) return QrScan(onFound = { read ->
+    if (scanning) return QrScan(onFound = { printed ->
+        val read = whereItIs(printed, found)
         if (name.isNotEmpty() && read.address == address) go(read.copy(name = name)) else { onClose(); model.bridgeOffer.value = read }
     }, onClose = { scanning = false })
 
@@ -75,6 +87,11 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.net_how), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val context = LocalContext.current
+                Text(buildAnnotatedString {
+                    append(stringResource(R.string.net_board) + " ")
+                    withLink(LinkAnnotation.Clickable("esp32", TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))) { runCatching { context.openPage(BOARD_PAGE) } }) { append(stringResource(R.string.net_board_how)) }
+                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // always there: some tablets have a camera and do not declare it; with none, the next screen says so
                 if (READS_QR) Button(onClick = { scanning = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.qr_scan)) }
                 if (refused) Text(stringResource(R.string.net_no_permission), color = MaterialTheme.colorScheme.error)
@@ -105,16 +122,40 @@ fun NetConnect(model: HxViewModel, onClose: () -> Unit) {
                     placeholder = { Text("192.168.0.10") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
                 OutlinedTextField(code, { code = it.uppercase().take(40) }, Modifier.fillMaxWidth().focusRequester(typing), singleLine = true, label = { Text(stringResource(R.string.net_code)) },
                     supportingText = { Text(stringResource(R.string.net_code_hint)) }, textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Password, autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                    // the keyboard covers the button on a tablet lying down
+                    keyboardActions = KeyboardActions(onGo = { typed() }))
             }
         },
         confirmButton = {
-            TextButton(enabled = target != null && parsed != null, onClick = {
-                if (target != null && parsed != null) go(Bridges.Bridge(name.ifEmpty { target.first }, target.first, target.second, parsed.text))
-            }) { Text(stringResource(R.string.net_go)) }
+            TextButton(enabled = target != null && parsed != null, onClick = ::typed) { Text(stringResource(R.string.net_go)) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } })
 }
+
+/** The paired device used last, where the network says it is now; looked for only while this is on screen, and asking for nothing. Null with none paired. */
+@Composable
+internal fun lastPaired(model: HxViewModel): Bridges.Bridge? {
+    val saved by model.bridges.saved.collectAsStateWithLifecycle()
+    val found by model.bridgeFinder.found.collectAsStateWithLifecycle()
+    val network = rememberNetworkAccess {}
+    val any = saved.isNotEmpty()
+    LifecycleStartEffect(any) {
+        if (any && network.allowed()) model.bridgeFinder.start()
+        onStopOrDispose { if (any) model.bridgeFinder.stop() }
+    }
+    return saved.firstOrNull()?.let { whereItIs(it, found) }
+}
+
+/** How the ESP32 board is made: a project apart, which nobody needs to use HXpad. */
+internal const val BOARD_PAGE = "https://hxpad.app.br/esp32/"
+
+/** What the ESP32 board says of itself where a computer's bridge says its version. */
+internal fun isBoard(says: String?) = says?.startsWith("ESP32") == true
+
+/** A code printed on a board (bridge/esp32) says the address of its own network: found on this one, by the same code's id, it is reached where it is. */
+internal fun whereItIs(read: Bridges.Bridge, found: List<BridgeFinder.Found>): Bridges.Bridge =
+    found.firstOrNull { it.id.isNotEmpty() && it.id == read.id }?.let { read.copy(name = it.name, host = it.host, port = it.port) } ?: read
 
 /** What going through an offered bridge would end; over [Work] it is not offered: that has to finish first. */
 enum class OfferEnds { Nothing, Demo, Session, Work }

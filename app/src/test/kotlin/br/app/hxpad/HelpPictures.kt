@@ -166,6 +166,24 @@ class HelpPictures {
         m.takeBack()
         m to state
     }
+    /** the demonstration with its presets marked and one of its two instruments read, before anything is measured */
+    private val matching by lazy {
+        val m = HxViewModel(app).quick()
+        fun until(what: String, done: () -> Boolean) {
+            val end = System.currentTimeMillis() + 20_000
+            while (!done()) { assertTrue("equalize: $what", System.currentTimeMillis() < end); Thread.sleep(20) }
+        }
+        m.connectDemo()
+        until("connected") { m.state.value.let { it.link == Link.Connected && !it.busy && it.names.isNotEmpty() } }
+        val eq = m.equalizer
+        eq.settleMs = 0
+        eq.open()
+        eq.read(eq.state.value.instruments[0].id)
+        until("read") { eq.state.value.let { it.reading == null && it.instruments[0].strength != null } }
+        for (slot in listOf(0, 1, 3)) eq.mark(slot, true)
+        eq.outputs(Equalizer.Outputs.EACH)
+        m
+    }
     /** the Routing window over the editor, as the IN opens it; [act] is what is tapped in it before the picture */
     private fun routingShot(name: String, scene: String, act: () -> Unit = {}) = Shot(name, act) {
         val (m, st) = routed(scene)
@@ -186,6 +204,10 @@ class HelpPictures {
         val edit = preset(stock, chain, selected = 3)
         custom.load.value = 58
         val hxf = Uri.EMPTY to "HX_Stomp_v3.80.0.hxf"
+        // made before anything is drawn (a drawing made again would delete them under the reader), with fixed dates, so the
+        // picture changes only when the screen does
+        Demo.copies(stock.kept)
+        stock.keptCopies().forEachIndexed { n, c -> c.file.setLastModified(1_767_100_000_000L - n * 86_400_000L) }
         stock.bridges.remember(Bridges.Bridge("HXpad (studio)", "192.168.0.10", BridgeWire.PORT, "0123A-BCDEF-GHJKM-NPQRS-TVWXY"))
         val starred = stock.catalog.browser.flatMap { it.second }.filter { it.second.name in setOf("Scream 808", "Plate", "Transistor Tape") }.map { it.second.symbol }.toSet()
         // two paths, with one of the chain's ends chosen
@@ -234,12 +256,18 @@ class HelpPictures {
             Shot("claude") { EditorOf(preset(stock, chain)); ClaudeWindow(RelayState(on = true, connected = true, code = "7K3QF-9XMT2", codeUntil = System.currentTimeMillis() + 300_000), false, false, {}, {}, {}, {}, {}, {}) },
             Shot("claude_ask") { EditorOf(preset(stock, chain)); ClaudeAskDialog(RelayAsk("", "4821")) {} },
             Shot("menu", { said(R.string.menu).performClick() }) { EditorOf(preset(stock, chain)) },
-            Shot("kept") {
-                // fixed dates, so the picture changes only when the screen does
-                Demo.copies(stock.kept)
-                stock.keptCopies().forEachIndexed { n, c -> c.file.setLastModified(1_767_100_000_000L - n * 86_400_000L) }
-                KeptScreen(preset(stock, chain), stock) {}
-            },
+            Shot("kept", {
+                // the screen reads the folder off the main thread: the picture waits for the copies to be on it
+                compose.waitUntil(20_000) { compose.onAllNodes(hasText("Clean Verb")).fetchSemanticsNodes().isNotEmpty() }
+            }) { KeptScreen(preset(stock, chain), stock) {} },
+            Shot("equalize", {
+                // the lines say what each stored preset is as it is read: the picture waits for all of them
+                val eq = matching.equalizer
+                (0..5).forEach(eq::look)
+                val end = System.currentTimeMillis() + 20_000
+                while (!eq.state.value.ways.keys.containsAll((0..5).toSet())) { assertTrue("the presets are read", System.currentTimeMillis() < end); Thread.sleep(20) }
+                compose.waitForIdle()
+            }) { EqualizeScreen(matching.state.value.copy(demo = false), matching) {} },
             Shot("restore") { RestoreAllDialog(126, whole = true, {}, {}) },
             Shot("commands") { CommandsOf(preset(stock, chain), stock) },
             Shot("command") { CommandsOf(preset(stock, chain).let { it.copy(commandClip = listOf(it.commands[0])) }, stock, start = 0) },

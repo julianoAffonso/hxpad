@@ -191,7 +191,7 @@ class StockPictures {
 
     @Test fun about() {
         shoot("stock-about-tablet") { About(runs = stock, onClose = {}) }
-        compose.onNodeWithText("The unit runs Line 6's firmware 3.80.0.").assertExists()
+        compose.onNodeWithText("The HX Stomp runs Line 6's firmware 3.80.0.").assertExists()
         absent("customised firmware with")
     }
     @Config(qualifiers = PHONE) @Test fun aboutPhone() = shoot("stock-about-phone-standing") { About(runs = stock, onClose = {}) }
