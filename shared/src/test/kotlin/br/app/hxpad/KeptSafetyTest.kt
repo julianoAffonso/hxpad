@@ -86,7 +86,9 @@ class KeptSafetyTest {
 
     // --- little room left
 
-    private fun old(k: Kept, n: Int, days: Int, bytes: Int = 4) = k.write(Kept.PRESET, n, "P$n", "hxp", ByteArray(bytes) { n.toByte() }).also { it.setLastModified(System.currentTimeMillis() - days * day - n) }
+    /** one "now" for the whole test: copies made on a slow disk keep the order of their dates */
+    private val today = System.currentTimeMillis()
+    private fun old(k: Kept, n: Int, days: Int, bytes: Int = 4) = k.write(Kept.PRESET, n, "P$n", "hxp", ByteArray(bytes) { n.toByte() }).also { it.setLastModified(today - days * day - n * 60_000L) }
 
     @Test fun `little room left takes no copy away, for that would not make it`() {
         val full = Kept(app, { false }, room = { 10_000_000 }) {}
