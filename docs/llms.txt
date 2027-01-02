@@ -1,0 +1,21 @@
+# HXpad
+
+> Free, open source editor for the Line 6 HX Stomp, on an Android tablet or phone, or a Mac, Windows or Linux computer. No ads, no account.
+
+HXpad does the work of HX Edit and Line 6 Updater: models and knobs, routing, footswitches, snapshots, Command Center, Global Settings, IRs, backups and firmware. It is independent: not made or endorsed by Line 6 or Yamaha Guitar Group.
+
+- For: guitar and bass players with an HX Stomp on firmware 3.80
+- Not tried yet: the Windows and Linux versions have not been tried with an HX Stomp
+- Does not do: read or write the favourites and user defaults kept on the HX Stomp
+- Without an HX Stomp: opens as a demo
+- License: GPL-3.0
+- Languages: English and Brazilian Portuguese
+
+## Pages
+
+- [Home](https://hxpad.app.br/): what it does, with pictures
+- [Download](https://hxpad.app.br/download/): Android, Mac, Windows and Linux
+- [Help](https://hxpad.app.br/help/): every screen explained
+- [Ajuda em português](https://hxpad.app.br/ajuda/)
+- [HXpad Bridge](https://hxpad.app.br/esp32/): a Wi-Fi board you build for the HX Stomp
+- [Source code](https://github.com/julianoAffonso/hxpad)
